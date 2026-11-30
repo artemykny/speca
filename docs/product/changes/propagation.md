@@ -8,7 +8,7 @@ In each iteration, Speca refreshes every affected entity whose dependencies are 
 
 Refreshes within an iteration are independent. If one fails, Speca preserves the other refreshes’ pending edits and any edits already applied to the worktree.
 
-After all refreshes succeed, Speca checks the [agent autonomy](../entities/structure.md#identity-and-metadata) of every entity in the iteration, including those that needed no edits. If all use **Act independently**, the iteration completes automatically.
+After all refreshes succeed, Speca checks the [agent autonomy](../entities/structure.md#identity-and-metadata) of every entity in the iteration, including those that needed no edits. If all use **Act independently**, the iteration completes automatically once Speca applies any pending edits and all [approval conflicts](entity-refresh.md#approval-conflicts) are resolved.
 
 If any entity uses **Ask first**, the user can approve all pending changes at once, approve them one by one, or give feedback and request a revision. Each approval applies the selected changes to the branch’s worktree. The iteration completes once all changes are approved. If there are no changes, the user approves the iteration itself.
 

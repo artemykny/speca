@@ -21,4 +21,10 @@ Deleting an entity or a content field requires user confirmation. By default, Sp
 
 ## Freshness
 
-An entity is fresh when its recorded dependency versions are current and it has no comments. Otherwise, it is outdated.
+An entity is outdated if any of the following apply.
+
+- Its brief is out of date.
+- A recorded dependency version is out of date.
+- The entity has comments.
+
+Otherwise, the entity is fresh.

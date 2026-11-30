@@ -8,7 +8,7 @@ An entity is invalid if its structure does not match its type definition or any 
 
 Every entity has:
 
-- **Version** — the ID of its current revision. Any change to the entity gives it a new version ID.
+- **Version** — the ID of its current revision. Changes to the entity itself give it a new version ID. Adding or removing a child or editing a child’s brief preserves the parent’s version ID.
 - **Version history** — a record of all its revisions, retaining at least their IDs.
 - [Dependencies](dependencies.md).
 - **Agent autonomy** — **Ask first** or **Act independently**, inherited from the parent unless the user chooses a setting for the entity.
