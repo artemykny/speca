@@ -2,6 +2,8 @@
 
 An entity represents something in a workspace, such as a feature or a spec. It has metadata, a brief, content, and children, with a structure defined by its [type](../entity-types/definition.md).
 
+An entity is invalid if its structure does not match its type definition or any of its dependencies violates a [graph constraint](dependencies.md#graph-constraints).
+
 ## Identity and metadata
 
 Every entity has:
@@ -29,6 +31,6 @@ Content is the information an entity stores, organized into fields. See the [exa
 
 ## Children
 
-Children are entities contained in another entity. A child keeps its identity when renamed.
+Children are entities contained in another entity. Renaming a child or moving it to another parent preserves its identity, version history, and incoming references.
 
 An application might contain `design`, `frontend`, and `backend` entities for its design, frontend code, and backend code.

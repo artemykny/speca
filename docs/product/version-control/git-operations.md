@@ -6,4 +6,4 @@ Users work with Git directly in the app: inspect history, stage and commit chang
 
 Speca detects repository changes made outside the app on startup, when it regains focus, and while running. It updates available branches, worktree state, and history to match the repository.
 
-If someone removes a worktree outside Speca, Speca marks its branch inactive (except `main`).
+If someone removes a non-default branch’s worktree outside Speca, Speca marks that branch inactive.

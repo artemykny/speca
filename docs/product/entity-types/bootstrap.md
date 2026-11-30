@@ -1,8 +1,8 @@
 # Default entity types
 
-When you first open a directory without a Git repository, Speca initializes Git with `main` as the initial branch. If the directory already has a Git repository, Speca selects its current branch.
+When you first open a directory without a Git repository, Speca initializes Git with `main` as the initial branch.
 
-If the repository has no Speca configuration, Speca checks for `brief.md` at the repository root. If the file exists, Speca reports that `brief.md` already exists. Otherwise, Speca creates the root brief and stores the default entity type configuration in `.speca/`.
+For a repository without Speca configuration, setup creates `brief.md` at the root and stores the default entity type configuration in `.speca/`. If `brief.md` already exists, setup stops and reports the conflict.
 
 Agent autonomy for the workspace root defaults to **Ask first**.
 

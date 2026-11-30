@@ -8,7 +8,7 @@ Entities can edit their own and their children's dependencies (add or remove ref
 
 ## Graph constraints
 
-Speca checks each dependency against these constraints. If any dependency violates a constraint, the entity is invalid.
+Speca checks each dependency against these constraints.
 
 - Every reference must resolve to an existing entity or field.
 - An entity's dependencies cannot include both a whole entity and a content field of that same entity.
