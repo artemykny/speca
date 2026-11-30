@@ -1,6 +1,6 @@
 # Change propagation
 
-Propagation brings affected entities up to date in dependency order. A change to an entity’s parent, brief, or dependencies makes it eligible for [refresh](entity-refresh.md). Every comment on an entity requires an edit, so even a fresh entity must be refreshed.
+Propagation brings affected entities up to date in dependency order. An entity is eligible for [refresh](entity-refresh.md) when its parent, brief, or dependencies change or when it has a comment to address.
 
 ## Running an iteration
 

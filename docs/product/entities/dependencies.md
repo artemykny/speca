@@ -1,8 +1,8 @@
 # Entity dependencies
 
-An entity's dependencies reference other entities or specific content fields of other entities. Each reference records the version ID used. Brief fields are not dependency targets.
+Each child depends on its parent. An entity's dependencies reference other entities or specific content fields of other entities. Each reference records the version ID used. Brief fields are not dependency targets.
 
-For example, a spec can depend on the parent feature's `limitations` content field.
+For example, a spec can depend on another feature's `limitations` content field.
 
 Entities can edit their own and their children's dependencies (add or remove references).
 
@@ -21,4 +21,4 @@ Deleting an entity or a content field requires user confirmation. By default, Sp
 
 ## Freshness
 
-If a dependency changes, the entity's generated content becomes outdated. It becomes fresh again when a process refreshes it using the current dependency versions.
+An entity is fresh when its recorded dependency versions are current and it has no comments. Otherwise, it is outdated.

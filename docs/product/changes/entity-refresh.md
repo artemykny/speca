@@ -28,6 +28,10 @@ The agent checks the current content against its context. It can perform these t
   - Dependency updates.
 - Validate changes.
 
+## Approval conflicts
+
+When the user approves a refresh, Speca compares each affected file on disk with the version the agent used. If a file changed, Speca reports the conflict and pauses approval for that file. The user can keep the disk version, accept the refresh version, or edit the two versions side by side to produce a merged result.
+
 ## Result
 
 The agent reports the refresh result with one of two calls.

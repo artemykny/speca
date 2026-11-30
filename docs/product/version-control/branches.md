@@ -1,6 +1,6 @@
 # Branches
 
-A branch in Speca is a Git branch. It is active when it has an isolated worktree: a separate working directory in the workspace's repository.
+A branch in Speca is a Git branch. The `main` branch is always active and uses the project directory as its worktree. After the first commit, Speca can activate other branches, each with its own worktree.
 
 Active branches persist across Speca restarts. Tabs and work sessions follow the [branch context](branch-context.md).
 
@@ -10,9 +10,9 @@ Creating a branch uses the Git branch name entered by the user and creates its w
 
 ## Select or activate an existing Git branch
 
-Selecting an inactive Git branch checks it out in the main repository’s working directory and shows its history until another branch is selected. The selected branch remains inactive.
+Selecting an inactive Git branch shows its history. The branch stays inactive until the user activates it.
 
-Making a branch active requires an explicit user action that creates its isolated worktree and opens its context.
+Making a branch active requires an explicit user action that creates its worktree and opens its context.
 
 When a Git branch already has a Speca worktree, opening it returns to that context instead of creating another worktree.
 
@@ -20,14 +20,14 @@ Activation completes when the worktree is ready. Failed worktree preparation can
 
 ## Merge a branch
 
-Merging applies the source Git branch's committed changes to the target, then removes the source worktree. The source is no longer active; its Git branch remains available to inspect or explicitly activate again.
+Merging applies the source Git branch's committed changes to the target. If the source is an active branch other than `main`, Speca removes its worktree. That branch becomes inactive and remains available to inspect or activate again.
 
 If merging fails, keep the source worktree. If worktree removal fails after a successful merge, keep the branch active and allow retrying removal without repeating the merge.
 
 ## Close or delete a branch
 
-Closing a branch removes its worktree and makes it inactive. Its Git branch remains available for later activation.
+Only branches other than `main` can be closed or deleted. Closing a branch removes its worktree and makes it inactive. Its Git branch remains available for later activation.
 
-Closing or deleting the current branch switches to another active branch if one exists. Otherwise, the workspace remains open with no active branch. Git branches can still be inspected, created, or explicitly activated.
+Closing or deleting the current branch switches to another active branch.
 
 Uncommitted work is kept by default. Removing a worktree with uncommitted changes requires explicit confirmation to discard those changes.
