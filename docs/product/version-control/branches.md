@@ -13,6 +13,8 @@ After the first commit, Speca can activate other branches, each with its own wor
 
 Active branches persist across Speca restarts. Tabs and work sessions follow the [branch context](branch-context.md).
 
+If propagation or an entity refresh is running on a branch, the user must wait for it to stop before merging or closing that branch.
+
 ## Create a branch
 
 Creating a branch uses the Git branch name entered by the user and creates its worktree. A name conflict requires a different name before creation.

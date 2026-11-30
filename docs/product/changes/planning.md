@@ -2,7 +2,7 @@
 
 Starting a plan opens a form with two inputs:
 
-- **Entities to plan** — the scope, such as “Update product documentation and design.”
+- **Entities to plan** — which entities the plan should cover, such as "product documentation and design".
 - **Message** — what the user wants to change.
 
 The user fills in both inputs and submits the form to start the first planning iteration.
@@ -11,6 +11,7 @@ The plan is a Markdown file containing:
 
 - A summary of the change.
 - The affected files and proposed changes to their contents.
+- Any dependency outside the selected scope that also needs an edit.
 
 ## Reviewing proposals
 

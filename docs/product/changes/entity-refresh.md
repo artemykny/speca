@@ -16,6 +16,10 @@ Refresh uses an agent to update an [entity](../entities/structure.md) from its c
   - Briefs.
   - Dependencies.
 
+## Comments
+
+The user adds comments to guide the next refresh iteration. The agent uses them to update the entity. When that iteration ends, Speca stops showing those comments.
+
 ## Changes
 
 The agent checks the current content against its context. It can perform these tasks during refresh:
