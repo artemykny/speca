@@ -8,14 +8,17 @@ An entity is invalid if its structure does not match its type definition or any 
 
 Every entity has:
 
-- **Version** — the ID of its current revision. An edit to the entity itself immediately updates its version ID. Adding or removing a child or editing a child’s brief preserves the parent’s version ID.
-- **Version history** — a record of all its revisions, retaining at least their IDs.
+- A [version ID](#version-id).
 - [Dependencies](dependencies.md).
 - **Agent autonomy** — **Ask first** or **Act independently**, inherited from the parent unless the user chooses a setting for the entity.
 
+## Version ID
+
+An entity’s version ID changes only when its own content changes, including edits still in the worktree. Updating dependency references or their recorded versions preserves the entity’s version ID.
+
 Each brief or content field has its own version ID, which changes only when that field changes.
 
-Speca extracts entity revisions from Git commits. Revision IDs are distinct from commit hashes. Pending edits appear as an uncommitted revision.
+Speca extracts committed revisions from Git. Revision IDs are distinct from commit hashes. Each entity’s version history retains at least the ID of every revision.
 
 ## Brief
 

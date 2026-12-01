@@ -18,7 +18,7 @@ Refresh uses an agent to update an [entity](../entities/structure.md) from its c
 
 ## Comments
 
-The user adds comments to guide the next refresh iteration. The agent uses them to update the entity. When that iteration ends, Speca stops showing those comments.
+The user adds comments to guide the next refresh iteration. When the iteration ends, Speca hides the comments it addressed. If the refresh fails, any unaddressed comments remain visible and carry into the retry.
 
 ## Changes
 

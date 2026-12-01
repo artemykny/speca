@@ -11,7 +11,9 @@ Types use the shared [entity structure](../entities/structure.md) and [entity AP
 
 ## Field changes
 
-Adding a field to an entity type leaves it unset on every existing entity of that type. Renaming a field preserves its value on each entity and any incoming references to the field.
+Adding a field to an entity type leaves it unset on every existing entity of that type. An unset field makes the entity invalid, even if the field is optional. To leave an optional field empty, explicitly set it to `null` or mark it empty.
+
+Renaming a field preserves its value on each entity and any incoming references to the field.
 
 ## Examples
 
@@ -31,22 +33,22 @@ login (Feature)
 └── limitations: SSO only
 ```
 
-1. Add `owner` and `notes` as content fields. Each feature is invalid until a user or agent fills in both.
+1. Add `owner` and `notes` as content fields, then assign an owner to `login`.
 
    ```text
    login (Feature, invalid)
    ├── limitations: SSO only
-   ├── owner (required): unset
+   ├── owner (required): Identity team
    └── notes (optional): unset
    ```
 
-2. Fill in the new fields on each feature.
+2. Set `notes` to `null`.
 
    ```text
    login (Feature, valid)
    ├── limitations: SSO only
    ├── owner (required): Identity team
-   └── notes (optional): Uses the company identity provider.
+   └── notes (optional): null
    ```
 
 3. Rename `owner` to `maintainer`.
@@ -55,7 +57,7 @@ login (Feature)
    login (Feature, valid)
    ├── limitations: SSO only
    ├── maintainer (required): Identity team
-   └── notes (optional): Uses the company identity provider.
+   └── notes (optional): null
    ```
 
 4. Remove `notes` and confirm its deletion from existing features. References to `notes` follow the [field deletion rules](../entities/dependencies.md#deleting-an-entity-or-content-field).
