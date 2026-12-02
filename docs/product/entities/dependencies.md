@@ -24,7 +24,7 @@ Deleting an entity or a content field requires user confirmation. By default, Sp
 An entity is outdated if any of the following apply.
 
 - Its brief is out of date.
-- A recorded dependency version is out of date.
+- The entity’s current dependencies differ from those used in its last completed refresh, either in which entities or fields it references or in their versions.
 - The entity has comments.
 
 Otherwise, the entity is fresh.

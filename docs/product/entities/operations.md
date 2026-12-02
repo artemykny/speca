@@ -34,6 +34,4 @@ Integrations can expose any operation. For example, a code integration can:
 Example mappings:
 
 - A code integration maps a code entity to a tree of directories and files.
-- A Figma integration maps a design entity to a document, screen, or component.
-- A Google Docs integration maps a document entity to a Google document.
-- An AutoCAD integration maps a drawing entity to a `.dwg` file.
+- An AutoCAD integration maps a drawing entity to a `.dwg` file in the repository.

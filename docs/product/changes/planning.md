@@ -7,11 +7,11 @@ Starting a plan opens a form with two inputs:
 
 The user fills in both inputs and submits the form to start the first planning iteration.
 
-The plan is a Markdown file containing:
+The Markdown plan includes the following items.
 
 - A summary of the change.
-- The affected files and proposed changes to their contents.
-- Any dependency outside the selected scope that also needs an edit.
+- Proposed edits for each affected file within the selected scope.
+- Dependencies outside the selected scope that need changes.
 
 ## Reviewing proposals
 
@@ -21,9 +21,9 @@ The agent asks questions when something is unclear or there are multiple ways to
 
 The user can comment on selected text in the plan or in either the original or proposed file content. Comments can be edited or deleted. Saving a comment attaches it to the next response to the agent; removing the attachment keeps the comment. Comments belong to the iteration where they were created and are visible only in that iteration.
 
-The user can request revisions to the plan or proposed file changes. The agent incorporates the user's feedback, answers, and scope changes into the next plan iteration.
+The user can request revisions to the plan or proposed file changes. If the agent recommends expanding the scope to include a dependency, the user decides whether to include it. The agent incorporates the user's feedback, answers, and scope changes into the next plan iteration.
 
-The user can approve a ready plan when no feedback remains unsent. If any entity in the plan has a different version from the one used to prepare it, Speca blocks the entire plan. Otherwise, approval applies the proposed file changes.
+The user can approve a ready plan when no feedback remains unsent. If any entity in the plan has a different version from the one used to prepare it, Speca blocks the entire plan. Otherwise, approval applies only the proposed file changes within the scope the user selected.
 
 ## Plan history
 
