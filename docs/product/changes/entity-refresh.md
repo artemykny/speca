@@ -1,6 +1,6 @@
 # Entity refresh
 
-Refresh uses an agent to update an [entity](../entities/structure.md) from its context.
+Refresh uses an agent to update an [entity](../entities/structure.md) from its context. Only valid entities can refresh.
 
 ## Context
 

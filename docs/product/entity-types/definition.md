@@ -15,6 +15,8 @@ Adding a field to an entity type leaves it unset on every existing entity of tha
 
 Renaming a field preserves its value on each entity and any incoming references to the field.
 
+Speca asks for confirmation only when removing a selection option would make an entity invalid. Entities that used the option still display their saved value, with an error explaining that the option is no longer available.
+
 ## Examples
 
 ### Feature entity type

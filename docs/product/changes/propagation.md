@@ -4,7 +4,7 @@ Propagation brings affected entities up to date in dependency order. An entity i
 
 ## Running an iteration
 
-In each iteration, Speca refreshes every affected entity whose direct and indirect dependencies are all [valid](../entities/structure.md#entity-structure) and [fresh](../entities/dependencies.md#freshness) at the start of the iteration. The user can see which entities are ready before starting propagation.
+In each iteration, Speca refreshes every affected entity that qualifies for [refresh](entity-refresh.md) and whose direct and indirect dependencies are all [valid](../entities/structure.md#entity-structure) and [fresh](../entities/dependencies.md#freshness) at the start of the iteration. The user can see which entities are ready before starting propagation.
 
 Refreshes within an iteration are independent. If one fails, Speca preserves the other refreshes’ pending edits and any edits already applied to the worktree.
 

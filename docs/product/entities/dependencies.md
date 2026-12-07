@@ -1,6 +1,6 @@
 # Entity dependencies
 
-Each child depends on its parent. An entity's dependencies reference other entities or specific content fields of other entities. Each reference records the version ID used. Brief fields are not dependency targets.
+Every entity depends on its [type definition](../entity-types/definition.md). Each child depends on its parent. An entity's dependencies reference other entities or specific content fields of other entities. Each reference records the version ID used. Brief fields are not dependency targets.
 
 For example, a spec can depend on another feature's `limitations` content field.
 

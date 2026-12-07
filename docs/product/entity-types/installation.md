@@ -4,7 +4,7 @@ Install a package to make all its entity types available in the workspace. You c
 
 Speca installs the package from the commit at the remote repository’s `HEAD`. To update an installed package, install it again.
 
-If an update removes a type and an existing entity of that type cannot be migrated, Speca shows the user an error.
+If an update removes a type and Speca cannot migrate every entity of that type, it reports an error and rejects the entire update. The previous package version stays active, and Speca discards any entity migrations from that attempt.
 
 ## Package dependencies
 
