@@ -23,7 +23,7 @@ Creating a branch uses the Git branch name entered by the user and creates its w
 
 Selecting an inactive Git branch shows its history. The branch stays inactive until the user activates it.
 
-Making a branch active requires an explicit user action that creates its worktree and opens its context.
+Activating a branch creates its worktree and opens its context. If the user activates the non-default branch checked out in the project directory, Speca first checks out the default branch there. It moves any uncommitted changes from the original checkout into the activated branch’s new worktree.
 
 When a Git branch already has a Speca worktree, opening it returns to that context instead of creating another worktree.
 

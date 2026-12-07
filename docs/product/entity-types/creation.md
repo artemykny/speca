@@ -8,7 +8,7 @@ The UI and JavaScript SDK use the same type and package format. Their packages a
 
 ### UI
 
-You can create an entity type in the UI using the simple format. Its brief fields, content fields, and children can use only the types listed below.
+You can create an entity type in the UI using the simple format. Its brief and content fields can use only the types listed below.
 
 - Other entity types
 - Simple types, including
