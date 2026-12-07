@@ -60,6 +60,7 @@
     .new-change-form { max-width: 720px; }
     .new-change-form label { display: grid; gap: 6px; }
     .command-check { display: flex; align-items: start; gap: 8px; margin-top: 14px; }
+    #checkout-state { margin: 4px 0 8px; }
     .command-check input { width: auto; margin-top: 5px; flex: 0 0 auto; }
     .history-heading { display: flex; align-items: center; gap: 6px; padding: 2px 4px 6px; }
     .history-heading h2 { margin: 0; font-size: 13px; }
@@ -277,6 +278,27 @@
     .workspace.propagation-open { grid-template-columns: 36px var(--sidebar-width) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
     .propagation-open > .inspector { display: none; }
     @media (max-width: 620px) { .workspace.propagation-open { grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: 200px minmax(0, 1fr); } }
+    .section-actions, .child-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+    .section-actions { justify-content: space-between; margin-bottom: 8px; }
+    .section-actions :is(h2,h3) { margin: 0; }
+    .section-actions h3 { font-size: 13px; font-weight: normal; }
+    .section-actions button, .child-row button { font-size: 12px; }
+    .child-row { padding: 8px 0; border-top: 1px solid #ddd; }
+    .child-row .entity-link { flex: 1; min-width: 10ch; }
+    .conflict-versions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+    .conflict-versions pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 28vh; overflow: auto; }
+    .type-package-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+    .field-skeleton { max-width: 34ch; padding: 3px 0; }
+    .field-skeleton::before, .field-skeleton::after { content: ''; display: block; height: 6px; background: #e9e9e9; margin: 4px 0; border-radius: 2px; }
+    .field-skeleton::after { width: 65%; }
+    .entity-comment { white-space: pre-wrap; overflow-wrap: anywhere; padding: 6px 0; }
+    .entity-section > .entity-link + .entity-link { margin-left: 12px; }
+    #entity-dialog { width: min(520px, calc(100vw - 32px)); max-height: 85dvh; overflow: auto; }
+    #entity-form-fields { margin: 16px 0; }
+    #entity-form-fields textarea { min-height: 5em; }
+    .command-fields .command-check { display: flex; align-items: baseline; gap: 8px; }
+    #checkout-state { margin: 4px 0 8px; }
+    .command-check input { width: auto; }
   </style>
 </head>
 <body>
@@ -290,14 +312,14 @@
     </nav>
     <aside class="sidebar" aria-label="Navigation">
       <div id="explorer-panel">
-      <div class="brand"><strong>App</strong></div>
+      <div class="brand"><strong>Speca</strong></div>
       <section class="sidebar-section" aria-labelledby="branches-heading">
         <div class="sidebar-heading"><h2 id="branches-heading">Branches</h2></div>
         <ul class="navigation-list" id="branch-list"></ul>
       </section>
       <ul class="explorer" id="workspace-tree" aria-label="Workspace tree">
         <li><ul id="model-tree" aria-label="Entity structure"></ul></li>
-        <li><details><summary><span class="tree-label"><span class="tree-icon" aria-hidden="true"></span>Entity types</span></summary><ul id="model-types"></ul></details></li>
+        <li><details><summary><span class="tree-label"><span class="tree-icon" aria-hidden="true"></span>Entity types</span></summary><ul id="model-types"></ul><div class="type-package-actions"><button type="button" id="create-local-type">Define type</button><button type="button" id="install-type-package">Install package</button></div></details></li>
       </ul>
       </div>
       <div id="plan-panel" hidden>
@@ -323,6 +345,8 @@
         <div class="brand vc-heading"><strong>Version control</strong><button class="icon-button" id="vc-more" type="button" aria-label="Version control actions" aria-haspopup="menu" aria-expanded="false" aria-controls="vc-menu">···</button></div>
         <ul class="explorer">
           <li class="vc-section"><div class="history-heading"><h2>History</h2></div>
+            <p class="muted" id="checkout-state"></p>
+            <button type="button" id="activate-selected" hidden>Activate branch</button>
             <ul class="vc-history" id="git-history"></ul>
           </li>
           <li class="vc-section"><details open><summary><span class="tree-label">Branches</span></summary><ul id="vc-branch-list"></ul></details></li>
@@ -399,9 +423,8 @@
           </section>
         </section>
         <section id="entity-view" aria-labelledby="entity-title" hidden>
-          <div class="heading entity-heading"><h1 id="entity-title">Entity 1</h1><div class="freshness" id="entity-freshness"><button type="button" class="freshness-button" id="freshness-status" aria-expanded="false" aria-controls="freshness-menu">Fresh</button><div class="freshness-menu" id="freshness-menu" hidden><p id="freshness-detail"></p><button type="button" id="start-refresh">Refresh</button></div></div></div>
+          <div class="heading entity-heading"><h1 id="entity-title">Workspace</h1><div class="freshness" id="entity-freshness"><button type="button" class="freshness-button" id="freshness-status" aria-expanded="false" aria-controls="freshness-menu">Fresh</button><div class="freshness-menu" id="freshness-menu" hidden><p id="freshness-detail"></p><button type="button" id="start-refresh">Refresh</button></div></div></div>
           <div id="entity-content"></div>
-          <div id="entity-placeholder"><div class="placeholder"><span id="field-label">Entity view</span></div><div class="lines" aria-hidden="true"><span></span><span></span><span></span></div></div>
         </section>
         <section id="refresh-view" aria-labelledby="refresh-title" hidden>
           <div class="refresh-layout">
@@ -414,7 +437,7 @@
               <footer class="refresh-footer"><small id="refresh-approval-note"></small><button type="button" class="primary-action" id="approve-refresh">Approve</button></footer>
             </section>
             <section class="refresh-chat" aria-labelledby="refresh-chat-title">
-              <div class="refresh-toolbar"><h2 id="refresh-chat-title">Agent</h2></div>
+              <div class="refresh-toolbar"><h2 id="refresh-chat-title">Refresher</h2></div>
               <div class="refresh-messages" id="refresh-messages" role="log" aria-label="Agent conversation"></div>
               <form class="refresh-composer" id="refresh-composer">
                 <label class="visually-hidden" for="refresh-message">Message the agent</label>
@@ -441,13 +464,13 @@
       <section id="question-context" hidden><h2>Questions</h2><p class="muted">Answers needed before a plan.</p></section>
       <section id="plan-comments" aria-labelledby="comments-title"><h2 id="comments-title">Comments</h2><ul class="comment-list" id="plan-comment-list"></ul><p class="muted" id="empty-plan-comments">No comments yet.</p></section>
       <section id="context-panel" hidden>
-        <h2 id="context-title">Entity 1</h2>
+        <h2 id="context-title">Workspace</h2>
         <p class="muted entity-version">Type: <span id="entity-kind">Entity</span></p>
         <p class="muted entity-version" id="entity-version"></p>
         <label for="autonomy">Agent autonomy</label>
         <select id="autonomy"><option>Ask first</option><option>Act independently</option></select>
         <div id="entity-dependencies">
-          <hr><h2 id="depends-on-title">Depends on</h2><ul class="dependency-list" id="depends-on" aria-labelledby="depends-on-title"></ul>
+          <hr><div class="section-actions"><h2 id="depends-on-title">Depends on</h2><button type="button" id="edit-dependencies">Edit</button></div><ul class="dependency-list" id="depends-on" aria-labelledby="depends-on-title"></ul>
           <hr><h2 id="used-by-title">Used by</h2><ul class="dependency-list" id="used-by" aria-labelledby="used-by-title"></ul>
         </div>
       </section>
@@ -466,10 +489,19 @@
       </div>
     </form>
   </div>
+  <dialog id="entity-dialog" aria-labelledby="entity-dialog-title">
+    <form id="entity-form"><h2 id="entity-dialog-title"></h2><div class="command-fields" id="entity-form-fields"></div>
+      <p class="form-error" id="entity-form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" id="cancel-entity">Cancel</button><button type="submit" class="primary-action" id="save-entity">Save</button></div>
+    </form>
+  </dialog>
   <dialog class="mock-configuration" id="mock-configuration" aria-labelledby="mock-configuration-title">
     <div class="heading"><h2 id="mock-configuration-title">Mock configuration</h2><button type="button" class="icon-button" id="close-mock-configuration" aria-label="Close mock configuration">×</button></div>
     <div id="preview-controls"><p class="muted">Illustrative change with simulated agent responses. Scope examples: “Update product documentation”, “Update design”, or “Update product documentation and design”. Other scopes are saved without simulated file proposals.</p><label for="response-state">Plan response</label><select id="response-state"><option value="questions">Questions only</option><option value="draft" selected>Draft + questions</option><option value="ready">Ready plan</option></select></div>
     <div id="mock-refresh-controls" hidden><label for="refresh-response">Next agent response</label><select id="refresh-response"><option value="ready">Ready for review</option><option value="context">Needs context</option><option value="error">Error</option></select></div>
+    <label for="mock-package-head">Example package repository HEAD</label><select id="mock-package-head"><option value="86db481">86db481 · Research notes and interviews</option><option value="7a932cf">7a932cf · Interview type removed</option></select>
+    <p><a href="?checkout=fix-login-redirect" target="_blank" rel="noopener">Open demo with uncommitted changes on fix-login-redirect</a></p>
+    <button type="button" id="reset-demo">Reset this demo…</button>
     <p class="muted" id="mock-configuration-empty">Open a change or start an agent chat to configure responses.</p>
   </dialog>
   <div class="vc-menu" id="vc-menu" role="menu" aria-label="Version control actions" hidden>
@@ -505,7 +537,7 @@
         <div><label for="merge-target">Into target</label><select id="merge-target"></select></div>
       </div>
       <p class="muted" id="merge-validation" role="status" hidden></p>
-      <p class="muted">Merges committed changes, then removes the source worktree. The Git branch remains available.</p>
+      <p class="muted">Merges committed changes. Merging a non-default source branch closes its worktree.</p>
       <div id="merge-discard-warning" hidden><p class="form-error">The source worktree has uncommitted changes.</p><label><input type="checkbox" id="merge-discard" style="width: auto"> Discard uncommitted changes and remove the source worktree</label></div>
       <div class="dialog-actions"><button type="button" id="cancel-merge">Cancel</button><button class="primary-action" type="submit" id="merge-branches">Merge</button></div>
     </form>
@@ -513,7 +545,7 @@
   <dialog id="branch-dialog" aria-labelledby="branch-dialog-title">
     <form id="branch-form">
       <h2 id="branch-dialog-title">New branch</h2>
-      <div id="new-branch-fields"><label for="branch-name">Branch name</label><input id="branch-name" autocomplete="off" placeholder="feature/billing"><div class="advanced-fields"><label for="branch-base">Create from</label><select id="branch-base"></select></div></div>
+      <div id="new-branch-fields"><label for="branch-name">Branch name</label><input id="branch-name" autocomplete="off" placeholder="feature/shift-swaps"><div class="advanced-fields"><label for="branch-base">Create from</label><select id="branch-base"></select></div></div>
       <details id="branch-advanced"><summary>Open an existing branch</summary><div class="advanced-fields"><label for="git-branch">Git branch</label><select id="git-branch"><option value="">Create a new branch</option></select><p class="muted" id="git-branch-help">Make branch active creates a worktree and opens its context. Active branches reuse their worktree.</p></div></details>
       <p class="form-error" id="branch-error" role="alert" hidden></p>
       <div class="dialog-actions"><button type="button" id="cancel-branch">Cancel</button><button class="primary-action" type="submit" id="create-branch" disabled>Create branch</button></div>
@@ -523,239 +555,258 @@
   <script>
     (() => {
       const schemas = {
-        'Type 1': { tree: 'structured', brief: [], content: ['Field 1'], children: {
-          'Field 2': { entity: 'Type 2' }, 'Field 3': { entity: 'Type 3' }, 'Field 4': { entity: 'Type 4' }
-        } },
-        'Type 2': { tree: 'list', listField: 'Field 2', brief: ['Field 1', 'Field 2'], content: ['Field 1'], children: {
-          'Field 2': { map: 'Type 5' }
-        } },
-        'Type 3': { tree: 'structured', brief: ['Field 1'], content: ['Field 1'], children: {} },
-        'Type 4': { tree: 'list', listField: 'Field 2', brief: ['Field 1', 'Field 2'], content: ['Field 1'], children: {
-          'Field 2': { map: 'Type 4' }
-        } },
-        'Type 5': { tree: 'list', listField: 'Field 2', brief: ['Field 1'], content: ['Field 1'], children: {
-          'Field 2': { map: 'Type 6' }
-        } },
-        'Type 6': { tree: 'structured', brief: ['Field 1', 'Field 2'], content: ['Field 1', 'Field 2', 'Field 3'], children: {} }
+        Workspace: { brief: ['Intent'], content: ['Overview'], children: null },
+        Product: { brief: ['Intent'], content: [], children: ['Feature'] },
+        Feature: { brief: ['Intent'], content: ['Summary'], children: ['Specification'] },
+        Specification: { brief: ['Intent'], content: ['Body'], children: ['File'] },
+        'Design library': { brief: ['Intent'], content: [], children: ['Screen library', 'Component library'] },
+        'Screen library': { brief: ['Intent'], content: [], children: ['Screen'] },
+        'Component library': { brief: ['Intent'], content: [], children: ['Component'] },
+        Screen: { brief: ['Intent'], content: ['Body'], children: ['File'] },
+        Component: { brief: ['Intent'], content: ['Body'], children: ['File'] },
+        Codebase: { brief: ['Intent'], content: [], children: ['Directory', 'File'] },
+        Directory: { brief: ['Intent'], content: [], children: ['Directory', 'File'] },
+        File: { brief: ['Intent'], content: ['Body'], children: ['File'] },
+        'Entity type': { brief: [], content: ['Definition'], children: ['Entity type'] }
       };
-      function entity(type, children = {}) {
-        const schema = schemas[type];
-        return {
-          type,
-          brief: Object.fromEntries(schema.brief.map(name => [name, ''])),
-          content: Object.fromEntries(schema.content.map(name => [name, ''])),
-          children: { ...Object.fromEntries(Object.entries(schema.children).map(([name, child]) => [name, child.map ? {} : ''])), ...children }
+      let sequence = 0;
+      const revision = () => 'v' + (++sequence);
+      function restoreSequence(value) { sequence = Math.max(sequence, value); }
+      const entities = {};
+      function create(id, name, type, parent = null, intent = '', body = '') {
+        const schema = schemaFor(type);
+        const version = revision();
+        const fields = names => Object.fromEntries(names.map(field => [field, version]));
+        const entity = entities[id] = {
+          name, type, parent, version, comments: [], dependencies: [],
+          brief: Object.fromEntries(schema.brief.map(field => [field, intent])),
+          content: Object.fromEntries(schema.content.map(field => [field, body])),
+          briefVersions: fields(schema.brief), contentVersions: fields(schema.content)
         };
+        if (parent) entity.dependencies.push({ entity: parent, version: entities[parent].version });
+        const definition = 'type:' + type;
+        if (definition !== id) entity.dependencies.push({ entity: definition, version: entities[definition].version });
+        entity.checkedBrief = { ...entity.briefVersions };
+        entity.checkedDependencies = structuredClone(entity.dependencies);
+        return entity;
       }
-      const entities = {
-        'entity-1': entity('Type 1', { 'Field 2': 'entity-2', 'Field 3': 'entity-3', 'Field 4': 'entity-4' }),
-        'entity-2': entity('Type 2', { 'Field 2': { 'Entity 7': 'entity-7' } }),
-        'entity-3': entity('Type 3'),
-        'entity-4': entity('Type 4', { 'Field 2': { 'Entity 5': 'entity-5', 'Entity 6': 'entity-6' } }),
-        'entity-5': entity('Type 4'),
-        'entity-6': entity('Type 4'),
-        'entity-7': entity('Type 5', { 'Field 2': { 'Entity 8': 'entity-8', 'Entity 9': 'entity-9', 'Entity 10': 'entity-10' } }),
-        'entity-8': entity('Type 6'),
-        'entity-9': entity('Type 6'),
-        'entity-10': entity('Type 6')
-      };
+      create('type:Entity type', 'Entity type', 'Entity type');
+      Object.keys(schemas).filter(type => type !== 'Entity type').forEach(type => create('type:' + type, type, 'Entity type'));
+      create('workspace', 'Shiftbook', 'Workspace', null, 'Help shift managers and their teams plan the working week.', 'A shared weekly schedule for publishing shifts and arranging swaps.');
 
-      entities['entity-2'].filePath = 'docs/product/onboarding.md';
-      entities['entity-7'].filePath = 'docs/design/onboarding.md';
-      entities['entity-8'].filePath = 'apps/web/onboarding.tsx';
-      entities['entity-9'].filePath = 'docs/product/existing-members.md';
-      entities['entity-10'].filePath = 'docs/design/onboarding-copy.md';
-      entities['entity-2'].content['Field 1'] = '# Onboarding\n\n## Audience\nShow onboarding to every workspace member.\n\n## Completion\nRequire members to finish all setup steps.';
-      entities['entity-7'].content['Field 1'] = '# Onboarding flow\n\nShow the setup form immediately.\n\nOpen the workspace when setup is complete.';
-      entities['entity-8'].content['Field 1'] = 'export const onboarding = {\n  audience: "all-members",\n  allowSkip: false,\n  showProgress: false,\n};';
-      entities['entity-9'].content['Field 1'] = 'Preserve existing items.';
-      entities['entity-10'].content['Field 1'] = '# Onboarding copy\n\nTitle: Set up your workspace\nPrimary action: Continue';
+      create('product', 'Product', 'Product', 'workspace');
+      create('onboarding', 'Member onboarding', 'Feature', 'product', 'Help an invited team member get started.');
+      create('setup-spec', 'Setup requirements', 'Specification', 'onboarding', 'Define who sees setup and when it is complete.', '# Member onboarding\n\n## Audience\nShow onboarding to every team member.\n\n## Completion\nRequire members to finish all setup steps.');
+      create('returning-spec', 'Returning members', 'Specification', 'onboarding', 'Describe what happens when an existing member signs in.', 'Keep the member’s existing team and schedule.');
+      create('scheduling', 'Shift scheduling', 'Feature', 'product', 'Let managers publish the weekly rota.');
+      create('publish-spec', 'Publishing rules', 'Specification', 'scheduling');
+      create('swaps', 'Shift swaps', 'Feature', 'product', 'Let teammates exchange scheduled shifts.');
+      create('swap-spec', 'Swap approval rules', 'Specification', 'swaps');
 
-      function childFields(id) {
-        return Object.entries(schemas[entities[id].type].children);
+      create('design', 'Design', 'Design library', 'workspace');
+      create('screens', 'Screens', 'Screen library', 'design');
+      create('welcome-screen', 'Welcome checklist', 'Screen', 'screens', 'Guide new teammates through setup.', '# Welcome checklist\n\nShow the setup steps. Open the weekly schedule when setup is complete.');
+      create('schedule-screen', 'Weekly schedule', 'Screen', 'screens');
+      create('swaps-screen', 'Swap requests', 'Screen', 'screens');
+      create('components', 'Components', 'Component library', 'design');
+      create('progress-design', 'Checklist progress', 'Component', 'components');
+      create('shift-card', 'Shift card', 'Component', 'components');
+      create('swap-status', 'Swap status badge', 'Component', 'components');
+
+      create('backend', 'Backend', 'Codebase', 'workspace');
+      create('members-api', 'members', 'Directory', 'backend');
+      create('setup-policy', 'onboarding-policy.ts', 'File', 'members-api', 'Decide which members need setup.', 'export const onboardingAudience = "all-members";');
+      create('schedule-api', 'scheduling', 'Directory', 'backend');
+      create('publish-service', 'publish-schedule.ts', 'File', 'schedule-api');
+      create('swaps-api', 'shift-swaps', 'Directory', 'backend');
+      create('swap-service', 'approve-swap.ts', 'File', 'swaps-api');
+
+      create('frontend', 'Frontend', 'Codebase', 'workspace');
+      create('routes', 'routes', 'Directory', 'frontend');
+      create('welcome-route', 'WelcomeChecklist.tsx', 'File', 'routes');
+      create('schedule-route', 'WeeklySchedule.tsx', 'File', 'routes');
+      create('swaps-route', 'SwapRequests.tsx', 'File', 'routes');
+      create('sign-in-route', 'SignIn.tsx', 'File', 'routes', 'Return team members to their schedule after sign-in.', 'export const afterSignIn = "/schedule";');
+      create('ui', 'components', 'Directory', 'frontend');
+      create('progress-ui', 'ChecklistProgress.tsx', 'File', 'ui');
+      create('card-ui', 'ShiftCard.tsx', 'File', 'ui');
+      create('badge-ui', 'SwapStatusBadge.tsx', 'File', 'ui');
+
+      function dependsOn(id, target, field) {
+        const dependency = field
+          ? { entity: target, field, version: entities[target].contentVersions[field] }
+          : { entity: target, version: entities[target].version };
+        entities[id].dependencies.push(dependency);
+        entities[id].checkedDependencies.push({ ...dependency });
       }
-      function children(id) {
-        return childFields(id).flatMap(([field, definition]) => definition.map
-          ? Object.entries(entities[id].children[field]).map(([name, entity]) => ({ field, name, entity, map: true }))
-          : [{ field, name: field, entity: entities[id].children[field], map: false }]);
+      dependsOn('welcome-screen', 'setup-spec');
+      dependsOn('welcome-screen', 'returning-spec', 'Body');
+      dependsOn('schedule-screen', 'publish-spec');
+      dependsOn('swaps-screen', 'swap-spec');
+      dependsOn('progress-design', 'welcome-screen');
+      dependsOn('shift-card', 'publish-spec');
+      dependsOn('swap-status', 'swap-spec');
+      dependsOn('setup-policy', 'setup-spec', 'Body');
+      dependsOn('publish-service', 'publish-spec');
+      dependsOn('swap-service', 'swap-spec');
+      dependsOn('welcome-route', 'welcome-screen');
+      dependsOn('welcome-route', 'setup-policy');
+      dependsOn('schedule-route', 'schedule-screen');
+      dependsOn('swaps-route', 'swaps-screen');
+      dependsOn('progress-ui', 'progress-design');
+      dependsOn('card-ui', 'shift-card');
+      dependsOn('badge-ui', 'swap-status');
+      for (const [id, input] of [['setup-spec', 'onboarding'], ['welcome-screen', 'setup-spec']]) {
+        entities[id].dependencies.find(ref => ref.entity === input).version = 'previous';
+        entities[id].checkedDependencies = structuredClone(entities[id].dependencies);
       }
-      function parentOf(id) {
-        for (const parent of Object.keys(entities)) {
-          const child = children(parent).find(item => item.entity === id);
-          if (child) return { ...child, parent };
+      for (const [type, schema] of Object.entries(schemas)) {
+        const definition = entities['type:' + type];
+        definition.schema = structuredClone(schema);
+        definition.packageName = ['Entity type', 'File', 'Directory'].includes(type) ? 'Built-in' : 'Shiftbook';
+        definition.content.Definition = JSON.stringify(schema);
+      }
+      function schemaFor(type) { return entities['type:' + type]?.schema || schemas[type]; }
+      function typesInWorkspace() { return Object.keys(entities).filter(id => id.startsWith('type:')); }
+      function childTypes(type) {
+        return !schemaFor(type).children ? typesInWorkspace().map(id => entities[id].name).filter(name => name !== 'Entity type') : schemaFor(type).children;
+      }
+      function children(id) { return Object.keys(entities).filter(key => entities[key].parent === id); }
+      function label(id) { return entities[id]?.name || id; }
+      function projectPath(id) {
+        const parts = [];
+        for (let node = entities[id]; node?.parent; node = entities[node.parent]) {
+          const segment = node.type === 'File' ? node.name : node.name.toLowerCase().replace(/\s+/g, '-');
+          const document = node === entities[id] && ['Specification', 'Screen', 'Component'].includes(node.type);
+          parts.unshift(document ? segment + '.md' : segment);
         }
-        return null;
+        return parts.join('/') || label(id);
       }
-      function label(id) { return entities[id]?.filePath || parentOf(id)?.name || (entities[id] ? 'Entity 1' : id); }
-      function item(id, field = '') { return { entity: id, scope: 'Workspace', kind: 'Entity', field }; }
-
-      const versions = {
-        'entity-1': 'a71c9e2', 'entity-2': 'b62e8f4', 'entity-3': '8e4f2a1',
-        'entity-4': 'c94a1f7', 'entity-5': 'd83b6a9', 'entity-6': 'e52c7b3',
-        'entity-7': 'f28b4d6', 'entity-8': '61d2c08', 'entity-9': '7f20de5', 'entity-10': '9ab41c2'
-      };
-      Object.entries(entities).forEach(([id, entity]) => { entity.version = versions[id]; });
-      Object.entries(entities).forEach(([id, entity]) => {
-        const relation = parentOf(id);
-        entity.dependencies = relation ? [{ entity: relation.parent, version: entities[relation.parent].version }] : [];
-      });
-
-      entities['entity-2'].dependencies[0].version = 'previous';
-      entities['entity-7'].dependencies[0].version = 'previous';
-
-      const el = (tag, text, className) => {
+      function item(id, field = '') {
+        return { entity: id, scope: id.startsWith('type:') ? 'Entity types' : 'Workspace', kind: id.startsWith('type:') ? 'Entity type' : 'Entity', field };
+      }
+      function el(tag, text, className) {
         const node = document.createElement(tag);
         if (text !== undefined) node.textContent = text;
         if (className) node.className = className;
         return node;
-      };
+      }
+      function button(text, action, className) {
+        const control = el('button', text, className);
+        control.type = 'button';
+        control.addEventListener('click', action);
+        return control;
+      }
       function renderTree(onOpen) {
-        const target = document.getElementById('model-tree');
-        const existing = [...target.querySelectorAll('details[data-node]')];
-        const opened = existing.length ? new Set(existing.filter(node => node.open).map(node => node.dataset.node))
-          : new Set(['entity-1', 'entity-2', 'entity-4', 'entity-7']);
-        target.replaceChildren();
+        const tree = document.getElementById('model-tree');
+        const existing = [...tree.querySelectorAll('details[data-node]')];
+        const expanded = existing.length ? existing.filter(node => node.open).map(node => node.dataset.node) : ['workspace', 'product', 'onboarding', 'design', 'screens', 'components', 'backend', 'frontend'];
         function branch(id) {
           const li = el('li');
-          const button = el('button');
-          button.type = 'button';
-          button.dataset.entity = id;
-          button.title = label(id) + ' · ' + entities[id].type;
+          const name = label(id);
+          const rowLabel = entities[id].parent ? name.split('/').filter(Boolean).at(-1) || name : name;
+          const link = button(rowLabel, event => { event.preventDefault(); onOpen(item(id)); });
+          Object.assign(link.dataset, item(id));
+          link.title = projectPath(id) + ' · ' + entities[id].type;
           const icon = el('span', undefined, 'tree-icon');
           icon.setAttribute('aria-hidden', 'true');
-          button.append(icon, document.createTextNode(label(id)));
-          button.addEventListener('click', event => { event.preventDefault(); onOpen(item(id)); });
-          const entries = children(id);
-          if (entries.length) {
-            const details = el('details');
-            details.dataset.node = id;
-            details.open = opened.has(id);
-            const summary = el('summary');
-            summary.append(button);
-            const list = el('ul');
-            entries.forEach(child => list.append(branch(child.entity)));
-            details.append(summary, list);
-            li.append(details);
-          } else {
-            button.className = 'leaf';
-            li.append(button);
-          }
+          link.prepend(icon);
+          const nested = children(id);
+          if (!nested.length) { link.className = 'leaf'; li.append(link); return li; }
+          const details = el('details'), summary = el('summary'), list = el('ul');
+          details.dataset.node = id;
+          details.open = expanded.includes(id);
+          summary.append(link); list.append(...nested.map(branch)); details.append(summary, list); li.append(details);
           return li;
         }
-        target.append(branch('entity-1'));
-        const typeList = document.getElementById('model-types');
-        if (!typeList.childElementCount) Object.keys(schemas).forEach(type => {
-          const li = el('li');
-          const button = el('button', type, 'leaf');
-          button.type = 'button';
-          const icon = el('span', undefined, 'tree-icon');
-          icon.setAttribute('aria-hidden', 'true');
-          button.prepend(icon);
-          Object.assign(button.dataset, { entity: type, scope: 'Entity types', kind: 'Entity type' });
-          button.addEventListener('click', () => onOpen({ entity: type, scope: 'Entity types', kind: 'Entity type', field: '' }));
-          li.append(button);
-          typeList.append(li);
-        });
-      }
-
-      function renderType(target) {
-        ['Brief', 'Content', 'Children'].forEach(title => {
-          const section = el('section', undefined, 'entity-section');
-          const heading = el('h2', title);
-          heading.id = 'type-section-' + title.toLowerCase();
-          section.setAttribute('aria-labelledby', heading.id);
-          section.append(heading, pagePlaceholder('Settings'));
-          target.append(section);
-        });
-      }
-
-      function childTable(field) {
-        const wrap = el('div', undefined, 'table-wrap');
-        const table = el('table', undefined, 'children-table');
-        table.setAttribute('aria-label', field);
-        const head = el('thead'), header = el('tr'), body = el('tbody');
-        ['Column 1', 'Column 2', 'Column 3'].forEach(name => {
-          const cell = el('th', name); cell.scope = 'col'; header.append(cell);
-        });
-        head.append(header);
-        for (let rowIndex = 0; rowIndex < 3; rowIndex++) {
-          const row = el('tr');
-          for (let column = 0; column < 3; column++) row.append(el('td'));
-          body.append(row);
+        tree.replaceChildren(branch('workspace'));
+        const types = document.getElementById('model-types');
+        const groups = new Map();
+        for (const id of typesInWorkspace()) {
+          const name = entities[id].packageName;
+          if (!groups.has(name)) groups.set(name, []);
+          groups.get(name).push(id);
         }
-        table.append(head, body); wrap.append(table);
-        return wrap;
+        types.replaceChildren(...[...groups].map(([name, ids]) => {
+          const li = el('li'), group = el('ul'); group.append(...ids.map(branch));
+          li.append(el('small', name), group); return li;
+        }));
       }
-
-      function pagePlaceholder(label = 'Content') {
-        const page = el('div');
-        const preview = el('div', undefined, 'placeholder');
-        preview.append(el('span', label));
-        const lines = el('div', undefined, 'lines');
-        lines.setAttribute('aria-hidden', 'true');
-        for (let line = 0; line < 3; line++) lines.append(el('span'));
-        page.append(preview, lines);
-        return page;
+      function fieldPreview(value) {
+        if (value !== '') return el('p', value === undefined ? 'Unset' : value ?? 'Empty', value ? 'entity-text' : 'muted');
+        const placeholder = el('div', undefined, 'field-skeleton');
+        placeholder.setAttribute('role', 'img');
+        placeholder.setAttribute('aria-label', 'Empty field');
+        return placeholder;
       }
-
-      function renderContent(target, values, activeField) {
-        const content = el('section', undefined, 'entity-section');
-        content.setAttribute('aria-label', 'Content');
-        content.append(el('h2', 'Content'));
-        let activeSection;
-        Object.entries(values).forEach(([field, value]) => {
-          const node = el('section', undefined, 'entity-field');
-          node.setAttribute('aria-label', field);
-          node.append(el('h3', field), value ? el('p', value, 'entity-text') : pagePlaceholder());
-          content.append(node);
-          if (activeField === field) activeSection = node;
-        });
-        target.append(content);
-        return activeSection;
+      function renderContent(target, values, activeField, onEdit) {
+        const section = el('section', undefined, 'entity-section');
+        section.append(el('h2', 'Content'));
+        let selected;
+        for (const [field, value] of Object.entries(values)) {
+          const row = el('div', undefined, 'entity-field');
+          const heading = el('div', undefined, 'section-actions');
+          heading.append(el('h3', field));
+          if (onEdit) heading.append(button('Edit', () => onEdit('content', field)));
+          row.append(heading, fieldPreview(value));
+          section.append(row);
+          if (field === activeField) selected = row;
+        }
+        if (Object.keys(values).length) target.append(section);
+        return selected;
       }
-
-      function renderView(active) {
+      function renderView(active, actions) {
         const target = document.getElementById('entity-content');
-        const known = active.scope === 'Workspace' && entities[active.entity];
-        const isType = active.scope === 'Entity types' && schemas[active.entity];
-        target.hidden = !known && !isType;
-        document.getElementById('entity-placeholder').hidden = !!known || !!isType;
         target.replaceChildren();
-        if (isType) { renderType(target); return; }
-        if (!known) return;
-        const schema = schemas[entities[active.entity].type];
-        function section(title, className = 'entity-section', headingTag = 'h2') {
-          const node = el('section', undefined, className);
-          const heading = el(headingTag, title);
-          heading.id = 'entity-section-' + target.querySelectorAll('section').length;
-          node.setAttribute('aria-labelledby', heading.id);
-          node.append(heading);
-          return node;
+        const id = active.entity, entity = entities[id];
+        if (!entity) return;
+        function section(title, action) {
+          const node = el('section', undefined, 'entity-section'), header = el('div', undefined, 'section-actions');
+          header.append(el('h2', title));
+          if (action) header.append(action);
+          node.append(header); target.append(node); return node;
         }
-        if (schema.brief.length) {
-          const brief = section('Brief');
-          target.append(brief);
-          schema.brief.forEach(field => {
-            const node = section(field, 'entity-field', 'h3');
-            node.append(pagePlaceholder());
-            brief.append(node);
-          });
+        if (id.startsWith('type:')) {
+          const schema = schemaFor(entity.name);
+          section('Package').append(el('p', entity.packageName + (entity.source ? ' · ' + entity.source : '')));
+          for (const [title, list] of [['Brief fields', schema.brief], ['Content fields', schema.content], ['Child types', childTypes(entity.name)]]) {
+            const group = title === 'Brief fields' ? 'brief' : 'content';
+            const editable = title !== 'Child types' && entity.packageName !== 'Built-in' && !entity.source;
+            const node = section(title, editable && button('Add field', () => actions.schemaField(group)));
+            if (editable) {
+              for (const field of list) {
+                const row = el('div', undefined, 'child-row');
+                row.append(el('span', field), el('small', schema.optional?.[JSON.stringify([group, field])] ? 'Optional' : 'Required'),
+                  button('Manage', () => actions.schemaField(group, field)));
+                node.append(row);
+              }
+              if (!list.length) node.append(el('p', 'No fields.', 'muted'));
+            } else if (title === 'Child types') list.forEach(type => node.append(button(type, () => actions.open(item('type:' + type)), 'entity-link')));
+            else node.append(el('p', list.map(field => schema.fields?.[field] ? field + ' · ' + schema.fields[field] : field).join(', ') || 'None'));
+          }
+          return;
         }
-        let activeSection;
-        if (schema.content.length) activeSection = renderContent(target, entities[active.entity].content, active.field);
-        if (Object.keys(schema.children).length) {
-          const children = section('Children');
-          target.append(children);
-          Object.entries(schema.children).forEach(([field, definition]) => {
-            const node = section(field, 'entity-field', 'h3');
-            node.append(definition.map ? childTable(field) : pagePlaceholder());
-            children.append(node);
-            if (active.field === field) activeSection = node;
-          });
+        const brief = Object.keys(entity.brief).length ? section('Brief') : null;
+        for (const [field, value] of Object.entries(entity.brief)) {
+          const heading = el('div', undefined, 'section-actions');
+          heading.append(el('h3', field), button('Edit', () => actions.edit('brief', field)));
+          brief.append(heading, fieldPreview(value));
         }
-        activeSection?.scrollIntoView({ block: 'start' });
+        const selected = renderContent(target, entity.content, active.field, actions.edit);
+        const childSection = section('Children', button('Add child', () => actions.child('create')));
+        for (const child of children(id)) {
+          const row = el('div', undefined, 'child-row');
+          row.append(button(label(child), () => actions.open(item(child)), 'entity-link'), el('small', entities[child].type),
+            button('Manage', () => actions.child('manage', child)));
+          childSection.append(row);
+        }
+        if (!children(id).length) childSection.append(el('p', 'No children.', 'muted'));
+        const comments = section('Comments', button('Add comment', actions.comment));
+        entity.comments.forEach(comment => comments.append(el('p', comment.text, 'entity-comment')));
+        if (!entity.comments.length) comments.append(el('p', 'No active comments.', 'muted'));
+        selected?.scrollIntoView({ block: 'nearest' });
       }
-      window.entityModel = { entities, schemas, label, parentOf, renderTree, renderView, renderContent };
+      window.entityModel = { entities, childTypes, create, revision, get sequence() { return sequence; }, restoreSequence, children, item, label, projectPath, renderTree, renderView, renderContent };
     })();
 
     (() => {
@@ -767,13 +818,13 @@
         return node;
       };
       function defaultPolicies() {
-        return new Map([[JSON.stringify(['Workspace', 'entity-10', '']), 'Act independently']]);
+        return new Map([[JSON.stringify(['Workspace', 'progress-design', '']), 'Act independently']]);
       }
       let policies = defaultPolicies();
       let plans = [];
       // Each current entity version stores the dependency versions used to generate it.
       const entities = entityModel.entities;
-      const entityLabel = item => item.scope === 'Workspace' ? entityModel.label(item.entity) : item.entity;
+      const entityLabel = item => entities[item.entity] ? entityModel.label(item.entity) : item.entity;
       const keyFor = item => item.record ? 'plan:' + item.record.id : item.page || JSON.stringify([item.scope, item.entity, item.field]);
       const itemFor = button => ({
         entity: button.dataset.entity,
@@ -785,7 +836,7 @@
         return openTabs.find(item => keyFor(item) === activeKey);
       }
       const propagationPage = { change: 'propagation', page: 'propagation', entity: 'Change propagation', scope: 'Changes', field: '' };
-      let openTabs = [{ entity: 'entity-1', scope: 'Workspace', kind: 'Entity', field: '' }];
+      let openTabs = [{ entity: 'workspace', scope: 'Workspace', kind: 'Entity', field: '' }];
       let activeKey = keyFor(openTabs[0]);
       let renderedKey = null;
       let responseState = 'draft';
@@ -793,22 +844,25 @@
       let commentOpen = false;
       let attachedCommentIds = [];
       let pendingSelection = null;
-      let iterations = [newIteration('draft')];
-      let iterationIndex = iterations.length - 1;
-      let currentBranchId = 'main';
-      let selectedGitBranchId = currentBranchId;
+      let iterations;
+      let iterationIndex = 0;
+      let defaultBranchName = 'main';
+      let projectCheckout = new URLSearchParams(location.search).get('checkout') === 'fix-login-redirect' ? 'fix-login-redirect' : defaultBranchName;
+      let currentBranchId = projectCheckout === defaultBranchName ? defaultBranchName : null;
+      let selectedGitBranchId = projectCheckout;
+      if (!currentBranchId) { openTabs = []; activeKey = null; }
       let branchMenuName = null;
       let branchMenuList = 'vc-branch-list';
-      const gitBranches = new Set(['main', 'add-billing-page', 'fix-login-redirect', 'update-onboarding', 'improve-navigation']);
+      const gitBranches = new Set(['main', 'add-shift-swaps', 'fix-login-redirect', 'update-onboarding', 'improve-navigation']);
       const branches = [
-        { id: 'main', title: 'main', gitName: 'main', worktree: true, dirty: false, context: null },
-        { id: 'add-billing-page', title: 'Add billing page', gitName: 'add-billing-page', worktree: true, dirty: true, context: null }
+        { id: 'main', title: 'main', gitName: 'main', worktree: projectCheckout === defaultBranchName, dirty: false, context: null },
+        { id: 'add-shift-swaps', title: 'Add shift swaps', gitName: 'add-shift-swaps', worktree: true, dirty: true, context: null }
       ];
-      const initialCommit = { id: 'a71c9e2', title: 'Set up workspace', author: 'Alex', when: 'Earlier', files: ['README.md', '.speca/config.json'] };
-      const navigationCommit = { id: 'b62e8f4', title: 'Improve workspace navigation', author: 'Alex', when: 'Yesterday', files: ['apps/web/sidebar.tsx'] };
+      const initialCommit = { id: 'a71c9e2', title: 'Set up Shiftbook', author: 'Alex', when: 'Earlier', files: ['.speca/config.json', 'brief.md'] };
+      const navigationCommit = { id: 'b62e8f4', title: 'Add weekly schedule view', author: 'Alex', when: 'Yesterday', files: ['frontend/routes/WeeklySchedule.tsx'] };
       const gitHistory = new Map([
         ['main', [navigationCommit, initialCommit]],
-        ['add-billing-page', [{ id: 'c94a1f7', title: 'Add billing page layout', author: 'Alex', when: 'Today', files: ['apps/web/billing.tsx'] }, initialCommit]],
+        ['add-shift-swaps', [{ id: 'c94a1f7', title: 'Add swap request screen', author: 'Alex', when: 'Today', files: ['frontend/routes/SwapRequests.tsx'] }, initialCommit]],
         ['improve-navigation', [navigationCommit, initialCommit]]
       ]);
       let mergeNumber = 0;
@@ -1050,16 +1104,18 @@
         const missing = !source || !target;
         const upToDate = !missing && historyFor(source).every(commit => historyFor(target).some(other => other.id === commit.id));
         const sourceBranch = branches.find(branch => branch.gitName === source);
-        const dirty = !same && !!sourceBranch?.worktree && sourceBranch.dirty;
+        const busy = branchBusy(source) || branchBusy(target);
+        const removable = source !== defaultBranchName && !!sourceBranch?.worktree;
+        const dirty = !same && removable && sourceBranch.dirty;
         get('merge-discard-warning').hidden = !dirty;
-        get('merge-branches').disabled = missing || same || (upToDate && !sourceBranch?.worktree) || (dirty && !get('merge-discard').checked);
-        get('merge-validation').textContent = missing ? 'Choose a source Git branch and an active target branch.' : same ? 'Choose two different branches.' : upToDate ? target + ' already includes all committed changes from ' + source + '.' + (sourceBranch?.worktree ? ' Only its worktree needs removal.' : '') : '';
+        get('merge-branches').disabled = busy || missing || same || (upToDate && !removable) || (dirty && !get('merge-discard').checked);
+        get('merge-validation').textContent = busy ? 'Finish propagation before merging these branches.' : missing ? 'Choose a source Git branch and an active target branch.' : same ? 'Choose two different branches.' : upToDate ? target + ' already includes all committed changes from ' + source + '.' + (removable ? ' Only its worktree needs removal.' : '') : '';
         get('merge-validation').hidden = !get('merge-validation').textContent;
       }
 
       function renderVersionControl() {
         const active = branches.filter(branch => branch.worktree);
-        const defaultTarget = active.find(branch => branch.id === 'main')?.id || active[0]?.id || '';
+        const defaultTarget = active.find(branch => branch.id === defaultBranchName)?.id || active[0]?.id || '';
         const target = get('merge-target').value || currentBranchId;
         const source = get('merge-source').value || [...gitBranches].find(name => name !== target);
         get('merge-source').replaceChildren(...[...gitBranches].map(name => new Option(name, name)));
@@ -1087,15 +1143,35 @@
         }
         if (currentBranchId === source) switchBranch(target);
         const sourceBranch = branches.find(branch => branch.gitName === source);
-        const hadWorktree = !!sourceBranch?.worktree;
-        if (sourceBranch) { sourceBranch.worktree = false; sourceBranch.dirty = false; }
+        const hadWorktree = !!sourceBranch?.worktree && source !== defaultBranchName;
+        if (sourceBranch) clearBranchReviews(sourceBranch, hadWorktree);
+        if (hadWorktree) { sourceBranch.worktree = false; sourceBranch.dirty = false; }
         render();
-        get('merge-feedback').textContent = 'Simulated merge: ' + source + ' into ' + target + '.' + (hadWorktree ? ' Source worktree removed.' : ' No source worktree to remove.') + ' Git branch retained.';
+        get('merge-feedback').textContent = 'Simulated merge: ' + source + ' into ' + target + '.' + (hadWorktree ? ' Source worktree removed.' : '') + ' Git branch retained.';
         get('merge-dialog').close();
       });
 
       function currentBranch() { return branches.find(branch => branch.id === currentBranchId); }
 
+      function branchBusy(name) {
+        return name === currentBranchId ? propagation.running : !!refreshBranches.get(name)?.propagation.running;
+      }
+      function clearBranchReviews(branch, discard) {
+        const saved = refreshBranches.get(branch.id);
+        if (saved) {
+          if (discard && branch.dirty) saved.entities = structuredClone(initialEntities);
+          for (const [id, session] of saved.sessions) if (!session.approved) saved.sessions.delete(id);
+          saved.propagation.iterations = saved.propagation.iterations.filter(round => round.complete);
+          saved.propagation.running = false;
+        }
+        const ctx = branch.context;
+        if (ctx) {
+          ctx.plans = ctx.plans.filter(record => record.iterations.at(-1).approved);
+          ctx.openTabs = ctx.openTabs.filter(tab => (!tab.record || ctx.plans.includes(tab.record)) && !tab.refresh
+            && (tab.page || !saved || saved.entities[tab.entity]));
+          if (!ctx.openTabs.some(tab => keyFor(tab) === ctx.activeKey)) ctx.activeKey = ctx.openTabs[0] ? keyFor(ctx.openTabs[0]) : null;
+        }
+      }
       function saveBranchContext() {
         if (!currentBranch()) return;
         saveIteration();
@@ -1112,7 +1188,7 @@
         get('merge-source').value = [...gitBranches].find(name => name !== id) || '';
         get('merge-feedback').textContent = '';
         const context = currentBranch().context || {
-          openTabs: [], activeKey: null, plans: [], iterations: [newIteration('draft')], iterationIndex: 0, policies: defaultPolicies(), commentOpen: false
+          openTabs: [entityModel.item('workspace')], activeKey: keyFor(entityModel.item('workspace')), plans: [], iterations: [newIteration('draft')], iterationIndex: 0, policies: defaultPolicies(), commentOpen: false
         };
         ({ openTabs, activeKey, plans, iterations, iterationIndex, policies } = context);
         renderedKey = null;
@@ -1144,16 +1220,30 @@
           branch = { id: name, title: name, gitName: name, worktree: false, dirty: false, context: null };
           branches.push(branch);
         }
+        const moveCheckout = projectCheckout === name && name !== defaultBranchName && !branch.worktree;
+        if (moveCheckout) {
+          refreshBranches.set(name, { entities: projectFiles, sessions: new Map(), propagation: { iterations: [], selected: -1, running: false } });
+          branch.dirty = true;
+          projectFiles = null;
+          projectCheckout = defaultBranchName;
+          branches.find(other => other.gitName === defaultBranchName).worktree = true;
+        }
         branch.worktree = true;
         historyFor(name);
         switchBranch(branch.id);
+        if (moveCheckout) get('merge-feedback').textContent = 'Moved uncommitted changes to ' + name + '’s worktree. The project directory now uses ' + defaultBranchName + '.';
       }
 
+      get('activate-selected').onclick = () => openGitBranch(selectedGitBranchId);
       function renderBranches() {
         if (!gitBranches.has(selectedGitBranchId)) selectedGitBranchId = currentBranchId;
         get('branch-list').replaceChildren();
         get('vc-branch-list').replaceChildren();
         const isActive = name => !!branches.find(branch => branch.gitName === name)?.worktree;
+        get('activate-selected').hidden = !selectedGitBranchId || isActive(selectedGitBranchId);
+        get('checkout-state').textContent = selectedGitBranchId === projectCheckout
+          ? 'Project directory' + (projectCheckout !== defaultBranchName ? ' · Uncommitted changes' : '')
+          : isActive(selectedGitBranchId) ? 'Active worktree' + (branches.find(branch => branch.gitName === selectedGitBranchId)?.dirty ? ' · Uncommitted changes' : '') : 'Inactive branch';
         const names = [...gitBranches].sort((a, b) => Number(isActive(b)) - Number(isActive(a)) || a.localeCompare(b));
         function addBranch(name, list) {
           const li = document.createElement('li');
@@ -1204,7 +1294,7 @@
           button.addEventListener('click', () => {
             closeBranchMenu();
             if (isActive(name)) switchBranch(name);
-            else { selectedGitBranchId = name; renderBranches(); }
+            else { selectedGitBranchId = name; setActivity('vc'); renderBranches(); }
             [...document.querySelectorAll('[data-branch]')].find(button => button.dataset.branch === name && !button.closest('[hidden]'))?.focus();
           });
           if (!isActive(name)) {
@@ -1247,7 +1337,7 @@
         const conflict = !existing && gitBranches.has(name);
         const invalid = !existing && !!name && !validBranchName(name);
         get('branch-error').hidden = !conflict && !invalid;
-        get('branch-error').textContent = conflict ? 'That Git branch already exists. Choose another name or open the existing branch.' : invalid ? 'Enter a valid Git branch name, such as feature/billing.' : '';
+        get('branch-error').textContent = conflict ? 'That Git branch already exists. Choose another name or open the existing branch.' : invalid ? 'Enter a valid Git branch name, such as feature/shift-swaps.' : '';
         get('create-branch').disabled = !existing && (!name || conflict || invalid);
       }
 
@@ -1349,7 +1439,7 @@
       }
       function branchRemovalFallback(name) {
         const remaining = branches.filter(other => other.worktree && other.gitName !== name);
-        return remaining.find(other => other.gitName === 'main')?.id || remaining[0]?.id || null;
+        return remaining.find(other => other.gitName === defaultBranchName)?.id || remaining[0]?.id || null;
       }
       function updateGitCommand() {
         if (!pendingGitCommand) return;
@@ -1360,7 +1450,10 @@
         let blocked = false;
         let confirmation = '';
         if ((command === 'branch-delete' || command === 'branch-close') && name) {
-          if (branch?.worktree && branch.dirty) {
+          if (name === defaultBranchName || branchBusy(name)) {
+            blocked = true;
+            warning = name === defaultBranchName ? 'The default branch must stay open.' : 'Finish propagation before closing this branch.';
+          } else if (branch?.worktree && branch.dirty) {
             warning = 'This worktree has uncommitted changes. ';
             confirmation = 'Discard uncommitted changes and ' + (command === 'branch-delete' ? 'delete this branch and its worktree.' : 'remove this worktree.');
           }
@@ -1386,7 +1479,7 @@
         }
         get('git-command-warning').textContent = warning.trim();
         get('git-command-warning').hidden = !warning;
-        get('git-command-confirmation').hidden = !confirmation;
+        get('git-command-confirmation').hidden = blocked || !confirmation;
         get('git-command-confirm-label').textContent = confirmation;
         const missing = [...get('git-command-fields').querySelectorAll('input, select')].some(input => input.required && !input.value.trim());
         get('run-git-command').disabled = blocked || missing || (!!confirmation && !get('git-command-confirm').checked);
@@ -1408,7 +1501,7 @@
             if (fallback) switchBranch(fallback);
             else clearCurrentBranch();
           }
-          if (branch) { branch.worktree = false; branch.dirty = false; }
+          if (branch) { clearBranchReviews(branch, true); branch.worktree = false; branch.dirty = false; }
           if (command === 'branch-delete') {
             if (gitBranches.size === 1) gitHistory.set('HEAD', [...historyFor(name)]);
             gitBranches.delete(name);
@@ -1430,6 +1523,8 @@
           }
           if (refreshBranchId === name) refreshBranchId = next;
           if (branch) Object.assign(branch, { id: next, title: next, gitName: next });
+          if (defaultBranchName === name) defaultBranchName = next;
+          if (projectCheckout === name) projectCheckout = next;
           if (currentBranchId === name) currentBranchId = next;
           if (selectedGitBranchId === name) selectedGitBranchId = next;
           feedback = 'Simulated: renamed ' + name + ' to ' + next + '.';
@@ -1444,31 +1539,77 @@
         get('merge-feedback').textContent = feedback;
       });
 
+      function firstContent(id) { return Object.keys(entities[id]?.content || {})[0]; }
       function newIteration(state, values = {}) {
+        const onboardingFiles = [
+          { entity: 'setup-spec', content: '# Member onboarding\n\n## Audience\nShow onboarding after a member joins the team.\n\n## Completion\nHelp members finish their initial setup.' },
+          { entity: 'welcome-screen', content: '# Welcome checklist\n\nWelcome the member and explain the setup steps.\n\nShow progress as each step is completed.\n\nOpen the weekly schedule when setup is complete.' }
+        ];
+        const files = values.deletion ? deletionFiles(values.deletion) : (values.files || onboardingFiles)
+          .filter(file => firstContent(file.entity)).map(file => ({ ...file, path: entityModel.projectPath(file.entity), field: firstContent(file.entity), before: entities[file.entity].content[firstContent(file.entity)] || '' }));
         return {
           scope: 'Update product documentation and design', scopeDraft: values.scope || 'Update product documentation and design',
           responseState: state, approved: false, answers: ['', ''], customAnswers: ['', ''], expandedFiles: [],
           messageDraft: '', messageStatus: '', attachedCommentIds: [],
           replyAnswers: [], replyMessage: '', replyComments: [],
           summary: 'Define who sees onboarding and whether completion is required.',
-          files: [
-            { entity: 'entity-2', path: 'docs/product/onboarding.md', baseVersion: entities['entity-2'].version, before: entities['entity-2'].content['Field 1'], content: '# Onboarding\n\n## Audience\nShow onboarding after a member joins the workspace.\n\n## Completion\nHelp members finish their initial setup.' },
-            { entity: 'entity-7', path: 'docs/design/onboarding.md', baseVersion: entities['entity-7'].version, before: entities['entity-7'].content['Field 1'], content: '# Onboarding flow\n\nWelcome the member and explain the setup steps.\n\nShow progress as each step is completed.\n\nOpen the workspace when setup is complete.' }
-          ],
-          comments: [], commentDrafts: {}, guidance: [], ...values
+          comments: [], commentDrafts: {}, guidance: [], ...values, files,
+          inputs: Object.fromEntries(files.map(file => [file.entity, inputVersions(file.entity)]))
         };
+      }
+      function deletionFiles(id) {
+        if (typeof id === 'object') {
+          const { type, group, field } = id, definition = entities[type];
+          if (!definition?.schema[group].includes(field)) return [];
+          const files = [];
+          for (const [key, entity] of Object.entries(entities)) {
+            const removedRef = ref => group === 'content' && entities[ref.entity]?.type === definition.name && ref.field === field;
+            const outside = entity.dependencies.some(removedRef);
+            const instance = entity.type === definition.name;
+            if (key !== type && !instance && !outside) continue;
+            const refs = entity.dependencies.map(ref => 'Reference: ' + referenceName(ref));
+            const remaining = entity.dependencies.filter(ref => !removedRef(ref)).map(ref => 'Reference: ' + referenceName(ref));
+            const line = key === type ? group + ' field: ' + field : field + ': ' + (entity[group][field] ?? 'Empty');
+            files.push({ entity: key, path: entityModel.projectPath(key), before: [...(key === type || instance ? [line] : []), ...refs].join('\n'),
+              content: remaining.join('\n'), action: key === type || instance ? 'Remove field' : 'Remove references · outside scope' });
+          }
+          return files;
+        }
+        if (!entities[id]) return [];
+        const { removed, affected } = deletionImpact(id);
+        const files = [...removed].map(entity => ({
+          entity, path: entityModel.projectPath(entity), before: Object.values(entities[entity].content).join('\n') || entityModel.label(entity), content: '', action: 'Delete'
+        }));
+        for (const [entity, target] of affected) {
+          const references = target.dependencies.map(referenceName);
+          files.push({ entity, path: entityModel.projectPath(entity), before: references.join('\n'),
+            content: target.dependencies.filter(ref => !removed.has(ref.entity)).map(referenceName).join('\n'), action: 'Remove references · outside scope' });
+        }
+        return files;
+      }
+      function planDeletion(parent, id) {
+        if (entities[id]?.parent !== parent) return;
+        startDeletionPlan(id, entityModel.label(id));
+      }
+      function startDeletionPlan(id, scope) {
+        const message = 'Delete ' + scope;
+        const iteration = newIteration('ready', { scope, summary: message, deletion: id, request: { entities: scope, message, submitted: true } });
+        const record = { id: plans.length + 1, iterations: [iteration], iterationIndex: 0 };
+        plans.push(record);
+        setActivity('plan');
+        openPlan(record);
       }
 
       function filesForPlanScope(scope, previousFiles) {
         // Fixed demo responses, not a natural-language scope resolver.
         const examples = {
-          'update product documentation': ['product'],
-          'update design': ['design'],
-          'update product documentation and design': ['product', 'design']
+          'update product documentation': ['setup-spec'],
+          'update design': ['welcome-screen'],
+          'update product documentation and design': ['setup-spec', 'welcome-screen']
         };
         const targets = examples[scope.toLowerCase().replace(/[.!]$/, '').replace(/\s+/g, ' ').trim()] || [];
-        return newIteration('draft').files.filter(file => targets.some(target => file.path.startsWith('docs/' + target + '/')))
-          .map(file => structuredClone(previousFiles.find(previous => previous.path === file.path) || file));
+        return newIteration('draft').files.filter(file => targets.includes(file.entity))
+          .map(file => structuredClone(previousFiles.find(previous => previous.entity === file.entity) || file));
       }
 
       function isLatestIteration() { return iterationIndex === iterations.length - 1; }
@@ -1534,7 +1675,7 @@
           files.id = 'history-propagation-files-' + index;
           round.files.forEach(file => {
             const status = file.session ? refreshResultLabel(file.session) : 'Pending';
-            entry(files, entityModel.label(file.id), status,
+            entry(files, file.session?.name || entityModel.label(file.id), status,
               !!active?.refresh && active.session === file.session,
               () => {
                 propagation.selected = index;
@@ -1573,6 +1714,19 @@
             row.append(play);
           }
         });
+        if (currentBranch()) {
+          const ready = new Set(eligibleFiles());
+          const waiting = Object.keys(entities).filter(id => isOutdated(id) && !unfinishedRefresh(id) && !ready.has(id));
+          if (waiting.length) {
+            const group = el('li'), list = el('ul', undefined, 'history-list history-files');
+            group.append(el('small', 'Waiting to refresh'), list);
+            for (const id of waiting) {
+              const blockers = entities[id].dependencies.filter(ref => !freshForPropagation(ref.entity)).map(referenceName);
+              entry(list, entityModel.label(id), graphError(id) || 'Waiting for ' + blockers.join(', '), false, () => openItem(entityItem(id)));
+            }
+            history.append(group);
+          }
+        }
         get('propagation-empty').hidden = !!history.childElementCount;
       }
 
@@ -1617,8 +1771,381 @@
         tooltip.style.top = (top >= 8 ? top : bounds.bottom + 6) + 'px';
       }
 
+      let submitEntityForm;
+      function entityDialog(title, submitLabel, build, save) {
+        const dialog = get('entity-dialog'), fields = get('entity-form-fields');
+        fields.replaceChildren();
+        get('entity-dialog-title').textContent = title;
+        get('save-entity').textContent = submitLabel;
+        get('entity-form-error').hidden = true;
+        build(fields);
+        submitEntityForm = save;
+        if (!dialog.open) dialog.showModal();
+        (fields.querySelector('input:not(:disabled), textarea, select, button') || get('save-entity')).focus();
+      }
+      get('cancel-entity').onclick = () => get('entity-dialog').close();
+      get('entity-form').onsubmit = event => {
+        event.preventDefault();
+        const error = submitEntityForm?.();
+        if (error === false) return;
+        if (error) {
+          get('entity-form-error').textContent = error;
+          get('entity-form-error').hidden = false;
+          return;
+        }
+        get('entity-dialog').close();
+        render();
+      };
+      function inputField(container, label, name, value, options) {
+        const caption = el('label', label), input = el(options ? 'select' : name === 'text' ? 'textarea' : 'input');
+        input.id = 'entity-input-' + name;
+        caption.htmlFor = input.id;
+        if (options) options.forEach(([key, text]) => input.append(new Option(text, key)));
+        input.value = value;
+        container.append(caption, input);
+        return input;
+      }
+      function addTypeDefinition(name, packageName, schema, source = '') {
+        const id = 'type:' + name;
+        const definition = entities[id] || entityModel.create(id, name, 'Entity type');
+        definition.schema = schema;
+        definition.packageName = packageName;
+        definition.source = source;
+        changeContent(id, { Definition: JSON.stringify(schema) });
+      }
+      get('create-local-type').onclick = () => {
+        let name, packageName, brief, content;
+        const childOptions = [];
+        entityDialog('Define an entity type', 'Create type', fields => {
+          packageName = inputField(fields, 'Local package', 'package', 'Shiftbook'); packageName.required = true;
+          name = inputField(fields, 'Type name', 'name', ''); name.required = true;
+          brief = inputField(fields, 'Brief fields · Markdown, comma-separated names', 'brief', 'Intent');
+          content = inputField(fields, 'Content fields · Markdown, comma-separated names', 'content', 'Body');
+          fields.append(el('strong', 'Allowed child types'), el('small', 'Leave all unchecked to allow any installed type.'));
+          for (const id of Object.keys(entities).filter(key => key.startsWith('type:') && key !== 'type:Entity type')) {
+            const option = el('label', undefined, 'command-check'), input = el('input');
+            input.type = 'checkbox'; input.checked = id === 'type:File';
+            option.append(input, document.createTextNode(entityModel.label(id))); fields.append(option);
+            childOptions.push({ name: entityModel.label(id), input });
+          }
+        }, () => {
+          const type = name.value.trim(), pkg = packageName.value.trim();
+          if (!type || !pkg) return 'Enter a package and a type name.';
+          if (entities['type:' + type]) return 'A type with this name already exists.';
+          if (Object.values(entities).some(entity => entity.packageName === pkg && (entity.source || pkg === 'Built-in'))) return 'Choose a local package.';
+          const names = input => input.value.split(',').map(text => text.trim()).filter(Boolean);
+          const briefFields = names(brief), contentFields = names(content);
+          if ([briefFields, contentFields].some(list => new Set(list).size !== list.length)) return 'Each field in a group needs a unique name.';
+          const children = childOptions.filter(option => option.input.checked).map(option => option.name);
+          addTypeDefinition(type, pkg, { brief: briefFields, content: contentFields, children: children.length ? children : null,
+            fields: Object.fromEntries([...briefFields, ...contentFields].map(field => [field, 'Markdown'])) });
+          openItem(entityModel.item('type:' + type));
+        });
+      };
+      // The mock marketplace and Git URL resolve to the same example repository.
+      const packageRepository = 'https://example.org/speca/research-types.git';
+      const remotePackages = [
+        { name: 'Research sources', path: 'packages/sources', types: ['Source note'] },
+        { name: 'Research notes', path: 'packages/notes', types: ['Research note', 'Interview'], requires: ['Research sources'] }
+      ];
+      get('install-type-package').onclick = () => {
+        let source, pkg, url, path, detail;
+        entityDialog('Install entity type package', 'Install from HEAD', fields => {
+          source = inputField(fields, 'Source', 'source', 'market', [['market', 'Marketplace'], ['git', 'Git repository']]);
+          pkg = inputField(fields, 'Package', 'package', 'Research notes', remotePackages.map(entry => [entry.name, entry.name]));
+          url = inputField(fields, 'Repository URL', 'url', packageRepository);
+          path = inputField(fields, 'Package path', 'path', 'packages/notes');
+          detail = el('p', '', 'muted'); fields.append(detail);
+          function update() {
+            const git = source.value === 'git';
+            for (const input of [url, path]) input.hidden = input.previousElementSibling.hidden = !git;
+            pkg.hidden = pkg.previousElementSibling.hidden = git;
+            const selected = remotePackages.find(entry => git ? entry.path === path.value.trim() : entry.name === pkg.value);
+            detail.textContent = 'Simulated repository at HEAD ' + get('mock-package-head').value + '.'
+              + (selected?.requires ? ' Also installs ' + selected.requires.join(', ') + '.' : '');
+          }
+          source.onchange = pkg.onchange = path.oninput = update; update();
+        }, () => {
+          const selected = remotePackages.find(entry => source.value === 'git' ? entry.path === path.value.trim() : entry.name === pkg.value);
+          if (!selected || (source.value === 'git' && url.value.trim() !== packageRepository)) return 'Use the example repository and a listed package path.';
+          const head = get('mock-package-head').value;
+          const packages = [...(selected.requires || []).map(name => remotePackages.find(entry => entry.name === name)), selected];
+          const updates = packages.map(entry => ({ ...entry, types: entry.types.filter(name => head !== '7a932cf' || name !== 'Interview') }));
+          const obsolete = [];
+          for (const entry of updates) {
+            for (const name of entry.types) {
+              const old = entities['type:' + name];
+              if (old && (old.packageName !== entry.name || !old.source)) return 'A workspace type already uses the name ' + name + '.';
+            }
+            for (const [id, old] of Object.entries(entities)) {
+              if (old.packageName !== entry.name || !old.source || entry.types.includes(old.name)) continue;
+              if (Object.values(entities).some(entity => entity.type === old.name || entity.dependencies.some(ref => ref.entity === id))) {
+                return 'Update rejected. ' + old.name + ' is still in use and has no migration. The installed packages are unchanged.';
+              }
+              obsolete.push(id);
+            }
+          }
+          obsolete.forEach(id => { delete entities[id]; openTabs = openTabs.filter(tab => tab.entity !== id); });
+          for (const entry of updates) for (const type of entry.types) {
+            addTypeDefinition(type, entry.name, { brief: ['Intent'], content: ['Body'], children: type === 'Research note' ? ['Source note', 'File'] : ['File'] }, entry.path + ' @' + head);
+          }
+          openItem(entityModel.item('type:' + updates.at(-1).types[0]));
+        });
+      };
+
+      function updateSchemaField(id, group, oldName, next, optional, keep = false) {
+        const definition = entities[id], schema = definition.schema;
+        const instances = Object.entries(entities).filter(([, entity]) => entity.type === definition.name);
+        const versions = group === 'brief' ? 'briefVersions' : 'contentVersions';
+        if (oldName && schema.fields?.[oldName] && next !== oldName) {
+          if (next) schema.fields[next] = schema.fields[oldName];
+          if (!schema[group === 'brief' ? 'content' : 'brief'].includes(oldName)) delete schema.fields[oldName];
+        }
+        if (oldName) schema[group].splice(schema[group].indexOf(oldName), 1, ...(next ? [next] : []));
+        else schema[group].push(next);
+        schema.optional ||= {};
+        if (oldName) delete schema.optional[JSON.stringify([group, oldName])];
+        if (next && optional) schema.optional[JSON.stringify([group, next])] = true;
+        for (const [entityId, entity] of instances) {
+          if (next !== oldName) {
+            if (next) {
+              entity[group][next] = oldName ? entity[group][oldName] : undefined;
+              entity[versions][next] = oldName ? entity[versions][oldName] : entityModel.revision();
+            }
+            if (oldName) {
+              delete entity[group][oldName]; delete entity[versions][oldName];
+              if (group === 'content') {
+                for (const other of Object.values(entities)) {
+                  const matches = ref => ref.entity === entityId && ref.field === oldName;
+                  if (next) {
+                    for (const ref of [...other.dependencies, ...other.checkedDependencies].filter(matches)) ref.field = next;
+                  } else if (!keep) other.dependencies = other.dependencies.filter(ref => !matches(ref));
+                }
+              }
+            }
+            if (group === 'content') entity.version = entityModel.revision();
+          }
+        }
+        changeContent(id, { Definition: JSON.stringify(schema) });
+      }
+      function manageSchemaField(id, group, oldName) {
+        const definition = entities[id], schema = definition.schema;
+        let name, optional;
+        entityDialog((oldName ? 'Manage ' : 'Add ') + group + ' field', oldName ? 'Save field' : 'Add field', fields => {
+          name = inputField(fields, 'Field name', 'name', oldName || ''); name.required = true;
+          const label = el('label', undefined, 'command-check'); optional = el('input'); optional.type = 'checkbox';
+          optional.checked = !!schema.optional?.[JSON.stringify([group, oldName])];
+          label.append(optional, document.createTextNode('Optional')); fields.append(label);
+          if (!oldName && Object.values(entities).some(entity => entity.type === definition.name)) fields.append(el('p', 'Existing entities will need a value for this field.', 'muted'));
+          if (oldName) fields.append(propagationButton('Plan field removal', () => {
+            get('entity-dialog').close();
+            startDeletionPlan({ type: id, group, field: oldName }, definition.name + ' / ' + oldName);
+          }), propagationButton('Remove field…', () => {
+            let keep;
+            entityDialog('Remove ' + oldName + '?', 'Remove field', panel => {
+              panel.append(el('p', 'Remove this field from ' + definition.name + ' and its existing entities.'));
+              const affected = Object.values(entities).filter(entity => group === 'content' && entity.dependencies.some(ref =>
+                ref.field === oldName && entities[ref.entity]?.type === definition.name));
+              if (affected.length) {
+                panel.append(el('p', 'References in ' + affected.map(entity => entity.name).join(', ')));
+                const choice = el('label', undefined, 'command-check'); keep = el('input'); keep.type = 'checkbox';
+                choice.append(keep, document.createTextNode('Keep affected references unresolved')); panel.append(choice);
+              }
+            }, () => { updateSchemaField(id, group, oldName, null, false, keep?.checked); });
+          }));
+        }, () => {
+          const next = name.value.trim();
+          if (!next || (next !== oldName && schema[group].includes(next))) return 'Enter a unique field name.';
+          updateSchemaField(id, group, oldName, next, optional.checked);
+        });
+      }
+
+      function changeContent(id, values) {
+        const entity = entities[id];
+        const changed = Object.keys(values).filter(key => entity.content[key] !== values[key]);
+        if (!changed.length) return;
+        for (const field of changed) entity.contentVersions[field] = entityModel.revision();
+        entity.content = { ...values };
+        entity.version = entityModel.revision();
+        currentBranch().dirty = true;
+      }
+      function editField(id, group, field) {
+        const entity = entities[id];
+        let input, empty;
+        entityDialog('Edit ' + group + ' field', 'Save', fields => {
+          input = inputField(fields, field, 'text', entity[group][field] ?? '');
+          if (entities['type:' + entity.type].schema.optional?.[JSON.stringify([group, field])]) {
+            const option = el('label', undefined, 'command-check'); empty = el('input'); empty.type = 'checkbox'; empty.checked = entity[group][field] === null;
+            option.append(empty, document.createTextNode('Mark empty')); fields.append(option);
+            empty.onchange = () => { input.disabled = empty.checked; }; empty.onchange();
+          }
+          input.rows = group === 'brief' ? 3 : 8;
+        }, () => {
+          const value = empty?.checked ? null : input.value;
+          if (entity[group][field] === value) return;
+          if (group === 'content') changeContent(id, { ...entity.content, [field]: value });
+          else {
+            entity.brief[field] = value;
+            entity.briefVersions[field] = entityModel.revision();
+            currentBranch().dirty = true;
+          }
+        });
+      }
+      function addEntityComment(id) {
+        let input;
+        entityDialog('Add comment', 'Save comment', fields => {
+          input = inputField(fields, 'Comment on ' + entityModel.label(id), 'text', '');
+          input.required = true;
+        }, () => {
+          if (!input.value.trim()) return 'Enter a comment.';
+          entities[id].comments.push({ id: entityModel.revision(), text: input.value.trim() });
+          currentBranch().dirty = true;
+        });
+      }
+      function referenceName(ref) {
+        return (entities[ref.entity]?.name || ref.lastName || ref.entity) + (ref.entity.startsWith('type:') ? ' (type definition)' : '') + (ref.field ? ' / ' + ref.field : '');
+      }
+      function refVersion(ref) {
+        const target = entities[ref.entity];
+        return ref.field ? target?.contentVersions[ref.field] : target?.version;
+      }
+      function dependencyVersions(id) {
+        return entities[id].dependencies.map(ref => ({ ...ref, version: refVersion(ref) }));
+      }
+      function referenceKey(ref) { return JSON.stringify([ref.entity, ref.field || '']); }
+      function inputVersions(id) {
+        const entity = entities[id];
+        return entity && {
+          version: entity.version, brief: { ...entity.briefVersions },
+          dependencies: dependencyVersions(id).map(ref => [referenceKey(ref), ref.version]).sort()
+        };
+      }
+      function graphError(id, path = new Set()) {
+        if (path.has(id)) return 'A dependency would create a cycle.';
+        const entity = entities[id];
+        if (!entity) return 'A dependency target is missing.';
+        for (const [group, values] of [['brief', entity.brief], ['content', entity.content]]) {
+          const missing = Object.keys(values).find(field => values[field] === undefined || (values[field] === null && !entities['type:' + entity.type].schema.optional?.[JSON.stringify([group, field])]));
+          if (missing) return entity.name + ' has an unset ' + group + ' field: ' + missing + '.';
+        }
+        const next = new Set([...path, id]);
+        const whole = new Set(entity.dependencies.filter(ref => !ref.field).map(ref => ref.entity));
+        for (const ref of entity.dependencies) {
+          if (!refVersion(ref)) return 'Unresolved dependency: ' + referenceName(ref);
+          if (ref.field && whole.has(ref.entity)) return 'Choose the whole entity or one of its fields.';
+          const error = graphError(ref.entity, next);
+          if (error) return error;
+        }
+        return '';
+      }
+      function editDependencies(id) {
+        const entity = entities[id];
+        const fixed = entity.dependencies.filter(ref => !ref.field && (ref.entity === entity.parent || ref.entity === 'type:' + entity.type));
+        const optional = entity.dependencies.filter(ref => !fixed.includes(ref));
+        const choices = new Map(optional.map(ref => [referenceKey(ref), ref]));
+        for (const [other, target] of Object.entries(entities)) {
+          if (other === id || fixed.some(ref => ref.entity === other)) continue;
+          for (const field of ['', ...Object.keys(target.content)]) {
+            const ref = field ? { entity: other, field } : { entity: other };
+            choices.set(referenceKey(ref), ref);
+          }
+        }
+        const controls = [];
+        entityDialog('Edit dependencies', 'Save dependencies', fields => {
+          fixed.forEach(ref => fields.append(el('p', referenceName(ref) + ' · Required', 'muted')));
+          const available = [...choices.values()].filter(ref => {
+            if (optional.some(old => referenceKey(old) === referenceKey(ref))) return true;
+            const visited = new Set();
+            function reachesSelf(other) {
+              if (other === id) return true;
+              if (visited.has(other)) return false;
+              visited.add(other);
+              return entities[other]?.dependencies.some(edge => reachesSelf(edge.entity));
+            }
+            return !reachesSelf(ref.entity);
+          });
+          available.forEach(ref => {
+            const label = el('label', undefined, 'command-check'), input = el('input');
+            input.type = 'checkbox';
+            input.checked = optional.some(old => referenceKey(old) === referenceKey(ref));
+            label.append(input, document.createTextNode(referenceName(ref))); fields.append(label);
+            controls.push({ ref, input });
+          });
+        }, () => {
+          const previous = entity.dependencies;
+          entity.dependencies = [...fixed, ...controls.filter(row => row.input.checked).map(({ ref }) =>
+            previous.find(old => referenceKey(old) === referenceKey(ref)) || { ...ref, version: refVersion(ref) })];
+          const error = graphError(id);
+          if (error) { entity.dependencies = previous; return error; }
+          currentBranch().dirty = true;
+        });
+      }
+      get('edit-dependencies').onclick = () => editDependencies(activeTab().entity);
+      function deletionImpact(id) {
+        const removed = new Set();
+        function collect(key) { removed.add(key); entityModel.children(key).forEach(collect); }
+        collect(id);
+        const affected = Object.entries(entities).filter(([key, entity]) => !removed.has(key) && entity.dependencies.some(ref => removed.has(ref.entity)));
+        return { removed, affected };
+      }
+      function removeChild(id, keep = false) {
+        const { removed, affected } = deletionImpact(id);
+        for (const [, entity] of affected) {
+          if (keep) entity.dependencies.filter(ref => removed.has(ref.entity)).forEach(ref => { ref.lastName = entityModel.label(ref.entity); });
+          else entity.dependencies = entity.dependencies.filter(ref => !removed.has(ref.entity));
+        }
+        for (const key of removed) { delete entities[key]; refreshSessions.delete(key); policies.delete(keyFor(entityItem(key))); }
+        openTabs = openTabs.filter(tab => !removed.has(tab.entity));
+        for (const round of propagation.iterations) {
+          for (const file of round.files) {
+            if (removed.has(file.id) && !file.session.approved) file.session.removed = true;
+          }
+          if (round.files.every(file => file.session.approved || file.session.removed)) round.complete = true;
+        }
+        currentBranch().dirty = true;
+      }
+      function confirmDelete(parent, id, agent) {
+        if (entities[id]?.parent !== parent) return;
+        if (agent && entityPolicy(parent) === 'Act independently') {
+          removeChild(id); get('entity-dialog').close(); render(); return;
+        }
+        let keep;
+        entityDialog('Delete ' + entityModel.label(id) + '?', 'Delete', fields => {
+          const { removed, affected } = deletionImpact(id);
+          if (removed.size > 1) fields.append(el('p', 'Includes ' + (removed.size - 1) + ' nested children.'));
+          if (affected.length) {
+            fields.append(el('p', 'Affected references'));
+            for (const [key, entity] of affected) fields.append(el('p', entityModel.label(key) + ' → ' + entity.dependencies.filter(ref => removed.has(ref.entity)).map(referenceName).join(', ')));
+            const choice = el('label', undefined, 'command-check'); keep = el('input'); keep.type = 'checkbox';
+            choice.append(keep, document.createTextNode('Keep affected references unresolved')); fields.append(choice);
+          }
+        }, () => { removeChild(id, keep?.checked); });
+      }
+      function childDialog(parent, action, id) {
+        const creating = action === 'create';
+        let name, type;
+        entityDialog(creating ? 'Add child' : 'Manage child', creating ? 'Create child' : 'Save name', fields => {
+          name = inputField(fields, 'Name', 'name', creating ? '' : entityModel.label(id)); name.required = true;
+          if (creating) {
+            const types = entityModel.childTypes(entities[parent].type);
+            type = inputField(fields, 'Entity type', 'type', types[0], types.map(value => [value, value]));
+          } else {
+            fields.append(propagationButton('Plan deletion', () => { get('entity-dialog').close(); planDeletion(parent, id); }),
+              propagationButton('Request agent deletion', () => confirmDelete(parent, id, true)),
+              propagationButton('Delete child…', () => confirmDelete(parent, id, false)));
+          }
+        }, () => {
+          const text = name.value.trim();
+          if (!text || entityModel.children(parent).some(key => key !== id && entityModel.label(key) === text)) return 'Enter a unique child name.';
+          if (creating) entityModel.create('child-' + entityModel.revision(), text, type.value, parent);
+          else entities[id].name = text;
+          currentBranch().dirty = true;
+        });
+      }
+
       function renderDependencies(active) {
-        const entity = active.scope === 'Workspace' ? entities[active.entity] : null;
+        const entity = entities[active.entity];
+        get('edit-dependencies').hidden = active.scope !== 'Workspace';
         get('entity-version').hidden = !entity;
         get('entity-dependencies').hidden = !entity;
         if (!entity) return;
@@ -1639,7 +2166,7 @@
             link.href = '#entity-view';
             const label = document.createElement('span');
             label.className = 'dependency-label';
-            label.textContent = entityModel.label(relation.entity) + '@' + relation.version;
+            label.textContent = referenceName(relation) + ' @' + (relation.version || 'missing');
             const outdated = relation.usedVersion !== relation.currentVersion;
             const target = entityModel.label(id === 'depends-on' ? relation.entity : active.entity);
             const detail = (id === 'depends-on' ? 'Generated from ' : 'Uses ') + target
@@ -1659,7 +2186,7 @@
             }
             link.addEventListener('click', event => {
               event.preventDefault();
-              openItem({ entity: relation.entity, scope: 'Workspace', kind: 'Entity', field: '' });
+              if (entities[relation.entity]) openItem(entityModel.item(relation.entity, id === 'depends-on' ? relation.field : ''));
               focusActiveTab();
             });
             li.append(link);
@@ -1668,10 +2195,10 @@
         }
 
         showRelations('depends-on', entity.dependencies.map(dependency => ({
-          entity: dependency.entity,
+          ...dependency,
           version: dependency.version,
           usedVersion: dependency.version,
-          currentVersion: entities[dependency.entity].version
+          currentVersion: refVersion(dependency) || 'missing'
         })));
         // Reverse the same stored references so both lists always agree.
         showRelations('used-by', Object.entries(entities).flatMap(([name, dependent]) =>
@@ -1679,13 +2206,20 @@
             entity: name,
             version: dependent.version,
             usedVersion: dependency.version,
-            currentVersion: entity.version
+            currentVersion: refVersion(dependency)
           }))
         ));
       }
 
       // Refresh sessions and entity edits belong to the selected branch.
       const initialEntities = structuredClone(entities);
+      let projectFiles = null;
+      if (projectCheckout !== defaultBranchName) {
+        projectFiles = structuredClone(initialEntities);
+        const signIn = projectFiles['sign-in-route'];
+        signIn.content.Body = 'export function afterSignIn(returnTo: string | null) {\n  return returnTo?.startsWith("/schedule/") ? returnTo : "/schedule";\n}';
+        signIn.version = signIn.contentVersions.Body = entityModel.revision();
+      }
       const refreshBranches = new Map();
       let refreshBranchId = null;
       let refreshSessions = new Map();
@@ -1694,24 +2228,29 @@
         if (refreshBranchId === currentBranchId) return;
         if (refreshBranchId) refreshBranches.set(refreshBranchId, { entities: structuredClone(entities), sessions: refreshSessions, propagation });
         const saved = refreshBranches.get(currentBranchId);
+        for (const id of Object.keys(entities)) delete entities[id];
         Object.assign(entities, structuredClone(saved?.entities || initialEntities));
         refreshSessions = saved?.sessions || new Map();
         propagation = saved?.propagation || { iterations: [], selected: -1, running: false };
         refreshBranchId = currentBranchId;
       }
       function isOutdated(id) {
-        return entities[id].dependencies.some(dependency => dependency.version !== entities[dependency.entity].version);
+        const entity = entities[id];
+        return !!entity.comments.length || JSON.stringify(entity.briefVersions) !== JSON.stringify(entity.checkedBrief)
+          || !dependenciesMatch(id, entity.checkedDependencies);
       }
-      const entityItem = id => ({ entity: id, scope: 'Workspace', kind: 'Entity', field: '' });
-      const dependencyVersions = id => entities[id].dependencies.map(dependency => ({ entity: dependency.entity, version: entities[dependency.entity].version }));
-      const dependenciesMatch = (id, versions) => JSON.stringify(dependencyVersions(id)) === JSON.stringify(versions);
+      const entityItem = entityModel.item;
+      function dependenciesMatch(id, versions) {
+        const keys = refs => refs.map(ref => JSON.stringify([referenceKey(ref), ref.version])).sort();
+        return !!entities[id] && JSON.stringify(keys(dependencyVersions(id))) === JSON.stringify(keys(versions));
+      }
       const unfinishedRefresh = id => refreshSessions.has(id) && !refreshSessions.get(id).approved;
       function freshForPropagation(id, visiting = new Set()) {
-        if (visiting.has(id) || isOutdated(id) || unfinishedRefresh(id)) return false;
+        if (!entities[id] || visiting.has(id) || isOutdated(id) || unfinishedRefresh(id)) return false;
         return entities[id].dependencies.every(dependency => freshForPropagation(dependency.entity, new Set([...visiting, id])));
       }
       function eligibleFiles() {
-        return Object.keys(entities).filter(id => isOutdated(id) && !unfinishedRefresh(id)
+        return Object.keys(entities).filter(id => !id.startsWith('type:') && !graphError(id) && isOutdated(id) && !unfinishedRefresh(id)
           && entities[id].dependencies.every(dependency => freshForPropagation(dependency.entity)));
       }
       function pendingPropagationFiles() {
@@ -1719,40 +2258,112 @@
         return currentBranch() && (!last || last.complete) ? eligibleFiles() : [];
       }
       function entityPolicy(id) {
-        const parent = entityModel.parentOf(id)?.parent;
+        const parent = entities[id]?.parent;
         return policies.get(keyFor(entityItem(id))) || (parent ? entityPolicy(parent) : 'Ask first');
       }
       function newRefreshSession(id, manual, propagation = false) {
-        const session = { entity: id, manual, propagation, before: structuredClone(entities[id].content),
-          iterations: [], messages: [], selected: 0, draft: '', response: 'ready', approved: false,
-          revision: refreshSessions.get(id)?.revision || 0 };
+        const session = { entity: id, name: entityModel.label(id), manual, propagation, before: structuredClone(entities[id].content),
+          iterations: [], messages: [], selected: 0, draft: '', response: 'ready', approved: false };
         refreshSessions.set(id, session);
         return session;
       }
+      function refreshConflict(session) {
+        const last = session.iterations.at(-1), entity = entities[session.entity];
+        return !!entity && !!last && !session.approved && entity.version !== last.diskVersion
+          && JSON.stringify(last.content) !== JSON.stringify(entity.content);
+      }
+      function resolveConflict(session) {
+        const entity = entities[session.entity], last = session.iterations.at(-1);
+        const diskVersion = entity.version;
+        let mode;
+        const inputs = {};
+        entityDialog('Resolve refresh conflict', 'Use selected version', fields => {
+          fields.append(el('p', entity.name + ' changed after the agent read it.'));
+          mode = inputField(fields, 'Resolution', 'resolution', 'disk', [
+            ['disk', 'Keep disk version'], ['refresh', 'Accept refresh version'], ['merge', 'Merge versions']
+          ]);
+          for (const field of Object.keys(last.content)) {
+            const comparison = el('div', undefined, 'conflict-versions');
+            for (const [label, value] of [['Disk', entity.content[field]], ['Refresh', last.content[field]]]) {
+              const panel = el('div'); panel.append(el('strong', label), el('pre', value)); comparison.append(panel);
+            }
+            fields.append(comparison);
+            inputs[field] = inputField(fields, 'Merged ' + field, 'merge-' + field, last.content[field]);
+          }
+          const verification = el('p', '', 'muted'); verification.setAttribute('role', 'status');
+          const assist = propagationButton('Suggest merge', () => {
+            for (const [field, input] of Object.entries(inputs)) {
+              const disk = entity.content[field], proposed = last.content[field], base = last.diskContent[field];
+              input.value = disk === base ? proposed : proposed === base || proposed === disk ? disk
+                : [...new Set([...disk.split('\n'), ...proposed.split('\n')])].join('\n');
+            }
+            verification.textContent = 'Simulated merge suggestion. Review the merged fields.';
+          });
+          const verify = propagationButton('Run Verify agent', () => {
+            verification.textContent = Object.values(inputs).some(input => !input.value.trim())
+              ? 'Verify found an empty merged field. Review it against the brief.'
+              : 'Simulated Verify review completed. Check the merged content against the brief and feedback.';
+          });
+          fields.append(assist, verify, verification);
+          mode.onchange = () => {
+            for (const input of Object.values(inputs)) {
+              input.hidden = input.previousElementSibling.hidden = mode.value !== 'merge';
+            }
+            [assist, verify, verification].forEach(control => { control.hidden = mode.value !== 'merge'; });
+          };
+          mode.onchange();
+        }, () => {
+          if (entity.version !== diskVersion) return 'The disk version changed again. Reopen the conflict to compare it.';
+          last.content = mode.value === 'disk' ? { ...entity.content } : mode.value === 'refresh' ? last.content
+            : Object.fromEntries(Object.entries(inputs).map(([field, input]) => [field, input.value]));
+          last.diskVersion = diskVersion;
+          if (session.propagation) approvePropagationFile(propagation.iterations.find(round => round.files.some(file => file.session === session)), session);
+          else finishRefresh(session);
+        });
+      }
       function finishRefresh(session) {
-        const dependencies = session.iterations.at(-1).dependencies;
-        if (JSON.stringify(entities[session.entity].dependencies) !== JSON.stringify(dependencies)) currentBranch().dirty = true;
-        entities[session.entity].dependencies = structuredClone(dependencies);
+        if (session.approved) return true;
+        const entity = entities[session.entity], last = session.iterations.at(-1);
+        if (!entity || !last || last.state !== 'ready' || refreshConflict(session)) return false;
+        changeContent(session.entity, last.content);
+        entity.checkedBrief = { ...last.briefVersions };
+        entity.checkedDependencies = structuredClone(last.dependencies);
+        for (const ref of entity.dependencies) {
+          const used = last.dependencies.find(other => referenceKey(other) === referenceKey(ref));
+          if (used) ref.version = used.version;
+        }
+        entity.comments = entity.comments.filter(comment => !last.comments.some(used => used.id === comment.id));
+        currentBranch().dirty = true;
         session.approved = true;
+        return true;
       }
       function roundReady(round) {
-        return round.files.every(file => file.session.iterations.at(-1).state === 'ready');
+        return round.files.every(file => file.session.removed || file.session.iterations.at(-1).state === 'ready');
+      }
+      function approvePropagationFile(round, session) {
+        if (!round || !roundReady(round)) return;
+        finishRefresh(session);
+        round.complete = round.files.every(file => file.session.approved || file.session.removed);
       }
       function finishRound(round) {
         round.files.forEach(file => finishRefresh(file.session));
-        round.complete = true;
+        round.complete = round.files.every(file => file.session.approved || file.session.removed);
       }
       function advancePropagation() {
         while (propagation.running) {
           const previous = propagation.iterations.at(-1);
-          if (previous && !previous.complete) return;
+          if (previous && !previous.complete) {
+            if (!roundReady(previous) || previous.files.some(file => file.policy === 'Ask first' && !file.session.removed)) return;
+            finishRound(previous);
+            if (!previous.complete) return;
+          }
           const ready = eligibleFiles();
           if (!ready.length) {
-            propagation.running = Object.keys(entities).some(isOutdated);
+            propagation.running = false;
+            const blocked = Object.keys(entities).find(id => isOutdated(id));
+            propagation.error = blocked ? entityModel.label(blocked) + ' is waiting: ' + (graphError(blocked) || 'complete the pending refresh.') : '';
             return;
           }
-          propagation.error = entityGraphError();
-          if (propagation.error) { propagation.running = false; return; }
           const files = ready.map(id => {
             const session = newRefreshSession(id, false, true);
             addRefreshIteration(session, 'ready');
@@ -1770,29 +2381,6 @@
         button.type = 'button';
         button.addEventListener('click', action);
         return button;
-      }
-      function entityGraphError() {
-        const edges = new Map(Object.entries(entities).map(([id, entity]) => [id, entity.dependencies.map(dependency => dependency.entity)]));
-        for (const [id, entity] of Object.entries(entities)) {
-          for (const dependency of entity.dependencies) {
-            if (!entities[dependency.entity] || (dependency.field && !(dependency.field in entities[dependency.entity].content))) return 'A dependency reference is invalid.';
-          }
-          for (const children of Object.values(entity.children)) {
-            for (const child of typeof children === 'string' ? [children] : Object.values(children)) {
-              if (!entities[child]) return 'A child reference is invalid.';
-              edges.get(child).push(id);
-            }
-          }
-        }
-        const done = new Set(), visiting = new Set();
-        function visit(id) {
-          if (visiting.has(id)) return false;
-          if (done.has(id)) return true;
-          visiting.add(id);
-          if (!edges.get(id).every(visit)) return false;
-          visiting.delete(id); done.add(id); return true;
-        }
-        return [...edges.keys()].every(visit) ? '' : 'The entity graph contains a cycle.';
       }
       function showPlanError(message) {
         activeTab().record.error = message;
@@ -1842,26 +2430,21 @@
         const item = iterations[iterationIndex];
         if (activeTab()?.page !== 'plan' || !currentBranch() || !isLatestIteration() || approved || responseState !== 'ready'
           || !item.scope.trim() || !item.files.length || item.scopeDraft.trim() !== item.scope || get('message').value.trim() || attachedCommentIds.length) return;
-        const graphError = entityGraphError();
-        if (graphError) { showPlanError(graphError); return; }
-        const staleFile = item.files.find(file => !entities[file.entity] || entities[file.entity].version !== file.baseVersion);
-        if (staleFile) {
-          showPlanError(staleFile.path + ' changed after this proposal was prepared. Start a new plan using the current version.');
+        const liveFiles = item.deletion ? deletionFiles(item.deletion) : item.files;
+        const inputs = Object.fromEntries(liveFiles.map(file => [file.entity, inputVersions(file.entity)]));
+        if (JSON.stringify(inputs) !== JSON.stringify(item.inputs) || (item.deletion && JSON.stringify(liveFiles) !== JSON.stringify(item.files))) {
+          saveIteration();
+          iterations.push(newIteration('ready', { scope: item.scope, summary: item.summary, guidance: [...item.guidance],
+            deletion: item.deletion, files: item.files, messageStatus: 'Workspace inputs changed. Review the updated proposal.' }));
+          showIteration(iterations.length - 1, false);
           return;
         }
-        if (item.files.some(file => unfinishedRefresh(file.entity))) {
-          showPlanError('Finish existing refreshes before applying this plan.'); return;
-        }
         showPlanError('');
-        item.files.forEach(file => {
-          const entity = entities[file.entity];
-          if (entity.content['Field 1'] !== file.content) {
-            entity.content['Field 1'] = file.content;
-            entity.version += '-plan-' + (iterationIndex + 1);
-          }
-        });
-        // All planned files are applied before recording their current inputs.
-        item.files.forEach(file => { entities[file.entity].dependencies = dependencyVersions(file.entity); });
+        if (typeof item.deletion === 'object') {
+          const { type, group, field } = item.deletion;
+          updateSchemaField(type, group, field, null, false);
+        } else if (item.deletion) removeChild(item.deletion);
+        else item.files.forEach(file => changeContent(file.entity, { ...entities[file.entity].content, [file.field]: file.content }));
         currentBranch().dirty = true;
         item.approved = true;
         approved = true;
@@ -1882,7 +2465,7 @@
           if (before[field] === content) return;
           changes++;
           const section = el('section', undefined, 'diff-field');
-          section.append(el('h3', field === 'Field 1' ? 'Content' : field));
+          section.append(el('h3', field === 'Body' ? 'Content' : field));
           [['removed', '−', before[field] || '(Empty)'], ['added', '+', content || '(Empty)']].forEach(([kind, sign, text]) => {
             const line = el('div', undefined, 'diff-line diff-' + kind);
             line.setAttribute('aria-label', kind === 'removed' ? 'Removed content' : 'Added content');
@@ -1903,7 +2486,9 @@
         const round = propagation.iterations[propagation.selected];
         const files = round?.files || pendingPropagationFiles().map(id => ({ id }));
         const review = round && !round.complete && roundReady(round);
+        const hasEdits = round?.files.some(file => JSON.stringify(file.session.before) !== JSON.stringify(file.session.iterations.at(-1).content));
         get('approve-propagation').hidden = !review;
+        get('approve-propagation').textContent = hasEdits ? 'Approve all changes' : 'Approve iteration';
         get('propagation-status').textContent = round?.complete ? 'Completed' : review ? 'Review the refresh results and approve this iteration.' : round ? 'A refresh needs attention.' : files.length ? 'Ready to refresh' : 'No files ready.';
         get('propagation-current-title').textContent = files.length ? 'Iteration ' + (propagation.selected + 1) : 'Files';
         get('propagation-latest').hidden = !round || (round === current && !pendingPropagationFiles().length);
@@ -1913,7 +2498,11 @@
           const row = el('div', undefined, 'propagation-file-heading');
           article.append(row);
           if (round) {
-            row.append(el('small', file.policy), el('small', refreshResultLabel(file.session)));
+            row.append(el('small', file.policy), el('small', file.session.approved ? 'Approved' : refreshResultLabel(file.session)));
+            if (review && hasEdits && !file.session.approved && !file.session.removed) row.append(propagationButton(refreshConflict(file.session) ? 'Resolve conflict' : 'Approve entity', () => {
+              if (refreshConflict(file.session)) resolveConflict(file.session);
+              else { approvePropagationFile(round, file.session); render(); }
+            }));
             article.append(el('p', file.session.messages.at(-1).text, 'refresh-summary'));
           } else {
             const policy = el('select'); policy.setAttribute('aria-label', 'Agent autonomy for ' + entityModel.label(file.id));
@@ -1933,7 +2522,7 @@
           toggle.className = 'propagation-content-toggle';
           toggle.setAttribute('aria-controls', content.id);
           const chevron = el('span'); chevron.setAttribute('aria-hidden', 'true');
-          toggle.append(chevron, el('span', entityModel.label(file.id)));
+          toggle.append(chevron, el('span', file.session?.name || entityModel.label(file.id)));
           function updatePreview() {
             const expanded = !!propagationContentExpanded.get(previewKey);
             content.hidden = !expanded;
@@ -1954,6 +2543,8 @@
         if (!round || round.complete || !roundReady(round)) return;
         finishRound(round);
         render();
+        const blocked = round.files.find(file => refreshConflict(file.session));
+        if (blocked) resolveConflict(blocked.session);
       });
       get('propagation-latest').addEventListener('click', () => {
         propagation.selected = pendingPropagationFiles().length ? propagation.iterations.length : propagation.iterations.length - 1;
@@ -1972,61 +2563,70 @@
         get('entity-freshness').hidden = !known;
         if (!known) return;
         const outdated = isOutdated(active.entity);
-        get('freshness-status').textContent = outdated ? 'Outdated' : 'Fresh';
-        get('freshness-status').classList.toggle('outdated', outdated);
+        const entity = entities[active.entity], invalid = graphError(active.entity);
+        get('freshness-status').textContent = invalid ? 'Invalid' : outdated ? 'Outdated' : 'Fresh';
+        get('freshness-status').classList.toggle('outdated', !!invalid || outdated);
         const session = refreshSessions.get(active.entity);
         const unfinished = session && !session.approved;
-        get('freshness-detail').textContent = unfinished ? 'Open the conversation to review changes or continue with the agent.' : outdated ? 'A dependency has changed since the last refresh.' : 'Up to date. Start a chat to edit this entity with the agent.';
+        get('start-refresh').disabled = !!invalid;
+        get('freshness-detail').textContent = invalid || (unfinished ? 'Open the conversation to review changes or continue with the agent.' : entity.comments.length ? 'Unaddressed comments need a refresh.' : JSON.stringify(entity.briefVersions) !== JSON.stringify(entity.checkedBrief) ? 'The brief has changed since the last refresh.' : outdated ? 'Dependencies changed since the last refresh.' : 'Up to date. Start a chat to edit this entity with the agent.');
         get('start-refresh').textContent = unfinished ? (session.manual ? 'Continue chat' : 'Continue refresh') : outdated ? 'Refresh' : 'Start chat';
       }
       const refreshLabels = { waiting: 'What would you like to change?', context: 'Needs context', error: 'Error', ready: 'Ready for review' };
       function refreshResultLabel(session) {
+        if (session.removed) return 'Entity deleted';
         const latest = session.iterations.at(-1);
         if (latest.state !== 'ready') return refreshLabels[latest.state];
         return JSON.stringify(session.before) === JSON.stringify(latest.content) ? 'No content change' : 'Content updated';
       }
       function onboardingIncludesExistingMembers() {
-        return /## Audience\s+(All members|Show onboarding to every workspace member)/.test(entities['entity-2'].content['Field 1']);
+        return /## Audience\s+(All members|Show onboarding to every team member)/.test((entities['setup-spec']?.content[firstContent('setup-spec')] || ''));
       }
       function simulatedRefreshContent(id) {
-        const product = entities['entity-2'].content['Field 1'];
-        const design = entities['entity-7'].content['Field 1'];
-        if (id === 'entity-8') return 'export const onboarding = {\n  audience: "' + (onboardingIncludesExistingMembers() ? 'all-members' : 'new-members')
-          + '",\n  allowSkip: ' + /skip action|Allow members to skip/.test(design + product)
-          + ',\n  showProgress: ' + /Show progress/.test(design) + ',\n};';
-        if (id === 'entity-10') return '# Onboarding copy\n\nTitle: Welcome to your workspace\nPrimary action: Continue'
-          + (/skip action|Allow members to skip/.test(design + product) ? '\nSecondary action: Skip for now' : '')
-          + (/Show progress/.test(design) ? '\nProgress: Step {current} of {total}' : '');
-        if (id === 'entity-9') return onboardingIncludesExistingMembers() ? 'Show onboarding to existing members.' : 'Preserve existing items.';
-        if (id === 'entity-7') return '# Onboarding flow\n\nWelcome ' + (onboardingIncludesExistingMembers() ? 'all members' : 'new members')
+        const product = (entities['setup-spec']?.content[firstContent('setup-spec')] || '');
+        const design = (entities['welcome-screen']?.content[firstContent('welcome-screen')] || '');
+        const progress = /Show progress/.test(design);
+        if (id === 'welcome-route') {
+          const lines = ['export function WelcomeChecklist() {', '  return <section>', '    <h1>Welcome to Shiftbook</h1>'];
+          if (progress) lines.push('    <p>Step 1 of 3</p>');
+          if (/skip action|Allow members to skip/.test(design + product)) lines.push('    <a href="/schedule">Skip for now</a>');
+          return [...lines, '  </section>;', '}'].join('\n');
+        }
+        if (id === 'progress-design') return progress ? 'Show the current step and the total number of setup steps.' : 'Hide the step counter.';
+        if (id === 'progress-ui' && entities['progress-design']?.content[firstContent('progress-design')]) {
+          return 'export function ChecklistProgress({ step, total }: { step: number; total: number }) {\n'
+            + (progress ? '  return <span>Step {step} of {total}</span>;' : '  return null;') + '\n}';
+        }
+        if (id === 'setup-policy') return 'export const onboardingAudience = "' + (onboardingIncludesExistingMembers() ? 'all-members' : 'new-members') + '";';
+        if (id === 'welcome-screen') return '# Welcome checklist\n\nWelcome ' + (onboardingIncludesExistingMembers() ? 'all members' : 'new members')
           + ' and explain the setup steps.\n\nShow progress as each step is completed.\n\n'
-          + (/Allow members to skip/.test(product) ? 'Include a skip action that opens the workspace.' : 'Show the required steps before members can continue.');
-        return 'Follow the updated parent requirements. Preserve existing items.';
+          + (/Allow members to skip/.test(product) ? 'Include a skip action that opens the weekly schedule.' : 'Show the required steps before members can continue.');
+        return entities[id].content[Object.keys(entities[id].content)[0]] || '';
       }
       function addRefreshIteration(session, state, message = '') {
         const current = entities[session.entity];
         const first = session.iterations.length === 0;
         const field = Object.keys(current.content)[0];
-        const previousContent = structuredClone(current.content);
-        if (first && !session.manual) current.content[field] = simulatedRefreshContent(session.entity);
-        if (message && state !== 'error') {
-          const guidance = current.filePath?.endsWith('.tsx') ? message.split('\n').map(line => '// Guidance: ' + line).join('\n') : (session.manual ? 'Edit request: ' : 'Refresh guidance: ') + message;
-          current.content[field] = [current.content[field], guidance].filter(Boolean).join('\n');
+        const previous = session.iterations.at(-1);
+        const proposed = { ...(previous?.content || current.content) };
+        if (field && !session.manual && (first || !dependenciesMatch(session.entity, previous.dependencies))) proposed[field] = simulatedRefreshContent(session.entity);
+        const guidanceText = [message, ...current.comments.filter(comment => !previous?.comments.some(used => used.id === comment.id)).map(comment => comment.text)].filter(Boolean).join('\n');
+        if (field && guidanceText && state !== 'error') {
+          const guidance = /\.tsx?$/.test(current.name) ? guidanceText.split('\n').map(line => '// Guidance: ' + line).join('\n') : guidanceText;
+          proposed[field] = [proposed[field], guidance].filter(Boolean).join('\n');
         }
-        const reply = state === 'context' ? (session.manual ? 'I started the requested edit. Should this change also apply to existing items?' : 'I updated the content using the current context. Should existing items keep their current behavior or follow the updated requirements?') : state === 'error' ? 'I could not run the validation check because the check service was unavailable. Changes made so far are shown on the left. Retry the check, or send more context.' : JSON.stringify(session.before) === JSON.stringify(current.content)
+        const reply = state === 'context' ? (session.manual ? 'I started the requested edit. Should this change also apply to existing items?' : 'I updated the content using the current context. Should existing items keep their current behavior or follow the updated requirements?') : state === 'error' ? 'I could not run the validation check because the check service was unavailable. Changes made so far are shown on the left. Retry the check, or send more context.' : JSON.stringify(session.before) === JSON.stringify(proposed)
           ? 'The current content already meets the updated requirements. No edit was needed.'
           : 'Updated the content and validated the changes.';
         if (first && !session.manual) session.messages.push({ role: 'You', text: 'Refresh ' + entityModel.label(session.entity) + '.' });
         if (message) session.messages.push({ role: 'You', text: message });
-        session.messages.push({ role: 'Agent', text: reply });
-        session.iterations.push({ state, content: structuredClone(current.content), messages: structuredClone(session.messages), dependencies: current.dependencies.map(dependency => ({ entity: dependency.entity, version: entities[dependency.entity].version })) });
+        session.messages.push({ role: 'Refresher', text: reply });
+        session.iterations.push({ state, content: proposed, messages: structuredClone(session.messages),
+          diskVersion: previous?.diskVersion || current.version, diskContent: previous?.diskContent || { ...current.content },
+          comments: state === 'error' ? [] : structuredClone(current.comments), briefVersions: { ...current.briefVersions }, dependencies: dependencyVersions(session.entity) });
         session.selected = session.iterations.length - 1;
         session.draft = '';
         session.response = 'ready';
-        if (JSON.stringify(previousContent) !== JSON.stringify(current.content)) {
-          current.version = (session.manual ? 'edit-' : 'refresh-') + (++session.revision);
-          currentBranch().dirty = true;
-        }
       }
       function renderRefresh(active) {
         const session = active.session || refreshSessions.get(active.entity);
@@ -2036,7 +2636,7 @@
         const stale = !waiting && !dependenciesMatch(session.entity, iteration.dependencies);
         get('refresh-back').setAttribute('aria-label', session.propagation ? 'Back to files' : 'View entity');
         get('refresh-back').title = session.propagation ? 'Back to files' : 'View entity';
-        get('refresh-title').textContent = (session.propagation ? '' : session.manual ? 'Chat · ' : 'Refresh · ') + entityModel.label(active.entity);
+        get('refresh-title').textContent = (session.propagation ? '' : session.manual ? 'Chat · ' : 'Refresh · ') + session.name;
         const select = get('refresh-iteration');
         select.replaceChildren();
         session.iterations.forEach((entry, index) => {
@@ -2060,7 +2660,8 @@
         get('refresh-approval-note').textContent = !latest ? 'Viewing a previous iteration' : session.propagation
           ? (stale ? 'Dependencies changed since this refresh.' : session.approved ? 'Iteration complete' : 'Request changes here or return to the iteration to review all results.')
           : stale ? 'Dependencies changed. The entity will remain outdated.' : session.approved ? 'Approved by you' : '';
-        get('approve-refresh').hidden = session.approved || session.propagation;
+        get('approve-refresh').hidden = session.approved || session.propagation || !entities[session.entity];
+        get('approve-refresh').textContent = refreshConflict(session) ? 'Resolve conflict' : 'Approve';
         get('approve-refresh').disabled = !latest || iteration.state !== 'ready';
         get('refresh-messages').replaceChildren();
         iteration.messages.forEach(message => {
@@ -2073,7 +2674,7 @@
           article.append(author, text);
           get('refresh-messages').append(article);
         });
-        const readOnly = !latest || session.approved;
+        const readOnly = !latest || session.approved || session.removed || !entities[session.entity];
         get('refresh-message').value = latest ? session.draft : '';
         get('refresh-message').disabled = readOnly;
         get('refresh-response').value = session.response;
@@ -2101,7 +2702,7 @@
           session = newRefreshSession(active.entity, !isOutdated(active.entity));
           if (session.manual) {
             session.selected = -1;
-            session.messages.push({ role: 'Agent', text: 'What would you like to change in this entity?' });
+            session.messages.push({ role: 'Refresher', text: 'What would you like to change in this entity?' });
           } else addRefreshIteration(session, 'context');
         }
         openItem({ ...active, field: '', page: 'refresh:' + active.entity, refresh: true });
@@ -2146,6 +2747,7 @@
         const session = activeRefresh();
         const latest = session.iterations.at(-1);
         if (session.propagation || session.approved || session.selected !== session.iterations.length - 1 || latest?.state !== 'ready') return;
+        if (refreshConflict(session)) { resolveConflict(session); return; }
         finishRefresh(session);
         render();
         get('refresh-back').focus();
@@ -2251,12 +2853,16 @@
         renderReview();
         if (!isEntity) return;
         get('entity-title').textContent = entityLabel(active);
-        get('entity-kind').textContent = active.scope === 'Workspace' ? entities[active.entity]?.type : active.kind;
-        get('field-label').textContent = (active.field || active.kind) + ' view';
+        get('entity-kind').textContent = entities[active.entity]?.type || active.kind;
         get('context-title').textContent = entityLabel(active);
-        get('autonomy').value = policies.get(activeKey) || (entities[active.entity] ? entityPolicy(active.entity) : 'Ask first');
+        const parent = entities[active.entity]?.parent;
+        const select = get('autonomy');
+        select.replaceChildren(new Option('Ask first'), new Option('Act independently'));
+        if (parent) select.prepend(new Option('Inherit · ' + entityPolicy(parent), 'inherit'));
+        select.value = policies.get(keyFor(entityItem(active.entity))) || (parent ? 'inherit' : 'Ask first');
         renderFreshness(active);
-        entityModel.renderView(active);
+        entityModel.renderView(active, { open: openItem, edit: (group, field) => editField(active.entity, group, field),
+          child: (action, id) => childDialog(active.entity, action, id), schemaField: (group, field) => manageSchemaField(active.entity, group, field), comment: () => addEntityComment(active.entity) });
         renderDependencies(active);
       }
 
@@ -2524,6 +3130,7 @@
           details.open = item.expandedFiles.includes(file.path);
           const heading = el('summary');
           heading.append(el('code', file.path));
+          if (file.action) heading.append(el('small', file.action));
           details.append(heading, renderFileDiff(file, item));
           details.addEventListener('toggle', () => {
             if (!details.isConnected) return;
@@ -2590,14 +3197,14 @@
         const iteration = iterations[iterationIndex];
         const scopeChanged = iteration.scopeDraft.trim() !== iteration.scope;
         get('plan-scope').value = iteration.scopeDraft;
-        get('plan-scope').disabled = !latest || approved;
+        get('plan-scope').disabled = !latest || approved || !!iteration.deletion;
         const needsAnswers = responseState !== 'ready';
         const hasPlan = responseState !== 'questions';
         const hasFeedback = scopeChanged || !!get('message').value.trim() || !!attachedCommentIds.length;
         const answersComplete = resolvedAnswers().every(Boolean);
         get('response-state').value = responseState;
         get('response-state').disabled = !latest || scopeChanged || approved;
-        get('preview-controls').hidden = activeTab()?.page !== 'plan';
+        get('preview-controls').hidden = activeTab()?.page !== 'plan' || !!iteration.deletion;
         get('history-notice').hidden = latest;
         get('history-label').textContent = 'Iteration ' + (iterationIndex + 1) + ' (Earlier version)';
         get('plan-preview').hidden = !hasPlan;
@@ -2636,7 +3243,14 @@
         event.preventDefault();
         openItem(itemFor(button));
       }));
-      get('autonomy').addEventListener('change', () => { if (activeKey) policies.set(activeKey, get('autonomy').value); });
+      get('autonomy').addEventListener('change', () => {
+        const id = activeTab()?.entity;
+        if (!entities[id]) return;
+        const key = keyFor(entityItem(id));
+        if (get('autonomy').value === 'inherit') policies.delete(key);
+        else policies.set(key, get('autonomy').value);
+        render();
+      });
       get('new-plan').addEventListener('click', beginPlan);
       get('plan-scope').addEventListener('input', () => {
         if (approved || !isLatestIteration()) return;
@@ -2651,7 +3265,7 @@
         if (approved || !isLatestIteration() || iterations[iterationIndex].scopeDraft.trim() !== iterations[iterationIndex].scope) return;
         const state = get('response-state').value;
         saveIteration();
-        iterations.push(newIteration(state, { scope: iterations[iterationIndex].scope, scopeDraft: iterations[iterationIndex].scopeDraft, summary: iterations[iterationIndex].summary, files: structuredClone(iterations[iterationIndex].files), guidance: [...iterations[iterationIndex].guidance], comments: structuredClone(iterations[iterationIndex].comments) }));
+        iterations.push(newIteration(state, { scope: iterations[iterationIndex].scope, scopeDraft: iterations[iterationIndex].scopeDraft, summary: iterations[iterationIndex].summary, files: structuredClone(iterations[iterationIndex].files), guidance: [...iterations[iterationIndex].guidance], deletion: iterations[iterationIndex].deletion }));
         showIteration(iterations.length - 1, false);
       });
       document.querySelectorAll('[name^="answer-"]').forEach(input => input.addEventListener('change', () => {
@@ -2742,11 +3356,11 @@
         if (previous.replyMessage) guidance.push(previous.replyMessage);
         previous.replyComments.forEach(comment => guidance.push(commentTargetLabel(comment.anchor.target, comment.anchor.side) + ' · “' + comment.anchor.quote + '”: ' + comment.text));
         iterations.push(newIteration(hasAnswers ? 'ready' : scopeChanged ? 'draft' : responseState, {
-          scope,
+          scope, deletion: previous.deletion,
           summary: hasAnswers ? 'Onboarding audience: ' + audience + '\nCompletion: ' + completion : previous.summary,
-          files: hasAnswers ? scopedFiles.map(file => ({ ...file, content: file.path.startsWith('docs/product/')
-            ? '# Onboarding\n\n## Audience\n' + audience + '\n\n## Completion\n' + completion
-            : '# Onboarding flow\n\nWelcome the member and explain the setup steps.\n\nShow progress as each step is completed.\n\n' + (answers[1] === 'custom' ? 'Completion guidance: ' + completion : answers[1] === 'a' ? 'Include a skip action that opens the workspace.' : 'Show the required steps before members can continue.')
+          files: hasAnswers ? scopedFiles.map(file => ({ ...file, content: file.entity === 'setup-spec'
+            ? '# Member onboarding\n\n## Audience\n' + audience + '\n\n## Completion\n' + completion
+            : '# Welcome checklist\n\nWelcome the member and explain the setup steps.\n\nShow progress as each step is completed.\n\n' + (answers[1] === 'custom' ? 'Completion guidance: ' + completion : answers[1] === 'a' ? 'Include a skip action that opens the weekly schedule.' : 'Show the required steps before members can continue.')
           })) : structuredClone(scopedFiles),
           guidance: [...new Set(guidance)],
           answers: hasAnswers ? ['', ''] : [...answers],
@@ -2760,7 +3374,64 @@
       document.addEventListener('scroll', hideDependencyTooltip, true);
       window.addEventListener('resize', hideDependencyTooltip);
       document.addEventListener('keydown', event => { if (event.key === 'Escape') hideDependencyTooltip(); });
-      render();
+      // IndexedDB preserves the shared plan and refresh objects used by tabs and history.
+      let sessionStore;
+      const scenario = 'shiftbook:' + (new URLSearchParams(location.search).get('checkout') || 'default');
+      function saveSession() {
+        if (!sessionStore) return;
+        saveBranchContext();
+        if (refreshBranchId) refreshBranches.set(refreshBranchId, { entities: structuredClone(entities), sessions: refreshSessions, propagation });
+        const saved = { currentBranchId, selectedGitBranchId, defaultBranchName, projectCheckout, projectFiles,
+          branches, gitBranches, gitHistory, refreshBranches, mergeNumber, revision: entityModel.sequence };
+        const tx = sessionStore.transaction('workspaces', 'readwrite');
+        tx.objectStore('workspaces').put(saved, scenario);
+        tx.commit?.();
+      }
+      get('reset-demo').onclick = () => {
+        if (!window.confirm('Reset this demo and discard its saved workspace changes?')) return;
+        if (!sessionStore) { location.reload(); return; }
+        const tx = sessionStore.transaction('workspaces', 'readwrite');
+        sessionStore = null;
+        tx.objectStore('workspaces').delete(scenario);
+        tx.oncomplete = () => location.reload();
+      };
+      function restoreSession(saved) {
+        branches.splice(0, branches.length, ...saved.branches);
+        gitBranches.clear(); saved.gitBranches.forEach(name => gitBranches.add(name));
+        for (const [map, restored] of [[gitHistory, saved.gitHistory], [refreshBranches, saved.refreshBranches]]) {
+          map.clear(); restored.forEach((value, key) => map.set(key, value));
+        }
+        ({ currentBranchId, selectedGitBranchId, defaultBranchName, projectCheckout, projectFiles, mergeNumber } = saved);
+        entityModel.restoreSequence(saved.revision);
+        refreshBranchId = null;
+        syncRefreshBranch();
+        const context = currentBranch()?.context;
+        if (context) {
+          ({ openTabs, activeKey, plans, iterations, iterationIndex, policies } = context);
+          showIteration(iterationIndex, false);
+        } else { openTabs = []; activeKey = null; }
+      }
+      function startWorkspace() {
+        iterations = [newIteration('draft')];
+        function ready(saved) {
+          if (saved) restoreSession(saved);
+          if (!currentBranchId) setActivity('vc');
+          render();
+        }
+        if (!window.indexedDB) { ready(); return; }
+        const request = indexedDB.open('speca-workspace-mockup', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('workspaces');
+        request.onerror = () => ready();
+        request.onsuccess = () => {
+          sessionStore = request.result;
+          const read = sessionStore.transaction('workspaces').objectStore('workspaces').get(scenario);
+          read.onsuccess = () => ready(read.result);
+          read.onerror = () => ready();
+        };
+      }
+      for (const event of ['click', 'input', 'change', 'submit']) document.addEventListener(event, () => queueMicrotask(saveSession));
+      window.addEventListener('pagehide', saveSession);
+      startWorkspace();
     })();
   </script>
 </body>
