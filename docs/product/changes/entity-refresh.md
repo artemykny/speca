@@ -34,7 +34,9 @@ The agent checks the current content against its context. It can perform these t
 
 ## Approval conflicts
 
-Before applying refresh edits, Speca compares each affected file on disk with the version the agent used. If a file changed, Speca reports the conflict and pauses edits to that file until the user chooses to keep the disk version, accept the refresh version, or merge the two versions in a side-by-side editor.
+Before applying refresh edits, Speca compares each affected file on disk with the version the agent used. If a file changed, Speca reports the conflict and pauses edits to that file. The user can keep the disk version, accept the refresh version, or merge the two in a side-by-side editor. The user can merge manually or with AI assistance.
+
+After a merge, the user can run the [Verify agent](../agents/roles.md) to check the merged content.
 
 ## Result
 

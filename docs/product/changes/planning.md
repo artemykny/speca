@@ -23,7 +23,9 @@ The user can comment on selected text in the plan or in either the original or p
 
 The user can request revisions to the plan or proposed file changes. If the agent recommends expanding the scope to include a dependency, the user decides whether to include it. The agent incorporates the user's feedback, answers, and scope changes into the next plan iteration.
 
-The user can approve a ready plan when no feedback remains unsent. If any entity in the plan has a different version from the one used to prepare it, Speca blocks the entire plan. Otherwise, approval applies only the proposed file changes within the scope the user selected.
+For each entity the plan proposes to change, Speca records its version ID, its [dependencies](../entities/dependencies.md), and the version ID of each dependency.
+
+The user can approve a ready plan when no feedback remains unsent. On approval, Speca compares the current dependency lists and version IDs with those recorded for the plan. If any differ, Speca starts a new planning iteration. Otherwise, it applies the proposed edits.
 
 ## Plan history
 
