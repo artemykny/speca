@@ -17,7 +17,9 @@ Speca checks each dependency against these constraints.
 
 ## Deleting an entity or content field
 
-Deleting an entity or a content field requires user confirmation. By default, Speca removes references to the deleted entity and its content fields, or just to the deleted field when the entity remains. When confirming deletion, the user can tell Speca to skip reference removal, leaving those references unresolved.
+By default, deleting an entity removes references to the entity and its content fields. Deleting a single content field removes references to that field.
+
+The user confirms a deletion proposed in a plan by approving the plan. Outside a plan, Speca asks the user to confirm the deletion and lets them choose whether to keep the affected references unresolved.
 
 ## Freshness
 

@@ -23,6 +23,8 @@ The user can comment on selected text in the plan or in either the original or p
 
 The user can request revisions to the plan or proposed file changes. If the agent recommends expanding the scope to include a dependency, the user decides whether to include it. The agent incorporates the user's feedback, answers, and scope changes into the next plan iteration.
 
+When the agent proposes [deleting an entity or content field](../entities/dependencies.md#deleting-an-entity-or-content-field) within the selected scope, it lists every file containing a dependency reference the deletion would invalidate, including files outside that scope. For each file, the proposal shows which references Speca will remove when it applies the approved plan.
+
 For each entity the plan proposes to change, Speca records its version ID, its [dependencies](../entities/dependencies.md), and the version ID of each dependency.
 
 The user can approve a ready plan when no feedback remains unsent. On approval, Speca compares the current dependency lists and version IDs with those recorded for the plan. If any differ, Speca starts a new planning iteration. Otherwise, it applies the proposed edits.
