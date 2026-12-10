@@ -32,7 +32,11 @@ The agent checks the current content against its context. It can perform these t
   - Dependency updates.
 - Validate changes.
 
-## Approval conflicts
+## Approval
+
+Speca can block approval if the proposed edits fail validation, including when they would violate a [dependency graph constraint](../entities/dependencies.md#graph-constraints).
+
+### Approval conflicts
 
 Before applying refresh edits, Speca compares each affected file on disk with the version the agent used. If a file changed, Speca reports the conflict and pauses edits to that file. The user can keep the disk version, accept the refresh version, or merge the two in a side-by-side editor. The user can merge manually or with AI assistance.
 
@@ -55,6 +59,10 @@ The agent calls `success(summary)` only when it verifies that the entity meets a
 - **Generic error** — a description of another failure, such as being unable to check correctness because tests cannot run.
 
 Error details include any changes already made and validation left incomplete.
+
+## Retrying a refresh
+
+After a refresh fails or its [approval is blocked](#approval), the user can view the error and start a new refresh iteration. Speca retries automatically when it blocks approval for an entity set to **Act independently**.
 
 ## Dependency versions
 
