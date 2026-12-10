@@ -2,9 +2,7 @@
 
 Install a package to make all its entity types available in the workspace. You can select a package from an **entity type marketplace**, a Git repository that hosts packages, or install it directly using the Git repository URL and the path to the package within it.
 
-Speca installs the package from the commit at the remote repository’s `HEAD`. To update an installed package, install it again.
-
-If an update removes a type and Speca cannot migrate every entity of that type, it reports an error and rejects the entire update. The previous package version stays active, and Speca discards any entity migrations from that attempt.
+Speca installs the package from the commit at the remote repository’s `HEAD`. Install it again to apply updates, including [type removals](definition.md#removing-a-type).
 
 ## Package dependencies
 

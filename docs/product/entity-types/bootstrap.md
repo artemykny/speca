@@ -9,7 +9,7 @@ Agent autonomy for the workspace root defaults to **Ask first**.
 The two default types use paths relative to the repository root.
 
 - `Entity type` represents a type definition and includes all its subtypes. Speca stores these definitions in `entity_types/`.
-- `File` represents files, and its `Directory` subtype represents directories. Both apply throughout the repository tree, excluding `entity_types/` and its contents.
+- `File` represents files, and its `Directory` subtype represents directories. Both apply throughout the repository tree except for the root `brief.md` file and the `entity_types/` subtree.
 
 ## Example repository
 

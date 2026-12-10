@@ -17,6 +17,10 @@ Renaming a field preserves its value on each entity and any incoming references 
 
 Speca asks for confirmation only when removing a selection option would make an entity invalid. Entities that used the option still display their saved value, with an error explaining that the option is no longer available.
 
+## Removing a type
+
+Before deleting a local type definition or applying a package update that removes a type, Speca migrates every entity of that type. If it cannot migrate them all, Speca reports an error and rolls back the entire deletion or update, including any migrations already made.
+
 ## Examples
 
 ### Feature entity type
