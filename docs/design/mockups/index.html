@@ -732,27 +732,42 @@
           li.append(el('small', name), group); return li;
         }));
       }
-      function fieldPreview(value) {
-        if (value !== '') return el('p', value === undefined ? 'Unset' : value ?? 'Empty', value ? 'entity-text' : 'muted');
+      function fieldSkeleton(label) {
         const placeholder = el('div', undefined, 'field-skeleton');
         placeholder.setAttribute('role', 'img');
-        placeholder.setAttribute('aria-label', 'Empty field');
+        placeholder.setAttribute('aria-label', label);
         return placeholder;
       }
-      function renderContent(target, values, activeField, onEdit) {
+      function fieldPreview(value) {
+        if (value === '') return fieldSkeleton('Empty field');
+        return el('p', value === undefined ? 'Unset' : value ?? 'Empty', value ? 'entity-text' : 'muted');
+      }
+      function usesContentSkeleton(entity) {
+        for (let node = entity; node; node = entities[node.parent]) {
+          if (node.type === 'Codebase' || node.type === 'Design library') return true;
+        }
+        return false;
+      }
+      function renderContent(target, values, activeField, onEdit, showSkeleton = false) {
+        const fields = Object.entries(values);
+        if (!fields.length && !showSkeleton) return;
         const section = el('section', undefined, 'entity-section');
         section.append(el('h2', 'Content'));
+        if (!fields.length) section.append(fieldSkeleton('Empty content'));
         let selected;
-        for (const [field, value] of Object.entries(values)) {
+        for (const [field, value] of fields) {
           const row = el('div', undefined, 'entity-field');
           const heading = el('div', undefined, 'section-actions');
           heading.append(el('h3', field));
           if (onEdit) heading.append(button('Edit', () => onEdit('content', field)));
-          row.append(heading, fieldPreview(value));
+          const preview = showSkeleton && field === 'Body' && value
+            ? fieldSkeleton('Body content placeholder')
+            : fieldPreview(value);
+          row.append(heading, preview);
           section.append(row);
           if (field === activeField) selected = row;
         }
-        if (Object.keys(values).length) target.append(section);
+        target.append(section);
         return selected;
       }
       function renderView(active, actions) {
@@ -792,7 +807,7 @@
           heading.append(el('h3', field), button('Edit', () => actions.edit('brief', field)));
           brief.append(heading, fieldPreview(value));
         }
-        const selected = renderContent(target, entity.content, active.field, actions.edit);
+        const selected = renderContent(target, entity.content, active.field, actions.edit, usesContentSkeleton(entity));
         const childSection = section('Children', button('Add child', () => actions.child('create')));
         for (const child of children(id)) {
           const row = el('div', undefined, 'child-row');
