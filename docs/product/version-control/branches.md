@@ -23,7 +23,9 @@ Creating a branch uses the Git branch name entered by the user and creates its w
 
 Selecting an inactive Git branch shows its history. The branch stays inactive until the user activates it.
 
-Activating a branch creates its worktree and opens its context. If the user activates the non-default branch checked out in the project directory, Speca first checks out the default branch there. It moves any uncommitted changes from the original checkout into the activated branch’s new worktree.
+Activating a branch creates its worktree and opens its context.
+
+Suppose `main` is the default branch and `feature` is checked out in the project directory. When you activate `main` or `feature`, Speca first checks out `main` in the project directory. When you activate `feature`, Speca opens it in a separate worktree and moves any uncommitted changes from the original checkout into that worktree.
 
 When a Git branch already has a Speca worktree, opening it returns to that context instead of creating another worktree.
 
@@ -39,6 +41,6 @@ If merging fails, keep the source worktree. If worktree removal fails after a su
 
 Only branches other than the default branch can be closed or deleted. Closing a branch removes its worktree and makes it inactive. Its Git branch remains available for later activation.
 
-Closing or deleting the current branch switches to another active branch.
+Before closing or deleting the current branch, Speca switches to the default branch.
 
 Uncommitted work is kept by default. Removing a worktree with uncommitted changes requires explicit confirmation to discard those changes.
