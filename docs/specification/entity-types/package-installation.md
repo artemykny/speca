@@ -17,7 +17,8 @@
 
 **Then**
 
-- Both types are available. The workspace package configuration is in `.speca/`.
+- The workspace includes both `Feature` and `Spec`.
+- `.speca/` contains the configuration for `Product`.
 
 **When** the user reinstalls `Product` after a new commit at `HEAD` adds `Milestone`
 
@@ -30,6 +31,7 @@
 **Given**
 
 - The marketplace offers `Product`, which uses `Writing`. `Writing` in turn uses `Text`.
+- None of the three packages is installed.
 
 **When** the user selects `Product` for installation
 
@@ -37,6 +39,6 @@
 
 | Package locations | Expected result |
 | --- | --- |
-| All three in the marketplace repository | Speca installs `Product`, `Writing`, and `Text`. |
-| `Writing` in another repository | Speca cannot install `Product`. |
-| Only `Text` in another repository | The indirect dependency prevents installation. |
+| All three in the marketplace repository | `Product`, `Writing`, and `Text` are installed. |
+| `Writing` in another repository | `Product` is not installed. |
+| Only `Text` in another repository | `Product` is not installed. |

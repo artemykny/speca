@@ -17,11 +17,13 @@
 
 **Then**
 
+- `features` no longer lists `login` as a child.
+
 | Parent autonomy | User choice | Expected result |
 | --- | --- | --- |
 | **Ask first** | Confirm with the default handling | Both references are removed. |
 | **Ask first** | Confirm and keep references | Both references remain unresolved, leaving their owners invalid. |
-| **Act independently** | No prompt | Speca removes both references automatically. |
+| **Act independently** | None | Both references are removed without a confirmation prompt. |
 
 ### Attempt deletion from a dependent
 
@@ -33,4 +35,4 @@
 
 **Then**
 
-- The agent cannot delete `login` through the operations of `release-notes`.
+- `login` remains in the workspace.

@@ -18,13 +18,14 @@
 
 **Then**
 
-- The first iteration refreshes `checkout` and `invoice`. It excludes `receipt`.
+- The first iteration includes refreshes for `checkout` and `invoice`.
+- `receipt` waits for `checkout`.
 
 **When** the iteration completes with `receipt` ready
 
 **Then**
 
-- Speca starts the next iteration for `receipt` without another user request.
+- The next iteration starts automatically with a refresh of `receipt`.
 
 **When** the last iteration leaves every affected entity fresh and all requested comment edits complete
 
@@ -42,5 +43,7 @@
 
 **Then**
 
-- The edits to `invoice` remain pending. The worktree retains the changes to `tax.md`.
-- The agent explains the blocking problem so the user can resolve it and resume.
+- The edits to `invoice` remain pending.
+- The worktree retains the changes to `tax.md`.
+- The agent’s explanation identifies the problem blocking propagation.
+- The user can resume propagation after resolving the problem.

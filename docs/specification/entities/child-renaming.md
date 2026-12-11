@@ -17,5 +17,6 @@
 
 **Then**
 
-- The test plan’s reference opens `login-spec`.
+- The child list for `login` shows the same entity under its new name, `login-spec`.
+- The test plan’s reference still opens that child.
 - The history still includes revisions made under the old name.

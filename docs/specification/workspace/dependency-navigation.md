@@ -17,16 +17,18 @@
 
 **Then**
 
-- The reference identifies `login.limitations`. The user can compare the recorded `v2` with the current `v3`.
+- The reference identifies `login.limitations`.
+- The user can compare the recorded version `v2` with the current version `v3`.
 
 **When** the user follows the reference to `login`
 
 **Then**
 
-- `login` opens and lists `sign-in-tests` among the entities that use it.
+- `login` opens.
+- Its list of dependents includes `sign-in-tests`.
 
 **When** the user follows that entry
 
 **Then**
 
-- Speca opens `sign-in-tests`.
+- `sign-in-tests` is open again.

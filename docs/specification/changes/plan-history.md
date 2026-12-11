@@ -24,7 +24,8 @@
 
 **Then**
 
-- The user can respond to the current proposal. The comment from iteration 1 is absent.
+- The user can respond to the current proposal.
+- The comment from iteration 1 is absent.
 
 ### Review a completed plan
 

@@ -46,4 +46,4 @@
 
 **Then**
 
-- The agent calls `error(details)` with the startup failure, the edit to `tax.md`, and the unfinished rounding check.
+- `error(details)` reports the startup failure, the edit to `tax.md`, and the unfinished rounding check.

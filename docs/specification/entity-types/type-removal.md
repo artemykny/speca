@@ -16,4 +16,5 @@
 
 **Then**
 
-- Speca blocks deletion. `login` retains its type.
+- The `Feature` definition still exists.
+- `login` retains its type.

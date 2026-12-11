@@ -16,7 +16,7 @@
 
 **Then**
 
-- Speca starts a new refresh iteration for `checkout`.
+- A new refresh iteration for `checkout` is in progress.
 
 ### Approval blocked
 
@@ -27,4 +27,4 @@
 | Autonomy of `tax-spec` | Expected result |
 | --- | --- |
 | **Ask first** | The user can start another refresh after reviewing the error. |
-| **Act independently** | Speca starts another refresh automatically. |
+| **Act independently** | A new refresh iteration starts automatically. |

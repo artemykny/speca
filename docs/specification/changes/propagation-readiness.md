@@ -32,7 +32,7 @@
 | `checkout` | `tax` | Expected result for `receipt` |
 | --- | --- | --- |
 | Valid and fresh | Valid and fresh | Ready |
-| Outdated | Valid and fresh | Wait for `checkout`. |
-| Invalid | Valid and fresh | Wait for `checkout` to become valid. |
-| Valid and fresh | Invalid | Wait for `tax` to become valid. |
-| Valid and fresh | Outdated | Wait for `tax` to become fresh. |
+| Outdated | Valid and fresh | Waiting for `checkout` to become fresh. |
+| Invalid | Valid and fresh | Waiting for `checkout` to become valid. |
+| Valid and fresh | Invalid | Waiting for `tax` to become valid. |
+| Valid and fresh | Outdated | Waiting for `tax` to become fresh. |

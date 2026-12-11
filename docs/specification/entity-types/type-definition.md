@@ -36,4 +36,5 @@
 **Then**
 
 - The workspace package list includes both packages.
-- An entity of the new type presents the file tree and exposes the defined operation.
+- A `Code directory` entity shows its file tree.
+- Its supported operations include the test operation.

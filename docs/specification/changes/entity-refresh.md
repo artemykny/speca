@@ -11,8 +11,9 @@
 
 **Given**
 
-- `checkout` is a valid `Feature` under `features`. Its brief and a comment request an example for local tax.
+- `checkout` is a valid `Feature` under `features`. Its brief requests a local tax example.
 - It depends on `tax-rules` and contains `tax-spec` and `legacy-spec`.
+- A comment asks the Refresher to revise the brief and dependencies of `tax-spec` and replace `legacy-spec` with `tax-tests`.
 
 **When** the Refresher starts work on `checkout`
 
@@ -26,7 +27,11 @@
 
 **Then**
 
-- The proposal can update the tax example, revise the brief and dependencies of `tax-spec`, remove `legacy-spec`, and create `tax-tests`.
+- The proposed content includes a local tax example.
+- The proposal revises the brief of `tax-spec`.
+- It updates the dependencies of `tax-spec`.
+- It lists `legacy-spec` for deletion.
+- It includes a new child, `tax-tests`.
 - The agent can validate these edits.
 
 ### Reject an invalid entity
@@ -51,5 +56,5 @@
 
 **Then**
 
-- Speca records `v5` for `tax-rules` on `checkout`.
+- The dependency list for `checkout` shows `v5` as the recorded version of `tax-rules`.
 - `checkout` is still outdated.

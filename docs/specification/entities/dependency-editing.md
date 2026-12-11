@@ -37,7 +37,8 @@
 
 **Then**
 
-- The child’s agent can open the referenced field and read the recorded version `v3`.
+- The child’s dependency list records `v3` for `login.limitations`.
+- The child’s agent can open the referenced field.
 
 **When** the child’s agent removes that reference
 

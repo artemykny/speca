@@ -16,10 +16,12 @@
 
 **Then**
 
-- Speca requires a different name.
+- Git lists no new branch.
+- The user must choose a different name to proceed.
 
 **When** the user submits the unused name `checkout-tax`
 
 **Then**
 
-- Speca creates the Git branch `checkout-tax` and its worktree.
+- Git lists a new branch named `checkout-tax`.
+- `checkout-tax` has its own worktree.

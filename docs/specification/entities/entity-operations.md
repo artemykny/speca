@@ -13,6 +13,7 @@
 **Given**
 
 - A `Code directory` named `client` contains `login.js`. Its integration exposes a test operation.
+- The test suite for `client` reports each test by name and includes `rejects empty email`.
 
 **When** the agent lists the supported operations on `client`
 
@@ -24,7 +25,7 @@
 
 **Then**
 
-- The integration runs the tests for `client`.
+- The integration’s test output for `client` includes a result for `rejects empty email`.
 
 ### Edit a child’s content
 

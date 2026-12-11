@@ -31,6 +31,6 @@
 
 | Outcome | Expected state |
 | --- | --- |
-| Merge fails | Speca keeps the `checkout` worktree. |
-| Merge and worktree removal succeed | `main` contains the edit. Speca clears the review. The branch `checkout` is inactive and available for reactivation. |
-| Merge succeeds but worktree removal fails | `main` contains the edit. Speca clears the review. `checkout` stays active and the user can retry removal without repeating the merge. |
+| Merge fails | The `checkout` worktree still exists. |
+| Merge and worktree removal succeed | `main` contains the edit. The review is no longer pending. `checkout` is inactive and available for reactivation. |
+| Merge succeeds but worktree removal fails | `main` contains the edit. The review is no longer pending. `checkout` stays active and the user can retry removal without repeating the merge. |

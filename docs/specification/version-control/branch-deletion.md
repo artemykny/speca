@@ -17,20 +17,22 @@
 
 **Then**
 
-- Speca switches to `main` before deleting the Git branch.
-- Speca removes the saved context for `checkout`.
+- `main` becomes the current branch before deletion.
+- Git no longer lists `checkout` as a local branch.
+- No saved context remains for `checkout`.
 
 ### Protect uncommitted changes
 
 **Given**
 
-- The non-default branch `checkout` has an uncommitted edit to `tax.md`.
+- Deleting the non-default branch `checkout` would discard an uncommitted edit to `tax.md`.
 
-**When** deleting `checkout` would discard the edit
+**When** the user requests deletion of `checkout`
 
 **Then**
 
-- Speca requires explicit confirmation before removing the worktree.
+- The user is asked to confirm discarding the edit.
+- The worktree and the edit remain intact until the user confirms.
 
 ### Protect the default branch
 
@@ -42,4 +44,4 @@
 
 **Then**
 
-- Speca prevents deletion.
+- Git still lists `main` as a local branch.

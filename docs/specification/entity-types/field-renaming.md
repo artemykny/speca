@@ -17,5 +17,6 @@
 
 **Then**
 
-- `login.users` contains `Staff` and `checkout.users` contains `Customers`.
+- `login.users` contains `Staff`.
+- `checkout.users` contains `Customers`.
 - The reference from `sign-in-tests` resolves to `login.users`.

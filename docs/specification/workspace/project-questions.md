@@ -11,10 +11,11 @@
 
 **Given**
 
+- The Explorer runs on OpenAI Codex.
 - The `checkout` brief requires a tax estimate before payment.
 
 **When** the user asks the Explorer agent when to show estimated tax
 
 **Then**
 
-- The Explorer uses OpenAI Codex to answer that the estimate belongs before payment.
+- The Explorer’s answer says to show estimated tax before payment.

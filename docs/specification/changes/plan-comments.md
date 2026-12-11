@@ -22,7 +22,8 @@
 
 **Then**
 
-- The attachment is gone. The comment remains on the selection.
+- The next response no longer includes the attachment.
+- The comment remains on the selection.
 
 **When** the user edits the comment
 

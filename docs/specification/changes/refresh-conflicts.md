@@ -17,9 +17,10 @@
 
 **Then**
 
-- Speca reports the conflict and pauses the edit to `tax.md`.
+- The user sees a conflict for `tax.md`.
+- The rate on disk stays at 7% until the user resolves the conflict.
 
-**When** the user resolves the conflict
+**When** the user chooses how to resolve the conflict
 
 **Then**
 
@@ -33,10 +34,14 @@
 
 **Given**
 
-- The user has merged the two versions of `tax.md`.
+- The brief requires a tax estimate before payment. The dependency `tax-rules` sets the rate at 7%.
+- The user requested a rounding example.
+- The merged `tax.md` describes a 6% estimate after payment and omits the example.
 
 **When** the user runs the Verify agent
 
 **Then**
 
-- The agent checks the merged text against the brief, dependencies, and user feedback.
+- The Verify agent flags the timing of the estimate as inconsistent with the brief.
+- It identifies the rate mismatch with `tax-rules`.
+- It identifies the missing rounding example.

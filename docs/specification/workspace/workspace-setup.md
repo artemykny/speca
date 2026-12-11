@@ -12,8 +12,10 @@
 
 **Then**
 
+- The opened directory is the root of a new Git repository.
 - Git reports `main` as the initial branch.
-- The directory contains a root `brief.md` and the default type configuration in `.speca/`.
+- The repository root contains a new `brief.md` file.
+- `.speca/` contains the default entity type configuration.
 - The workspace root uses **Ask first**.
 
 ### Existing root brief
@@ -26,5 +28,6 @@
 
 **Then**
 
-- Setup stops and identifies `brief.md` as the conflict.
+- Setup stops.
+- The conflict report identifies `brief.md`.
 - The project notes remain intact.

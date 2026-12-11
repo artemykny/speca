@@ -17,8 +17,12 @@
 
 **Then**
 
-- Speca switches to `main` before removing the `checkout` worktree.
-- `checkout` remains an inactive Git branch with its saved tab and no pending review.
+- `main` becomes the current branch before the `checkout` worktree is removed.
+- Git no longer lists a worktree for `checkout`.
+- Git still lists `checkout` as a branch.
+- `checkout` is inactive.
+- Its saved tabs still include `Tax rules`.
+- The review is no longer pending.
 
 ### Blocked closure
 
@@ -33,8 +37,8 @@
 | Branch | Expected result |
 | --- | --- |
 | `main` | The default branch stays open. |
-| `checkout` | Closing must wait until propagation stops. |
-| `login` | Closing must wait until the refresh stops. |
+| `checkout` | `checkout` stays open while propagation runs. |
+| `login` | `login` stays open while the refresh runs. |
 
 ### Uncommitted edit
 
@@ -46,4 +50,4 @@
 
 **Then**
 
-- Speca preserves the uncommitted edit to `tax.md`.
+- The `checkout` worktree still contains the uncommitted edit to `tax.md`.

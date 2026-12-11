@@ -17,4 +17,5 @@
 
 **Then**
 
-- `checkout.owner` now contains `Orders` without a planning iteration.
+- `checkout.owner` contains `Orders`.
+- No planning iteration starts.

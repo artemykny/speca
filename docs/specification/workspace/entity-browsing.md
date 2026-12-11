@@ -17,7 +17,8 @@
 
 **Then**
 
-- The tab shows `limitations` and lists `login-spec` as a child.
+- The `login` tab shows `Email only` in `limitations`.
+- The child list contains only `login-spec`.
 - The user can inspect the `Feature` type, version `v3`, and fresh status.
 
 **When** the user opens `Feature` from the installed entity types

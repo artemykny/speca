@@ -17,15 +17,16 @@
 
 **Then**
 
-- Speca shows the history of `checkout`.
+- The user can inspect the history of `checkout`.
 - `checkout` remains inactive.
 
 **When** the user activates `checkout`
 
 **Then**
 
-- Speca creates a separate worktree for `checkout`.
-- Once the worktree is ready, `checkout` is active with `Tax rules` open.
+- `checkout` has its own worktree.
+- `checkout` becomes active only when the worktree is ready.
+- The saved `Tax rules` tab is open.
 
 ### Project directory on a non-default branch
 
@@ -39,8 +40,8 @@
 
 | Requested branch | Expected worktrees |
 | --- | --- |
-| `main` | Speca checks out `main` in the project directory. |
-| `checkout` | Speca checks out `main` in the project directory and moves the edit to the separate `checkout` worktree. |
+| `main` | The project directory is on `main`. |
+| `checkout` | The project directory is on `main`. Only the separate `checkout` worktree contains the uncommitted edit to `tax.md`. |
 
 ### Retry preparation
 
@@ -58,4 +59,5 @@
 
 **Then**
 
-- Speca reuses its worktree and context.
+- The original worktree is still the only one for `checkout`.
+- The same tabs are open.

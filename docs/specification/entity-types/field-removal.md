@@ -19,5 +19,6 @@
 **Then**
 
 - Neither feature has a `legacy` field.
-- `migration-plan` loses its reference to `login.legacy` and keeps `login.owner`.
-- The reference to `checkout` still resolves.
+- `migration-plan` no longer references `login.legacy`.
+- Its reference to `login.owner` still resolves.
+- The reference from `release-notes` to `checkout` still resolves.

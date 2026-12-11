@@ -17,7 +17,7 @@
 
 **Then**
 
-- The Planner starts the first iteration.
+- The first planning iteration is in progress.
 
 **When** the Planner returns a proposal
 

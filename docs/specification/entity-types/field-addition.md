@@ -16,16 +16,18 @@
 
 **Then**
 
-- `reviewer` is unset on both entities. Both are invalid.
+- `reviewer` is unset on both entities.
+- Both entities are invalid.
 
 **When** the user sets `login.reviewer` to `null`
 
 **Then**
 
-- `login` is valid. `checkout` remains invalid.
+- `login` is valid.
+- `checkout` remains invalid.
 
 **When** the user explicitly marks `checkout.reviewer` empty
 
 **Then**
 
-- `checkout` is valid too.
+- `checkout` is valid.

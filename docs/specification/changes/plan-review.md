@@ -36,10 +36,12 @@
 
 **Then**
 
-| Answer | Next proposal |
+- The next proposal has a shorter explanation in `cart.md`.
+
+| Answer | Scope of proposed edits |
 | --- | --- |
-| Include `tax.ts` | The Planner shortens the explanation and includes the code change. |
-| Keep the original scope | The Planner shortens the explanation and limits edits to the documentation. |
+| Include `tax.ts` | Documentation and `tax.ts` |
+| Keep the original scope | Documentation only |
 
 ### Inspect the impact of a deletion
 

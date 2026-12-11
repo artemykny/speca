@@ -20,19 +20,20 @@
 | --- | --- | --- |
 | Both **Act independently** | All edits applied and conflicts resolved | The iteration completes automatically. |
 | Both **Act independently** | An unresolved file conflict | The iteration stays open. |
-| Only `invoice` uses **Ask first** | Only `checkout` has edits | The user reviews the changes even though `invoice` needed none. |
-| One or both use **Ask first** | No edits | The user approves the iteration itself. |
+| Only `invoice` uses **Ask first** | Only `checkout` has edits | The `checkout` edits require user approval. |
+| One or both use **Ask first** | No edits | The iteration itself awaits user approval. |
 
 ### Approve changes separately
 
 **Given**
 
-- `checkout` and `invoice` have pending edits. `checkout` uses **Ask first**.
+- `checkout` and `invoice` have valid, conflict-free edits pending. `checkout` uses **Ask first**.
 
 **When** the user approves only the changes to `checkout`
 
 **Then**
 
+- Only the `checkout` edits appear in the worktree.
 - The iteration remains open for `invoice`.
 
 **When** the user requests a revision to `invoice` with feedback
@@ -45,6 +46,7 @@
 
 **Then**
 
+- The worktree includes the revised `invoice` edits.
 - The iteration completes.
 
 ### Approve together
@@ -57,4 +59,5 @@
 
 **Then**
 
+- The worktree contains the edits to both entities.
 - The iteration completes without a separate approval for either entity.

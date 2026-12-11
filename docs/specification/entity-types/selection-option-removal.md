@@ -16,14 +16,16 @@
 
 **Then**
 
-- Speca asks for confirmation.
+- The user sees a prompt to confirm removal of `draft`.
 
 **When** the user confirms
 
 **Then**
 
+- `draft` is no longer an option for `Feature.status`.
 - `login` is invalid.
-- Its status still displays `draft` with an error explaining that the option is unavailable.
+- `login.status` still displays `draft`.
+- An error explains that the option is unavailable.
 
 ### Unused option
 
@@ -35,4 +37,5 @@
 
 **Then**
 
-- Speca removes it without asking for confirmation.
+- `draft` is absent from the options for `Feature.status`.
+- The user sees no confirmation prompt.

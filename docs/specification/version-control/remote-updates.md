@@ -16,7 +16,8 @@
 
 **Then**
 
-- The new commit appears in the history of `origin/main`. Local `main` stays at its previous commit.
+- The new commit appears in the history of `origin/main`.
+- Local `main` stays at its previous commit.
 
 **When** the user pulls into `main`
 

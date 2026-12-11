@@ -18,5 +18,7 @@
 
 **Then**
 
-- The reference in `release-notes` opens the same entity at `archive/login` with both revisions.
-- Its parent dependency now points to `archive`.
+- `features` no longer lists `login` as a child.
+- The reference in `release-notes` opens the same entity at `archive/login`.
+- Both revisions remain in the history of `login`.
+- The parent dependency of `login` now points to `archive`.

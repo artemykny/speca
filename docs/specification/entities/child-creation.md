@@ -24,4 +24,4 @@
 
 **Then**
 
-- The child list contains both `login` and `mobile-login` with their respective types.
+- The child list shows `login` as a `Directory` and `mobile-login` as a `Feature`.

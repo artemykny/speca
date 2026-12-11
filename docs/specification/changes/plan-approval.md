@@ -33,12 +33,12 @@
 
 | `checkout` | Brief fields | Dependency | Expected result |
 | --- | --- | --- | --- |
-| `v4` | `intent` at `v2` | `tax` at `v3` | Apply both edits. |
-| `v5` | `intent` at `v2` | `tax` at `v3` | Start a new iteration. |
-| `v4` | `intent` at `v3` | `tax` at `v3` | Start a new iteration. |
-| `v4` | `intent` at `v2`, `audience` at `v1` | `tax` at `v3` | Start a new iteration. |
-| `v4` | `intent` at `v2` | `tax` at `v4` | Start a new iteration. |
-| `v4` | `intent` at `v2` | `fees` at `v3` | Start a new iteration. |
+| `v4` | `intent` at `v2` | `tax` at `v3` | Both edits appear in the workspace. |
+| `v5` | `intent` at `v2` | `tax` at `v3` | A new iteration starts with neither edit applied. |
+| `v4` | `intent` at `v3` | `tax` at `v3` | A new iteration starts with neither edit applied. |
+| `v4` | `intent` at `v2`, `audience` at `v1` | `tax` at `v3` | A new iteration starts with neither edit applied. |
+| `v4` | `intent` at `v2` | `tax` at `v4` | A new iteration starts with neither edit applied. |
+| `v4` | `intent` at `v2` | `fees` at `v3` | A new iteration starts with neither edit applied. |
 
 ### Confirm a proposed deletion
 
@@ -50,4 +50,6 @@
 
 **Then**
 
-- Speca applies the deletion and the listed reference removals without a separate deletion prompt.
+- `checkout` no longer has a `legacy` field.
+- All references listed for removal are gone.
+- The user sees no separate deletion prompt.

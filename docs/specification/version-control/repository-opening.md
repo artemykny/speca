@@ -18,5 +18,5 @@
 
 | Branch checked out in the project directory | Expected selection |
 | --- | --- |
-| `main` | Speca selects `main`. It is active and uses the project directory as its worktree. |
+| `main` | `main` is selected and active. Its worktree is the project directory. |
 | `checkout` | `checkout` is selected and inactive. |

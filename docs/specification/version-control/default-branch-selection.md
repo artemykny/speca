@@ -21,10 +21,10 @@
 | `origin/release` | `main`, `release`, `trunk` | `trunk` | `release` |
 | Unset | `main`, `release`, `trunk` | `trunk` | `main` |
 | Unset | `master`, `release`, `trunk` | `trunk` | `master` |
-| Unset | `main`, `master`, `release`, `trunk` | `trunk` | Ask the user |
+| Unset | `main`, `master`, `release`, `trunk` | `trunk` | The user is asked to choose. |
 | Unset | `release`, `trunk` | `trunk` | `trunk` |
-| Unset | `release` | `trunk` | Ask the user |
-| Unset | `release`, `trunk` | Unset | Ask the user |
+| Unset | `release` | `trunk` | The user is asked to choose. |
+| Unset | `release`, `trunk` | Unset | The user is asked to choose. |
 
 ### Remember the user's choice
 
@@ -38,5 +38,5 @@
 
 **Then**
 
-- Speca uses `master` as the default branch.
-- Speca does not ask the user to choose again.
+- The default branch is `master`.
+- The user sees no prompt to choose again.
