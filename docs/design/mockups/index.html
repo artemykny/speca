@@ -135,7 +135,7 @@
     .plan-toolbar h2 { margin: 0; }
     .plan-scope > summary { cursor: pointer; }
     .plan-scope > summary h2 { display: inline; margin: 0; }
-    .plan-scope > summary small { float: right; }
+    .plan-scope > summary small { margin-left: 8px; overflow-wrap: anywhere; }
     .plan-scope[open] > summary { margin-bottom: 18px; }
     .plan-document { max-width: 76ch; white-space: pre-wrap; overflow-wrap: anywhere; }
     .plan-document { margin: 0; }
@@ -144,6 +144,10 @@
     .plan-file:last-child { border-bottom: 1px solid #ddd; }
     .plan-file summary { padding: 12px 0; cursor: pointer; overflow-wrap: anywhere; }
     .plan-file summary code { font-size: 12px; }
+    .scope-suggestion { margin-top: 16px; }
+    .scope-suggestion h3 { margin: 0 0 6px; font-size: 13px; font-weight: 500; }
+    .scope-suggestion code { font-size: 12px; overflow-wrap: anywhere; }
+    .scope-suggestion p { max-width: 76ch; margin: 4px 0 10px; }
     .file-diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border: 1px solid #ddd; margin-bottom: 16px; }
     .file-diff-pane { min-width: 0; }
     .file-diff-pane + .file-diff-pane { border-left: 1px solid #ccc; }
@@ -201,7 +205,9 @@
     .history-list .history-toggle { width: 18px; padding: 4px 0; justify-content: center; border: 0; }
     .history-row > .history-entry { flex: 1; min-width: 0; }
     .history-files { padding-left: 20px; }
-    .history-files .history-entry span { min-width: 0; overflow-wrap: anywhere; }
+    .history-files .history-entry { flex-wrap: wrap; row-gap: 0; overflow-wrap: anywhere; }
+    .history-files .history-entry small { white-space: normal; }
+    .history-waiting .history-entry small { flex-basis: 100%; }
     .history-list button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 4px 6px; border: 1px solid transparent; text-align: left; }
     .history-list small { font-size: 11px; white-space: nowrap; }
     .history-notice { justify-content: space-between; margin-bottom: 16px; }
@@ -257,6 +263,14 @@
     .refresh-message strong { font-size: 12px; font-weight: 500; }
     .refresh-message p { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .refresh-message.user { border-left: 2px solid #ccc; padding-left: 12px; }
+    .refresh-comments { margin: 0 0 20px; }
+    .refresh-comments h3 { margin: 0; font-size: 13px; font-weight: 500; }
+    .refresh-comments ul { margin: 6px 0; padding-left: 18px; }
+    .refresh-comments li, #mock-comment-options label { white-space: pre-wrap; overflow-wrap: anywhere; }
+    #mock-comment-options { margin: 12px 0; padding: 8px; border: 1px solid #ddd; min-width: 0; }
+    #mock-comment-options legend { font-size: 12px; }
+    #mock-comment-options label { display: flex; align-items: baseline; gap: 6px; }
+    #mock-comment-options input { width: auto; flex: none; }
     .refresh-composer { padding: 16px 20px; border-top: 1px solid #ddd; }
     .refresh-composer textarea { min-height: 84px; max-height: 180px; }
     .refresh-composer .row { margin-top: 10px; justify-content: flex-end; }
@@ -368,15 +382,15 @@
         <section id="new-planned-change-view" aria-labelledby="new-planned-change-title" hidden>
           <div class="heading"><h1 id="new-planned-change-title">New plan</h1></div>
           <form id="new-planned-change-form" class="command-fields new-change-form">
-            <label>Entities to plan<textarea id="new-plan-entities" rows="2" required placeholder="For example: Update product documentation and design"></textarea></label>
-            <label>Message<textarea id="new-plan-message" rows="5" required placeholder="What would you like to change?"></textarea></label>
+            <label>Entities to plan<textarea id="new-plan-entities" rows="2" required placeholder="Update design"></textarea></label>
+            <label>Message<textarea id="new-plan-message" rows="5" required placeholder="Let new members skip onboarding"></textarea></label>
             <div class="dialog-actions"><button type="submit" class="primary-action" id="submit-planned-change" disabled>Send</button></div>
           </form>
         </section>
         <section id="plan-view" aria-label="Plan" hidden>
           <div class="row history-notice" id="history-notice" hidden><small id="history-label"></small><button type="button" id="latest-iteration">Latest iteration</button></div>
           <details class="box plan-scope">
-            <summary><h2 id="plan-scope-title">Entities to plan</h2><small>Required</small></summary>
+            <summary><h2 id="plan-scope-title">Entities to plan</h2><small id="plan-scope-summary"></small></summary>
             <textarea id="plan-scope" form="composer" rows="2" required aria-labelledby="plan-scope-title" placeholder="For example: Update product documentation and design">Update product documentation and design</textarea>
           </details>
           <section class="box" id="plan-preview" aria-labelledby="preview-title">
@@ -388,6 +402,15 @@
             <p class="muted">Expand a file to read its proposed content.</p>
             <div class="plan-files" id="plan-files"></div>
             <p class="muted" id="plan-files-empty" hidden>No simulated file proposals for this scope.</p>
+            <div class="scope-suggestion" id="scope-suggestion" role="group" aria-labelledby="outside-scope-title outside-scope-file" aria-describedby="scope-reason" hidden>
+              <h3 id="outside-scope-title">Outside scope</h3>
+              <code id="outside-scope-file"></code>
+              <p class="muted" id="scope-reason"></p>
+              <div class="question">
+                <label><input type="radio" name="scope-choice" value="keep">Keep current scope</label>
+                <label><input type="radio" name="scope-choice" value="include">Include in next proposal</label>
+              </div>
+            </div>
           </section>
           <button type="button" class="selection-comment" id="selection-comment" aria-controls="comment-thread" title="Comment on selected text (Ctrl+Alt+M)" hidden>Add comment</button>
           <section class="box" id="required-questions" aria-labelledby="question-title">
@@ -431,6 +454,11 @@
             <section class="refresh-document" aria-label="Entity content and changes">
               <header class="heading refresh-heading"><button type="button" class="icon-button" id="refresh-back" aria-label="View entity" title="View entity">←</button><h2 id="refresh-title">Refresh</h2><select id="refresh-iteration" aria-label="Iteration"></select><button type="button" id="refresh-latest" hidden>Latest</button></header>
               <div class="refresh-document-body">
+                <section class="refresh-comments" id="refresh-comments" aria-labelledby="refresh-comments-title" hidden>
+                  <h3 id="refresh-comments-title">Open comments</h3>
+                  <ul id="refresh-comment-list"></ul>
+                  <button type="button" class="entity-link muted" id="configure-comments" aria-haspopup="dialog" aria-controls="mock-configuration">Set mock response</button>
+                </section>
                 <div class="content-skeleton" id="refresh-skeleton" role="img" aria-label="Entity content placeholder"><span class="skeleton-title"></span><div class="skeleton-paragraph"><span></span><span></span><span></span></div><div class="skeleton-paragraph"><span></span><span></span><span></span></div><div class="skeleton-paragraph"><span></span><span></span><span></span></div></div>
                 <div id="refresh-diff"></div>
               </div>
@@ -498,7 +526,11 @@
   <dialog class="mock-configuration" id="mock-configuration" aria-labelledby="mock-configuration-title">
     <div class="heading"><h2 id="mock-configuration-title">Mock configuration</h2><button type="button" class="icon-button" id="close-mock-configuration" aria-label="Close mock configuration">×</button></div>
     <div id="preview-controls"><p class="muted">Illustrative change with simulated agent responses. Scope examples: “Update product documentation”, “Update design”, or “Update product documentation and design”. Other scopes are saved without simulated file proposals.</p><label for="response-state">Plan response</label><select id="response-state"><option value="questions">Questions only</option><option value="draft" selected>Draft + questions</option><option value="ready">Ready plan</option></select></div>
-    <div id="mock-refresh-controls" hidden><label for="refresh-response">Next agent response</label><select id="refresh-response"><option value="ready">Ready for review</option><option value="context">Needs context</option><option value="error">Error</option></select></div>
+    <div id="mock-refresh-controls" hidden>
+      <label for="refresh-response">Next agent response</label>
+      <select id="refresh-response"><option value="ready">Ready for review</option><option value="context">Needs context</option><option value="error">Error</option></select>
+      <fieldset id="mock-comment-options" hidden><legend>Comments addressed in the next response</legend></fieldset>
+    </div>
     <label for="mock-package-head">Example package repository HEAD</label><select id="mock-package-head"><option value="86db481">86db481 · Research notes and interviews</option><option value="7a932cf">7a932cf · Interview type removed</option></select>
     <p><a href="?checkout=fix-login-redirect" target="_blank" rel="noopener">Open demo with uncommitted changes on fix-login-redirect</a></p>
     <button type="button" id="reset-demo">Reset this demo…</button>
@@ -817,8 +849,8 @@
         }
         if (!children(id).length) childSection.append(el('p', 'No children.', 'muted'));
         const comments = section('Comments', button('Add comment', actions.comment));
-        entity.comments.forEach(comment => comments.append(el('p', comment.text, 'entity-comment')));
-        if (!entity.comments.length) comments.append(el('p', 'No active comments.', 'muted'));
+        actions.comments.forEach(comment => comments.append(el('p', comment.text, 'entity-comment')));
+        if (!actions.comments.length) comments.append(el('p', 'No active comments.', 'muted'));
         selected?.scrollIntoView({ block: 'nearest' });
       }
       window.entityModel = { entities, childTypes, create, revision, get sequence() { return sequence; }, restoreSequence, children, item, label, projectPath, renderTree, renderView, renderContent };
@@ -1555,15 +1587,59 @@
       });
 
       function firstContent(id) { return Object.keys(entities[id]?.content || {})[0]; }
+      const combinedScope = 'Update product documentation and design';
+      const planScopes = new Map([
+        ['update design', ['welcome-screen']],
+        ['update product documentation', ['setup-spec']],
+        [combinedScope.toLowerCase(), ['setup-spec', 'welcome-screen']],
+        ['update product documentation and onboarding policy', ['setup-spec', 'setup-policy']],
+        ['update product documentation, design and onboarding policy', ['setup-spec', 'welcome-screen', 'setup-policy']]
+      ]);
+      function scopeTargets(scope) {
+        const name = scope.trim().toLowerCase().replace(/\s+/g, ' ').replace(/^update /, '').replace(/[.!]$/, '');
+        return planScopes.get('update ' + name) || [];
+      }
+      // Only suggest changes along relationships in the demo workspace.
+      function scopeSuggestion(scope) {
+        const targets = scopeTargets(scope);
+        const designOnly = targets.length === 1 && targets.includes('welcome-screen');
+        const source = designOnly ? 'welcome-screen' : 'setup-policy';
+        const entity = designOnly ? 'setup-spec' : 'setup-policy';
+        if (!targets.length || targets.includes(entity) || !firstContent(entity) || !firstContent('setup-spec')
+          || !entities[source]?.dependencies.some(ref => ref.entity === 'setup-spec')) return null;
+        return {
+          path: entityModel.projectPath(entity),
+          reason: designOnly ? 'The welcome checklist follows these rules for who sees onboarding and whether they can skip it.'
+            : 'The backend uses the setup requirements to decide who sees onboarding.',
+          expandedScope: designOnly ? combinedScope : targets.includes('welcome-screen')
+            ? 'Update product documentation, design and onboarding policy' : 'Update product documentation and onboarding policy'
+        };
+      }
+      function onboardingPolicy(audience) {
+        const value = audience === 'All members' ? 'all-members' : audience === 'New members' ? 'new-members' : audience;
+        return 'export const onboardingAudience = ' + JSON.stringify(value) + ';';
+      }
+      function filesForPlanScope(scope, decisions, concise = []) {
+        // Fixed demo responses, not a natural-language scope resolver.
+        const { audience, completion, skip } = decisions || {};
+        const screenEnd = !decisions ? 'Open the weekly schedule when setup is complete.'
+          : skip === 'custom' ? completion : skip === 'a' ? 'Include a skip action that opens the weekly schedule.' : 'Show the required steps before members can continue.';
+        const content = {
+          'setup-spec': '# Member onboarding\n\n' + (concise.includes('setup-spec')
+            ? (audience || 'Team members') + ' · ' + (completion || 'Complete setup after joining.')
+            : '## Audience\n' + (audience || 'Show onboarding after a member joins the team.') + '\n\n## Completion\n' + (completion || 'Help members finish their initial setup.')),
+          'welcome-screen': '# Welcome checklist\n\n' + (concise.includes('welcome-screen')
+            ? 'Show setup progress. ' : 'Welcome the member and explain the setup steps.\n\nShow progress as each step is completed.\n\n') + screenEnd,
+          'setup-policy': onboardingPolicy(audience || 'New members')
+        };
+        return scopeTargets(scope).map(entity => ({ entity, content: content[entity] }));
+      }
       function newIteration(state, values = {}) {
-        const onboardingFiles = [
-          { entity: 'setup-spec', content: '# Member onboarding\n\n## Audience\nShow onboarding after a member joins the team.\n\n## Completion\nHelp members finish their initial setup.' },
-          { entity: 'welcome-screen', content: '# Welcome checklist\n\nWelcome the member and explain the setup steps.\n\nShow progress as each step is completed.\n\nOpen the weekly schedule when setup is complete.' }
-        ];
-        const files = values.deletion ? deletionFiles(values.deletion) : (values.files || onboardingFiles)
+        const scope = values.scope || combinedScope;
+        const files = values.deletion ? deletionFiles(values.deletion) : (values.files || filesForPlanScope(scope, values.decisions, values.concise))
           .filter(file => firstContent(file.entity)).map(file => ({ ...file, path: entityModel.projectPath(file.entity), field: firstContent(file.entity), before: entities[file.entity].content[firstContent(file.entity)] || '' }));
         return {
-          scope: 'Update product documentation and design', scopeDraft: values.scope || 'Update product documentation and design',
+          scope, scopeDraft: scope, suggestion: null, scopeChoice: 'keep', concise: [],
           responseState: state, approved: false, answers: ['', ''], customAnswers: ['', ''], expandedFiles: [],
           messageDraft: '', messageStatus: '', attachedCommentIds: [],
           replyAnswers: [], replyMessage: '', replyComments: [],
@@ -1613,18 +1689,6 @@
         plans.push(record);
         setActivity('plan');
         openPlan(record);
-      }
-
-      function filesForPlanScope(scope, previousFiles) {
-        // Fixed demo responses, not a natural-language scope resolver.
-        const examples = {
-          'update product documentation': ['setup-spec'],
-          'update design': ['welcome-screen'],
-          'update product documentation and design': ['setup-spec', 'welcome-screen']
-        };
-        const targets = examples[scope.toLowerCase().replace(/[.!]$/, '').replace(/\s+/g, ' ').trim()] || [];
-        return newIteration('draft').files.filter(file => targets.includes(file.entity))
-          .map(file => structuredClone(previousFiles.find(previous => previous.entity === file.entity) || file));
       }
 
       function isLatestIteration() { return iterationIndex === iterations.length - 1; }
@@ -1733,7 +1797,7 @@
           const ready = new Set(eligibleFiles());
           const waiting = Object.keys(entities).filter(id => isOutdated(id) && !unfinishedRefresh(id) && !ready.has(id));
           if (waiting.length) {
-            const group = el('li'), list = el('ul', undefined, 'history-list history-files');
+            const group = el('li'), list = el('ul', undefined, 'history-list history-files history-waiting');
             group.append(el('small', 'Waiting to refresh'), list);
             for (const id of waiting) {
               const blockers = entities[id].dependencies.filter(ref => !freshForPropagation(ref.entity)).map(referenceName);
@@ -1812,7 +1876,7 @@
         render();
       };
       function inputField(container, label, name, value, options) {
-        const caption = el('label', label), input = el(options ? 'select' : name === 'text' ? 'textarea' : 'input');
+        const caption = el('label', label), input = el(options ? 'select' : name === 'text' || name.startsWith('merge-') ? 'textarea' : 'input');
         input.id = 'entity-input-' + name;
         caption.htmlFor = input.id;
         if (options) options.forEach(([key, text]) => input.append(new Option(text, key)));
@@ -2010,12 +2074,16 @@
         let input;
         entityDialog('Add comment', 'Save comment', fields => {
           input = inputField(fields, 'Comment on ' + entityModel.label(id), 'text', '');
+          if (id === 'setup-spec') input.placeholder = 'Allow members to skip onboarding';
           input.required = true;
         }, () => {
           if (!input.value.trim()) return 'Enter a comment.';
-          entities[id].comments.push({ id: entityModel.revision(), text: input.value.trim() });
-          currentBranch().dirty = true;
+          saveEntityComment(id, input.value.trim());
         });
+      }
+      function saveEntityComment(id, text) {
+        entities[id].comments.push({ id: entityModel.revision(), text });
+        currentBranch().dirty = true;
       }
       function referenceName(ref) {
         return (entities[ref.entity]?.name || ref.lastName || ref.entity) + (ref.entity.startsWith('type:') ? ' (type definition)' : '') + (ref.field ? ' / ' + ref.field : '');
@@ -2282,6 +2350,14 @@
         refreshSessions.set(id, session);
         return session;
       }
+      function openComments(id) {
+        const session = refreshSessions.get(id);
+        const addressed = session?.iterations.at(-1)?.comments || [];
+        return (entities[id]?.comments || []).filter(comment => !addressed.some(done => done.id === comment.id));
+      }
+      function refreshProblem(session) {
+        return session.approved || session.removed ? '' : graphError(session.entity);
+      }
       function refreshConflict(session) {
         const last = session.iterations.at(-1), entity = entities[session.entity];
         return !!entity && !!last && !session.approved && entity.version !== last.diskVersion
@@ -2303,14 +2379,15 @@
               const panel = el('div'); panel.append(el('strong', label), el('pre', value)); comparison.append(panel);
             }
             fields.append(comparison);
-            inputs[field] = inputField(fields, 'Merged ' + field, 'merge-' + field, last.content[field]);
+            inputs[field] = inputField(fields, 'Merged ' + field, 'merge-' + field, last.content[field] ?? '');
+            inputs[field].rows = 6;
           }
           const verification = el('p', '', 'muted'); verification.setAttribute('role', 'status');
           const assist = propagationButton('Suggest merge', () => {
             for (const [field, input] of Object.entries(inputs)) {
-              const disk = entity.content[field], proposed = last.content[field], base = last.diskContent[field];
+              const disk = entity.content[field] ?? '', proposed = last.content[field] ?? '', base = last.diskContent[field] ?? '';
               input.value = disk === base ? proposed : proposed === base || proposed === disk ? disk
-                : [...new Set([...disk.split('\n'), ...proposed.split('\n')])].join('\n');
+                : disk + '\n\n' + proposed;
             }
             verification.textContent = 'Simulated merge suggestion. Review the merged fields.';
           });
@@ -2331,6 +2408,7 @@
           if (entity.version !== diskVersion) return 'The disk version changed again. Reopen the conflict to compare it.';
           last.content = mode.value === 'disk' ? { ...entity.content } : mode.value === 'refresh' ? last.content
             : Object.fromEntries(Object.entries(inputs).map(([field, input]) => [field, input.value]));
+          if (mode.value === 'disk') last.comments = [];
           last.diskVersion = diskVersion;
           if (session.propagation) approvePropagationFile(propagation.iterations.find(round => round.files.some(file => file.session === session)), session);
           else finishRefresh(session);
@@ -2339,7 +2417,7 @@
       function finishRefresh(session) {
         if (session.approved) return true;
         const entity = entities[session.entity], last = session.iterations.at(-1);
-        if (!entity || !last || last.state !== 'ready' || refreshConflict(session)) return false;
+        if (!entity || !last || last.state !== 'ready' || refreshProblem(session) || refreshConflict(session)) return false;
         changeContent(session.entity, last.content);
         entity.checkedBrief = { ...last.briefVersions };
         entity.checkedDependencies = structuredClone(last.dependencies);
@@ -2347,18 +2425,22 @@
           const used = last.dependencies.find(other => referenceKey(other) === referenceKey(ref));
           if (used) ref.version = used.version;
         }
-        entity.comments = entity.comments.filter(comment => !last.comments.some(used => used.id === comment.id));
+        entity.comments = openComments(session.entity);
+        last.remaining = [...entity.comments];
         currentBranch().dirty = true;
         session.approved = true;
         return true;
       }
       function roundReady(round) {
-        return round.files.every(file => file.session.removed || file.session.iterations.at(-1).state === 'ready');
+        return round.files.every(({ session }) => session.removed || (!refreshProblem(session) && session.iterations.at(-1).state === 'ready'));
+      }
+      function hasRefreshEdit(session) {
+        return !session.removed && (refreshConflict(session) || JSON.stringify(session.before) !== JSON.stringify(session.iterations.at(-1).content));
       }
       function approvePropagationFile(round, session) {
         if (!round || !roundReady(round)) return;
-        finishRefresh(session);
-        round.complete = round.files.every(file => file.session.approved || file.session.removed);
+        if (!finishRefresh(session)) return;
+        if (round.files.every(file => file.session.approved || !hasRefreshEdit(file.session))) finishRound(round);
       }
       function finishRound(round) {
         round.files.forEach(file => finishRefresh(file.session));
@@ -2435,23 +2517,36 @@
         const scope = request.entities.trim(), message = request.message.trim();
         if (!scope || !message) return;
         iterations[0] = newIteration('draft', {
-          scope, files: filesForPlanScope(scope, []), guidance: [message],
+          scope, suggestion: scopeSuggestion(scope), guidance: [message],
           request: { entities: scope, message, submitted: true }
         });
         showIteration(0, false);
         openPlan(activeTab().record);
       });
+      function planFeedback(item) {
+        const scope = item.scopeDraft.trim();
+        const edited = scope !== item.scope;
+        const include = !edited && !!item.suggestion && item.scopeChoice === 'include';
+        return {
+          scope: include ? item.suggestion.expandedScope : scope,
+          edited, include,
+          pending: edited || include || !!get('message').value.trim() || !!attachedCommentIds.length
+        };
+      }
+      function repeatProposal(item, state, messageStatus = '') {
+        const { scope, summary, deletion, files, guidance, suggestion, decisions, concise } = item;
+        iterations.push(newIteration(state, { scope, summary, deletion, files, guidance, suggestion, decisions, concise, messageStatus }));
+        showIteration(iterations.length - 1, false);
+      }
       function applyPlan() {
         const item = iterations[iterationIndex];
         if (activeTab()?.page !== 'plan' || !currentBranch() || !isLatestIteration() || approved || responseState !== 'ready'
-          || !item.scope.trim() || !item.files.length || item.scopeDraft.trim() !== item.scope || get('message').value.trim() || attachedCommentIds.length) return;
+          || !item.scope.trim() || !item.files.length || planFeedback(item).pending) return;
         const liveFiles = item.deletion ? deletionFiles(item.deletion) : item.files;
         const inputs = Object.fromEntries(liveFiles.map(file => [file.entity, inputVersions(file.entity)]));
         if (JSON.stringify(inputs) !== JSON.stringify(item.inputs) || (item.deletion && JSON.stringify(liveFiles) !== JSON.stringify(item.files))) {
           saveIteration();
-          iterations.push(newIteration('ready', { scope: item.scope, summary: item.summary, guidance: [...item.guidance],
-            deletion: item.deletion, files: item.files, messageStatus: 'Workspace inputs changed. Review the updated proposal.' }));
-          showIteration(iterations.length - 1, false);
+          repeatProposal(item, 'ready', 'Workspace inputs changed. Review the updated proposal.');
           return;
         }
         showPlanError('');
@@ -2501,7 +2596,7 @@
         const round = propagation.iterations[propagation.selected];
         const files = round?.files || pendingPropagationFiles().map(id => ({ id }));
         const review = round && !round.complete && roundReady(round);
-        const hasEdits = round?.files.some(file => JSON.stringify(file.session.before) !== JSON.stringify(file.session.iterations.at(-1).content));
+        const hasEdits = round?.files.some(file => hasRefreshEdit(file.session));
         get('approve-propagation').hidden = !review;
         get('approve-propagation').textContent = hasEdits ? 'Approve all changes' : 'Approve iteration';
         get('propagation-status').textContent = round?.complete ? 'Completed' : review ? 'Review the refresh results and approve this iteration.' : round ? 'A refresh needs attention.' : files.length ? 'Ready to refresh' : 'No files ready.';
@@ -2514,11 +2609,11 @@
           article.append(row);
           if (round) {
             row.append(el('small', file.policy), el('small', file.session.approved ? 'Approved' : refreshResultLabel(file.session)));
-            if (review && hasEdits && !file.session.approved && !file.session.removed) row.append(propagationButton(refreshConflict(file.session) ? 'Resolve conflict' : 'Approve entity', () => {
+            if (review && hasRefreshEdit(file.session) && !file.session.approved) row.append(propagationButton(refreshConflict(file.session) ? 'Resolve conflict' : 'Approve entity', () => {
               if (refreshConflict(file.session)) resolveConflict(file.session);
               else { approvePropagationFile(round, file.session); render(); }
             }));
-            article.append(el('p', file.session.messages.at(-1).text, 'refresh-summary'));
+            article.append(el('p', refreshProblem(file.session) || file.session.messages.at(-1).text, 'refresh-summary'));
           } else {
             const policy = el('select'); policy.setAttribute('aria-label', 'Agent autonomy for ' + entityModel.label(file.id));
             ['Ask first', 'Act independently'].forEach(value => policy.append(el('option', value)));
@@ -2590,17 +2685,18 @@
       const refreshLabels = { waiting: 'What would you like to change?', context: 'Needs context', error: 'Error', ready: 'Ready for review' };
       function refreshResultLabel(session) {
         if (session.removed) return 'Entity deleted';
+        if (refreshProblem(session)) return 'Invalid';
         const latest = session.iterations.at(-1);
         if (latest.state !== 'ready') return refreshLabels[latest.state];
-        return JSON.stringify(session.before) === JSON.stringify(latest.content) ? 'No content change' : 'Content updated';
+        return hasRefreshEdit(session) ? 'Content updated' : 'No content change';
       }
       function onboardingIncludesExistingMembers() {
-        return /## Audience\s+(All members|Show onboarding to every team member)/.test((entities['setup-spec']?.content[firstContent('setup-spec')] || ''));
+        return /^(All members|Show onboarding to every team member)/m.test((entities['setup-spec']?.content[firstContent('setup-spec')] || ''));
       }
       function simulatedRefreshContent(id) {
         const product = (entities['setup-spec']?.content[firstContent('setup-spec')] || '');
         const design = (entities['welcome-screen']?.content[firstContent('welcome-screen')] || '');
-        const progress = /Show progress/.test(design);
+        const progress = /Show (setup )?progress/.test(design);
         if (id === 'welcome-route') {
           const lines = ['export function WelcomeChecklist() {', '  return <section>', '    <h1>Welcome to Shiftbook</h1>'];
           if (progress) lines.push('    <p>Step 1 of 3</p>');
@@ -2612,36 +2708,101 @@
           return 'export function ChecklistProgress({ step, total }: { step: number; total: number }) {\n'
             + (progress ? '  return <span>Step {step} of {total}</span>;' : '  return null;') + '\n}';
         }
-        if (id === 'setup-policy') return 'export const onboardingAudience = "' + (onboardingIncludesExistingMembers() ? 'all-members' : 'new-members') + '";';
+        if (id === 'setup-policy') return onboardingPolicy(onboardingIncludesExistingMembers() ? 'All members' : 'New members');
         if (id === 'welcome-screen') return '# Welcome checklist\n\nWelcome ' + (onboardingIncludesExistingMembers() ? 'all members' : 'new members')
           + ' and explain the setup steps.\n\nShow progress as each step is completed.\n\n'
           + (/Allow members to skip/.test(product) ? 'Include a skip action that opens the weekly schedule.' : 'Show the required steps before members can continue.');
         return entities[id].content[Object.keys(entities[id].content)[0]] || '';
       }
-      function addRefreshIteration(session, state, message = '') {
-        const current = entities[session.entity];
-        const first = session.iterations.length === 0;
-        const field = Object.keys(current.content)[0];
-        const previous = session.iterations.at(-1);
-        const proposed = { ...(previous?.content || current.content) };
-        if (field && !session.manual && (first || !dependenciesMatch(session.entity, previous.dependencies))) proposed[field] = simulatedRefreshContent(session.entity);
-        const guidanceText = [message, ...current.comments.filter(comment => !previous?.comments.some(used => used.id === comment.id)).map(comment => comment.text)].filter(Boolean).join('\n');
-        if (field && guidanceText && state !== 'error') {
-          const guidance = /\.tsx?$/.test(current.name) ? guidanceText.split('\n').map(line => '// Guidance: ' + line).join('\n') : guidanceText;
-          proposed[field] = [proposed[field], guidance].filter(Boolean).join('\n');
+      // Only count edits the demo can illustrate, unless the mock response says otherwise.
+      function simulateFeedback(id, content, text) {
+        const addition = text.match(/^add\s+["“]([\s\S]+)["”]\.?$/i);
+        if (addition) return [content, addition[1]].filter(Boolean).join('\n');
+        if (id !== 'setup-spec' || !content) return content;
+        if (/\b(no|not|never|don't|don’t)\b/i.test(text)) return content;
+        if (/\bnew members\b/i.test(text)) content = content.replace(/(## Audience\n)[^\n]+/, '$1New members');
+        if (/\ball members\b/i.test(text)) content = content.replace(/(## Audience\n)[^\n]+/, '$1All members');
+        if (/\b(allow|let|can)\b.*\bskip(ping)?\b/i.test(text)) content = content.replace(/(## Completion\n)[^\n]+/, '$1Allow members to skip onboarding.');
+        return content;
+      }
+      function simulatedCommentIds(session, state, pending) {
+        if (session.commentIds) return session.commentIds;
+        const field = firstContent(session.entity);
+        if (!field || state === 'context') return [];
+        // The failure example stops before the last request. The mock controls can override this.
+        const requests = state === 'error' ? pending.slice(0, -1) : pending;
+        const content = (session.iterations.at(-1)?.content || entities[session.entity].content)[field];
+        return requests.filter(comment => simulateFeedback(session.entity, content, comment.text) !== content).map(comment => comment.id);
+      }
+      function renderCommentOptions(session, readOnly) {
+        const panel = get('mock-comment-options');
+        const pending = openComments(session.entity);
+        panel.hidden = readOnly || !pending.length;
+        panel.replaceChildren(panel.querySelector('legend'));
+        if (panel.hidden) return;
+        const ids = simulatedCommentIds(session, session.response, pending);
+        for (const comment of pending) {
+          const label = el('label'), input = el('input');
+          input.type = 'checkbox';
+          input.value = comment.id;
+          input.checked = ids.includes(comment.id);
+          input.onchange = () => {
+            session.commentIds = [...panel.querySelectorAll('input:checked')].map(control => control.value);
+          };
+          label.append(input, document.createTextNode(comment.text));
+          panel.append(label);
         }
-        const reply = state === 'context' ? (session.manual ? 'I started the requested edit. Should this change also apply to existing items?' : 'I updated the content using the current context. Should existing items keep their current behavior or follow the updated requirements?') : state === 'error' ? 'I could not run the validation check because the check service was unavailable. Changes made so far are shown on the left. Retry the check, or send more context.' : JSON.stringify(session.before) === JSON.stringify(proposed)
-          ? 'The current content already meets the updated requirements. No edit was needed.'
-          : 'Updated the content and validated the changes.';
-        if (first && !session.manual) session.messages.push({ role: 'You', text: 'Refresh ' + entityModel.label(session.entity) + '.' });
+      }
+      function addRefreshIteration(session, state, message = '') {
+        if (session.approved || session.removed || refreshProblem(session)) return;
+        const current = entities[session.entity];
+        const field = firstContent(session.entity);
+        const previous = session.iterations.at(-1);
+        if (session.manual && !previous && !field && message) saveEntityComment(session.entity, message);
+        const pending = openComments(session.entity);
+        const ids = simulatedCommentIds(session, state, pending);
+        const addressed = pending.filter(comment => ids.includes(comment.id));
+        const remaining = pending.filter(comment => !ids.includes(comment.id));
+        const comments = [...(previous?.comments || []), ...addressed];
+        const regenerate = !session.manual && (!previous || !dependenciesMatch(session.entity, previous.dependencies));
+        const proposed = { ...(previous?.content || current.content) };
+        if (field && regenerate) proposed[field] = simulatedRefreshContent(session.entity);
+        if (field) {
+          for (const comment of regenerate ? comments : addressed) {
+            proposed[field] = simulateFeedback(session.entity, proposed[field], comment.text);
+          }
+          if (message) {
+            const edited = simulateFeedback(session.entity, proposed[field], message);
+            if (session.manual && edited === proposed[field] && !previous && !pending.length) {
+              const addition = /\.tsx?$/.test(current.name) ? message.split('\n').map(line => '// ' + line).join('\n') : message;
+              proposed[field] = [edited, addition].filter(Boolean).join('\n');
+            } else proposed[field] = edited;
+          }
+        }
+        if (remaining.length && state === 'ready') state = 'context';
+        let reply;
+        if (state === 'error') {
+          reply = 'The validation service was unavailable. Your pending edits are saved. Retry to finish validation'
+            + (remaining.length ? ' and address the open comments.' : '.');
+        } else if (remaining.length) {
+          reply = 'I couldn’t address all the comments. The open requests will carry over to the next attempt.';
+        } else if (state === 'context') {
+          reply = 'Should existing items keep their current behavior or follow the updated requirements?';
+        } else {
+          reply = JSON.stringify(session.before) === JSON.stringify(proposed)
+            ? 'The current content meets the updated requirements. Validation passed without edits.'
+            : 'Updated the content and validated the changes.';
+        }
+        if (!previous && !session.manual) session.messages.push({ role: 'You', text: 'Refresh ' + entityModel.label(session.entity) + '.' });
         if (message) session.messages.push({ role: 'You', text: message });
         session.messages.push({ role: 'Refresher', text: reply });
         session.iterations.push({ state, content: proposed, messages: structuredClone(session.messages),
           diskVersion: previous?.diskVersion || current.version, diskContent: previous?.diskContent || { ...current.content },
-          comments: state === 'error' ? [] : structuredClone(current.comments), briefVersions: { ...current.briefVersions }, dependencies: dependencyVersions(session.entity) });
+          comments, remaining, briefVersions: { ...current.briefVersions }, dependencies: dependencyVersions(session.entity) });
         session.selected = session.iterations.length - 1;
         session.draft = '';
         session.response = 'ready';
+        delete session.commentIds;
       }
       function renderRefresh(active) {
         const session = active.session || refreshSessions.get(active.entity);
@@ -2649,6 +2810,10 @@
         const iteration = session.iterations[session.selected] || { state: 'waiting', content: session.before, messages: session.messages };
         const latest = session.selected === session.iterations.length - 1;
         const stale = !waiting && !dependenciesMatch(session.entity, iteration.dependencies);
+        const problem = refreshProblem(session);
+        const remaining = latest && !session.approved ? openComments(session.entity) : iteration.remaining || [];
+        get('refresh-comments').hidden = !remaining.length;
+        get('refresh-comment-list').replaceChildren(...remaining.map(comment => el('li', comment.text)));
         get('refresh-back').setAttribute('aria-label', session.propagation ? 'Back to files' : 'View entity');
         get('refresh-back').title = session.propagation ? 'Back to files' : 'View entity';
         get('refresh-title').textContent = (session.propagation ? '' : session.manual ? 'Chat · ' : 'Refresh · ') + session.name;
@@ -2672,12 +2837,12 @@
         get('refresh-diff').hidden = waiting;
         get('refresh-latest').hidden = latest;
         renderEntityDiff(get('refresh-diff'), session.before, iteration.content);
-        get('refresh-approval-note').textContent = !latest ? 'Viewing a previous iteration' : session.propagation
+        get('refresh-approval-note').textContent = !latest ? 'Viewing a previous iteration' : problem || (session.propagation
           ? (stale ? 'Dependencies changed since this refresh.' : session.approved ? 'Iteration complete' : 'Request changes here or return to the iteration to review all results.')
-          : stale ? 'Dependencies changed. The entity will remain outdated.' : session.approved ? 'Approved by you' : '';
+          : stale ? 'Dependencies changed. The entity will remain outdated.' : session.approved ? 'Approved by you' : '');
         get('approve-refresh').hidden = session.approved || session.propagation || !entities[session.entity];
         get('approve-refresh').textContent = refreshConflict(session) ? 'Resolve conflict' : 'Approve';
-        get('approve-refresh').disabled = !latest || iteration.state !== 'ready';
+        get('approve-refresh').disabled = !latest || !!problem || iteration.state !== 'ready';
         get('refresh-messages').replaceChildren();
         iteration.messages.forEach(message => {
           const article = document.createElement('article');
@@ -2689,18 +2854,21 @@
           article.append(author, text);
           get('refresh-messages').append(article);
         });
-        const readOnly = !latest || session.approved || session.removed || !entities[session.entity];
+        const readOnly = !latest || session.approved || session.removed || !!problem;
+        get('configure-comments').hidden = readOnly;
         get('refresh-message').value = latest ? session.draft : '';
+        get('refresh-message').placeholder = waiting && session.manual && firstContent(session.entity) ? 'Text to add to this entity…' : 'Tell the agent what to adjust…';
         get('refresh-message').disabled = readOnly;
         get('refresh-response').value = session.response;
         get('refresh-response').disabled = readOnly;
+        renderCommentOptions(session, readOnly);
         get('send-refresh').disabled = readOnly || !session.draft.trim();
-        get('retry-refresh').hidden = readOnly || (iteration.state !== 'error' && !stale);
+        get('retry-refresh').hidden = readOnly || (iteration.state !== 'error' && !stale && !remaining.length);
         if (latest) get('refresh-messages').scrollTop = get('refresh-messages').scrollHeight;
       }
       get('mock-configuration-button').addEventListener('click', () => get('mock-configuration').showModal());
+      get('configure-comments').addEventListener('click', () => get('mock-configuration').showModal());
       get('close-mock-configuration').addEventListener('click', () => get('mock-configuration').close());
-      get('mock-configuration').addEventListener('close', () => get('mock-configuration-button').focus());
       get('freshness-status').addEventListener('click', () => {
         const open = get('freshness-menu').hidden;
         get('freshness-menu').hidden = !open;
@@ -2744,7 +2912,12 @@
         session.draft = get('refresh-message').value;
         get('send-refresh').disabled = !session.draft.trim();
       });
-      get('refresh-response').addEventListener('change', () => { activeRefresh().response = get('refresh-response').value; });
+      get('refresh-response').addEventListener('change', () => {
+        const session = activeRefresh();
+        session.response = get('refresh-response').value;
+        delete session.commentIds;
+        renderCommentOptions(session, false);
+      });
       get('refresh-composer').addEventListener('submit', event => {
         event.preventDefault();
         const session = activeRefresh();
@@ -2755,7 +2928,7 @@
       });
       get('retry-refresh').addEventListener('click', () => {
         const session = activeRefresh();
-        addRefreshIteration(session, session.response, session.draft.trim() || 'Retry the validation check.');
+        addRefreshIteration(session, session.response, session.draft.trim());
         render();
       });
       get('approve-refresh').addEventListener('click', () => {
@@ -2877,7 +3050,8 @@
         select.value = policies.get(keyFor(entityItem(active.entity))) || (parent ? 'inherit' : 'Ask first');
         renderFreshness(active);
         entityModel.renderView(active, { open: openItem, edit: (group, field) => editField(active.entity, group, field),
-          child: (action, id) => childDialog(active.entity, action, id), schemaField: (group, field) => manageSchemaField(active.entity, group, field), comment: () => addEntityComment(active.entity) });
+          child: (action, id) => childDialog(active.entity, action, id), schemaField: (group, field) => manageSchemaField(active.entity, group, field),
+          comments: openComments(active.entity), comment: () => addEntityComment(active.entity) });
         renderDependencies(active);
       }
 
@@ -3210,15 +3384,24 @@
         saveIteration();
         const latest = isLatestIteration();
         const iteration = iterations[iterationIndex];
-        const scopeChanged = iteration.scopeDraft.trim() !== iteration.scope;
+        const { edited, include, pending: hasFeedback } = planFeedback(iteration);
         get('plan-scope').value = iteration.scopeDraft;
+        get('plan-scope-summary').textContent = iteration.scope;
         get('plan-scope').disabled = !latest || approved || !!iteration.deletion;
         const needsAnswers = responseState !== 'ready';
         const hasPlan = responseState !== 'questions';
-        const hasFeedback = scopeChanged || !!get('message').value.trim() || !!attachedCommentIds.length;
+        get('scope-suggestion').hidden = !iteration.suggestion || edited || !hasPlan;
+        if (iteration.suggestion) {
+          get('outside-scope-file').textContent = iteration.suggestion.path;
+          get('scope-reason').textContent = iteration.suggestion.reason;
+          document.querySelectorAll('[name="scope-choice"]').forEach(input => {
+            input.checked = input.value === iteration.scopeChoice;
+            input.disabled = !latest || approved;
+          });
+        }
         const answersComplete = resolvedAnswers().every(Boolean);
         get('response-state').value = responseState;
-        get('response-state').disabled = !latest || scopeChanged || approved;
+        get('response-state').disabled = !latest || edited || include || approved;
         get('preview-controls').hidden = activeTab()?.page !== 'plan' || !!iteration.deletion;
         get('history-notice').hidden = latest;
         get('history-label').textContent = 'Iteration ' + (iterationIndex + 1) + ' (Earlier version)';
@@ -3267,6 +3450,10 @@
         render();
       });
       get('new-plan').addEventListener('click', beginPlan);
+      document.querySelectorAll('[name="scope-choice"]').forEach(input => input.addEventListener('change', () => {
+        iterations[iterationIndex].scopeChoice = input.value;
+        renderReview();
+      }));
       get('plan-scope').addEventListener('input', () => {
         if (approved || !isLatestIteration()) return;
         iterations[iterationIndex].scopeDraft = get('plan-scope').value;
@@ -3280,8 +3467,7 @@
         if (approved || !isLatestIteration() || iterations[iterationIndex].scopeDraft.trim() !== iterations[iterationIndex].scope) return;
         const state = get('response-state').value;
         saveIteration();
-        iterations.push(newIteration(state, { scope: iterations[iterationIndex].scope, scopeDraft: iterations[iterationIndex].scopeDraft, summary: iterations[iterationIndex].summary, files: structuredClone(iterations[iterationIndex].files), guidance: [...iterations[iterationIndex].guidance], deletion: iterations[iterationIndex].deletion }));
-        showIteration(iterations.length - 1, false);
+        repeatProposal(iterations[iterationIndex], state);
       });
       document.querySelectorAll('[name^="answer-"]').forEach(input => input.addEventListener('change', () => {
         renderReview();
@@ -3345,16 +3531,14 @@
         event.preventDefault();
         if (approved || !isLatestIteration()) return;
         const item = iterations[iterationIndex];
-        const scope = item.scopeDraft.trim();
+        const { scope, edited, include, pending } = planFeedback(item);
         if (!scope) return;
-        const scopeChanged = scope !== item.scope;
         const needsAnswers = responseState !== 'ready';
         const answers = selectedAnswers();
         const replies = resolvedAnswers();
         const hasAnswers = needsAnswers && replies.every(Boolean);
-        const hasFeedback = scopeChanged || !!get('message').value.trim() || !!attachedCommentIds.length;
-        if (!needsAnswers && !hasFeedback) { applyPlan(); return; }
-        if (!hasAnswers && !hasFeedback) return;
+        if (!needsAnswers && !pending) { applyPlan(); return; }
+        if (!hasAnswers && !pending) return;
         saveIteration();
         Object.assign(iterations[iterationIndex], {
           replyAnswers: hasAnswers ? [...replies] : [],
@@ -3362,26 +3546,28 @@
           replyComments: iterations[iterationIndex].comments.filter(comment => attachedCommentIds.includes(comment.id)),
           messageDraft: '', attachedCommentIds: [], messageStatus: ''
         });
-        const previous = iterations[iterationIndex];
-        previous.scopeDraft = previous.scope;
-        const scopedFiles = scopeChanged ? filesForPlanScope(scope, previous.files) : previous.files;
-        const audience = answers[0] === 'custom' ? replies[0] : answers[0] === 'a' ? 'New members' : 'All members';
-        const completion = answers[1] === 'custom' ? replies[1] : answers[1] === 'a' ? 'Allow members to skip onboarding.' : 'Require members to complete onboarding.';
-        const guidance = [...previous.guidance];
-        if (previous.replyMessage) guidance.push(previous.replyMessage);
-        previous.replyComments.forEach(comment => guidance.push(commentTargetLabel(comment.anchor.target, comment.anchor.side) + ' · “' + comment.anchor.quote + '”: ' + comment.text));
-        iterations.push(newIteration(hasAnswers ? 'ready' : scopeChanged ? 'draft' : responseState, {
-          scope, deletion: previous.deletion,
-          summary: hasAnswers ? 'Onboarding audience: ' + audience + '\nCompletion: ' + completion : previous.summary,
-          files: hasAnswers ? scopedFiles.map(file => ({ ...file, content: file.entity === 'setup-spec'
-            ? '# Member onboarding\n\n## Audience\n' + audience + '\n\n## Completion\n' + completion
-            : '# Welcome checklist\n\nWelcome the member and explain the setup steps.\n\nShow progress as each step is completed.\n\n' + (answers[1] === 'custom' ? 'Completion guidance: ' + completion : answers[1] === 'a' ? 'Include a skip action that opens the weekly schedule.' : 'Show the required steps before members can continue.')
-          })) : structuredClone(scopedFiles),
-          guidance: [...new Set(guidance)],
+        item.scopeDraft = item.scope;
+        const decisions = hasAnswers ? {
+          audience: replies[0], skip: answers[1],
+          completion: answers[1] === 'custom' ? replies[1] : answers[1] === 'a' ? 'Allow members to skip onboarding.' : 'Require members to complete onboarding.'
+        } : item.decisions;
+        // Simulate a revision without copying private annotations into the next proposal.
+        const concise = new Set(item.concise);
+        const shorten = /\b(shorten|shorter|concise|condense)\b/i;
+        for (const file of item.files) {
+          if (shorten.test(item.replyMessage) || item.replyComments.some(({ anchor, text }) =>
+            (anchor.target === 'plan' || anchor.target === file.path) && shorten.test(text))) concise.add(file.entity);
+        }
+        iterations.push(newIteration(hasAnswers ? 'ready' : edited ? 'draft' : responseState, {
+          scope, deletion: item.deletion, decisions, concise: [...concise],
+          suggestion: edited ? scopeSuggestion(scope) : include ? null : item.suggestion,
+          summary: hasAnswers ? 'Onboarding audience: ' + decisions.audience + '\nCompletion: ' + decisions.completion : item.summary,
+          guidance: item.guidance,
           answers: hasAnswers ? ['', ''] : [...answers],
-          customAnswers: hasAnswers ? ['', ''] : [...previous.customAnswers],
-          expandedFiles: [...previous.expandedFiles],
-          messageStatus: scopeChanged ? 'Simulated plan regenerated for the specified entities.' : hasAnswers ? 'Simulated plan updated from your answers.' : needsAnswers ? 'Feedback added to the plan. Answers still needed.' : 'Feedback added to the plan.'
+          customAnswers: hasAnswers ? ['', ''] : [...item.customAnswers],
+          expandedFiles: [...item.expandedFiles],
+          messageStatus: include ? 'Added ' + item.suggestion.path + ' to this proposal.' : edited ? 'Updated the proposal for the new scope.'
+            : hasAnswers ? 'Updated the proposal from your answers.' : 'Feedback saved with the previous iteration.'
         }));
         showIteration(iterations.length - 1, false);
         get('send-response').focus();
