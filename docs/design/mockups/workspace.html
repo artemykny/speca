@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shiftbook · Speca</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="workspace.css">
+  <script defer src="shiftbook.js"></script>
+  <script defer src="source-editor.js"></script>
+  <script defer src="workspace.js"></script>
+</head>
+<body>
+  <button id="shade" aria-label="Close panel" data-do="dismiss-panel"></button>
+  <aside id="side" aria-label="Workspace sidebar">
+    <div class="side-title">
+      <button class="brand" data-do="home" aria-label="Speca · Shiftbook" title="Show workspace">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M7 1h16v3H7v3h12v3H4V7H1V4h6zM4 11h16v2H4zM5 14h15v3h3v3h-6v3H1v-3h16v-3H5z"/>
+        </svg>
+        <span>Shiftbook</span>
+      </button>
+      <div class="spacer"></div>
+      <button class="row" data-do="branch" id="branch"></button>
+    </div>
+    <nav id="activity" aria-label="Activity bar">
+      <button id="changeView" data-do="views" aria-haspopup="dialog" aria-controls="palette" aria-expanded="false" title="Switch sidebar view"></button>
+      <div class="spacer"></div>
+      <button class="tool" data-do="fold" aria-label="Collapse all" aria-controls="tree"></button>
+      <button class="tool" data-do="panel" data-id="find" data-icon="search" aria-controls="find" aria-label="Search"></button>
+    </nav>
+    <section class="pane" id="explorer">
+      <div id="tree"></div>
+    </section>
+    <section class="pane" id="find" hidden>
+      <input type="search" id="filter" placeholder="Search entities and content" aria-label="Search entities and content" autocomplete="off">
+      <div class="scroll" id="matches"></div>
+    </section>
+    <section class="pane" id="git" hidden>
+      <div class="scroll" id="commits"></div>
+    </section>
+    <section class="pane" id="types" hidden>
+      <div class="scroll" id="type-list"></div>
+    </section>
+    <footer>
+      <button class="row" data-do="outdated" id="fresh"></button>
+      <div class="spacer"></div>
+      <button class="tool" data-do="keys" aria-label="Keyboard shortcuts"></button>
+      <button class="tool" data-do="theme" data-icon="moon" aria-label="Toggle theme"></button>
+    </footer>
+    <div class="resize" title="Drag to resize" role="separator" aria-label="Left sidebar width" tabindex="0" aria-orientation="vertical"></div>
+  </aside>
+
+  <main>
+    <header id="tabbar">
+      <button class="tool" data-do="sidebar" aria-controls="side" aria-label="Toggle left sidebar" title="Toggle left sidebar (⌘B)"></button>
+      <nav id="tabs" aria-label="Open tabs"></nav>
+      <button class="tool" data-do="tab-list" data-icon="down" aria-label="Show open tabs" hidden></button>
+      <button class="tool" data-do="search" data-icon="plus" aria-label="Open a tab" title="Quick open (⌘K)"></button>
+      <div class="spacer"></div>
+      <button class="tool" data-do="right" aria-controls="right" aria-label="Toggle right sidebar" title="Toggle right sidebar (⌘⌥B)"></button>
+    </header>
+    <section id="surface">
+      <div class="statusline">
+        <button class="tool" data-do="back" aria-label="Back" title="Back (⌘[)"></button>
+        <button class="tool" data-do="forward" aria-label="Forward" title="Forward (⌘])"></button>
+        <nav class="path row" aria-label="Containing folders"></nav>
+        <div class="spacer"></div>
+        <span id="selection-count"></span>
+        <button data-do="save" id="save-code" hidden>Save <kbd>⌘S</kbd></button>
+        <button class="tool" data-do="ask" data-icon="agent" aria-label="Ask about this entity"></button>
+        <button class="tool" data-do="focus" aria-label="Focus editor"></button>
+      </div>
+      <section id="view" aria-label="Editor">
+        <div id="document"></div>
+      </section>
+    </section>
+  </main>
+
+  <aside id="right" aria-label="Right sidebar">
+    <div class="side-tabs">
+      <div class="row" role="tablist" aria-label="Right sidebar tabs">
+        <button role="tab" data-do="tab" id="agent-tab" data-id="agent" aria-controls="agent" aria-selected="false" tabindex="-1">Agent</button>
+        <button role="tab" data-do="tab" id="details-tab" data-id="details" aria-controls="details" aria-selected="true">Details</button>
+      </div>
+      <div class="spacer"></div>
+      <button class="tool" data-do="history" aria-label="Agent history" hidden></button>
+      <button class="tool" data-do="new" data-icon="plus" aria-label="New conversation" hidden></button>
+      <button class="tool" data-do="right" data-icon="close" aria-label="Close right sidebar"></button>
+    </div>
+    <section id="agent" role="tabpanel" aria-labelledby="agent-tab" hidden>
+      <div id="answer" class="scroll" aria-live="polite"></div>
+      <form id="composer">
+        <div id="context"></div>
+        <textarea rows="3" id="prompt" placeholder="Ask about Shiftbook…" aria-label="Message agent"></textarea>
+        <div class="row">
+          <button type="button" class="tool" data-do="attach" data-icon="plus" aria-label="Attach an entity"></button>
+          <button type="button" id="mode" data-do="mode"></button>
+          <div class="spacer"></div>
+          <button class="tool" id="send" disabled title="Send (Enter)" aria-label="Send"></button>
+        </div>
+      </form>
+    </section>
+    <section id="details" class="scroll inspector" role="tabpanel" aria-labelledby="details-tab"></section>
+    <div class="resize" title="Drag to resize" role="separator" aria-label="Right sidebar width" tabindex="0" aria-orientation="vertical"></div>
+  </aside>
+
+  <dialog id="palette" aria-label="Workspace menu">
+    <label class="row" id="entry">
+      <input id="query" type="search" placeholder="Find an entity…" autocomplete="off" aria-label="Search entities">
+      <kbd>esc</kbd>
+    </label>
+    <div id="options"></div>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>
