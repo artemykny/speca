@@ -1,37 +1,29 @@
 # Specification
 
-Write one Markdown specification per capability.
+Use one Markdown file per capability. Keep all outcomes of the same action together. Split actions that a reviewer can verify independently, even when they share a product page.
 
-## Format
+- [Workspace](workspace/) covers setup, navigation, editing, and sessions.
+- [Version control](version-control/) covers repositories, branches, and Git operations.
+- [Entities](entities/) covers content, versions, dependencies, and agent access.
+- [Entity types](entity-types/) covers type definitions, fields, and packages.
+- [Changes](changes/) covers planning, refresh, and propagation.
 
-```markdown
-# <Capability> specification
+## Specification schema
 
-**Source:**
-- [<Product documentation title>](<relative path>)
-- [<Product documentation title>](<relative path>)
+Use these fields in order.
 
-## Purpose
+| Markdown field | How often | Content |
+| --- | --- | --- |
+| `# <Capability>` | Once per file | The action and its scope. |
+| `## Sources` | Once per file | One or more links to the product sections that define the requirements. |
+| `## Scenarios` | Once per file | One or more acceptance scenarios. |
+| `### <Scenario name>` | Once per scenario | A unique name for the case under review. |
+| `**Given**` | Optional, once per scenario | A list of starting conditions that affect the outcome. |
+| `**When**` | Once per step | A single action by a named actor or a triggering event. |
+| `**Then**` | Once per step | One or more observable results, including anything that must stay unchanged. |
 
-<Briefly describe the capability and its scope.>
+Each scenario contains one or more **When** and **Then** pairs. Repeat the pair for actions that build on earlier results. Start a new scenario for a different sequence.
 
-## Requirements
+Under **Then**, use one bullet per result. When the same action has different outcomes depending on the inputs, use a decision table. Give each input combination its own row and put the expected result in the last column.
 
-### Requirement: <Behavior name>
-
-<Actor> SHALL <behavior>.
-
-#### Scenario: <Case name>
-
-- **GIVEN** <starting state>
-- **AND** <additional state>
-- **WHEN** <action or event>
-- **THEN** <expected outcome>
-- **AND** <additional outcome>
-```
-
-## Writing rules
-
-- Give each requirement a unique name within the file. State one observable behavior using `SHALL` or `MUST`. Requirements may restate behavior from product documentation.
-- Give each requirement at least one testable scenario. Use concrete inputs and outcomes. Cover relevant success, failure, and boundary cases.
-- Include `WHEN` and `THEN` in every scenario. Use `GIVEN` when the starting state matters and `AND` to continue the preceding step type.
+Cover every requirement, including documented failures and boundaries. Resolve unclear outcomes in the product documentation first.
