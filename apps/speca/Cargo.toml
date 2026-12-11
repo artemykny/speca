@@ -1,0 +1,12 @@
+[package]
+name = "speca"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+gpui = "0.3"
+gpui_platform = { version = "0.3", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+
+[profile.dev]
+debug = 1
