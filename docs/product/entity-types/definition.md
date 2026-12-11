@@ -19,7 +19,7 @@ Speca asks for confirmation only when removing a selection option would make an 
 
 ## Removing a type
 
-Before deleting a local type definition or applying a package update that removes a type, Speca migrates every entity of that type. If it cannot migrate them all, Speca reports an error and rolls back the entire deletion or update, including any migrations already made.
+You cannot delete an entity type while it is in use.
 
 ## Examples
 

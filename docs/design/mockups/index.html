@@ -1895,7 +1895,7 @@
             for (const [id, old] of Object.entries(entities)) {
               if (old.packageName !== entry.name || !old.source || entry.types.includes(old.name)) continue;
               if (Object.values(entities).some(entity => entity.type === old.name || entity.dependencies.some(ref => ref.entity === id))) {
-                return 'Update rejected. ' + old.name + ' is still in use and has no migration. The installed packages are unchanged.';
+                return 'Update rejected. ' + old.name + ' is still in use. The installed packages are unchanged.';
               }
               obsolete.push(id);
             }

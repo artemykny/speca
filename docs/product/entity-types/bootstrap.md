@@ -6,9 +6,10 @@ For a repository without Speca configuration, setup creates `brief.md` at the ro
 
 Agent autonomy for the workspace root defaults to **Ask first**.
 
-The two default types use paths relative to the repository root.
+Every workspace includes these types. Paths are relative to the repository root.
 
 - `Entity type` represents a type definition and includes all its subtypes. Speca stores these definitions in `entity_types/`.
+- `Entity type package` lets you [define and share types together](creation.md).
 - `File` represents files, and its `Directory` subtype represents directories. Both apply throughout the repository tree except for the root `brief.md` file and the `entity_types/` subtree.
 
 ## Example repository
