@@ -980,47 +980,63 @@ fn matches_for(items: &[SelectOption], query: &str) -> Vec<usize> {
         .collect()
 }
 
+fn command_rank(label: &str, query: &str) -> Option<(u8, bool, usize)> {
+    let label = label.to_lowercase();
+    // Check for a whole substring before matching individual letters. The
+    // first matching letter can be earlier than the best match in the label.
+    if label.starts_with(query) {
+        return Some((0, label != query, 0));
+    }
+    if label.contains(query) {
+        let word_start = label.split_whitespace().any(|word| word.starts_with(query));
+        return Some((if word_start { 1 } else { 2 }, !label.ends_with(query), 0));
+    }
+
+    let mut letters = query.chars();
+    let (prefix, mut rest) = label.split_once(letters.next()?)?;
+    let rank = if prefix.is_empty() {
+        3
+    } else if prefix.ends_with(char::is_whitespace) {
+        4
+    } else {
+        5
+    };
+    let mut gaps = 0;
+    for letter in letters {
+        let (skipped, tail) = rest.split_once(letter)?;
+        gaps += skipped.chars().count();
+        rest = tail;
+    }
+    Some((rank, !rest.is_empty(), gaps))
+}
+
 fn command_matches(items: &[SelectOption], query: &str) -> Vec<usize> {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
         return (0..items.len()).collect();
     }
 
-    // Command search accepts non-contiguous letters and ranks contiguous
-    // matches, especially at the start of a word, ahead of skipped letters.
-    let mut ranked = items
-        .iter()
-        .enumerate()
-        .filter_map(|(index, item)| {
-            let label = item.label.to_lowercase();
-            let mut end = 0;
-            let mut gaps = 0;
-            for letter in query.chars() {
-                let skip = label[end..].find(letter)?;
-                if end != 0 {
-                    gaps += skip;
-                }
-                end += skip + letter.len_utf8();
-            }
-            let rank = if label == query {
-                0
-            } else if label.starts_with(&query) {
-                1
-            } else if label
-                .split_whitespace()
-                .any(|word| word.starts_with(&query))
-            {
-                2
-            } else if label.contains(&query) {
-                3
-            } else {
-                4
-            };
-            Some((rank, gaps, index))
-        })
-        .collect::<Vec<_>>();
-    ranked.sort_unstable();
-    ranked.into_iter().map(|(_, _, index)| index).collect()
+    // cmdk ranks each group by its best match and sorts its rows separately.
+    let mut groups = Vec::new();
+    let mut start = 0;
+    for group in items.chunk_by(|a, b| a.group == b.group) {
+        let mut rows = group
+            .iter()
+            .zip(start..)
+            .filter_map(|(item, index)| Some((command_rank(&item.label, &query)?, index)))
+            .collect::<Vec<_>>();
+        start += group.len();
+        if !rows.is_empty() {
+            rows.sort_unstable();
+            groups.push(rows);
+        }
+    }
+    groups.sort_by_key(|rows| rows[0].0);
+    groups
+        .into_iter()
+        .flatten()
+        .map(|(_, index)| index)
+        .collect()
 }
 
 #[cfg(test)]
@@ -1038,8 +1054,21 @@ mod tests {
     fn command_search_ranks_prefixes_and_matches_skipped_letters() {
         let items = ["Create change", "Open review", "View settings"].map(SelectOption::new);
         assert_eq!(command_matches(&items, "v"), [2, 1]);
-        assert_eq!(command_matches(&items, "vw"), [1, 2]);
+        assert_eq!(command_matches(&items, "ew"), [1, 2]);
+        assert_eq!(command_matches(&items, "vw"), [2, 1]);
         assert_eq!(command_matches(&items, "rev"), [1]);
+    }
+
+    #[test]
+    fn command_search_orders_whole_groups_by_their_best_match() {
+        let items = [
+            SelectOption::new("New view").group("Create"),
+            SelectOption::new("Overview").group("Workspace"),
+            SelectOption::new("View details").group("Workspace"),
+            SelectOption::new("Settings").group("Other"),
+        ];
+        assert_eq!(command_matches(&items, "view"), [2, 1, 0]);
+        assert_eq!(command_matches(&items, ""), [0, 1, 2, 3]);
     }
 
     #[test]

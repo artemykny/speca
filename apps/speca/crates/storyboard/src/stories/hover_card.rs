@@ -110,3 +110,20 @@ fn keyboard_focus_shows_the_card_and_escape_dismisses_it(cx: &mut gpui::TestAppC
     cx.simulate_keystrokes("escape");
     assert!(cx.debug_bounds("popover").is_none());
 }
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn keyboard_preview_closes_after_moving_and_clicking_outside(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = crate::tests::focus_story(cx, STORY.name);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("popover").is_some());
+    let outside = gpui::point(px(34.), px(10.));
+    cx.simulate_mouse_move(outside, None, gpui::Modifiers::none());
+    cx.simulate_click(outside, gpui::Modifiers::none());
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("popover").is_none());
+}

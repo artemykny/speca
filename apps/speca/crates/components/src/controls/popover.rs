@@ -211,7 +211,10 @@ impl Popover {
             transition: None,
         });
         let focused = state.read(cx).trigger.is_focused(window);
-        let keyboard_focus = focused && window.last_input_was_keyboard();
+        // A pointer move can precede the click that blurs a keyboard-focused link.
+        // Keep tracking its focus until that blur so the preview is dismissed.
+        let keyboard_focus =
+            focused && (window.last_input_was_keyboard() || state.read(cx).keyboard_focus);
         if mode == Trigger::Hover && state.read(cx).keyboard_focus != keyboard_focus {
             state.update(cx, |state, cx| {
                 state.keyboard_focus = keyboard_focus;

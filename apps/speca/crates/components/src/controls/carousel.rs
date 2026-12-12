@@ -48,6 +48,18 @@ impl Carousel {
         let current = self.current.min(last);
         let next = (current + 1).min(last);
         let prev = current.saturating_sub(1);
+        let handles = window.use_keyed_state(self.id.clone(), cx, |_, cx| {
+            [(); 2].map(|_| cx.focus_handle().tab_index(0).tab_stop(true))
+        });
+        let [prev_focus, next_focus] = handles.read(cx).clone();
+        // Keep focus on an enabled arrow when the focused one reaches its limit.
+        if last > 0 {
+            if current == last && next_focus.is_focused(window) {
+                window.focus(&prev_focus, cx);
+            } else if current == 0 && prev_focus.is_focused(window) {
+                window.focus(&next_focus, cx);
+            }
+        }
         let arrow = |forward: bool| {
             let (id, label, target, icon) = if forward {
                 (
@@ -84,6 +96,9 @@ impl Carousel {
                     }
                 })
                 .render(t)
+                .when(current != target, |s| {
+                    s.track_focus(if forward { &next_focus } else { &prev_focus })
+                })
         };
         let start = window.use_keyed_state(self.id.clone(), cx, |_, _| None::<Pixels>);
         let down = start.clone();
