@@ -1,0 +1,113 @@
+mod catalog;
+mod preview;
+mod sidebar;
+mod stories;
+
+use catalog::StoryState;
+use components::Theme;
+use gpui::{
+    App, Bounds, Context, FocusHandle, KeyDownEvent, QuitMode, TaskExt, TitlebarOptions, Window,
+    WindowBounds, WindowOptions, div, prelude::*, px, size,
+};
+use std::collections::HashSet;
+
+struct Gallery {
+    story: StoryState,
+    theme: Theme,
+    grid: bool,
+    expanded: bool,
+    show_sidebar: bool,
+    show_actions: bool,
+    collapsed: HashSet<&'static str>,
+    focus: FocusHandle,
+    search: FocusHandle,
+    query: String,
+}
+
+impl Gallery {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        // A preview can remove the focused element, e.g. after loading a sample.
+        cx.on_focus_lost(window, |gallery, window, cx| {
+            window.focus(&gallery.focus, cx);
+        })
+        .detach();
+        Self {
+            story: StoryState::new(stories::DEFAULT, 0),
+            theme: Theme::from_appearance(window.appearance()),
+            grid: true,
+            expanded: false,
+            show_sidebar: true,
+            show_actions: false,
+            collapsed: HashSet::new(),
+            focus,
+            search: cx.focus_handle().tab_index(0).tab_stop(true),
+            query: String::new(),
+        }
+    }
+
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let key = &event.keystroke;
+        let command = key.modifiers.platform || key.modifiers.control;
+        match key.key.as_str() {
+            "q" if command => cx.quit(),
+            "tab" if key.modifiers.shift => window.focus_prev(cx),
+            "tab" => window.focus_next(cx),
+            "k" if command => {
+                self.expanded = false;
+                self.show_sidebar = true;
+                self.query.clear();
+                window.focus(&self.search, cx);
+            }
+            "escape" => {
+                self.expanded = false;
+                self.query.clear();
+                window.focus(&self.focus, cx);
+            }
+            _ if self.search.is_focused(window) => self.search_key(key, window, cx),
+            _ => return,
+        }
+        cx.notify();
+    }
+}
+
+impl Render for Gallery {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("storyboard")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key_down))
+            .flex()
+            .size_full()
+            .bg(self.theme.background)
+            .text_color(self.theme.foreground)
+            .text_size(px(14.))
+            .line_height(px(20.))
+            .when(self.show_sidebar && !self.expanded, |s| {
+                s.child(self.sidebar(window, cx))
+            })
+            .child(self.preview(window, cx))
+    }
+}
+
+fn main() {
+    gpui_platform::application()
+        .with_quit_mode(QuitMode::LastWindowClosed)
+        .run(|cx: &mut App| {
+            let bounds = Bounds::centered(None, size(px(1160.), px(780.)), cx);
+            components::load_fonts(cx);
+            let options = WindowOptions {
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Speca Storyboard".into()),
+                    ..Default::default()
+                }),
+                window_min_size: Some(size(px(820.), px(600.))),
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            };
+            cx.open_window(options, |window, cx| cx.new(|cx| Gallery::new(window, cx)))
+                .detach_and_log_err(cx);
+            cx.activate(true);
+        });
+}

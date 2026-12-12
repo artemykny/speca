@@ -1,0 +1,14 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+components.workspace = true
+
+[[bin]]
+name = "speca"
+path = "src/main.rs"
