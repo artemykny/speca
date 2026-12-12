@@ -1,0 +1,54 @@
+use crate::{
+    Gallery,
+    catalog::{Control, Story},
+};
+use components::{Button, ButtonVariant, Icon, Progress};
+use gpui::{AnyElement, Context, Window, div, prelude::*, px};
+
+pub(super) const STORY: Story = Story::component(
+    "Progress",
+    Icon::Layers,
+    "Show how much of a task is complete.",
+    render,
+)
+.controls(&[Control::Choice(
+    "Progress",
+    &["0%", "25%", "50%", "75%", "100%"],
+    1,
+)]);
+
+fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+    let t = gallery.theme;
+
+    let value = gallery.story.value("Progress") * 25;
+    div()
+        .w(px(384.).min(window.viewport_size().width * 0.85))
+        .flex()
+        .flex_col()
+        .gap_4()
+        .child(
+            Progress::new("review", value as f32)
+                .label("Files reviewed")
+                .show_value(true)
+                .render(t),
+        )
+        .child(
+            Button::new(
+                "next",
+                if value == 100 {
+                    "Reset"
+                } else {
+                    "Review next file"
+                },
+            )
+            .variant(ButtonVariant::Outline)
+            .on_click(cx.listener(move |gallery, _, _, cx| {
+                let next = (value + 25) % 125;
+                gallery.story.set("Progress", next / 25);
+                gallery.story.log(format!("{next}% reviewed"));
+                cx.notify();
+            }))
+            .render(t),
+        )
+        .into_any_element()
+}

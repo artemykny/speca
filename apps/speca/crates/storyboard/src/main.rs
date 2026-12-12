@@ -2,12 +2,14 @@ mod catalog;
 mod preview;
 mod sidebar;
 mod stories;
+#[cfg(test)]
+mod tests;
 
 use catalog::StoryState;
 use components::Theme;
 use gpui::{
-    App, Bounds, Context, FocusHandle, KeyDownEvent, QuitMode, TaskExt, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, div, prelude::*, px, size,
+    App, Bounds, Context, FocusHandle, KeyDownEvent, QuitMode, ScrollHandle, TaskExt,
+    TitlebarOptions, Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
 };
 use std::collections::HashSet;
 
@@ -22,6 +24,7 @@ struct Gallery {
     focus: FocusHandle,
     search: FocusHandle,
     query: String,
+    story_list: ScrollHandle,
 }
 
 impl Gallery {
@@ -36,7 +39,7 @@ impl Gallery {
         Self {
             story: StoryState::new(stories::DEFAULT, 0),
             theme: Theme::from_appearance(window.appearance()),
-            grid: true,
+            grid: false,
             expanded: false,
             show_sidebar: true,
             show_actions: false,
@@ -44,6 +47,7 @@ impl Gallery {
             focus,
             search: cx.focus_handle().tab_index(0).tab_stop(true),
             query: String::new(),
+            story_list: ScrollHandle::new(),
         }
     }
 
@@ -68,6 +72,8 @@ impl Gallery {
             _ if self.search.is_focused(window) => self.search_key(key, window, cx),
             _ => return,
         }
+        cx.stop_propagation();
+        window.prevent_default();
         cx.notify();
     }
 }

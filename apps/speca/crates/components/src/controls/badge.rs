@@ -47,7 +47,7 @@ impl Badge {
             .justify_center()
             .h(px(20.))
             .px(px(8.))
-            .rounded(px(6.4))
+            .rounded(px(Theme::RADIUS_MD))
             .border_1()
             .border_color(if self.variant == BadgeVariant::Outline {
                 theme.border

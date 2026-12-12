@@ -1,0 +1,36 @@
+use crate::{Gallery, catalog::Story};
+use components::{Icon, Skeleton};
+use gpui::{AnyElement, Context, Role, Window, div, prelude::*, px};
+
+pub(super) const STORY: Story = Story::component(
+    "Skeleton",
+    Icon::Layers,
+    "Reserve space for content while it loads.",
+    render,
+)
+.passive();
+
+fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyElement {
+    let t = gallery.theme;
+    div()
+        .id("placeholder")
+        .role(Role::Status)
+        .aria_label("Loading change")
+        .flex()
+        .w(px(384.))
+        .max_w_full()
+        .items_center()
+        .gap_4()
+        .child(Skeleton::new("avatar", 48., 48.).radius(24.).render(t))
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .min_w_0()
+                .flex_col()
+                .gap_2()
+                .child(Skeleton::relative("title", 0.75, 16.).render(t))
+                .child(Skeleton::relative("description", 1., 16.).render(t)),
+        )
+        .into_any_element()
+}

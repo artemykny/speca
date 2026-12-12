@@ -1,0 +1,67 @@
+use super::input;
+use crate::{Gallery, catalog::Story};
+use components::{Button, Field, Icon, Input, Label};
+use gpui::{AnyElement, Context, Window, div, prelude::*, px};
+
+pub(super) const STORY: Story = Story::component(
+    "Field",
+    Icon::Pencil,
+    "Validate a change name and show the result below the field.",
+    render,
+);
+
+fn submit(gallery: &mut Gallery, name: &str, cx: &mut Context<Gallery>) {
+    gallery.story.set("Submitted", 1);
+    gallery.story.log(if name.trim().is_empty() {
+        "Missing change name"
+    } else {
+        "Saved change name"
+    });
+    cx.notify();
+}
+
+fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+    let focus = input::focus(window, cx);
+    let theme = gallery.theme;
+    let name = input::value(gallery, cx);
+    let submitted = gallery.story.enabled("Submitted");
+    let invalid = submitted && name.trim().is_empty();
+    let control = Input::new("name", name.clone())
+        .invalid(invalid)
+        .focus_handle(&focus)
+        .on_change(input::change(cx))
+        .on_submit(cx.listener(|gallery, name: &String, _, cx| submit(gallery, name, cx)))
+        .render(theme, window, cx)
+        .aria_label("Change name");
+    let mut field = Field::new(
+        "field",
+        Label::new("Change name").for_control(&focus),
+        control,
+    )
+    .description("Choose a name that describes the edit.");
+    if invalid {
+        field = field.error("Enter a change name.");
+    }
+    div()
+        .w(px(384.).min(window.viewport_size().width * 0.85))
+        .flex()
+        .flex_col()
+        .gap_4()
+        .child(field.render(theme))
+        .child(
+            Button::new("save", "Save name")
+                .on_click(cx.listener(|gallery, _, _, cx| {
+                    let name = input::value(gallery, cx);
+                    submit(gallery, &name, cx)
+                }))
+                .render(theme),
+        )
+        .child(
+            div()
+                .text_color(theme.muted_foreground)
+                .when(submitted && !invalid, |s| {
+                    s.child(format!("Saved “{}”.", name.trim()))
+                }),
+        )
+        .into_any_element()
+}

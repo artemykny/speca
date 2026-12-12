@@ -1,0 +1,24 @@
+use gpui::{App, Div, ElementId, Stateful, Window};
+
+use super::dropdown_menu::Mode;
+use crate::{DropdownMenu, MenuItem, Theme};
+
+pub struct ContextMenu(DropdownMenu);
+
+impl ContextMenu {
+    pub fn new(
+        id: impl Into<ElementId>,
+        trigger: Stateful<Div>,
+        items: impl IntoIterator<Item = MenuItem>,
+    ) -> Self {
+        Self(DropdownMenu::new(id, trigger, items))
+    }
+
+    pub fn on_select(self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        Self(self.0.on_select(handler))
+    }
+
+    pub fn render(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        self.0.render_mode(Mode::Context, theme, window, cx)
+    }
+}

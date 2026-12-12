@@ -1,8 +1,9 @@
 use gpui::{
-    App, ClickEvent, Div, ElementId, Role, Stateful, Window, div, prelude::*, px, transparent_black,
+    App, BoxShadow, ClickEvent, Div, ElementId, Role, Stateful, Window, div, prelude::*, px,
+    transparent_black,
 };
 
-use super::{Listener, interactive};
+use super::{Listener, indicator_outline, interactive};
 use crate::Theme;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -16,6 +17,7 @@ pub struct Switch {
     checked: bool,
     size: SwitchSize,
     disabled: bool,
+    invalid: bool,
     on_click: Option<Box<Listener<ClickEvent>>>,
 }
 
@@ -26,6 +28,7 @@ impl Switch {
             checked,
             size: SwitchSize::Default,
             disabled: false,
+            invalid: false,
             on_click: None,
         }
     }
@@ -37,6 +40,11 @@ impl Switch {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
         self
     }
 
@@ -58,19 +66,26 @@ impl Switch {
             (true, true) => theme.primary_foreground,
             (true, false) => theme.foreground,
         };
+        // Composite the track and thumb separately so a disabled thumb stays opaque.
+        let opacity = if self.disabled { 0.5 } else { 1. };
+        let thumb = theme.background.blend(thumb.opacity(opacity));
+        let track = if self.checked {
+            theme.primary
+        } else {
+            theme.input.opacity(0.9)
+        };
+        let track = track.opacity(opacity);
         interactive(self.id, Role::Switch, theme, self.disabled)
+            .opacity(1.)
             .aria_toggled(self.checked.into())
             .w(px(width))
             .h(px(height))
             .rounded_full()
             .border_2()
             .border_color(transparent_black())
-            .bg(theme.input.opacity(0.9))
-            .when(self.checked, |s| {
-                s.justify_end()
-                    .border_color(theme.primary)
-                    .bg(theme.primary)
-            })
+            .bg(track)
+            .when(self.checked, |s| s.justify_end().border_color(track))
+            .map(|s| indicator_outline(s, theme, self.invalid, height / 2., 2.))
             .when(!self.disabled, |s| {
                 s.when_some(self.on_click, |s, listener| s.on_click(listener))
             })
@@ -79,7 +94,13 @@ impl Switch {
                     .size(px(height - 4.))
                     .rounded_full()
                     .bg(thumb)
-                    .shadow_sm(),
+                    .shadow(vec![
+                        BoxShadow::new(px(0.), px(1.), gpui::black().opacity(0.1 * opacity))
+                            .blur_radius(px(1.5)),
+                        BoxShadow::new(px(0.), px(1.), gpui::black().opacity(0.1 * opacity))
+                            .blur_radius(px(1.))
+                            .spread_radius(px(-1.)),
+                    ]),
             )
     }
 }

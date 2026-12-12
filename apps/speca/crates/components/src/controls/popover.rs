@@ -1,0 +1,359 @@
+use std::{cell::Cell, rc::Rc, time::Duration};
+
+use crate::Theme;
+use gpui::{
+    Anchor, Anchored, AnyElement, App, Bounds, Context, Div, ElementId, FocusHandle, FontWeight,
+    Pixels, Role, SharedString, Stateful, Task, Window, anchored, deferred, div, point, prelude::*,
+    px,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OverlaySide {
+    Top,
+    Right,
+    Bottom,
+    Left,
+}
+
+impl OverlaySide {
+    pub(super) fn horizontal(self) -> bool {
+        matches!(self, Self::Left | Self::Right)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OverlayAlign {
+    Start,
+    Center,
+    End,
+}
+
+#[derive(Clone, Copy)]
+pub struct Placement {
+    pub side: OverlaySide,
+    pub align: OverlayAlign,
+    pub offset: f32,
+    pub align_offset: f32,
+}
+
+impl Placement {
+    pub const fn new(side: OverlaySide) -> Self {
+        Self {
+            side,
+            align: OverlayAlign::Center,
+            offset: 4.,
+            align_offset: 0.,
+        }
+    }
+
+    pub(super) fn anchor(self, target: Bounds<Pixels>) -> Anchored {
+        use Anchor::*;
+        use OverlayAlign::*;
+        use OverlaySide::*;
+        let (from, to) = match (self.side, self.align) {
+            (Top, Start) => (TopLeft, BottomLeft),
+            (Top, Center) => (TopCenter, BottomCenter),
+            (Top, End) => (TopRight, BottomRight),
+            (Right, Start) => (TopRight, TopLeft),
+            (Right, Center) => (RightCenter, LeftCenter),
+            (Right, End) => (BottomRight, BottomLeft),
+            (Bottom, Start) => (BottomLeft, TopLeft),
+            (Bottom, Center) => (BottomCenter, TopCenter),
+            (Bottom, End) => (BottomRight, TopRight),
+            (Left, Start) => (TopLeft, TopRight),
+            (Left, Center) => (LeftCenter, RightCenter),
+            (Left, End) => (BottomLeft, BottomRight),
+        };
+        let offset = px(self.offset);
+        let align = px(self.align_offset);
+        let delta = match self.side {
+            Top => point(align, -offset),
+            Right => point(offset, align),
+            Bottom => point(align, offset),
+            Left => point(-offset, align),
+        };
+        anchored()
+            .attach(target, from)
+            .anchor(to)
+            .offset(delta)
+            .snap_to_window_with_margin(px(8.))
+    }
+}
+
+pub(super) fn surface(theme: Theme) -> Div {
+    div()
+        .occlude()
+        .bg(theme.popover)
+        .text_color(theme.foreground)
+        .text_size(px(14.))
+        .line_height(px(20.))
+        .shadow(theme.popup_shadows())
+}
+
+pub(super) fn expanded_trigger(mut trigger: Stateful<Div>, theme: Theme) -> Stateful<Div> {
+    // Ghost and outline buttons have a transparent fill. Leave custom triggers alone.
+    if trigger.style().background == Some(gpui::transparent_black().into()) {
+        trigger = trigger.bg(theme.muted);
+    }
+    trigger
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Trigger {
+    Click,
+    Hover,
+    Tooltip,
+}
+
+struct PopupState {
+    trigger: FocusHandle,
+    popup: FocusHandle,
+    bounds: Rc<Cell<Bounds<Pixels>>>,
+    open: bool,
+    dismissed: bool,
+    focus_on_open: Cell<bool>,
+    close: Option<Task<()>>,
+}
+
+impl PopupState {
+    fn hover(&mut self, over: bool, cx: &mut Context<Self>) {
+        self.close = None;
+        if over {
+            self.dismissed = false;
+            self.open = true;
+            cx.notify();
+        } else {
+            // Leave time to cross the gap between a trigger and an interactive preview.
+            self.close = Some(cx.spawn(async |state, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                let _ = state.update(cx, |state, cx| {
+                    state.open = false;
+                    cx.notify();
+                });
+            }));
+        }
+    }
+
+    fn dismiss(&mut self, cx: &mut Context<Self>) {
+        self.close = None;
+        self.open = false;
+        self.dismissed = true;
+        cx.notify();
+    }
+}
+
+pub struct Popover {
+    id: ElementId,
+    trigger: Stateful<Div>,
+    content: AnyElement,
+    placement: Placement,
+    title: Option<SharedString>,
+    description: Option<SharedString>,
+}
+
+impl Popover {
+    pub fn new(
+        id: impl Into<ElementId>,
+        trigger: Stateful<Div>,
+        content: impl IntoElement,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            trigger,
+            content: content.into_any_element(),
+            placement: Placement::new(OverlaySide::Bottom),
+            title: None,
+            description: None,
+        }
+    }
+
+    pub fn header(
+        mut self,
+        title: impl Into<SharedString>,
+        description: impl Into<SharedString>,
+    ) -> Self {
+        self.title = Some(title.into());
+        self.description = Some(description.into());
+        self
+    }
+
+    pub fn placement(mut self, placement: Placement) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    pub fn render(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        self.render_trigger(Trigger::Click, theme, window, cx)
+    }
+
+    pub(super) fn render_trigger(
+        self,
+        mode: Trigger,
+        theme: Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| PopupState {
+            trigger: cx.focus_handle().tab_index(0).tab_stop(true),
+            popup: cx.focus_handle().tab_index(0).tab_stop(false),
+            bounds: Rc::default(),
+            open: false,
+            dismissed: false,
+            focus_on_open: Cell::new(false),
+            close: None,
+        });
+        let data = state.read(cx);
+        let bounds = data.bounds.clone();
+        let target = bounds.get();
+        let hover = mode != Trigger::Click;
+        let open = data.open
+            || (hover
+                && !data.dismissed
+                && data.trigger.is_focused(window)
+                && window.last_input_was_keyboard());
+        if open && data.focus_on_open.take() {
+            let popup = data.popup.clone();
+            window.on_next_frame(move |window, cx| {
+                if popup.is_rendered(window) {
+                    popup.focus(window, cx);
+                    window.focus_next(cx);
+                    if !popup.contains_focused(window, cx) {
+                        popup.focus(window, cx);
+                    }
+                }
+            });
+        }
+        let hover_listener = {
+            let state = state.clone();
+            move |over: &bool, _: &mut Window, cx: &mut App| {
+                state.update(cx, |state, cx| state.hover(*over, cx));
+            }
+        };
+        let trigger = self
+            .trigger
+            .track_focus(&data.trigger)
+            .when(hover, |s| s.on_hover(hover_listener.clone()))
+            .when(mode == Trigger::Tooltip, |s| {
+                let state = state.clone();
+                s.on_click(move |_, _, cx| state.update(cx, PopupState::dismiss))
+            })
+            .when(!hover, |s| {
+                let state = state.clone();
+                s.aria_expanded(open)
+                    .when(open, |s| expanded_trigger(s, theme))
+                    .on_click(move |_, _, cx| {
+                        state.update(cx, |state, cx| {
+                            state.open = !state.open;
+                            state.dismissed = false;
+                            state.focus_on_open.set(state.open);
+                            cx.notify();
+                        });
+                    })
+            })
+            .on_key_down({
+                let state = state.clone();
+                move |event, _, cx| {
+                    if event.keystroke.key == "tab" {
+                        state.update(cx, |state, _| state.dismissed = false);
+                    }
+                }
+            });
+        div()
+            .on_children_prepainted(move |children, window, _| {
+                if let Some(first) = children.first()
+                    && bounds.replace(*first) != *first
+                    && open
+                {
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+            })
+            .id(self.id)
+            .flex()
+            .child(trigger)
+            .when(open, |s| {
+                let popup = if mode == Trigger::Tooltip {
+                    div()
+                        .id("popup")
+                        .role(Role::Tooltip)
+                        .debug_selector(|| "tooltip".into())
+                        .child(super::tooltip::pointer(target, theme))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .max_w(px(320.))
+                        .px_3()
+                        .py(px(6.))
+                        .rounded(px(Theme::RADIUS_XL))
+                        .bg(theme.foreground)
+                        .text_color(theme.background)
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                } else {
+                    surface(theme)
+                        .id("popup")
+                        .role(Role::Dialog)
+                        .debug_selector(|| "popover".into())
+                        .rounded(px(Theme::RADIUS_3XL))
+                        .p_4()
+                        .flex()
+                        .flex_col()
+                        .gap_4()
+                        .w(px(288.))
+                        .when_some(self.title, |s, title| {
+                            s.aria_label(title.clone()).child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .text_size(px(16.))
+                                            .line_height(px(24.))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .child(title),
+                                    )
+                                    .when_some(self.description, |s, description| {
+                                        s.child(
+                                            div()
+                                                .text_color(theme.muted_foreground)
+                                                .child(description),
+                                        )
+                                    }),
+                            )
+                        })
+                }
+                .child(self.content)
+                .when(mode == Trigger::Hover, |s| s.on_hover(hover_listener))
+                .when(!hover, |s| {
+                    let state = state.clone();
+                    s.tab_group()
+                        .track_focus(&data.popup)
+                        .on_mouse_down_out(move |event, _, cx| {
+                            if !target.contains(&event.position) {
+                                state.update(cx, PopupState::dismiss);
+                            }
+                        })
+                });
+                s.child(deferred(self.placement.anchor(target).child(popup)).with_priority(2))
+                    .on_key_down({
+                        let state = state.clone();
+                        move |event, window, cx| {
+                            if event.keystroke.key == "escape" {
+                                state.read(cx).trigger.clone().focus(window, cx);
+                                state.update(cx, PopupState::dismiss);
+                                cx.stop_propagation();
+                            } else if event.keystroke.key == "tab" && !hover {
+                                let state = state.clone();
+                                window.on_next_frame(move |window, cx| {
+                                    if !state.read(cx).popup.contains_focused(window, cx) {
+                                        state.update(cx, PopupState::dismiss);
+                                    }
+                                });
+                            }
+                        }
+                    })
+            })
+    }
+}

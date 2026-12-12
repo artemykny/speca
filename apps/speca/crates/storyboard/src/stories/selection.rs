@@ -14,6 +14,7 @@ pub(super) const CHECKBOX: Story = Story::component(
 .controls(&[
     Control::Toggle("Checked", false),
     Control::Toggle("Disabled", false),
+    Control::Toggle("Invalid", false),
 ]);
 
 pub(super) const SWITCH: Story = Story::component(
@@ -26,6 +27,7 @@ pub(super) const SWITCH: Story = Story::component(
     Control::Choice("Size", &["Default", "Small"], 0),
     Control::Toggle("Checked", false),
     Control::Toggle("Disabled", false),
+    Control::Toggle("Invalid", false),
 ]);
 
 fn toggle(gallery: &mut Gallery, _: &ClickEvent, _: &mut Window, cx: &mut Context<Gallery>) {
@@ -44,8 +46,10 @@ fn checkbox(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> Any
         gallery.story.enabled("Checked"),
     )
     .disabled(gallery.story.enabled("Disabled"))
+    .invalid(gallery.story.enabled("Invalid"))
     .on_click(cx.listener(toggle))
     .render(gallery.theme)
+    .debug_selector(|| "include-dependencies".into())
     .into_any_element()
 }
 
@@ -54,11 +58,14 @@ fn switch(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
         .flex()
         .items_center()
         .gap(px(8.))
+        .text_size(px(14.))
+        .line_height(px(14.))
         .font_weight(gpui::FontWeight::MEDIUM)
         .child(
             Switch::new("completed", gallery.story.enabled("Checked"))
                 .size([SwitchSize::Default, SwitchSize::Small][gallery.story.value("Size")])
                 .disabled(gallery.story.enabled("Disabled"))
+                .invalid(gallery.story.enabled("Invalid"))
                 .on_click(cx.listener(toggle))
                 .render(gallery.theme)
                 .aria_label("Show completed changes"),
@@ -69,7 +76,6 @@ fn switch(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
                 .when(!gallery.story.enabled("Disabled"), |s| {
                     s.cursor_pointer().on_click(cx.listener(toggle))
                 })
-                .when(gallery.story.enabled("Disabled"), |s| s.opacity(0.5))
                 .child("Show completed changes"),
         )
         .into_any_element()

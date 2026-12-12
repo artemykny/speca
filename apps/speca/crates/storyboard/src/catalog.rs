@@ -1,6 +1,8 @@
 use crate::Gallery;
 use components::Icon;
-use gpui::{AnyElement, Context, Window};
+use gpui::{AnyElement, AnyEntity, App, AppContext, Context, Entity, Window};
+use std::any::TypeId;
+use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 
 type RenderStory = fn(&Gallery, &mut Window, &mut Context<Gallery>) -> AnyElement;
@@ -51,6 +53,11 @@ impl Story {
         }
     }
 
+    pub const fn group(mut self, name: &'static str) -> Self {
+        self.group = name;
+        self
+    }
+
     pub const fn passive(mut self) -> Self {
         self.interactive = false;
         self
@@ -67,7 +74,7 @@ impl Story {
     }
 
     pub fn matches(&self, query: &str) -> bool {
-        let query = query.trim().to_lowercase();
+        let query = query.trim().replace(['-', '_'], " ").to_lowercase();
         self.name.to_lowercase().contains(&query) || self.group.to_lowercase().contains(&query)
     }
 }
@@ -91,6 +98,7 @@ pub struct StoryState {
     pub case: usize,
     pub actions: VecDeque<String>,
     values: HashMap<&'static str, usize>,
+    entities: RefCell<HashMap<TypeId, AnyEntity>>,
 }
 
 impl StoryState {
@@ -100,11 +108,27 @@ impl StoryState {
             case,
             actions: VecDeque::new(),
             values: definition.controls.iter().map(Control::initial).collect(),
+            entities: RefCell::default(),
         }
     }
 
+    /// Keep a story's model alive until the case changes or the preview resets.
+    pub fn state<T: Default + 'static>(&self, cx: &mut App) -> Entity<T> {
+        self.entities
+            .borrow_mut()
+            .entry(TypeId::of::<T>())
+            .or_insert_with(|| cx.new(|_| T::default()).into_any())
+            .clone()
+            .downcast::<T>()
+            .expect("story model stored by type")
+    }
+
     pub fn value(&self, key: &'static str) -> usize {
-        self.values.get(key).copied().unwrap_or_default()
+        self.value_or(key, 0)
+    }
+
+    pub fn value_or(&self, key: &'static str, initial: usize) -> usize {
+        self.values.get(key).copied().unwrap_or(initial)
     }
 
     pub fn enabled(&self, key: &'static str) -> bool {
@@ -153,6 +177,28 @@ mod tests {
     }
 
     #[test]
+    fn every_web_control_has_a_native_preview() {
+        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../design-system/src/components/ui");
+        let previews = STORIES
+            .iter()
+            .filter(|s| !s.full)
+            .map(|s| s.name.to_lowercase().replace(' ', "-"))
+            .collect::<HashSet<_>>();
+        let mut missing = vec![];
+        for entry in directory.read_dir().unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|ext| ext == "tsx") {
+                let name = path.file_stem().unwrap().to_str().unwrap();
+                if !previews.contains(name) {
+                    missing.push(name.to_owned());
+                }
+            }
+        }
+        assert!(missing.is_empty(), "Missing previews for {missing:?}");
+    }
+
+    #[test]
     fn search_finds_names_and_groups() {
         assert!(DEFAULT.matches("  bUTTon "));
         assert!(DEFAULT.matches("components"));
@@ -175,10 +221,11 @@ mod tests {
     fn reset_rebuilds_the_selected_case() {
         let mut state = StoryState::new(DEFAULT, 0);
         state.set("Disabled", 1);
+        state.set("Icon", 1);
         state.log("Clicked");
         state = StoryState::new(state.definition, state.case);
         assert!(state.actions.is_empty());
         assert!(!state.enabled("Disabled"));
-        assert_eq!(state.value("Icon"), 1);
+        assert_eq!(state.value("Icon"), 0);
     }
 }

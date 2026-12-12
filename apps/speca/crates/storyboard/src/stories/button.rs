@@ -18,7 +18,7 @@ pub(super) const STORY: Story = Story::component(
 .controls(&[
     Control::Choice("Variant", VARIANT_NAMES, 0),
     Control::Choice("Size", SIZE_NAMES, 2),
-    Control::Choice("Icon", &["None", "Leading", "Only"], 1),
+    Control::Choice("Icon", &["None", "Leading", "Only"], 0),
     Control::Toggle("Disabled", false),
 ]);
 
@@ -70,7 +70,12 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
                     "Create change",
                 ),
             };
-            let mut button = Button::new(("example", i), label)
+            let label = if state.case == 1 {
+                label.to_lowercase()
+            } else {
+                label.to_owned()
+            };
+            let mut button = Button::new(("example", i), label.clone())
                 .variant(variant)
                 .size(size)
                 .disabled(state.enabled("Disabled"));
@@ -83,6 +88,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
                     cx.notify();
                 }))
                 .render(gallery.theme)
+                .debug_selector(move || format!("example-button-{i}"))
         }))
         .into_any_element()
 }

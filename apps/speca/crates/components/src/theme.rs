@@ -1,4 +1,4 @@
-use gpui::{App, Hsla, WindowAppearance, rgb};
+use gpui::{App, BoxShadow, Hsla, WindowAppearance, px, rgb};
 use std::borrow::Cow;
 
 pub const FONT_FAMILY: &str = "Geist";
@@ -37,6 +37,51 @@ pub struct Theme {
 }
 
 impl Theme {
+    // The design system's radius scale is relative to --radius (0.5rem).
+    pub const RADIUS_LG: f32 = 8.;
+    pub const RADIUS_SM: f32 = Self::RADIUS_LG * 0.6;
+    pub const RADIUS_MD: f32 = Self::RADIUS_LG * 0.8;
+    pub const RADIUS_XL: f32 = Self::RADIUS_LG * 1.4;
+    pub const RADIUS_2XL: f32 = Self::RADIUS_LG * 1.8;
+    pub const RADIUS_3XL: f32 = Self::RADIUS_LG * 2.2;
+    pub const RADIUS_4XL: f32 = Self::RADIUS_LG * 2.6;
+
+    pub fn focus_ring(self, opacity: f32) -> BoxShadow {
+        BoxShadow::new(px(0.), px(0.), self.ring.opacity(opacity)).spread_radius(px(3.))
+    }
+
+    pub fn surface_ring(self) -> BoxShadow {
+        let color = self.foreground.opacity(if self.dark { 0.1 } else { 0.05 });
+        BoxShadow::new(px(0.), px(0.), color).spread_radius(px(1.))
+    }
+
+    pub fn shadow_lg(self) -> Vec<BoxShadow> {
+        // GPUI takes the Gaussian standard deviation, half the CSS blur radius.
+        let color = Hsla::from(rgb(0x141820));
+        vec![
+            BoxShadow::new(px(0.), px(2.), color.opacity(0.12))
+                .blur_radius(px(2.5))
+                .spread_radius(px(-2.)),
+            BoxShadow::new(px(0.), px(12.), color.opacity(0.2))
+                .blur_radius(px(18.))
+                .spread_radius(px(-12.)),
+        ]
+    }
+
+    pub fn shadow_xl(self) -> Vec<BoxShadow> {
+        vec![
+            BoxShadow::new(px(0.), px(16.), Hsla::from(rgb(0x0c1018)).opacity(0.28))
+                .blur_radius(px(32.))
+                .spread_radius(px(-16.)),
+        ]
+    }
+
+    pub fn popup_shadows(self) -> Vec<BoxShadow> {
+        let mut shadows = self.shadow_lg();
+        shadows.push(self.surface_ring());
+        shadows
+    }
+
     pub fn from_appearance(appearance: WindowAppearance) -> Self {
         match appearance {
             WindowAppearance::Dark | WindowAppearance::VibrantDark => Self::dark(),

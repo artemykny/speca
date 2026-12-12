@@ -1,0 +1,900 @@
+use std::{cell::RefCell, rc::Rc};
+
+use gpui::{
+    App, Bounds, Div, ElementId, Entity, FocusHandle, FontWeight, KeyDownEvent, MouseButton,
+    Pixels, Point, Role, SharedString, Stateful, Window, anchored, canvas, deferred, div,
+    prelude::*, px,
+};
+
+use super::{
+    Listener, destructive_fill, interactive,
+    popover::{expanded_trigger, surface},
+};
+use crate::{Icon, OverlayAlign, OverlaySide, Placement, Theme};
+
+enum Kind {
+    Action(usize),
+    Submenu(Vec<MenuItem>),
+    Label,
+    Separator,
+}
+
+pub struct MenuItem {
+    title: SharedString,
+    kind: Kind,
+    disabled: bool,
+    destructive: bool,
+    inset: bool,
+    icon: Option<Icon>,
+    shortcut: Option<SharedString>,
+    checked: Option<bool>,
+    radio: bool,
+}
+
+impl MenuItem {
+    pub fn new(id: usize, title: impl Into<SharedString>) -> Self {
+        Self {
+            title: title.into(),
+            kind: Kind::Action(id),
+            disabled: false,
+            destructive: false,
+            inset: false,
+            icon: None,
+            shortcut: None,
+            checked: None,
+            radio: false,
+        }
+    }
+
+    pub fn submenu(title: impl Into<SharedString>, items: impl IntoIterator<Item = Self>) -> Self {
+        Self {
+            kind: Kind::Submenu(items.into_iter().collect()),
+            ..Self::new(0, title)
+        }
+    }
+
+    pub fn label(title: impl Into<SharedString>) -> Self {
+        Self {
+            kind: Kind::Label,
+            ..Self::new(0, title)
+        }
+    }
+
+    pub fn separator() -> Self {
+        Self {
+            kind: Kind::Separator,
+            ..Self::new(0, "")
+        }
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn destructive(mut self, destructive: bool) -> Self {
+        self.destructive = destructive;
+        self
+    }
+
+    pub fn inset(mut self, inset: bool) -> Self {
+        self.inset = inset;
+        self
+    }
+
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn shortcut(mut self, shortcut: impl Into<SharedString>) -> Self {
+        self.shortcut = Some(shortcut.into());
+        self
+    }
+
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
+        self
+    }
+
+    pub fn radio(mut self, selected: bool) -> Self {
+        self.checked = Some(selected);
+        self.radio = true;
+        self
+    }
+
+    fn selectable(&self) -> bool {
+        !self.disabled && matches!(self.kind, Kind::Action(_) | Kind::Submenu(_))
+    }
+
+    fn children(&self) -> Option<&[MenuItem]> {
+        match &self.kind {
+            Kind::Submenu(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    fn row(&self, index: usize, selected: bool, mode: Mode, theme: Theme) -> Stateful<Div> {
+        let row = div().id(index);
+        let navigation = mode == Mode::Navigation;
+        let menubar = mode == Mode::Bar;
+        match self.kind {
+            Kind::Separator => {
+                return row
+                    .role(Role::Splitter)
+                    .h_px()
+                    .bg(theme.border.opacity(0.5))
+                    .my_1()
+                    .mx(px(-4.));
+            }
+            Kind::Label => {
+                return row
+                    .role(Role::Label)
+                    .text_size(px(if menubar { 14. } else { 12. }))
+                    .line_height(px(if menubar { 20. } else { 16. }))
+                    .text_color(theme.muted_foreground)
+                    .px_2()
+                    .py_1()
+                    .when(self.inset, |s| s.pl(px(28.)))
+                    .child(self.title.clone());
+            }
+            _ => {}
+        }
+        let role = if self.radio {
+            Role::MenuItemRadio
+        } else if self.checked.is_some() {
+            Role::MenuItemCheckBox
+        } else if navigation {
+            Role::Link
+        } else {
+            Role::MenuItem
+        };
+        let color = if self.destructive {
+            theme.destructive
+        } else {
+            theme.foreground
+        };
+        let active = if self.destructive {
+            destructive_fill(theme)
+        } else if navigation {
+            theme.muted
+        } else {
+            theme.accent
+        };
+        row.role(role)
+            .aria_label(self.title.clone())
+            .aria_selected(selected)
+            .relative()
+            .flex()
+            .items_center()
+            .gap_2()
+            .rounded(px(Theme::RADIUS_XL))
+            .flex_none()
+            .px_2()
+            .py(px(if navigation { 8. } else { 6. }))
+            .min_h(px(28.))
+            .when(self.inset, |s| s.pl(px(28.)))
+            .text_color(color)
+            .when_else(
+                self.disabled,
+                |s| s.opacity(0.5),
+                |s| s.hover(|s| s.bg(active)),
+            )
+            .when(selected, |s| s.bg(active))
+            .when_some(self.icon, |s, icon| s.child(icon.render(16., color)))
+            .child(div().flex_grow_1().min_w_0().child(self.title.clone()))
+            .when_some(self.shortcut.clone(), |s, key| {
+                s.child(
+                    div()
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .text_color(if selected {
+                            color
+                        } else {
+                            theme.muted_foreground
+                        })
+                        .child(key),
+                )
+            })
+            .when_some(self.checked, |s, checked| {
+                s.aria_toggled(checked.into())
+                    .when_else(menubar, |s| s.pl_7().pr(px(6.)), |s| s.pr_8())
+                    .when(checked, |s| {
+                        s.child(Icon::CheckRegular.render(16., color).absolute().when_else(
+                            menubar,
+                            |s| s.left(px(6.)),
+                            |s| s.right_2(),
+                        ))
+                    })
+            })
+            .when(self.children().is_some(), |s| {
+                s.child(Icon::ChevronRight.render(16., color))
+            })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    Dropdown,
+    Context,
+    Bar,
+    Navigation,
+}
+
+/// The root points to the trigger. Each subsequent index selects a row in one popup.
+#[derive(Default)]
+struct Cursor {
+    root: Option<usize>,
+    rows: Vec<usize>,
+    position: Option<Point<Pixels>>,
+}
+
+fn step(items: &[MenuItem], from: Option<usize>, reverse: bool) -> Option<usize> {
+    let len = items.len();
+    let start =
+        from.filter(|&i| i < len)
+            .map_or(if reverse { len.saturating_sub(1) } else { 0 }, |i| {
+                if reverse {
+                    (i + len - 1) % len
+                } else {
+                    (i + 1) % len
+                }
+            });
+    (0..len)
+        .map(|offset| {
+            if reverse {
+                (start + len - offset) % len
+            } else {
+                (start + offset) % len
+            }
+        })
+        .find(|&index| items[index].selectable())
+}
+
+impl Cursor {
+    fn open(&mut self, root: usize, items: &[MenuItem], reverse: bool) {
+        self.root = Some(root);
+        self.rows.clear();
+        self.rows.extend(step(items, None, reverse));
+    }
+
+    fn select(&mut self, depth: usize, index: usize, item: &MenuItem) {
+        self.rows.truncate(depth);
+        self.rows.push(index);
+        if let Some(children) = item.children() {
+            // Keep a level open even if it has no enabled rows.
+            self.rows
+                .push(step(children, None, false).unwrap_or(children.len()));
+        }
+    }
+
+    fn close(&mut self) {
+        *self = Self::default();
+    }
+}
+
+#[derive(Default)]
+struct Geometry {
+    triggers: Vec<Bounds<Pixels>>,
+    panels: Vec<Bounds<Pixels>>,
+    rows: Vec<Vec<Bounds<Pixels>>>,
+}
+
+#[derive(Default)]
+struct MenuState {
+    cursor: Cursor,
+    handles: Vec<FocusHandle>,
+    geometry: Rc<RefCell<Geometry>>,
+    hover: Option<gpui::Task<()>>,
+}
+
+impl MenuState {
+    fn schedule_navigation(&mut self, open: Option<usize>, cx: &mut gpui::Context<Self>) {
+        self.hover = Some(cx.spawn(async move |entity, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_millis(150))
+                .await;
+            let _ = entity.update(cx, |state, cx| {
+                state.cursor.close();
+                state.cursor.root = open;
+                cx.notify();
+            });
+        }));
+    }
+}
+
+struct Menu {
+    mode: Mode,
+    roots: Vec<MenuItem>,
+    listener: Option<Rc<Listener<usize>>>,
+    state: Entity<MenuState>,
+}
+
+impl Menu {
+    fn items(&self, cursor: &Cursor, depth: usize) -> Option<&[MenuItem]> {
+        let mut current = self.roots.get(cursor.root?)?;
+        for &index in cursor.rows.get(..depth)? {
+            current = current.children()?.get(index)?;
+        }
+        current.children()
+    }
+
+    fn activate(&self, depth: Option<usize>, index: usize, window: &mut Window, cx: &mut App) {
+        let cursor = &self.state.read(cx).cursor;
+        let items = match depth {
+            None => &self.roots[..],
+            Some(level) => self.items(cursor, level).unwrap_or_default(),
+        };
+        let Some(item) = items.get(index).filter(|item| item.selectable()) else {
+            return;
+        };
+        self.state.update(cx, |state, cx| {
+            state.hover = None;
+            match &item.kind {
+                Kind::Action(_) => state.cursor.close(),
+                Kind::Submenu(children) => match depth {
+                    Some(level) => state.cursor.select(level, index, item),
+                    None if state.cursor.root == Some(index) => state.cursor.close(),
+                    None => state.cursor.open(index, children, false),
+                },
+                _ => return,
+            }
+            cx.notify();
+        });
+        if let Kind::Action(id) = item.kind
+            && let Some(listener) = self.listener.as_ref()
+        {
+            listener(&id, window, cx);
+        }
+    }
+
+    fn key(&self, event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
+        let key = event.keystroke.key.as_str();
+        if self.mode == Mode::Navigation {
+            self.state.update(cx, |state, _| state.hover = None);
+        }
+        let data = self.state.read(cx);
+        let cursor = &data.cursor;
+        let Some(root) = cursor
+            .root
+            .or_else(|| data.handles.iter().position(|f| f.is_focused(window)))
+        else {
+            return;
+        };
+        let Some(trigger) = self.roots.get(root).filter(|r| r.selectable()) else {
+            return;
+        };
+        let open = cursor.root.is_some();
+        let depth = cursor.rows.len().saturating_sub(1);
+        let items = self.items(cursor, depth).unwrap_or_default();
+        let selected = cursor.rows.last().copied();
+        let submenu = selected
+            .and_then(|i| items.get(i))
+            .and_then(MenuItem::children)
+            .is_some();
+        match key {
+            "tab" if open => {
+                self.state.update(cx, |state, cx| {
+                    state.cursor.close();
+                    cx.notify();
+                });
+                return;
+            }
+            "escape" | "left" if depth > 0 => {
+                self.state.update(cx, |state, cx| {
+                    state.cursor.rows.pop();
+                    cx.notify();
+                });
+            }
+            "escape" if open => {
+                self.state.update(cx, |state, cx| {
+                    state.cursor.close();
+                    cx.notify();
+                });
+            }
+            "enter" | "space" | "right" if open && (key != "right" || submenu) => {
+                if let Some(index) = selected {
+                    self.activate(Some(depth), index, window, cx);
+                }
+            }
+            "left" | "right" if matches!(self.mode, Mode::Bar | Mode::Navigation) => {
+                if let Some(index) = step(&self.roots, Some(root), key == "left") {
+                    self.state.update(cx, |state, cx| {
+                        state.handles[index].focus(window, cx);
+                        if open {
+                            if let Some(items) = self.roots[index].children() {
+                                state.cursor.open(index, items, false);
+                            } else {
+                                state.cursor.close();
+                            }
+                        }
+                        cx.notify();
+                    });
+                }
+            }
+            "up" | "down" | "home" | "end" if open => {
+                let from = if matches!(key, "home" | "end") {
+                    None
+                } else {
+                    selected
+                };
+                if let Some(index) = step(items, from, matches!(key, "up" | "end")) {
+                    self.state.update(cx, |state, cx| {
+                        state.cursor.rows.truncate(depth);
+                        state.cursor.rows.push(index);
+                        cx.notify();
+                    });
+                }
+            }
+            "f10" if self.mode == Mode::Context && event.keystroke.modifiers.shift => {
+                self.state.update(cx, |state, cx| {
+                    state.cursor.position = None;
+                    state
+                        .cursor
+                        .open(root, trigger.children().unwrap_or_default(), false);
+                    cx.notify();
+                });
+            }
+            "up" | "down" if self.mode != Mode::Context && trigger.children().is_some() => {
+                self.state.update(cx, |state, cx| {
+                    state
+                        .cursor
+                        .open(root, trigger.children().unwrap_or_default(), key == "up");
+                    cx.notify();
+                });
+            }
+            _ => return,
+        }
+        window.prevent_default();
+        cx.stop_propagation();
+    }
+
+    fn trigger(
+        self: &Rc<Self>,
+        index: usize,
+        custom: Option<Stateful<Div>>,
+        theme: Theme,
+        cx: &App,
+    ) -> Stateful<Div> {
+        let data = self.state.read(cx);
+        let item = &self.roots[index];
+        let navigation = self.mode == Mode::Navigation;
+        let expanded = data.cursor.root == Some(index);
+        let has_popup = item.children().is_some();
+        let trigger = custom.unwrap_or_else(|| {
+            interactive(
+                index.into(),
+                if navigation {
+                    Role::Link
+                } else {
+                    Role::MenuItem
+                },
+                theme,
+                item.disabled,
+            )
+            .debug_selector(|| format!("menu-trigger-{index}"))
+            .h(px(match (navigation, has_popup) {
+                (true, true) => 36.,
+                (true, false) => 32.,
+                _ => 24.,
+            }))
+            .px(px(if navigation { 10. } else { 6. }))
+            .rounded(px(Theme::RADIUS_2XL))
+            .gap_1()
+            .text_size(px(14.))
+            .line_height(px(20.))
+            .text_color(theme.foreground)
+            .font_weight(FontWeight::MEDIUM)
+            .when(!item.disabled, |s| s.hover(|s| s.bg(theme.muted)))
+            .when(navigation, |s| s.focus(|s| s.bg(theme.muted)))
+            // Menubar triggers use only hover and expanded styles.
+            .when(self.mode == Mode::Bar, |s| s.focus_visible(|s| s))
+            .when(expanded || item.checked == Some(true), |s| {
+                s.bg(theme.muted.opacity(if navigation { 0.5 } else { 1. }))
+            })
+            .child(item.title.clone())
+            .when(navigation && has_popup, |s| {
+                s.child(
+                    if expanded {
+                        Icon::ChevronUp
+                    } else {
+                        Icon::ChevronDown
+                    }
+                    .render(12., theme.foreground)
+                    .relative()
+                    .top_px(),
+                )
+            })
+        });
+        if item.disabled {
+            return trigger;
+        }
+        let trigger = trigger
+            .track_focus(&data.handles[index])
+            .when(self.mode == Mode::Dropdown, |s| s.flex_grow_1())
+            .when(has_popup, |s| s.aria_expanded(expanded))
+            .when(expanded && self.mode == Mode::Dropdown, |s| {
+                expanded_trigger(s, theme)
+            });
+        let menu = self.clone();
+        if self.mode == Mode::Context {
+            let close = self.state.clone();
+            return trigger
+                .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                    if close.read(cx).cursor.root.is_some() {
+                        close.update(cx, |state, cx| {
+                            state.cursor.close();
+                            cx.notify();
+                        });
+                    }
+                })
+                .on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                    menu.state.update(cx, |state, cx| {
+                        state.handles[index].focus(window, cx);
+                        state.cursor.position = Some(event.position);
+                        state.cursor.open(
+                            index,
+                            menu.roots[index].children().unwrap_or_default(),
+                            false,
+                        );
+                        cx.notify();
+                    });
+                    cx.stop_propagation();
+                });
+        }
+        let open_on_press = matches!(self.mode, Mode::Bar | Mode::Dropdown) && has_popup;
+        trigger
+            .when(open_on_press, |s| {
+                let menu = self.clone();
+                s.on_mouse_down(MouseButton::Left, move |_, w, cx| {
+                    menu.activate(None, index, w, cx)
+                })
+            })
+            .on_click(move |event, w, cx| {
+                if !open_on_press || !matches!(event, gpui::ClickEvent::Mouse(_)) {
+                    menu.activate(None, index, w, cx);
+                }
+            })
+            .when(matches!(self.mode, Mode::Bar | Mode::Navigation), |s| {
+                let menu = self.clone();
+                s.on_hover(move |hover, window, cx| {
+                    if window.last_input_was_keyboard() {
+                        return;
+                    }
+                    let Some(items) = menu.roots[index].children() else {
+                        return;
+                    };
+                    menu.state.update(cx, |state, cx| {
+                        if navigation {
+                            state.hover = None;
+                            if !*hover {
+                                state.schedule_navigation(None, cx);
+                            } else if state.cursor.root != Some(index) {
+                                state.schedule_navigation(Some(index), cx);
+                            }
+                        } else if *hover
+                            && state.cursor.root.is_some()
+                            && state.cursor.root != Some(index)
+                        {
+                            state.handles[index].focus(window, cx);
+                            state.cursor.open(index, items, false);
+                            cx.notify();
+                        }
+                    });
+                })
+            })
+    }
+
+    fn panel(
+        self: &Rc<Self>,
+        depth: usize,
+        items: &[MenuItem],
+        anchor_width: Pixels,
+        theme: Theme,
+        window: &Window,
+        cx: &App,
+    ) -> Div {
+        let data = self.state.read(cx);
+        // Pointer opens only highlight the hovered row and open submenu ancestors.
+        let active = data
+            .cursor
+            .rows
+            .get(depth)
+            .copied()
+            .filter(|_| window.last_input_was_keyboard() || depth + 1 < data.cursor.rows.len());
+        let navigation = self.mode == Mode::Navigation;
+        let bounds = data.geometry.clone();
+        let rows = data.geometry.clone();
+        let popup = surface(theme)
+            .on_children_prepainted(move |children, _, _| {
+                let mut geometry = rows.borrow_mut();
+                geometry.rows.resize_with(depth + 1, Vec::new);
+                geometry.rows[depth] = children;
+            })
+            .id(("menu", depth))
+            .debug_selector(|| format!("menu-{depth}"))
+            .role(Role::Menu)
+            .when(navigation, |s| {
+                let state = self.state.clone();
+                s.on_hover(move |hover, window, cx| {
+                    if window.last_input_was_keyboard() {
+                        return;
+                    }
+                    state.update(cx, |state, cx| {
+                        if *hover {
+                            state.hover = None;
+                        } else {
+                            state.schedule_navigation(None, cx);
+                        }
+                    });
+                })
+            })
+            .map(|s| match (self.mode, depth) {
+                (Mode::Navigation, _) => s.w(px(192.)),
+                (Mode::Dropdown, 0) | (Mode::Bar, 0) => {
+                    let minimum = if self.mode == Mode::Bar { 144. } else { 128. };
+                    s.w(anchor_width.max(px(minimum)))
+                }
+                (Mode::Context, _) => s.min_w(px(144.)),
+                (Mode::Bar, _) => s.min_w(px(128.)),
+                (Mode::Dropdown, _) => s.min_w(px(96.)),
+            })
+            .p(px(if navigation { 6. } else { 4. }))
+            .rounded(px(if navigation {
+                Theme::RADIUS_3XL
+            } else {
+                Theme::RADIUS_2XL
+            }))
+            .flex()
+            .flex_col()
+            .max_h(window.viewport_size().height - px(16.))
+            .overflow_y_scroll()
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .children(items.iter().enumerate().map(|(index, item)| {
+                item.row(index, active == Some(index), self.mode, theme)
+                    .when(item.selectable(), |s| {
+                        let menu = self.clone();
+                        let click = self.clone();
+                        s.on_hover(move |over, _, cx| {
+                            if *over {
+                                menu.state.update(cx, |state, cx| {
+                                    if let Some(item) = menu
+                                        .items(&state.cursor, depth)
+                                        .and_then(|list| list.get(index))
+                                    {
+                                        state.cursor.select(depth, index, item);
+                                        cx.notify();
+                                    }
+                                });
+                            }
+                        })
+                        .on_click(move |_, w, cx| click.activate(Some(depth), index, w, cx))
+                    })
+            }));
+        div().child(popup).child(
+            canvas(
+                move |rect, _, _| {
+                    let mut geometry = bounds.borrow_mut();
+                    geometry.panels.resize(depth + 1, Bounds::default());
+                    geometry.panels[depth] = rect;
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0()
+            .size_full(),
+        )
+    }
+}
+
+pub struct DropdownMenu {
+    id: ElementId,
+    trigger: Option<Stateful<Div>>,
+    items: Vec<MenuItem>,
+    on_select: Option<Rc<Listener<usize>>>,
+    placement: Placement,
+}
+
+impl DropdownMenu {
+    pub fn new(
+        id: impl Into<ElementId>,
+        trigger: Stateful<Div>,
+        items: impl IntoIterator<Item = MenuItem>,
+    ) -> Self {
+        let mut menu = Self::bar(id, [MenuItem::submenu("", items)]);
+        menu.trigger = Some(trigger);
+        menu
+    }
+
+    pub(super) fn bar(id: impl Into<ElementId>, items: impl IntoIterator<Item = MenuItem>) -> Self {
+        Self {
+            id: id.into(),
+            trigger: None,
+            items: items.into_iter().collect(),
+            on_select: None,
+            placement: Placement {
+                align: OverlayAlign::Start,
+                ..Placement::new(OverlaySide::Bottom)
+            },
+        }
+    }
+
+    pub fn on_select(mut self, listener: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_select = Some(Rc::new(listener));
+        self
+    }
+
+    pub fn placement(mut self, placement: Placement) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    pub fn render(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        self.render_mode(Mode::Dropdown, theme, window, cx)
+    }
+
+    pub(super) fn render_mode(
+        mut self,
+        mode: Mode,
+        theme: Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| MenuState::default());
+        state.update(cx, |state, cx| {
+            state.handles.resize_with(self.items.len(), || {
+                cx.focus_handle().tab_index(0).tab_stop(true)
+            });
+            if state
+                .cursor
+                .root
+                .is_some_and(|root| !self.items.get(root).is_some_and(MenuItem::selectable))
+            {
+                state.cursor.close();
+            }
+        });
+        let menu = Rc::new(Menu {
+            mode,
+            state,
+            roots: self.items,
+            listener: self.on_select,
+        });
+        let data = menu.state.read(cx);
+        let open = data.cursor.root.is_some();
+        let geometry = data.geometry.clone();
+        let triggers = div()
+            .flex()
+            .items_center()
+            .when(mode == Mode::Dropdown, |s| s.flex_grow_1())
+            .on_children_prepainted(move |bounds, window, _| {
+                let mut geometry = geometry.borrow_mut();
+                if open && geometry.triggers != bounds {
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+                geometry.triggers = bounds;
+            })
+            .children(
+                (0..menu.roots.len())
+                    .map(|index| menu.trigger(index, self.trigger.take(), theme, cx)),
+            );
+        let keys = menu.clone();
+        let mut container = div()
+            .id(self.id)
+            .flex()
+            .items_center()
+            .when(mode == Mode::Bar, |s| {
+                s.role(Role::MenuBar)
+                    .h(px(32.))
+                    .rounded(px(Theme::RADIUS_2XL))
+                    .p(px(3.))
+                    .border_1()
+                    .border_color(theme.border)
+            })
+            .when(mode == Mode::Navigation, |s| s.role(Role::Navigation))
+            .capture_key_down(move |event, w, cx| keys.key(event, w, cx))
+            .child(triggers);
+        let Some(root) = data.cursor.root else {
+            return container;
+        };
+        let geometry = data.geometry.borrow();
+        let Some(mut target) = geometry.triggers.get(root).copied() else {
+            return container;
+        };
+        let mut panels = 0;
+        for depth in 0..data.cursor.rows.len().max(1) {
+            let Some(items) = menu.items(&data.cursor, depth) else {
+                break;
+            };
+            if depth > 0 {
+                let Some(row) = geometry
+                    .rows
+                    .get(depth - 1)
+                    .and_then(|r| r.get(data.cursor.rows[depth - 1]))
+                else {
+                    break;
+                };
+                target = *row;
+            }
+            let anchor = if depth > 0 {
+                Placement {
+                    align: OverlayAlign::Start,
+                    offset: 0.,
+                    align_offset: if mode == Mode::Context { 4. } else { -3. },
+                    ..Placement::new(OverlaySide::Right)
+                }
+                .anchor(target)
+            } else if let Some(position) = data.cursor.position {
+                anchored()
+                    .position(position)
+                    .offset(gpui::point(px(0.), px(4.)))
+            } else {
+                self.placement.anchor(target)
+            };
+            panels += 1;
+            container = container.child(
+                deferred(anchor.child(menu.panel(
+                    depth,
+                    items,
+                    target.size.width,
+                    theme,
+                    window,
+                    cx,
+                )))
+                .with_priority(depth + 2),
+            );
+        }
+        let state = menu.state.clone();
+        container.on_mouse_down_out(move |event, _, cx| {
+            if !state
+                .read(cx)
+                .geometry
+                .borrow()
+                .panels
+                .iter()
+                .take(panels)
+                .any(|p| p.contains(&event.position))
+            {
+                state.update(cx, |state, cx| {
+                    state.cursor.close();
+                    cx.notify();
+                });
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arrows_wrap_and_skip_unavailable_rows() {
+        let items = [
+            MenuItem::label("Actions"),
+            MenuItem::new(1, "Open"),
+            MenuItem::separator(),
+            MenuItem::new(2, "Remove").disabled(true),
+            MenuItem::new(3, "Duplicate"),
+        ];
+        assert_eq!(step(&items, None, false), Some(1));
+        assert_eq!(step(&items, Some(1), false), Some(4));
+        assert_eq!(step(&items, Some(4), false), Some(1));
+        assert_eq!(step(&items, Some(1), true), Some(4));
+        assert_eq!(step(&items[2..4], None, true), None);
+        assert_eq!(step(&[], None, false), None);
+    }
+
+    #[test]
+    fn selecting_a_sibling_closes_its_submenu() {
+        let mut cursor = Cursor::default();
+        let items = [
+            MenuItem::submenu("Edit", [MenuItem::new(2, "Cut")]),
+            MenuItem::new(1, "Open"),
+        ];
+        cursor.open(0, &items, false);
+        cursor.select(0, 0, &items[0]);
+        assert_eq!(cursor.rows, [0, 0]);
+        cursor.select(0, 1, &items[1]);
+        assert_eq!(cursor.rows, [1]);
+    }
+}

@@ -1,10 +1,10 @@
 use gpui::{
-    App, ClickEvent, Div, ElementId, FontWeight, Role, SharedString, Stateful, Window, prelude::*,
-    px, transparent_black,
+    App, ClickEvent, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Window, div,
+    prelude::*, px, relative, transparent_black,
 };
 
-use super::{Listener, destructive_fill, interactive};
-use crate::{Icon, Theme};
+use super::{Listener, button_group::joined, destructive_fill, interactive};
+use crate::{Icon, Orientation, Theme};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ButtonVariant {
@@ -40,9 +40,14 @@ impl ButtonSize {
 pub struct Button {
     id: ElementId,
     label: SharedString,
+    aria_label: Option<SharedString>,
     variant: ButtonVariant,
     size: ButtonSize,
     icon: Option<Icon>,
+    icon_color: Option<Hsla>,
+    expanded: Option<bool>,
+    popup: bool,
+    wrap: bool,
     disabled: bool,
     on_click: Option<Box<Listener<ClickEvent>>>,
 }
@@ -52,12 +57,22 @@ impl Button {
         Self {
             id: id.into(),
             label: label.into(),
+            aria_label: None,
             variant: ButtonVariant::Default,
             size: ButtonSize::Default,
             icon: None,
+            icon_color: None,
+            expanded: None,
+            popup: false,
+            wrap: false,
             disabled: false,
             on_click: None,
         }
+    }
+
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.aria_label = Some(label.into());
+        self
     }
 
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
@@ -80,6 +95,27 @@ impl Button {
         self
     }
 
+    pub fn icon_color(mut self, color: Hsla) -> Self {
+        self.icon_color = Some(color);
+        self
+    }
+
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
+    /// Popup triggers keep their full size while the pointer is down.
+    pub fn popup_trigger(mut self) -> Self {
+        self.popup = true;
+        self
+    }
+
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        self.expanded = Some(expanded);
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -89,6 +125,14 @@ impl Button {
     }
 
     pub fn render(self, theme: Theme) -> Stateful<Div> {
+        self.render_in_group(theme, None)
+    }
+
+    pub(super) fn render_in_group(
+        self,
+        theme: Theme,
+        group: Option<(Orientation, bool, bool)>,
+    ) -> Stateful<Div> {
         let (height, padding, icon_padding) = match self.size {
             ButtonSize::ExtraSmall | ButtonSize::IconExtraSmall => (24., 10., 8.),
             ButtonSize::Small | ButtonSize::IconSmall => (28., 12., 8.),
@@ -112,7 +156,15 @@ impl Button {
                 theme.foreground,
                 theme.secondary.blend(theme.foreground.opacity(0.05)),
             ),
-            ButtonVariant::Outline | ButtonVariant::Ghost => (clear, theme.foreground, theme.muted),
+            ButtonVariant::Outline | ButtonVariant::Ghost => (
+                if self.expanded == Some(true) {
+                    theme.muted
+                } else {
+                    clear
+                },
+                theme.foreground,
+                theme.muted,
+            ),
             ButtonVariant::Destructive => (
                 destructive_fill(theme),
                 theme.destructive,
@@ -123,8 +175,48 @@ impl Button {
             ButtonVariant::Link => (clear, theme.ring, clear),
         };
 
+        let filled = matches!(
+            self.variant,
+            ButtonVariant::Default | ButtonVariant::Secondary | ButtonVariant::Destructive
+        );
+        // GPUI applies opacity to each layer separately. Fade the fill and label
+        // independently so the translucent background does not dim the label twice.
+        let fg = if self.disabled && filled {
+            theme.background.blend(fg.opacity(0.5))
+        } else {
+            fg
+        };
+        let outline = self.variant == ButtonVariant::Outline;
+        // Contract only the painted surface. Changing the button's dimensions
+        // during a press would move adjacent controls and the hit target.
+        let surface = div()
+            .id("surface")
+            .absolute()
+            .inset_0()
+            .rounded_full()
+            .bg(if self.disabled && filled {
+                bg.opacity(0.5)
+            } else {
+                bg
+            })
+            .when(outline, |s| {
+                s.m(px(-1.)).border_1().border_color(theme.border)
+            })
+            .when_some(group, |s, (orientation, first, last)| {
+                joined(s, orientation, first, last).when(outline && !first, |s| match orientation {
+                    Orientation::Horizontal => s.ml_0(),
+                    Orientation::Vertical => s.mt_0(),
+                })
+            })
+            .when(!self.disabled, |s| s.group_hover("button", |s| s.bg(hover)))
+            .when(!self.disabled && !self.popup, |s| {
+                s.group_active("button", |s| s.inset(relative(0.01)))
+            });
         interactive(self.id, Role::Button, theme, self.disabled)
-            .aria_label(self.label.clone())
+            .group("button")
+            .relative()
+            .aria_label(self.aria_label.unwrap_or_else(|| self.label.clone()))
+            .when_some(self.expanded, |s, expanded| s.aria_expanded(expanded))
             .h(px(height))
             .when_else(
                 icon_only,
@@ -140,31 +232,51 @@ impl Button {
             .gap(px(if height < 36. { 4. } else { 8. }))
             .rounded_full()
             .justify_center()
-            .bg(bg)
             .border_1()
-            .border_color(if self.variant == ButtonVariant::Outline {
-                theme.border
-            } else {
-                clear
-            })
+            .border_color(clear)
             .text_size(px(if xs { 12. } else { 14. }))
             .line_height(px(if xs { 16. } else { 20. }))
             .font_weight(FontWeight::MEDIUM)
             .text_color(fg)
-            .whitespace_nowrap()
+            .when_else(
+                self.wrap,
+                |s| s.whitespace_normal().h_auto().min_w_0(),
+                |s| s.whitespace_nowrap(),
+            )
+            .when(self.disabled && filled, |s| s.opacity(1.))
+            .when(outline || self.variant == ButtonVariant::Ghost, |s| {
+                s.bg(clear)
+            })
+            .when(self.variant != ButtonVariant::Link, |s| s.child(surface))
             .when(!self.disabled, |s| {
-                s.hover(|s| {
-                    if self.variant == ButtonVariant::Link {
-                        s.underline()
+                s.focus_visible(|s| {
+                    if self.variant == ButtonVariant::Destructive {
+                        s.border_color(theme.destructive.opacity(0.4))
                     } else {
-                        s.bg(hover)
+                        s
                     }
+                })
+                .hover(|s| match self.variant {
+                    ButtonVariant::Link => s.underline(),
+                    ButtonVariant::Outline | ButtonVariant::Ghost => s.text_color(theme.foreground),
+                    _ => s,
                 })
                 .when_some(self.on_click, |s, listener| s.on_click(listener))
             })
             .when_some(self.icon, |s, icon| {
-                s.child(icon.render(if xs { 12. } else { 16. }, fg))
+                s.child(
+                    icon.render(if xs { 12. } else { 16. }, self.icon_color.unwrap_or(fg))
+                        .when(!self.disabled && self.icon_color.is_some(), |s| {
+                            s.group_hover("button", |s| s.text_color(fg))
+                        }),
+                )
             })
-            .when(!icon_only, |s| s.child(self.label))
+            .when(!icon_only, |s| {
+                if self.wrap {
+                    s.child(div().flex_1().min_w_0().child(self.label))
+                } else {
+                    s.child(self.label)
+                }
+            })
     }
 }

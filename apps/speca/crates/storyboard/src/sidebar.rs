@@ -28,6 +28,22 @@ impl Gallery {
         self.story = StoryState::new(story, 0);
         self.collapsed.remove(story.group);
         self.query.clear();
+        // Search results expand the list again after selection.
+        let mut row = 0;
+        let mut group = "";
+        for entry in STORIES {
+            if group != entry.group {
+                group = entry.group;
+                row += 1;
+            }
+            if entry.name == story.name {
+                self.story_list.scroll_to_item(row);
+                break;
+            }
+            if !self.collapsed.contains(entry.group) {
+                row += 1;
+            }
+        }
         self.show_actions = false;
         window.focus(&self.focus, cx);
         cx.notify();
@@ -36,7 +52,11 @@ impl Gallery {
     pub fn search_key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) {
         match key.key.as_str() {
             "enter" => {
-                if let Some(story) = STORIES.iter().find(|s| s.matches(&self.query)) {
+                if let Some(story) = STORIES
+                    .iter()
+                    .filter(|s| s.matches(&self.query))
+                    .min_by_key(|s| !s.name.eq_ignore_ascii_case(self.query.trim()))
+                {
                     self.select(story, window, cx);
                 }
             }
@@ -135,6 +155,7 @@ impl Gallery {
         let t = self.theme;
         let mut list = div()
             .id("stories")
+            .track_scroll(&self.story_list)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()

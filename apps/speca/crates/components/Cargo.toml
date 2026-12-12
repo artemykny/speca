@@ -6,3 +6,5 @@ publish.workspace = true
 
 [dependencies]
 gpui.workspace = true
+chrono = "0.4"
+unicode-segmentation = "1"

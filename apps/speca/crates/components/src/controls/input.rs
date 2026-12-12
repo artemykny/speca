@@ -1,0 +1,333 @@
+pub(super) mod editor;
+
+use gpui::{
+    App, Bounds, CursorStyle, Div, ElementId, ElementInputHandler, Entity, FocusHandle,
+    HighlightStyle, MouseButton, Pixels, Point, Role, ScrollHandle, SharedString, Stateful,
+    StyledText, UnderlineStyle, Window, canvas, div, fill, point, prelude::*, px, size,
+};
+
+use self::editor::{Editor, Mode};
+use super::Listener;
+use crate::Theme;
+
+pub type Input = TextInput<false>;
+
+/// A controlled editor. Supply the updated value on the next render after `on_change`.
+pub struct TextInput<const MULTILINE: bool> {
+    id: ElementId,
+    pub(super) value: SharedString,
+    placeholder: SharedString,
+    pub(super) focus: Option<FocusHandle>,
+    pub(super) invalid: bool,
+    pub(super) disabled: bool,
+    bordered: bool,
+    on_change: Option<Box<Listener<String>>>,
+    on_submit: Option<Box<Listener<String>>>,
+}
+
+pub(super) fn input_border(
+    element: Stateful<Div>,
+    theme: Theme,
+    invalid: bool,
+    focused: bool,
+) -> Stateful<Div> {
+    field_border(element, theme, invalid, focused, Theme::RADIUS_LG, 3.)
+}
+
+pub(super) fn field_border(
+    element: Stateful<Div>,
+    theme: Theme,
+    invalid: bool,
+    focused: bool,
+    radius: f32,
+    width: f32,
+) -> Stateful<Div> {
+    let element = element.relative().rounded(px(radius)).border_1();
+    let (border, ring) = if invalid {
+        (
+            theme.destructive.opacity(if theme.dark { 0.5 } else { 1. }),
+            theme
+                .destructive
+                .opacity(if theme.dark { 0.4 } else { 0.2 }),
+        )
+    } else if focused {
+        (theme.ring, theme.ring.opacity(0.3))
+    } else {
+        return element.border_color(theme.input);
+    };
+    // GPUI spreads shadows without increasing the corner radius. A separate stroke
+    // follows the field's outline and keeps transparent controls clear inside.
+    element.border_color(border).child(
+        div()
+            .debug_selector(|| "field-ring".into())
+            .absolute()
+            .inset(px(-1. - width))
+            .rounded(px(radius + width))
+            .border(px(width))
+            .border_color(ring),
+    )
+}
+
+impl<const MULTILINE: bool> TextInput<MULTILINE> {
+    pub fn new(id: impl Into<ElementId>, value: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            value: value.into(),
+            placeholder: "".into(),
+            focus: None,
+            invalid: false,
+            disabled: false,
+            bordered: true,
+            on_change: None,
+            on_submit: None,
+        }
+    }
+
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    pub fn focus_handle(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    pub fn bordered(mut self, bordered: bool) -> Self {
+        self.bordered = bordered;
+        self
+    }
+
+    pub fn on_change(mut self, handler: impl Fn(&String, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Box::new(handler));
+        self
+    }
+
+    pub fn on_submit(mut self, handler: impl Fn(&String, &mut Window, &mut App) + 'static) -> Self {
+        self.on_submit = Some(Box::new(handler));
+        self
+    }
+
+    pub(super) fn editor(
+        &mut self,
+        mode: Mode,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Entity<Editor> {
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| {
+            Editor::new(cx.focus_handle().tab_index(0).tab_stop(true), mode)
+        });
+        state.update(cx, |edit, _| {
+            if let Some(focus) = self.focus.take() {
+                edit.focus = focus;
+            }
+            edit.mode = mode;
+            edit.sync(&self.value);
+            edit.on_change = self.on_change.take();
+            edit.on_submit = self.on_submit.take();
+        });
+        state
+    }
+
+    pub(super) fn frame(&self, state: &Entity<Editor>, cx: &App) -> Stateful<Div> {
+        let outer = div()
+            .id(self.id.clone())
+            .role(if MULTILINE {
+                Role::MultilineTextInput
+            } else {
+                Role::TextInput
+            })
+            .aria_value(self.value.clone())
+            .aria_placeholder(self.placeholder.clone())
+            .relative()
+            .text_size(px(14.))
+            .line_height(px(20.));
+        if self.disabled {
+            return outer.cursor(CursorStyle::OperationNotAllowed).opacity(0.5);
+        }
+        let state = state.clone();
+        outer
+            .track_focus(&state.read(cx).focus)
+            .cursor_text()
+            .on_key_down(move |event, window, cx| {
+                state.update(cx, |edit, cx| edit.key_down(event, window, cx));
+            })
+    }
+
+    pub fn render(mut self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        let state = self.editor(
+            if MULTILINE { Mode::Multi } else { Mode::Single },
+            window,
+            cx,
+        );
+        let edit = state.read(cx);
+        let focused = !self.disabled && edit.focus.is_focused(window);
+        let selection = edit.selection();
+        let cursor = edit.cursor();
+        let mut frame = self
+            .frame(&state, cx)
+            .when(window.viewport_size().width < px(768.), |s| {
+                s.text_size(px(16.)).line_height(px(24.))
+            })
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .when_else(
+                MULTILINE,
+                |s| s.min_h(px(64.)).py_2(),
+                |s| s.h(px(36.)).justify_center(),
+            )
+            .when(self.bordered, |s| {
+                input_border(
+                    s.bg(theme.background).px(px(10.)),
+                    theme,
+                    self.invalid,
+                    focused,
+                )
+            });
+
+        let empty = self.value.is_empty();
+        let value = if empty { self.placeholder } else { self.value };
+        // A trailing zero-width space preserves the last empty line and the end caret.
+        let text = StyledText::new(format!("{value}\u{200b}"));
+        let text = if let Some(marked) = edit.marked() {
+            text.with_highlights([(
+                marked,
+                HighlightStyle {
+                    underline: Some(UnderlineStyle {
+                        thickness: px(1.),
+                        color: None,
+                        wavy: false,
+                    }),
+                    ..Default::default()
+                },
+            )])
+        } else if focused && !selection.is_empty() {
+            text.with_highlights([(
+                selection.clone(),
+                HighlightStyle {
+                    background_color: Some(theme.ring.opacity(0.3)),
+                    ..Default::default()
+                },
+            )])
+        } else {
+            text
+        };
+        let layout = text.layout().clone();
+        let scroll = edit.scroll.clone();
+
+        if !self.disabled {
+            let press = state.clone();
+            let drag = state.clone();
+            let release = state.clone();
+            let outside = state.clone();
+            frame = frame
+                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                    press.update(cx, |edit, cx| {
+                        window.focus(&edit.focus, cx);
+                        window.request_virtual_keyboard();
+                        edit.selecting = true;
+                        edit.mouse(
+                            event.position,
+                            event.modifiers.shift,
+                            event.click_count,
+                            window,
+                            cx,
+                        );
+                    });
+                })
+                .on_mouse_move(move |event, window, cx| {
+                    if event.pressed_button == Some(MouseButton::Left) && drag.read(cx).selecting {
+                        drag.update(cx, |edit, cx| {
+                            edit.mouse(event.position, true, 1, window, cx)
+                        });
+                    }
+                })
+                .on_mouse_up(MouseButton::Left, move |_, _, cx| {
+                    release.update(cx, |edit, _| edit.selecting = false)
+                })
+                .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
+                    outside.update(cx, |edit, _| edit.selecting = false)
+                });
+        }
+        let mut content = div()
+            .id("text")
+            .relative()
+            .text_color(if empty {
+                theme.muted_foreground
+            } else {
+                theme.foreground
+            })
+            .track_scroll(&scroll)
+            .when_else(
+                MULTILINE,
+                |s| s.min_h_0().overflow_y_scroll(),
+                |s| s.whitespace_nowrap().overflow_x_scroll(),
+            )
+            .child(text);
+        if !self.disabled {
+            content = content.child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, window, cx| {
+                        let reveal = state.update(cx, |edit, _| {
+                            edit.layout = Some(layout.clone());
+                            focused && std::mem::take(&mut edit.reveal_caret)
+                        });
+                        let focus = state.read(cx).focus.clone();
+                        window.handle_input(&focus, ElementInputHandler::new(bounds, state), cx);
+                        if focused && let Some(origin) = layout.position_for_index(cursor) {
+                            if selection.is_empty() {
+                                window.paint_quad(fill(
+                                    Bounds::new(origin, size(px(1.5), layout.line_height())),
+                                    theme.foreground,
+                                ));
+                            }
+                            if reveal {
+                                reveal_caret(scroll, origin, layout.line_height(), window);
+                            }
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0()
+                .size_full(),
+            );
+        }
+        frame.child(content)
+    }
+}
+
+fn reveal_caret(scroll: ScrollHandle, origin: Point<Pixels>, height: Pixels, window: &Window) {
+    let bounds = scroll.bounds();
+    let delta = |position: Pixels, start: Pixels, end: Pixels| {
+        if position < start {
+            start - position
+        } else {
+            (end - position).min(px(0.))
+        }
+    };
+    let offset = scroll.offset();
+    let max = scroll.max_offset();
+    let next = point(
+        (offset.x + delta(origin.x, bounds.left(), bounds.right() - px(2.))).clamp(-max.x, px(0.)),
+        (offset.y + delta(origin.y, bounds.top(), bounds.bottom() - height)).clamp(-max.y, px(0.)),
+    );
+    if next != offset {
+        window.on_next_frame(move |window, _| {
+            scroll.set_offset(next);
+            window.refresh();
+        });
+    }
+}

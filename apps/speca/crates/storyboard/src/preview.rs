@@ -169,16 +169,25 @@ impl Gallery {
                         .child("Preview"),
                 )
             })
-            .children(definition.cases.iter().enumerate().map(|(i, &name)| {
-                tab(name, self.story.case == i, t).on_click(cx.listener(
-                    move |gallery, _, _, cx| {
-                        gallery.story = StoryState::new(definition, i);
-                        gallery.show_actions = false;
-                        cx.notify();
-                    },
-                ))
-            }))
-            .child(div().flex_1())
+            .child(
+                div()
+                    .id("story-cases")
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .gap_5()
+                    .overflow_x_scroll()
+                    .children(definition.cases.iter().enumerate().map(|(i, &name)| {
+                        tab(name, self.story.case == i, t).on_click(cx.listener(
+                            move |gallery, _, _, cx| {
+                                gallery.story = StoryState::new(definition, i);
+                                gallery.show_actions = false;
+                                cx.notify();
+                            },
+                        ))
+                    })),
+            )
             .when(!definition.full, |s| {
                 s.child(
                     tool("Toggle dot grid", Icon::Grid, t, self.grid).on_click(cx.listener(
@@ -209,7 +218,45 @@ impl Gallery {
     fn canvas(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme;
         let story = self.story.definition;
-        let preview = (story.render)(self, window, cx);
+        // Reset window-local editor, popup and scroll state along with the story model.
+        let preview_id = ("preview", self.story.state::<()>(cx).entity_id());
+        let preview =
+            window.with_element_namespace(preview_id, |window| (story.render)(self, window, cx));
+        let content = div()
+            .id(preview_id)
+            .font_family(components::FONT_FAMILY)
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden();
+        let content = if story.full {
+            content.child(preview)
+        } else {
+            // Let tall examples grow from the top instead of clipping the first row.
+            content
+                .when(self.grid, |s| {
+                    s.bg(t.sidebar.opacity(0.55))
+                        .child(dots(t.muted_foreground.opacity(0.22)))
+                })
+                .child(
+                    div()
+                        .id("component-viewport")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .debug_selector(|| "preview-viewport".into())
+                        .child(
+                            div()
+                                .min_h_full()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .px_4()
+                                .py(px(6.))
+                                .debug_selector(|| "preview-content".into())
+                                .child(preview),
+                        ),
+                )
+        };
         div()
             .flex()
             .flex_col()
@@ -222,26 +269,7 @@ impl Gallery {
             .when(!story.full || !story.cases.is_empty(), |s| {
                 s.child(self.preview_bar(cx))
             })
-            .child(
-                div()
-                    .id(story.name)
-                    .font_family(components::FONT_FAMILY)
-                    .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .when(!story.full, |s| {
-                        s.flex()
-                            .items_center()
-                            .justify_center()
-                            .p_4()
-                            .when(self.grid, |s| {
-                                s.bg(t.sidebar.opacity(0.55))
-                                    .child(dots(t.muted_foreground.opacity(0.22)))
-                            })
-                    })
-                    .child(preview),
-            )
+            .child(content)
     }
 
     fn control(&self, width: f32, control: &'static Control, cx: &mut Context<Self>) -> Div {
@@ -450,7 +478,8 @@ impl Gallery {
                     .when(
                         !self.expanded
                             && !story.full
-                            && (story.interactive || self.story.case == 0),
+                            && (story.interactive
+                                || (self.story.case == 0 && !story.controls.is_empty())),
                         |s| s.child(self.inspector(window, cx)),
                     ),
             )
