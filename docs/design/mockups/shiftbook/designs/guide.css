@@ -22,13 +22,20 @@
   padding-block: 21px;
   display: grid;
   align-items: center;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 18px 22px;
 }
 .specimen .copy { margin: 0; }
 .measurements { display: block; margin-top: 10px; }
 .specimen .tree-row { padding-inline: 9px; width: fit-content; }
 @container (max-width: 485px) {
-  .specimen { grid-template-columns: 1fr; gap: 6px; }
+  .specimen { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .specimen small:not(:first-child) { margin-top: 8px; }
 }
+#design-guide .sources:not(:empty) { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 20px; font-size: 13px; }
+#design-guide a { color: var(--focus); text-underline-offset: 3px; }
+#design-guide small { overflow-wrap: anywhere; }
+#design-guide .row { flex-wrap: wrap; }
+#design-guide .specimen .tree-row { max-width: 100%; }
+#design-guide .tree-name { overflow: hidden; }
+#details > button { width: 100%; margin-left: 0; white-space: normal; height: auto; min-height: 32px; }

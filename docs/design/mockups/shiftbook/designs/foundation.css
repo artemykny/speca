@@ -1,0 +1,123 @@
+@import "fonts/type.css";
+/* Shared defaults for the new concepts. The original four keep their own styles. */
+:root, :root.dark {
+  --paper: light-dark(#f5f6f9, #17191e);
+  --page: light-dark(#fff, #1e2128);
+  --ink: light-dark(#20232a, #edf0f5);
+  --dim: light-dark(#626771, #acb2bf);
+  --line: light-dark(#e2e4ea, #333740);
+  --edge: light-dark(#d5d9e2, #444a56);
+  --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --active: light-dark(#e5ebfa, #313c5a);
+  --accent: light-dark(#334fab, #b2c2ff);
+  --action: light-dark(#3755bf, #a7b6ff);
+  --on-action: light-dark(#fff, #15192b);
+  --focus: var(--accent);
+  --ok: light-dark(#10714a, #82dbb0);
+  --warn: light-dark(#995306, #ffc075);
+  --del: light-dark(#ab3647, #ff9aab);
+  --add: color-mix(in srgb, var(--ok) 10%, var(--page));
+  --remove: color-mix(in srgb, var(--del) 10%, var(--page));
+  --shadow: 0 1px 3px light-dark(#16182912, #070a1229);
+  --keyword: light-dark(#8041ac, #d6a8ff);
+  --name: light-dark(#255abe, #9bbdff);
+  --string: var(--ok);
+  --number: var(--warn);
+  --property: light-dark(#10677c, #9ad8ef);
+}
+:root {
+  --shell: 10px;
+  --title: 48px;
+  --row: 29px;
+  --radius: 6px;
+  --ui: 13px;
+  --code-size: 14px;
+  --leading: 23px;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  font: 14px/1.5 Inter, system-ui, sans-serif;
+  letter-spacing: -.012em;
+}
+
+button, .tree-row, .tab, .side-tabs [role=tab], #filter, #send { border-radius: var(--radius); }
+.brand { font-size: 15px; font-weight: 630; gap: 7px; }
+.brand svg { width: 19px; height: 19px; }
+#activity { border: 0; margin: 0 2px 6px; height: 32px; }
+#changeView { font-size: var(--ui); font-weight: 550; }
+#tree ul ul { margin-left: 13px; padding-left: 3px; }
+#tree ul ul::before { bottom: 3px; top: 3px; }
+#tree ul ul > li::before { display: none; }
+[data-glyph=expand] path { d: path("M9 5L16 12L9 19"); }
+[data-glyph=collapse] path { d: path("M5 9L12 16L19 9"); }
+.tree-row { height: var(--row); }
+.tree-row .tool { width: 20px; margin: 0; height: 100%; }
+.tree-row button.tree-name { font-size: var(--ui); }
+.tree-row.leaf { padding-left: 22px; }
+.tree-row.current { font-weight: 560; }
+footer { min-height: 46px; }
+#filter, #composer, #palette { background: var(--page); }
+#surface { border-radius: calc(var(--radius) + 3px); }
+.tab { font-size: var(--ui); height: 30px; }
+.tab:not(.active) { min-width: 90px; }
+.tab.active { color: var(--ink); background: var(--page); box-shadow: inset 0 0 0 1px var(--line), var(--shadow); }
+.tab.active button:focus-visible { outline-color: var(--focus); }
+.tab.active button:first-child .icon { color: var(--accent); }
+.statusline { height: 35px; }
+.path button:last-child { color: var(--ink); }
+.source-editor > * { font-family: var(--mono); font-size: var(--code-size); line-height: var(--leading); }
+.source-code .tok-keyword { color: var(--keyword); }
+.source-code .tok-name { color: var(--name); }
+.source-code .tok-string { color: var(--string); }
+.source-code :is(.tok-number, .tok-type) { color: var(--number); }
+.source-code .tok-property { color: var(--property); }
+.source-gutter > span { font-variant-numeric: tabular-nums; }
+h1 { font-weight: 640; }
+h2, .inspector .relations h2 { font-weight: 590; }
+.copy, .content-input { line-height: 1.65; }
+.solid, .secondary { font-weight: 540; }
+.diff { border-radius: var(--radius); overflow: hidden; }
+#composer, #answer .request { border-radius: calc(var(--radius) + 3px); }
+#answer { font-size: 13.5px; }
+.inspector { padding: 9px 18px 22px; }
+.side-tabs { padding-inline: 12px; }
+.inspector h2.item-name { font-weight: 610; font-size: 16px; }
+.detail-title p { font-size: 13.5px; line-height: 1.55; }
+.facts { gap: 8px; margin-block: 18px; }
+.inspector .relations button { height: 30px; font-size: var(--ui); }
+.version { font-variant-numeric: tabular-nums; }
+@container (max-width: 560px) {
+  .source-editor { --code-size: 13px; --leading: 22px; }
+}
+@container (max-width: 385px) {
+  #tabbar { gap: 2px; padding-inline: 2px; }
+  .tab button:first-child { max-width: calc(100cqw - 155px); }
+}
+@media (pointer: coarse) {
+  .tree-row, .inspector .relations button { min-height: 38px; }
+  .tree-row .tool { width: 28px; min-height: 36px; }
+  .tree-row.leaf { padding-left: 30px; }
+}
+body.right-hidden #right, body.left-hidden #side { overflow: clip; }
+.facts button { white-space: normal; width: auto; height: auto; min-height: 23px; }
+
+/* Keep the small marks legible at 14–16 px. */
+:where(.icon) { shape-rendering: geometricPrecision; }
+[data-glyph=sidebar] path { d: path("M5 4H19Q22 4 22 7V17Q22 20 19 20H5Q2 20 2 17V7Q2 4 5 4ZM9 4V20"); }
+[data-glyph=right] path { d: path("M5 4H19Q22 4 22 7V17Q22 20 19 20H5Q2 20 2 17V7Q2 4 5 4ZM15 4V20"); }
+[data-glyph=fileCode] path { d: path("M8 6L2 12L8 18M16 6L22 12L16 18M14 4L10 20"); }
+[data-glyph=folder] path { d: path("M4 5H9L12 8H20Q22 8 22 10V18Q22 20 20 20H4Q2 20 2 18V7Q2 5 4 5Z"); }
+[data-glyph=frontend] path { d: path("M5 4H19Q22 4 22 7V14Q22 17 19 17H5Q2 17 2 14V7Q2 4 5 4ZM12 17V20M8 20H16"); }
+[data-glyph=agent] path { d: path("M10 3Q11 12 20 13Q11 14 10 23Q9 14 1 13Q9 12 10 3ZM19 1V7M16 4H22"); }
+[data-glyph=keys] path { d: path("M9 9H6A3 3 0 1 1 9 6V18A3 3 0 1 1 6 15H18A3 3 0 1 1 15 18V6A3 3 0 1 1 18 9Z"); }
+[data-glyph=feature] path { d: path("M12 3L22 9L12 15L2 9ZM2 14L12 20L22 14"); }
+[data-glyph=config] path { d: path("M3 7H7M11 7H21M9 5A2 2 0 1 0 9 9A2 2 0 1 0 9 5M3 17H13M17 17H21M15 15A2 2 0 1 0 15 19A2 2 0 1 0 15 15"); }
+.brand svg path { d: path("M9 2H22L18 6H9C6 6 6 10 9 10H15C23.5 10 23.5 22 15 22H2L6 18H15C18 18 18 14 15 14H9C.5 14 .5 2 9 2Z"); }
+.source-editor > * { font-variant-ligatures: none; }
+.source-gutter > span { font-size: 11.5px; }
+.tree-row .tool .icon { width: 13px; height: 13px; stroke-width: 2; }
+#activity .tool .icon, footer .tool .icon { width: 15px; height: 15px; }
+#tabbar button .icon, .side-tabs button .icon { stroke-width: 1.75; }
+#details > button { width: 100%; margin-inline: 0; overflow: hidden; text-overflow: ellipsis; }
+#details .version { letter-spacing: 0; }
+#details .relations button:hover .version { color: inherit; }
+#answer .files button { min-height: 32px; }
+#palette:not(.switcher) { box-shadow: 0 16px 70px #0002, 0 4px 12px #0001; }

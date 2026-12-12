@@ -3,42 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Shiftbook visual concepts</title>
+  <title>Shiftbook designs</title>
   <link rel="icon" href="data:,">
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; height: 100dvh; display: flex; flex-direction: column; font: 13px system-ui, sans-serif; background: #222329; color: white; }
-    header, nav, button { display: flex; align-items: center; gap: 6px; }
-    header { padding: 8px 16px; justify-content: space-between; flex-wrap: wrap; border-bottom: 1px solid #ffffff20; }
-    button, select { font: inherit; color: #d3d4d7; background: none; border: 0; padding: 0 11px; height: 34px; border-radius: 6px; cursor: pointer; }
-    button:hover, select:hover { background-color: #36373d; color: white; }
-    button[aria-pressed=true] { background: white; color: #191a1d; font-weight: 550; }
-    select { color-scheme: dark; background: #303137; padding-inline: 8px; }
-    button:focus-visible, select:focus-visible { outline: 2px solid #7cc5ff; }
-    #guide { border: 1px solid #63646a; }
-    i { width: 16px; height: 16px; border-radius: 50%; background: linear-gradient(110deg, var(--a) 50%, var(--b) 50%); box-shadow: inset 0 0 0 1px #0001; }
-    iframe { flex: 1; width: 100%; min-height: 0; border: none; }
-    @media (max-width: 920px) {
-      header { padding: 6px; gap: 4px; }
-      nav { justify-content: space-between; width: 100%; gap: 2px; }
-      nav + nav { justify-content: flex-end; }
-      button { padding: 0 7px; gap: 4px; font-size: 12px; }
-      #screen { margin-right: auto; }
-    }
-    @media (max-width: 460px) {
-      i { display: none; }
-      button { padding: 0 4px; }
-    }
-    @media (pointer: coarse) { button, select { height: 42px; } }
-  </style>
+  <link rel="stylesheet" href="gallery.css">
+  <script defer src="catalog.js"></script>
+  <script defer src="gallery.js"></script>
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="grid" viewBox="0 0 20 20"><path d="M2.5 2.5h6v6h-6zM11.5 2.5h6v6h-6zM2.5 11.5h6v6h-6zM11.5 11.5h6v6h-6z"/></symbol>
+    <symbol id="star" viewBox="0 0 20 20"><path d="m10 1.7 2.5 5.2 5.8.8-4.2 4 .98 5.8L10 14.8l-5.08 2.7.98-5.8-4.2-4 5.8-.8z"/></symbol>
+  </svg>
   <header>
-    <nav aria-label="Visual concept">
-      <button data-style="cove" style="--a:#2449cc;--b:#bcf5de"><i></i>Cove</button>
-      <button data-style="plain" style="--a:#343438;--b:#e9e9eb"><i></i>Plain</button>
-      <button data-style="ember" style="--a:#a3e6ce;--b:#ffb47f"><i></i>Ember</button>
-      <button data-style="original" style="--a:#2b3b3c;--b:#edeae4"><i></i>Original</button>
+    <nav aria-label="Design navigation">
+      <button id="browse" aria-haspopup="dialog" aria-controls="gallery" title="Browse designs" aria-label="Browse designs">
+        <svg><use href="#grid"/></svg><span>Designs</span>
+      </button>
+      <button id="prev" title="Previous design" aria-label="Previous design"><svg viewBox="0 0 20 20"><path d="M12 5l-5 5 5 5"/></svg></button>
+      <button id="current" aria-haspopup="dialog" aria-controls="gallery" title="Browse this group" aria-live="polite"></button>
+      <button id="next" title="Next design" aria-label="Next design"><svg viewBox="0 0 20 20"><path d="M8 5l5 5-5 5"/></svg></button>
+      <button id="favorite" aria-label="Favorite design"><svg><use href="#star"/></svg></button>
     </nav>
     <nav aria-label="Preview tools">
       <select id="screen" aria-label="Jump to example">
@@ -48,40 +32,25 @@
         <option value="plan">Plan review</option>
         <option value="agent">Agent chat</option>
       </select>
-      <button id="mode" aria-label="Toggle light and dark mode">
-        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-          <circle cx="10" cy="10" r="8"/><path d="M10 2a8 8 0 0 0 0 16Z" fill="currentColor"/>
-        </svg>
-        Theme
+      <button id="mode" title="Switch light and dark themes" aria-label="Toggle light and dark mode">
+        <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 2.5a7.5 7.5 0 0 0 0 15Z" fill="currentColor"/></svg>
+        <span>Theme</span>
       </button>
-      <button id="guide">Design system</button>
+      <button id="guide" title="Design system and sources" aria-label="Design system and sources">
+        <svg viewBox="0 0 20 20"><path d="M2 3.5Q6 2 10 4q4-2 8-.5V17q-4-1.6-8 .4-4-2-8-.4zM10 4v13"/></svg>
+        <span>Design system</span>
+      </button>
     </nav>
   </header>
   <iframe title="Interactive Shiftbook workspace"></iframe>
-  <script>
-    const workspace = document.querySelector('iframe');
-    const styles = document.querySelectorAll('[data-style]');
-    function send(action, value) {
-      workspace.contentWindow.postMessage({ action, value }, '*');
-    }
-    function selectDesign() {
-      const design = [...styles].find(button => button.dataset.style === location.hash.slice(1)) || styles[0];
-      for (const button of styles) button.setAttribute('aria-pressed', button === design);
-      send('style', design.dataset.style);
-    }
-    for (const button of styles) button.onclick = () => { location.hash = button.dataset.style; };
-    window.addEventListener('hashchange', selectDesign);
-    workspace.addEventListener('load', () => {
-      selectDesign();
-      if (location.hash === '#ember') send('mode');
-    });
-    workspace.src = '../index.html?preview';
-    document.querySelector('#mode').onclick = () => send('mode');
-    document.querySelector('#guide').onclick = () => send('guide');
-    document.querySelector('#screen').onchange = event => {
-      if (event.target.value) send('screen', event.target.value);
-      event.target.value = '';
-    };
-  </script>
+  <dialog id="gallery" aria-labelledby="gallery-title">
+    <div class="top">
+      <h1 id="gallery-title">Shiftbook designs</h1>
+      <input type="search" placeholder="Find a design…" aria-label="Find a design">
+      <button id="close" title="Close" aria-label="Close gallery"><svg viewBox="0 0 20 20"><path d="m5 5 10 10M5 15 15 5"/></svg></button>
+    </div>
+    <nav id="groups" aria-label="Filter by category"></nav>
+    <div id="results"></div>
+  </dialog>
 </body>
 </html>
