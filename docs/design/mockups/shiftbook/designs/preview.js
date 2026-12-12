@@ -2,10 +2,8 @@
 if (window.parent !== window && location.search === '?preview') {
   const concepts = {
     cove: ['Cove', 'A mint line traces the open file’s parent folders. The selected row flows into the editor.'],
-    relay: ['Relay', 'Raised controls surround a recessed code editor. A dark background marks the selected file and active tabs.'],
     plain: ['Plain', 'Compact tabs and muted file names give the document more space. The open file and its parent folders keep their full contrast.'],
     ember: ['Ember', 'Mint highlights strings and apricot marks names. The path and selection count sit below the editor.'],
-    dock: ['Dock', 'A smoky sidebar frames a solid writing surface. On desktop, collapse the entity tree to keep the six section icons in reach.'],
     original: ['Paper and ink', 'Warm surfaces frame the editor. Dark ink marks the active tab and primary actions.']
   };
   const sheet = document.createElement('link');
@@ -29,8 +27,6 @@ if (window.parent !== window && location.search === '?preview') {
       action: 'Action', focus: 'Focus', ok: 'Fresh', warn: 'Outdated'
     };
     if (design === 'cove') colors.trail = 'Path';
-    if (design === 'relay') colors.selection = 'Selection';
-    if (design === 'dock') colors.rail = 'Sidebar';
     if (design === 'ember') {
       colors.mint = 'Strings';
       colors.apricot = 'Names';

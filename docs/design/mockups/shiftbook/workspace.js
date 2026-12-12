@@ -106,7 +106,6 @@ const outdated = () => shiftbook.filter(item => stale(item.id));
 const flag = '<span class="dot warning" title="Outdated" aria-label="Outdated"></span>';
 
 function renderTree() {
-  const section = parents(state.active)[0] || state.active;
   function rows(parent) {
     return children(parent).map(({id, name}) => {
       const group = children(id).length > 0;
@@ -114,7 +113,7 @@ function renderTree() {
       const selected = id === state.active;
       const toggle = group ? `<button class="tool" aria-expanded="${expanded}" data-do="toggle" data-id="${id}" aria-label="${expanded ? 'Collapse' : 'Expand'} ${name}">${icon(expanded ? 'collapse' : 'expand')}</button>` : '';
       const dot = stale(id) || (!expanded && descendants(id).some(item => stale(item.id)));
-      return `<li><div class="tree-row ${group ? '' : 'leaf'} ${selected ? 'current' : ''} ${id === section ? 'current-section' : ''}">
+      return `<li><div class="tree-row ${group ? '' : 'leaf'} ${selected ? 'current' : ''}">
         ${toggle}${button('open', name, `${icon(symbol(id))}<span class="clip">${name}</span>${dot ? flag : ''}`, 'tree-name', id)}
         </div>${expanded ? `<ul>${rows(id)}</ul>` : ''}</li>`;
     }).join('');
@@ -771,13 +770,12 @@ $('#tree').addEventListener('keydown', event => {
   if (!button || !event.key.startsWith('Arrow')) return;
   event.preventDefault();
   const id = button.dataset.id;
-  const rows = [...document.querySelectorAll('#tree .tree-name')].filter(el => el.offsetWidth);
+  const rows = [...document.querySelectorAll('#tree .tree-name')];
   const row = rows.findIndex(el => el.dataset.id === id);
   const expanded = state.expanded.has(id);
   if (event.key === 'ArrowUp') rows[row - 1]?.focus();
   if (event.key === 'ArrowDown') rows[row + 1]?.focus();
   const toggle = button.closest('.tree-row').querySelector('[data-do=toggle]');
-  if (toggle && !toggle.offsetWidth) return;
   if (event.key === 'ArrowLeft' && !expanded) rows.find(el => el.dataset.id === get(id).parent)?.focus();
   if (event.key === 'ArrowRight' && expanded) rows[row + 1]?.focus();
   if (toggle && (event.key === 'ArrowLeft' && expanded || event.key === 'ArrowRight' && !expanded)) {
