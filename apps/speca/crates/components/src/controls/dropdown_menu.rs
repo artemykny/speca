@@ -2,8 +2,8 @@ use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
     App, Bounds, Div, ElementId, Entity, FocusHandle, FontWeight, KeyDownEvent, MouseButton,
-    Pixels, Point, Role, SharedString, Stateful, Window, anchored, canvas, deferred, div,
-    prelude::*, px,
+    Pixels, Point, Role, ScrollHandle, SharedString, Stateful, Window, anchored, canvas, deferred,
+    div, prelude::*, px,
 };
 
 use super::{
@@ -226,6 +226,8 @@ pub(super) enum Mode {
 struct Cursor {
     root: Option<usize>,
     rows: Vec<usize>,
+    // Each open panel scrolls independently, including a root with no highlighted row.
+    scroll: Vec<ScrollHandle>,
     position: Option<Point<Pixels>>,
 }
 
@@ -255,6 +257,7 @@ impl Cursor {
     fn show(&mut self, root: usize) {
         self.root = Some(root);
         self.rows.clear();
+        self.scroll = vec![ScrollHandle::new()];
     }
 
     fn open(&mut self, root: usize, items: &[MenuItem], reverse: bool) {
@@ -268,11 +271,13 @@ impl Cursor {
             // Keep a level open even if it has no enabled rows.
             self.rows
                 .push(step(children, None, false).unwrap_or(children.len()));
+            self.scroll.push(ScrollHandle::new());
         }
     }
 
     fn highlight(&mut self, depth: usize, index: usize) {
         self.rows.truncate(depth);
+        self.scroll.truncate(depth + 1);
         self.rows.push(index);
     }
 
@@ -304,7 +309,6 @@ impl Cursor {
 struct Geometry {
     triggers: Vec<Bounds<Pixels>>,
     panels: Vec<Bounds<Pixels>>,
-    rows: Vec<Vec<Bounds<Pixels>>>,
 }
 
 #[derive(Default)]
@@ -323,7 +327,9 @@ impl MenuState {
                 .await;
             let _ = entity.update(cx, |state, cx| {
                 state.cursor.close();
-                state.cursor.root = open;
+                if let Some(root) = open {
+                    state.cursor.show(root);
+                }
                 cx.notify();
             });
         }));
@@ -332,6 +338,7 @@ impl MenuState {
 
 struct Menu {
     mode: Mode,
+    placement: Placement,
     roots: Vec<MenuItem>,
     listener: Option<Rc<Listener<usize>>>,
     state: Entity<MenuState>,
@@ -423,6 +430,7 @@ impl Menu {
             "escape" | "left" if depth > 0 => {
                 self.state.update(cx, |state, cx| {
                     state.cursor.rows.pop();
+                    state.cursor.scroll.pop();
                     cx.notify();
                 });
             }
@@ -523,6 +531,12 @@ impl Menu {
             }
             _ => return,
         }
+        let cursor = &self.state.read(cx).cursor;
+        if let Some(&row) = cursor.rows.last()
+            && let Some(scroll) = cursor.scroll.last()
+        {
+            scroll.scroll_to_item(row);
+        }
         window.prevent_default();
         cx.stop_propagation();
     }
@@ -565,8 +579,9 @@ impl Menu {
             .font_weight(FontWeight::MEDIUM)
             .when(!item.disabled, |s| s.hover(|s| s.bg(theme.muted)))
             .when(navigation, |s| s.focus(|s| s.bg(theme.muted)))
-            // Menubar triggers use only hover and expanded styles.
-            .when(self.mode == Mode::Bar, |s| s.focus_visible(|s| s))
+            .when(self.mode == Mode::Bar, |s| {
+                s.focus_visible(|s| s.bg(theme.accent))
+            })
             .when(expanded || item.checked == Some(true), |s| {
                 s.bg(theme.muted.opacity(if navigation { 0.5 } else { 1. }))
             })
@@ -667,7 +682,7 @@ impl Menu {
         self: &Rc<Self>,
         depth: usize,
         items: &[MenuItem],
-        anchor_width: Pixels,
+        target: Bounds<Pixels>,
         theme: Theme,
         window: &Window,
         cx: &App,
@@ -682,13 +697,14 @@ impl Menu {
             .filter(|_| window.last_input_was_keyboard() || depth + 1 < data.cursor.rows.len());
         let navigation = self.mode == Mode::Navigation;
         let bounds = data.geometry.clone();
-        let rows = data.geometry.clone();
+        let height = window.viewport_size().height;
+        let max_height =
+            if depth == 0 && self.mode != Mode::Context && !self.placement.side.horizontal() {
+                target.top().max(height - target.bottom()) - px(self.placement.offset)
+            } else {
+                height - px(16.)
+            };
         let popup = surface(theme)
-            .on_children_prepainted(move |children, _, _| {
-                let mut geometry = rows.borrow_mut();
-                geometry.rows.resize_with(depth + 1, Vec::new);
-                geometry.rows[depth] = children;
-            })
             .id(("menu", depth))
             .debug_selector(|| format!("menu-{depth}"))
             .role(Role::Menu)
@@ -711,7 +727,7 @@ impl Menu {
                 (Mode::Navigation, _) => s.w(px(192.)),
                 (Mode::Dropdown, 0) | (Mode::Bar, 0) => {
                     let minimum = if self.mode == Mode::Bar { 144. } else { 128. };
-                    s.w(anchor_width.max(px(minimum)))
+                    s.w(target.size.width.max(px(minimum)))
                 }
                 (Mode::Context, _) => s.min_w(px(144.)),
                 (Mode::Bar, _) => s.min_w(px(128.)),
@@ -725,11 +741,13 @@ impl Menu {
             }))
             .flex()
             .flex_col()
-            .max_h(window.viewport_size().height - px(16.))
+            .max_h(max_height.max(px(0.)))
+            .track_scroll(&data.cursor.scroll[depth])
             .overflow_y_scroll()
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .children(items.iter().enumerate().map(|(index, item)| {
                 item.row(index, active == Some(index), self.mode, theme)
+                    .debug_selector(move || format!("menu-{depth}-row-{index}"))
                     .when(item.selectable(), |s| {
                         let menu = self.clone();
                         let click = self.clone();
@@ -833,6 +851,7 @@ impl DropdownMenu {
         });
         let menu = Rc::new(Menu {
             mode,
+            placement: self.placement,
             state,
             roots: self.items,
             listener: self.on_select,
@@ -884,14 +903,12 @@ impl DropdownMenu {
                 break;
             };
             if depth > 0 {
-                let Some(row) = geometry
-                    .rows
-                    .get(depth - 1)
-                    .and_then(|r| r.get(data.cursor.rows[depth - 1]))
-                else {
+                let scroll = &data.cursor.scroll[depth - 1];
+                let Some(mut row) = scroll.bounds_for_item(data.cursor.rows[depth - 1]) else {
                     break;
                 };
-                target = *row;
+                row.origin += scroll.offset();
+                target = row;
             }
             let anchor = if depth > 0 {
                 Placement {
@@ -910,15 +927,8 @@ impl DropdownMenu {
             };
             panels += 1;
             container = container.child(
-                deferred(anchor.child(menu.panel(
-                    depth,
-                    items,
-                    target.size.width,
-                    theme,
-                    window,
-                    cx,
-                )))
-                .with_priority(depth + 2),
+                deferred(anchor.child(menu.panel(depth, items, target, theme, window, cx)))
+                    .with_priority(depth + 2),
             );
         }
         let state = menu.state.clone();

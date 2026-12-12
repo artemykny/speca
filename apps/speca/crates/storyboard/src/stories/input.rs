@@ -99,3 +99,15 @@ fn keyboard_refocus_selects_the_existing_input(cx: &mut gpui::TestAppContext) {
         assert_eq!(g.story.actions.front().unwrap(), "Submitted “Replacement”");
     });
 }
+
+#[cfg(test)]
+#[gpui::test]
+fn word_shortcuts_preserve_neighboring_text(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, "Input");
+    cx.simulate_input("Keep café");
+    cx.simulate_keystrokes("ctrl-shift-left");
+    cx.simulate_input("this");
+    cx.simulate_keystrokes("home alt-shift-right");
+    cx.simulate_input("Save");
+    gallery.update(cx, |g, cx| assert_eq!(value(g, cx), "Save this"));
+}

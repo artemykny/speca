@@ -73,3 +73,14 @@ fn arrow_keys_move_focus_without_changing_the_selected_tab(cx: &mut gpui::TestAp
         2
     );
 }
+
+#[cfg(test)]
+#[gpui::test]
+fn shift_tab_leaves_the_tab_list_after_an_arrow_key(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = crate::tests::focus_story(cx, "Tabs");
+    let selected = cx.update(|window, cx| window.focused(cx).unwrap());
+    cx.simulate_keystrokes("right shift-tab");
+    assert!(!cx.update(|window, _| selected.is_focused(window)));
+    cx.simulate_keystrokes("tab");
+    assert!(cx.update(|window, _| selected.is_focused(window)));
+}

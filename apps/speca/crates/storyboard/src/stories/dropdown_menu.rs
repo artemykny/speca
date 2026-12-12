@@ -178,3 +178,49 @@ fn checkboxes_keep_the_menu_open_and_actions_close_it(cx: &mut gpui::TestAppCont
     assert_eq!(gallery.read_with(cx, |g, _| g.story.value("Action")), 2);
     assert!(cx.debug_bounds("menu-0").is_none());
 }
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn keyboard_scrolls_to_an_offscreen_submenu(cx: &mut gpui::TestAppContext) {
+    use gpui::{Modifiers, px, size};
+    struct LongMenu(Theme);
+    impl Render for LongMenu {
+        fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let trigger = Button::new("trigger", "Actions")
+                .popup_trigger()
+                .render(self.0)
+                .debug_selector(|| "trigger".into());
+            let mut rows = (0..12)
+                .map(|i| MenuItem::new(i, format!("Action {i}")))
+                .collect::<Vec<_>>();
+            rows.push(MenuItem::submenu(
+                "Show",
+                [MenuItem::new(12, "All changes")],
+            ));
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(DropdownMenu::new("actions", trigger, rows).render(self.0, w, cx))
+        }
+    }
+
+    for theme in [Theme::light(), Theme::dark()] {
+        let (_, cx) = cx.add_window_view(|_, _| LongMenu(theme));
+        cx.simulate_resize(size(px(820.), px(320.)));
+        cx.run_until_parked();
+        let trigger = cx.debug_bounds("trigger").unwrap();
+        cx.simulate_click(trigger.center(), Modifiers::none());
+        cx.simulate_keystrokes("end");
+        let popup = cx.debug_bounds("menu-0").unwrap();
+        let row = cx.debug_bounds("menu-0-row-12").unwrap();
+        assert_eq!(popup.top(), trigger.bottom() + px(4.));
+        assert!(row.bottom() <= popup.bottom());
+        cx.simulate_keystrokes("right");
+        let child = cx.debug_bounds("menu-1").unwrap();
+        assert!(child.top() <= row.center().y && child.bottom() >= row.center().y);
+        cx.simulate_keystrokes("left home");
+        assert!(cx.debug_bounds("menu-0-row-0").unwrap().top() >= popup.top());
+    }
+}

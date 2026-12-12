@@ -263,9 +263,6 @@ impl Calendar {
                                     .when(!selected, |s| {
                                         s.hover(|s| s.bg(theme.muted).text_color(theme.foreground))
                                     })
-                                    .when(theme.dark && selected, |s| {
-                                        s.hover(|s| s.text_color(theme.foreground))
-                                    })
                                     .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                                         target.update(cx, |state, cx| {
                                             *state = Some((month, date));

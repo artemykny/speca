@@ -41,3 +41,34 @@ fn render(gallery: &Gallery, window: &mut Window, _: &mut Context<Gallery>) -> A
         .child(outgoing.render(t))
         .into_any_element()
 }
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn a_footer_keeps_the_top_avatar_aligned_with_the_header(cx: &mut gpui::TestAppContext) {
+    struct WithFooter;
+    impl Render for WithFooter {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let theme = components::Theme::light();
+            Message::new()
+                .avatar(
+                    Avatar::new("AL")
+                        .render(theme)
+                        .debug_selector(|| "avatar".into()),
+                )
+                .avatar_at_top(true)
+                .header(
+                    gpui::div()
+                        .debug_selector(|| "sender".into())
+                        .child("Alex Lee"),
+                )
+                .bubble(Bubble::new("Ready for review"))
+                .footer("10:30")
+                .render(theme)
+        }
+    }
+
+    let (_, cx) = cx.add_window_view(|_, _| WithFooter);
+    let avatar = cx.debug_bounds("avatar").unwrap();
+    let sender = cx.debug_bounds("sender").unwrap();
+    assert_eq!(avatar.top(), sender.top());
+}

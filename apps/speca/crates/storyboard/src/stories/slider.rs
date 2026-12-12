@@ -72,6 +72,31 @@ fn status(start: f32, end: Option<f32>) -> String {
 
 #[cfg(all(test, debug_assertions))]
 #[gpui::test]
+fn keyboard_focus_ring_follows_the_slider_thumb(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, "Slider");
+    let track = cx
+        .debug_bounds("preview-scale")
+        .unwrap()
+        .scale(cx.update(|window, _| window.scale_factor()));
+    let color = gallery.read_with(cx, |g, _| g.theme.ring.opacity(0.3));
+    let ring = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, _| {
+            window
+                .painted_quads()
+                .into_iter()
+                .find(|quad| quad.border_color == color)
+                .map(|quad| quad.bounds.center())
+        })
+    };
+    assert_eq!(ring(cx), Some(track.center()));
+    cx.simulate_keystrokes("right");
+    assert!(ring(cx).unwrap().x > track.center().x);
+    cx.simulate_keystrokes("shift-tab");
+    assert_eq!(ring(cx), None);
+}
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
 fn clicking_the_track_focuses_the_thumb_for_keyboard_adjustments(cx: &mut gpui::TestAppContext) {
     let (gallery, cx) = crate::tests::focus_story(cx, "Slider");
     let track = cx.debug_bounds("preview-scale").unwrap();

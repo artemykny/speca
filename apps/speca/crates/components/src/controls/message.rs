@@ -121,10 +121,7 @@ impl Message {
                         .bg(self.avatar_background.unwrap_or(theme.muted))
                         .when_else(
                             self.avatar_at_top,
-                            |s| {
-                                s.self_start()
-                                    .when(self.footer.is_some(), |s| s.relative().top(px(-32.)))
-                            },
+                            |s| s.self_start(),
                             |s| s.self_end().when(self.footer.is_some(), |s| s.mb_8()),
                         )
                         .child(avatar),

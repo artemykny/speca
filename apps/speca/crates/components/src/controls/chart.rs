@@ -35,7 +35,8 @@ pub struct Chart {
 
 struct Readout {
     label: SharedString,
-    entries: Vec<(SharedString, Hsla, f32)>,
+    // Keep a slot for every series so a missing value cannot move its neighbours.
+    entries: Vec<Option<(SharedString, Hsla, f32)>>,
     theme: Theme,
 }
 
@@ -47,7 +48,8 @@ impl Readout {
     fn render(&self, x: Pixels, y: Pixels, bounds: Bounds<Pixels>) -> Div {
         let t = self.theme;
         let width = px(128.).min(bounds.size.width);
-        let height = px(28. + 18. * self.entries.len() as f32);
+        let entries = self.entries.iter().flatten();
+        let height = px(28. + 18. * entries.clone().count() as f32);
         let position = |cursor: Pixels, length: Pixels, limit: Pixels| {
             let gap = px(10.);
             if cursor + gap + length <= limit {
@@ -79,7 +81,7 @@ impl Readout {
                     .font_weight(FontWeight::MEDIUM)
                     .child(self.label.clone()),
             )
-            .children(self.entries.iter().map(|(name, color, value)| {
+            .children(entries.map(|(name, color, value)| {
                 div()
                     .flex()
                     .gap_2()
@@ -184,7 +186,7 @@ impl Chart {
                     .series
                     .iter()
                     .enumerate()
-                    .filter_map(|(j, series)| {
+                    .map(|(j, series)| {
                         let value = *series.values.get(i)?;
                         value
                             .is_finite()
@@ -212,8 +214,7 @@ impl Chart {
             .p(px(5.))
             .text_size(px(12.))
             .line_height(px(16.))
-            // Recharts applies the same default tick fill in both themes.
-            .text_color(gpui::rgb(0x666666))
+            .text_color(t.muted_foreground)
             .child(plot)
             .child(div().flex().flex_none().h(px(30.)).pt(px(4.)).children(
                 self.labels.into_iter().map(|label| {
@@ -348,13 +349,19 @@ impl RenderOnce for Plot {
                 let details = column
                     .entries
                     .iter()
+                    .flatten()
                     .map(|(name, _, v)| format!("{name} {v}"))
                     .collect::<Vec<_>>()
                     .join(", ");
+                let label = if details.is_empty() {
+                    column.label.clone()
+                } else {
+                    format!("{}, {details}", column.label).into()
+                };
                 div()
                     .id(i)
                     .role(Role::Group)
-                    .aria_label(format!("{}, {details}", column.label))
+                    .aria_label(label)
                     .flex()
                     .h_full()
                     .flex_1()
@@ -370,26 +377,35 @@ impl RenderOnce for Plot {
                             state.select(Some(i), Some(y), cx);
                         });
                     })
-                    .children(column.entries.iter().map(|(_, color, v)| {
-                        div().relative().flex_1().h_full().child(
-                            div()
-                                .absolute()
-                                .w_full()
-                                .bottom(relative(self.baseline + v.min(0.) / self.span))
-                                .h(relative(v.abs() / self.span))
-                                .bg(*color)
-                                .rounded(px(4.)),
+                    .children(column.entries.iter().enumerate().map(|(j, entry)| {
+                        div().relative().flex_1().h_full().when_some(
+                            entry.as_ref(),
+                            |s, (_, color, v)| {
+                                s.child(
+                                    div()
+                                        .debug_selector(move || format!("chart-bar-{i}-{j}"))
+                                        .absolute()
+                                        .w_full()
+                                        .bottom(relative(self.baseline + v.min(0.) / self.span))
+                                        .h(relative(v.abs() / self.span))
+                                        .bg(*color)
+                                        .rounded(px(4.)),
+                                )
+                            },
                         )
                     }))
             }))
-            .when_some(active, |s, i| {
-                let x = bounds.size.width * ((i as f32 + 0.5) / count as f32);
-                // Keyboard navigation uses the chart midpoint including the tick labels.
-                let y = state
-                    .pointer_y
-                    .unwrap_or((bounds.size.height + px(30.)) * 0.5 + px(3.));
-                s.child(self.columns[i].render(x, y, bounds))
-            })
+            .when_some(
+                active.filter(|&i| self.columns[i].entries.iter().any(Option::is_some)),
+                |s, i| {
+                    let x = bounds.size.width * ((i as f32 + 0.5) / count as f32);
+                    // Keyboard navigation uses the chart midpoint including the tick labels.
+                    let y = state
+                        .pointer_y
+                        .unwrap_or((bounds.size.height + px(30.)) * 0.5 + px(3.));
+                    s.child(self.columns[i].render(x, y, bounds))
+                },
+            )
     }
 }
 

@@ -103,6 +103,11 @@ impl RenderOnce for TabTriggers {
                 .collect::<Rc<[_]>>()
         });
         let handles = handles.read(cx);
+        // Arrows move the tab stop too. Re-enter on the selected tab after leaving the list.
+        let current = handles
+            .iter()
+            .position(|handle| handle.is_focused(window))
+            .unwrap_or(tabs.selected);
         div()
             .flex()
             .when(line, |s| s.gap_1())
@@ -110,7 +115,9 @@ impl RenderOnce for TabTriggers {
                 let selected = tabs.selected == index;
                 interactive(index.into(), Role::Tab, theme, false)
                     .debug_selector(|| format!("tab-{index}"))
-                    .map(|s| group_focus(s, handles, index, selected, Orientation::Horizontal))
+                    .map(|s| {
+                        group_focus(s, handles, index, index == current, Orientation::Horizontal)
+                    })
                     .aria_label(label)
                     .aria_selected(selected)
                     .relative()

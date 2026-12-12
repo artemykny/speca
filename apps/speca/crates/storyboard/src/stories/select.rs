@@ -114,3 +114,53 @@ fn popup_follows_its_trigger_when_the_window_shrinks(cx: &mut gpui::TestAppConte
     assert_eq!(popup.left(), trigger.left());
     assert_eq!(popup.bottom(), trigger.top() - px(4.));
 }
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn long_lists_keep_the_trigger_and_selected_option_visible(cx: &mut gpui::TestAppContext) {
+    use components::{Combobox, NativeSelect, Theme};
+    use gpui::{Modifiers, size};
+
+    struct Pickers(Theme);
+    impl Render for Pickers {
+        fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let items = || (0..10).map(|i| format!("Option {i}"));
+            let select = Select::new("basic", items())
+                .selected(9)
+                .render(self.0, w, cx);
+            let native = NativeSelect::new("native", items())
+                .selected(9)
+                .render(self.0, w, cx);
+            let combo = Combobox::new("combo", items())
+                .selected(9)
+                .render(self.0, w, cx);
+            div()
+                .size_full()
+                .flex()
+                .items_center()
+                .gap_4()
+                .child(select.w(px(200.)).debug_selector(|| "basic".into()))
+                .child(native.w(px(200.)).debug_selector(|| "native".into()))
+                .child(combo.w(px(200.)).debug_selector(|| "combo".into()))
+        }
+    }
+
+    for theme in [Theme::light(), Theme::dark()] {
+        let (_, cx) = cx.add_window_view(|_, _| Pickers(theme));
+        cx.simulate_resize(size(px(820.), px(320.)));
+        cx.run_until_parked();
+        for (name, gap) in [("basic", 4.), ("native", 4.), ("combo", 6.)] {
+            let trigger = cx.debug_bounds(name).unwrap();
+            cx.simulate_click(trigger.center(), Modifiers::none());
+            let popup = cx.debug_bounds("picker-popup").unwrap();
+            assert_eq!(popup.top(), trigger.bottom() + px(gap));
+            assert!(popup.bottom() <= px(320.));
+            assert!(cx.debug_bounds("picker-option-9").unwrap().bottom() <= popup.bottom());
+            if name != "combo" {
+                cx.simulate_keystrokes("home escape enter");
+                assert!(cx.debug_bounds("picker-option-9").unwrap().bottom() <= popup.bottom());
+            }
+            cx.simulate_keystrokes("escape");
+        }
+    }
+}

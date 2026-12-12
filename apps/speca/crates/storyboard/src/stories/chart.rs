@@ -33,3 +33,38 @@ fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyEle
         .max_h_full()
         .into_any_element()
 }
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn missing_values_reserve_space_without_showing_empty_readouts(cx: &mut gpui::TestAppContext) {
+    struct SparseChart;
+    impl Render for SparseChart {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            Chart::new("weekly", ["Mon", "Tue", "Wed", "Thu"])
+                .series(ChartSeries::new("Changes", [5., f32::NAN, 4.]))
+                .series(ChartSeries::new("Reviews", [2., 3.]))
+                .render(components::Theme::dark())
+                .w(px(410.))
+                .h(px(210.))
+        }
+    }
+
+    let (_, cx) = cx.add_window_view(|_, _| SparseChart);
+    let plot = cx.debug_bounds("chart-plot").unwrap();
+    let first = cx.debug_bounds("chart-bar-0-0").unwrap();
+    let second = cx.debug_bounds("chart-bar-1-1").unwrap();
+    let third = cx.debug_bounds("chart-bar-2-0").unwrap();
+    assert_eq!(second.size.width, first.size.width);
+    assert_eq!(third.left(), first.left() + plot.size.width / 2.);
+    assert!(cx.debug_bounds("chart-bar-1-0").is_none());
+    let hover = |cx: &mut gpui::VisualTestContext, x| {
+        cx.simulate_mouse_move(
+            gpui::point(plot.left() + px(x), plot.center().y),
+            None,
+            gpui::Modifiers::none(),
+        );
+        cx.debug_bounds("chart-readout")
+    };
+    assert_eq!(hover(cx, 150.).unwrap().size.height, px(46.));
+    assert!(hover(cx, 350.).is_none());
+}

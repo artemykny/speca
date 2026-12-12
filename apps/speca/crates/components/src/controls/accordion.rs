@@ -67,6 +67,8 @@ impl Accordion {
     }
 
     pub fn render(self, t: Theme) -> Stateful<Div> {
+        let count = self.items.len();
+        let inner_radius = px(Theme::RADIUS_2XL - 1.);
         div()
             .id(self.id)
             .role(Role::Group)
@@ -93,6 +95,8 @@ impl Accordion {
                     .gap_6()
                     .border_1()
                     .border_color(gpui::transparent_black())
+                    .when(i == 0, |s| s.rounded_t(inner_radius))
+                    .when(i + 1 == count && !item.open, |s| s.rounded_b(inner_radius))
                     .px_4()
                     .py(px(self.trigger_padding_y))
                     .aria_label(item.title.clone())
@@ -100,7 +104,7 @@ impl Accordion {
                     .font_weight(FontWeight::MEDIUM)
                     .when(!item.disabled, |s| {
                         s.hover(|s| s.underline())
-                            .focus_visible(|s| s)
+                            .focus_visible(|s| s.border_color(t.ring))
                             .when_some(self.on_toggle.clone(), |s, h| {
                                 s.on_click(move |_, w, cx| h(&i, w, cx))
                             })
@@ -114,6 +118,8 @@ impl Accordion {
                     .child(trigger)
                     .when(item.open, |s| {
                         s.bg(t.muted.opacity(0.5))
+                            .when(i == 0, |s| s.rounded_t(inner_radius))
+                            .when(i + 1 == count, |s| s.rounded_b(inner_radius))
                             .child(div().px_4().pb_4().child(item.content))
                     })
             }))

@@ -67,7 +67,24 @@ impl Buffer {
         }
     }
 
-    fn replace(&mut self, range: Option<Range<usize>>, text: &str, mode: Mode) -> Range<usize> {
+    fn word_edge(&self, forward: bool) -> usize {
+        let mut words = self.text.unicode_word_indices();
+        if forward {
+            words
+                .map(|(i, word)| i + word.len())
+                .find(|end| *end > self.cursor)
+                .unwrap_or(self.text.len())
+        } else {
+            words.rfind(|(i, _)| *i < self.cursor).map_or(0, |(i, _)| i)
+        }
+    }
+
+    fn replace(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        mode: Mode,
+    ) -> (Range<usize>, bool) {
         let range = range
             .map(|r| self.bytes(r))
             .or(self.marked.take())
@@ -83,10 +100,14 @@ impl Buffer {
         };
         // Reject non-digits without deleting a selected slot.
         if !text.is_empty() && replacement.is_empty() {
-            return self.cursor..self.cursor;
+            return (self.cursor..self.cursor, false);
         }
         let inserted = range.start..range.start + replacement.len();
-        self.text.replace_range(range, &replacement);
+        // Replacing a digit with itself still advances the selection.
+        let changed = self.text[range.clone()] != replacement;
+        if changed {
+            self.text.replace_range(range, &replacement);
+        }
         if let Mode::Digits(limit) = mode {
             // A filled slot is always selected for replacement. Only an empty
             // trailing slot has a collapsed caret.
@@ -99,7 +120,7 @@ impl Buffer {
         } else {
             self.set_selection(inserted.end..inserted.end);
         }
-        inserted
+        (inserted, changed)
     }
 }
 
@@ -182,6 +203,24 @@ impl Editor {
         })
     }
 
+    fn line_edge(&self, end: bool) -> usize {
+        let cursor = self.cursor();
+        if let Some(layout) = &self.layout
+            && let Some(mut point) = layout.position_for_index(cursor)
+        {
+            // Hit-test outside this visual row so soft wraps count as line breaks.
+            point.y += layout.line_height() * 0.5;
+            point.x = if end { Pixels::MAX } else { Pixels::MIN };
+            return self.index_at(point);
+        }
+        let text = &self.buffer.text;
+        if end {
+            text[cursor..].find('\n').map_or(text.len(), |i| cursor + i)
+        } else {
+            text[..cursor].rfind('\n').map_or(0, |i| i + 1)
+        }
+    }
+
     pub fn mouse(
         &mut self,
         position: Point<Pixels>,
@@ -225,11 +264,13 @@ impl Editor {
         cx.notify();
     }
 
-    fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.layout = None;
+    fn after_replace(&mut self, text_changed: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.reveal_caret = true;
-        if let Some(handler) = &self.on_change {
-            handler(&self.buffer.text, window, cx);
+        if text_changed {
+            self.layout = None;
+            if let Some(handler) = &self.on_change {
+                handler(&self.buffer.text, window, cx);
+            }
         }
         window.notify_text_input_changed(&self.focus);
         cx.notify();
@@ -274,8 +315,10 @@ impl Editor {
             }
             "left" | "right" => {
                 let forward = key.key == "right";
-                let end = if command {
-                    if forward { text.len() } else { 0 }
+                let end = if key.modifiers.platform {
+                    self.line_edge(forward)
+                } else if key.modifiers.control || key.modifiers.alt {
+                    self.buffer.word_edge(forward)
                 } else if !shift && !selection.is_empty() {
                     if forward {
                         selection.end
@@ -287,11 +330,12 @@ impl Editor {
                 };
                 self.move_to(end, shift);
             }
-            "home" => self.move_to(text[..cursor].rfind('\n').map_or(0, |i| i + 1), shift),
-            "end" => self.move_to(
-                text[cursor..].find('\n').map_or(text.len(), |i| cursor + i),
-                shift,
-            ),
+            "home" if command => self.move_to(0, shift),
+            "end" if command => self.move_to(text.len(), shift),
+            "home" | "end" => self.move_to(self.line_edge(key.key == "end"), shift),
+            "up" | "down" if self.mode == Mode::Multi && key.modifiers.platform => {
+                self.move_to(if key.key == "up" { 0 } else { text.len() }, shift)
+            }
             "up" | "down" if self.mode == Mode::Multi => {
                 if let Some(layout) = &self.layout
                     && let Some(mut point) = layout.position_for_index(cursor)
@@ -378,8 +422,8 @@ impl EntityInputHandler for Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.buffer.replace(range, text, self.mode);
-        self.changed(window, cx);
+        let (_, changed) = self.buffer.replace(range, text, self.mode);
+        self.after_replace(changed, window, cx);
     }
 
     fn replace_and_mark_text_in_range(
@@ -390,7 +434,7 @@ impl EntityInputHandler for Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let inserted = self.buffer.replace(range, text, self.mode);
+        let (inserted, changed) = self.buffer.replace(range, text, self.mode);
         if let Some(selected) = selected {
             let units = self.buffer.utf16(inserted.clone());
             let start = units.start + selected.start.min(units.len());
@@ -398,7 +442,7 @@ impl EntityInputHandler for Editor {
             self.buffer.set_selection(self.buffer.bytes(start..end));
         }
         self.buffer.marked = (!inserted.is_empty()).then_some(inserted);
-        self.changed(window, cx);
+        self.after_replace(changed, window, cx);
     }
 
     fn bounds_for_range(

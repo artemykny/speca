@@ -71,14 +71,13 @@ impl Alert {
             .role(Role::Alert)
             .aria_label(self.title.clone())
             .when_some(self.description.clone(), |s, d| s.aria_description(d))
-            .relative()
             .flex()
             .items_start()
             .w_full()
             .gap(px(10.))
             .rounded(px(Theme::RADIUS_XL))
             .px_4()
-            .when(self.action.is_some(), |s| s.pr(px(72.)))
+            .when(self.action.is_some(), |s| s.pr_3())
             .py_3()
             .text_size(px(14.))
             .line_height(px(20.))
@@ -89,6 +88,7 @@ impl Alert {
             })
             .child(
                 div()
+                    .debug_selector(|| "alert-body".into())
                     .flex()
                     .flex_1()
                     .min_w_0()
@@ -103,7 +103,7 @@ impl Alert {
                     }),
             )
             .when_some(self.action, |s, action| {
-                s.child(div().absolute().top(px(10.)).right_3().child(action))
+                s.child(div().flex_none().mt(px(-2.)).child(action))
             })
     }
 }

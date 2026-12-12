@@ -340,16 +340,20 @@ impl Slider {
                                     })
                                 })
                                 .when(!effort && !self.disabled && !dragging, |s| {
-                                    s.hover(|s| s.shadow(Vec::new())).child(
-                                        div()
-                                            .absolute()
-                                            .inset(px(-4.))
-                                            .rounded_full()
-                                            .border(px(4.))
-                                            .border_color(theme.ring.opacity(0.3))
-                                            .opacity(0.)
-                                            .group_hover("slider-thumb", |s| s.opacity(1.)),
-                                    )
+                                    let focused = handles[index].is_focused(window)
+                                        && window.last_input_was_keyboard();
+                                    s.focus_visible(|s| s.shadow(Vec::new()))
+                                        .hover(|s| s.shadow(Vec::new()))
+                                        .child(
+                                            div()
+                                                .absolute()
+                                                .inset(px(-4.))
+                                                .rounded_full()
+                                                .border(px(4.))
+                                                .border_color(theme.ring.opacity(0.3))
+                                                .when(!focused, |s| s.opacity(0.))
+                                                .group_hover("slider-thumb", |s| s.opacity(1.)),
+                                        )
                                 })
                                 .child(div().size_full().rounded_full().bg(white()).shadow(vec![
                                     BoxShadow::new(px(0.), px(4.), black().opacity(0.1))

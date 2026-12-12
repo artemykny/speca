@@ -27,7 +27,12 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
             .p_4()
             .items_center()
             .justify_center()
-            .child(div().min_w_0().child(label))
+            .child(
+                div()
+                    .min_w_0()
+                    .debug_selector(|| label.to_string())
+                    .child(label),
+            )
     };
     let percentage = gallery.story.value_or("Split", 35);
     Resizable::new(
@@ -52,13 +57,24 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         }
     }))
     .render(t, window, cx)
-    .w(px(200.))
+    .w(px(if vertical { 200. } else { 512. }).min(window.viewport_size().width * 0.85))
     .debug_selector(|| "resize-example".into())
-    .h(px(if vertical { 256. } else { 74. }))
+    .h(px(256.))
     .max_w_full()
     .max_h_full()
     .border_1()
     .border_color(t.border)
     .rounded_lg()
     .into_any_element()
+}
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn resizable_panel_labels_fit_at_both_limits(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = crate::tests::focus_story(cx, "Resizable");
+    for (key, label) in [("home", "Files"), ("end", "Change preview")] {
+        cx.simulate_keystrokes(key);
+        let text = cx.debug_bounds(label).unwrap();
+        assert_eq!(text.size.height, px(20.), "{label} should fit on one line");
+    }
 }

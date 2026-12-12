@@ -1,6 +1,6 @@
 use gpui::{
-    App, ClickEvent, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Window, div,
-    prelude::*, px, relative, transparent_black,
+    App, BoxShadow, ClickEvent, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful,
+    Window, div, prelude::*, px, relative, transparent_black,
 };
 
 use super::{Listener, button_group::joined, destructive_fill, interactive};
@@ -248,6 +248,15 @@ impl Button {
             .when(self.variant != ButtonVariant::Link, |s| s.child(surface))
             .when(!self.disabled, |s| {
                 s.focus_visible(|s| {
+                    if group.is_some() && outline {
+                        // Neighbouring controls would cover an outer ring.
+                        return s.shadow(vec![theme.focus_ring(1.).inset()]);
+                    }
+                    // Separate the outline from the button, including transparent variants.
+                    let s = s.shadow(vec![
+                        theme.focus_ring(1.).spread_radius(px(4.)),
+                        BoxShadow::new(px(0.), px(0.), theme.background).spread_radius(px(2.)),
+                    ]);
                     if self.variant == ButtonVariant::Destructive {
                         s.border_color(theme.destructive.opacity(0.4))
                     } else {

@@ -33,3 +33,29 @@ fn render(gallery: &Gallery, window: &mut Window, _: &mut Context<Gallery>) -> A
         )
         .into_any_element()
 }
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn wide_actions_leave_room_for_the_description(cx: &mut gpui::TestAppContext) {
+    struct WithAction;
+    impl Render for WithAction {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let t = components::Theme::light();
+            Alert::new("ready", "Ready for review")
+                .description("Your draft contains three updated files.")
+                .icon(Icon::Info)
+                .action(
+                    components::Button::new("review", "Review changes")
+                        .render(t)
+                        .debug_selector(|| "review".into()),
+                )
+                .render(t)
+                .w(px(395.))
+        }
+    }
+
+    let (_, cx) = cx.add_window_view(|_, _| WithAction);
+    let body = cx.debug_bounds("alert-body").unwrap();
+    let action = cx.debug_bounds("review").unwrap();
+    assert!(body.right() < action.left());
+}

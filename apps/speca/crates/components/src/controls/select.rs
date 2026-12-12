@@ -92,6 +92,8 @@ impl ListState {
         } else {
             self.open = true;
             self.highlighted = selected;
+            // Opening starts with an unfiltered list, so option and row indices match.
+            self.scroll.scroll_to_item(selected.unwrap_or(0));
         }
         cx.notify();
     }
@@ -319,8 +321,19 @@ impl<Style> Picker<Style> {
             return picker.child(list);
         }
         let native = kind == Kind::Native;
+        let gap = px(if kind == Kind::Combo { 6. } else { 4. });
+        // Let the list flip to the roomier side without covering its trigger.
+        let space = target
+            .top()
+            .max(window.viewport_size().height - target.bottom());
+        let available = (space - gap).max(px(0.));
         let popup = list
             .debug_selector(|| "picker-popup".into())
+            .max_h(if kind == Kind::Select {
+                available
+            } else {
+                available.min(px(252.))
+            })
             .when(kind == Kind::Combo, |s| {
                 let model = model.clone();
                 s.on_hover(move |over, window, cx| {
@@ -333,13 +346,6 @@ impl<Style> Picker<Style> {
                         });
                     }
                 })
-            })
-            .when(kind == Kind::Select, |s| {
-                // Even a long list must leave the trigger clear when it flips.
-                let space = target
-                    .top()
-                    .max(window.viewport_size().height - target.bottom());
-                s.max_h((space - px(4.)).max(px(0.)))
             })
             .w(match kind {
                 Kind::Select => target.size.width.max(px(144.)),
@@ -369,10 +375,9 @@ impl<Style> Picker<Style> {
         } else {
             0.
         };
-        let position = anchored().attach(target, Anchor::BottomLeft).offset(point(
-            px(inset),
-            px(if kind == Kind::Combo { 6. } else { 4. }),
-        ));
+        let position = anchored()
+            .attach(target, Anchor::BottomLeft)
+            .offset(point(px(inset), gap));
         picker.child(deferred(position.child(popup)).priority(2))
     }
 
@@ -609,6 +614,7 @@ impl<Style> Picker<Style> {
         let current = self.selected_label();
 
         let toggle = frame.model.clone();
+        let highlighted = frame.highlighted;
         let trigger =
             picker
                 .flex_row()
@@ -645,7 +651,7 @@ impl<Style> Picker<Style> {
                                 if window.default_prevented() {
                                     return;
                                 }
-                                toggle.update(cx, |state, cx| state.toggle(None, cx));
+                                toggle.update(cx, |state, cx| state.toggle(highlighted, cx));
                             },
                         )
                     },
@@ -674,9 +680,7 @@ impl<Style> Picker<Style> {
             .flex()
             .flex_col()
             .when(kind == Kind::Select || !visible.is_empty(), |s| s.p_1())
-            .when(kind != Kind::Select, |s| {
-                s.max_h(px(if command { 288. } else { 252. }))
-            })
+            .when(command, |s| s.max_h(px(288.)))
             .text_size(px(14.))
             .font_weight(FontWeight::NORMAL)
             .line_height(px(20.))
@@ -855,10 +859,7 @@ impl PickerFrame {
                     });
                 }
                 "enter" | "space" if !open && !search => {
-                    keyboard.update(cx, |state, cx| {
-                        state.open = true;
-                        cx.notify();
-                    });
+                    keyboard.update(cx, |state, cx| state.toggle(highlighted, cx));
                 }
                 "enter" | "space" if open && (key == "enter" || !search) => {
                     if let Some(index) = highlighted {
