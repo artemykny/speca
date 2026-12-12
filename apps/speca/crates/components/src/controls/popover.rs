@@ -156,6 +156,8 @@ pub struct Popover {
     placement: Placement,
     title: Option<SharedString>,
     description: Option<SharedString>,
+    initial_focus: Option<FocusHandle>,
+    compact: Option<(Pixels, SharedString)>,
 }
 
 impl Popover {
@@ -171,6 +173,8 @@ impl Popover {
             placement: Placement::new(OverlaySide::Bottom),
             title: None,
             description: None,
+            initial_focus: None,
+            compact: None,
         }
     }
 
@@ -186,6 +190,17 @@ impl Popover {
 
     pub fn placement(mut self, placement: Placement) -> Self {
         self.placement = placement;
+        self
+    }
+
+    pub fn initial_focus(mut self, handle: &FocusHandle) -> Self {
+        self.initial_focus = Some(handle.clone());
+        self
+    }
+
+    /// Let the content supply its own padding and accessible name without a visible header.
+    pub fn compact(mut self, width: Pixels, label: impl Into<SharedString>) -> Self {
+        self.compact = Some((width, label.into()));
         self
     }
 
@@ -234,6 +249,12 @@ impl Popover {
             let popup = data.popup.clone();
             window.on_next_frame(move |window, cx| {
                 if popup.is_rendered(window) {
+                    if let Some(handle) = self.initial_focus
+                        && handle.is_rendered(window)
+                    {
+                        handle.focus(window, cx);
+                        return;
+                    }
                     popup.focus(window, cx);
                     window.focus_next(cx);
                     if !popup.contains_focused(window, cx) {
@@ -290,6 +311,7 @@ impl Popover {
             .flex()
             .child(trigger)
             .when(open, |s| {
+                let mut placement = self.placement;
                 let popup = if mode == Trigger::Tooltip {
                     div()
                         .id("popup")
@@ -341,6 +363,18 @@ impl Popover {
                             )
                         })
                 }
+                .when_some(self.compact, |s, (width, label)| {
+                    let margin = px(5.);
+                    let viewport = window.viewport_size().width;
+                    let width = width.min(viewport - margin * 2.).max(px(0.));
+                    if placement.align == OverlayAlign::Start && !placement.side.horizontal() {
+                        let left = target.left() + px(placement.align_offset);
+                        let max_left = (viewport - margin - width).max(margin);
+                        placement.align_offset =
+                            (left.clamp(margin, max_left) - target.left()).into();
+                    }
+                    s.w(width).p_0().rounded(px(16.)).aria_label(label)
+                })
                 .child(self.content)
                 .when(mode == Trigger::Hover, |s| s.on_hover(hover_listener))
                 .when(!hover, |s| {
@@ -353,7 +387,7 @@ impl Popover {
                             }
                         })
                 });
-                s.child(deferred(self.placement.anchor(target).child(popup)).with_priority(2))
+                s.child(deferred(placement.anchor(target).child(popup)).with_priority(2))
                     .on_key_down({
                         let state = state.clone();
                         move |event, window, cx| {

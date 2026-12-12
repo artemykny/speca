@@ -1,14 +1,19 @@
 import { useState } from "react"
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useArgs } from "storybook/preview-api"
-import { Prompt, promptModels, type PromptProps } from "../components/ui/prompt"
+import {
+  Prompt,
+  promptEfforts,
+  promptModels,
+  type PromptProps,
+} from "../components/ui/prompt"
 import { TooltipProvider } from "../components/ui/tooltip"
 import { FileChips, usePromptFiles } from "./prompt-files"
 
-type Settings = Pick<PromptProps, "model" | "mode" | "running" | "disabled">
+type Settings = Pick<PromptProps, "model" | "effort" | "running" | "disabled">
 const defaults: Settings = {
   model: promptModels[0],
-  mode: "agent",
+  effort: promptEfforts[1],
   running: false,
   disabled: false,
 }
@@ -31,7 +36,7 @@ function Example({
           value={value}
           onValueChange={setValue}
           onModelChange={(model) => update({ model })}
-          onModeChange={(mode) => update({ mode })}
+          onEffortChange={(effort) => update({ effort })}
           onAttach={attach}
           onSend={() => {
             setValue("")
@@ -60,11 +65,7 @@ const meta = {
   args: defaults,
   argTypes: {
     model: { name: "Model", control: "select", options: promptModels },
-    mode: {
-      name: "Mode",
-      control: { type: "inline-radio", labels: { agent: "Agent", ask: "Ask" } },
-      options: ["agent", "ask"],
-    },
+    effort: { name: "Reasoning effort", control: "select", options: promptEfforts },
     running: { name: "Running", control: "boolean" },
     disabled: { name: "Disabled", control: "boolean" },
   },

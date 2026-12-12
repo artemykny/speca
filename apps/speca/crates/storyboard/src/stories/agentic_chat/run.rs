@@ -7,8 +7,8 @@ use components::{
 use gpui::{ClipboardItem, prelude::*};
 
 use super::{
-    Action, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Chat, Context, Div, FontWeight,
-    Icon, MODELS, Panel, Phase, Theme, Window, button, click, column, div, icon,
+    Action, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Chat, Context, Div, EFFORTS,
+    FontWeight, Icon, MODELS, Panel, Phase, Theme, Window, button, click, column, div, icon,
     model::{Run, SCOPE, TOOLS},
     open, px, row,
 };
@@ -73,8 +73,7 @@ impl Chat {
             .gap_0()
             .child(format!(
                 "{} · {}",
-                request.mode.label(),
-                MODELS[request.model]
+                MODELS[request.model], EFFORTS[request.effort]
             ))
             .child(
                 icon("Edit message", Icon::Pencil)
@@ -86,7 +85,8 @@ impl Chat {
                         chat.draft.prompt.clone_from(&request.prompt);
                         chat.draft.files.clone_from(&request.files);
                         chat.draft.model = request.model;
-                        chat.draft.mode = request.mode;
+                        chat.draft.effort = request.effort;
+                        chat.draft.require_approval = request.require_approval;
                         if let Some(focus) = &chat.focus {
                             window.focus(focus, cx);
                         }

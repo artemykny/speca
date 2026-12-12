@@ -68,7 +68,6 @@ pub struct Picker<Style> {
     disabled: bool,
     invalid: bool,
     small: bool,
-    pill: bool,
     placeholder: SharedString,
     empty: SharedString,
     focus: Option<FocusHandle>,
@@ -105,13 +104,6 @@ impl ListState {
 }
 
 impl Select {
-    /// Compact toolbar trigger. Keep the menu clear of the neighboring controls.
-    pub fn pill(mut self) -> Self {
-        self.pill = true;
-        self.small = true;
-        self
-    }
-
     pub fn render(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         self.render_picker(Kind::Select, theme, window, cx)
     }
@@ -130,7 +122,6 @@ impl<Style> Picker<Style> {
             disabled: false,
             invalid: false,
             small: false,
-            pill: false,
             placeholder: "".into(),
             empty: "No results.".into(),
             focus: None,
@@ -300,18 +291,19 @@ impl<Style> Picker<Style> {
         }
         let model = frame.model.clone();
         let bounds = model.clone();
-        let borderless = search || self.pill;
         picker = picker.child(
             canvas(
                 |_, _, _| (),
-                move |area, _, _, cx| {
+                move |area, _, window, cx| {
                     // The absolute canvas covers the padding box inside the trigger's border.
                     bounds.update(cx, |state, _| {
-                        state.bounds = if borderless {
-                            area
-                        } else {
-                            area.dilate(px(1.))
-                        };
+                        let target = if search { area } else { area.dilate(px(1.)) };
+                        if state.bounds != target {
+                            state.bounds = target;
+                            if state.open {
+                                window.on_next_frame(|window, _| window.refresh());
+                            }
+                        }
                     });
                 },
             )
@@ -343,7 +335,11 @@ impl<Style> Picker<Style> {
                 })
             })
             .when(kind == Kind::Select, |s| {
-                s.max_h((window.viewport_size().height - px(10.)).max(px(32.)))
+                // Even a long list must leave the trigger clear when it flips.
+                let space = target
+                    .top()
+                    .max(window.viewport_size().height - target.bottom());
+                s.max_h((space - px(4.)).max(px(0.)))
             })
             .w(match kind {
                 Kind::Select => target.size.width.max(px(144.)),
@@ -367,48 +363,16 @@ impl<Style> Picker<Style> {
                     });
                 }
             });
-        let position = if self.pill {
-            anchored()
-                .attach(target, Anchor::BottomLeft)
-                .offset(point(px(0.), px(4.)))
-        } else if kind == Kind::Select {
-            let index = selected
-                .filter(|i| *i < self.items.len())
-                .unwrap_or_default();
-            let grouped = self.items.iter().any(|item| item.group.is_some());
-            let padding = if grouped { 4. } else { 0. };
-            let center = select_row_center(&self.items, index) + px(padding);
-            let top = target.center().y - center;
-            let height = window.viewport_size().height;
-            let min_height = px(32. * self.items.len() as f32 + 2. * padding).min(px(100.));
-            // Base UI aligns the selected row to the trigger except near the
-            // viewport edges, where the menu opens above or below the trigger.
-            if window.last_input_was_touch()
-                || target.top() < px(20.)
-                || target.bottom() > height - px(40.)
-                || top + min_height > height - px(10.)
-            {
-                anchored()
-                    .anchor(Anchor::TopCenter)
-                    .attach(target, Anchor::BottomCenter)
-                    .offset(point(px(0.), px(4.)))
-            } else {
-                anchored()
-                    .position(point(target.left() + px(5. - padding), top))
-                    .snap_to_window_with_margin(px(5.))
-            }
+        // A combobox aligns to the inside edge of its input group's border.
+        let inset = if kind == Kind::Combo && !self.chips {
+            1.
         } else {
-            // The combobox list aligns with the input inside the group's left border.
-            let inset = if kind == Kind::Combo && !self.chips {
-                1.
-            } else {
-                0.
-            };
-            anchored().attach(target, Anchor::BottomLeft).offset(point(
-                px(inset),
-                px(if kind == Kind::Combo { 6. } else { 4. }),
-            ))
+            0.
         };
+        let position = anchored().attach(target, Anchor::BottomLeft).offset(point(
+            px(inset),
+            px(if kind == Kind::Combo { 6. } else { 4. }),
+        ));
         picker.child(deferred(position.child(popup)).priority(2))
     }
 
@@ -654,6 +618,7 @@ impl<Style> Picker<Style> {
                 .bg(theme.background)
                 .h(px(if self.small { 28. } else { 36. }))
                 .px(px(if kind == Kind::Native { 10. } else { 12. }))
+                .when_some(current.clone(), |s, value| s.aria_value(value))
                 .child(
                     div()
                         .truncate()
@@ -690,21 +655,6 @@ impl<Style> Picker<Style> {
             && !frame.open
             && focus.is_focused(window)
             && window.last_input_was_keyboard();
-        if self.pill {
-            return trigger
-                .rounded_full()
-                .px(px(10.))
-                .text_size(px(12.))
-                .line_height(px(16.))
-                .font_weight(FontWeight::MEDIUM)
-                .bg(if frame.open {
-                    theme.accent
-                } else {
-                    theme.secondary
-                })
-                .when(!self.disabled, |s| s.hover(|s| s.bg(theme.accent)))
-                .when(focused, |s| s.shadow(vec![theme.focus_ring(0.3)]));
-        }
         input_border(trigger, theme, self.invalid, focused)
     }
 
@@ -723,11 +673,7 @@ impl<Style> Picker<Style> {
             .role(Role::ListBox)
             .flex()
             .flex_col()
-            .when(
-                !visible.is_empty()
-                    && (kind != Kind::Select || self.items.iter().any(|i| i.group.is_some())),
-                |s| s.p_1(),
-            )
+            .when(kind == Kind::Select || !visible.is_empty(), |s| s.p_1())
             .when(kind != Kind::Select, |s| {
                 s.max_h(px(if command { 288. } else { 252. }))
             })
@@ -781,6 +727,7 @@ impl<Style> Picker<Style> {
             }
             let row = div()
                 .id(index)
+                .debug_selector(move || format!("picker-option-{index}"))
                 .role(Role::ListBoxOption)
                 .aria_label(option.label.clone())
                 .aria_selected(checked)
@@ -958,18 +905,6 @@ impl PickerFrame {
     }
 }
 
-fn select_row_center(items: &[SelectOption], index: usize) -> Pixels {
-    let mut previous = None;
-    let mut center = px(16. + 32. * index as f32);
-    for item in items.iter().take(index + 1) {
-        if item.group.as_ref() != previous {
-            center += px(if item.group.is_some() { 24. } else { 9. });
-            previous = item.group.as_ref();
-        }
-    }
-    center
-}
-
 fn matches_for(items: &[SelectOption], query: &str) -> Vec<usize> {
     let query = query.trim().to_lowercase();
     items
@@ -1069,17 +1004,5 @@ mod tests {
         ];
         assert_eq!(command_matches(&items, "view"), [2, 1, 0]);
         assert_eq!(command_matches(&items, ""), [0, 1, 2, 3]);
-    }
-
-    #[test]
-    fn aligns_select_text_after_group_headings_and_separators() {
-        let items = [
-            SelectOption::new("Draft").group("In progress"),
-            SelectOption::new("Review").group("In progress"),
-            SelectOption::new("Approved"),
-        ];
-        assert_eq!(select_row_center(&items, 0), px(40.));
-        assert_eq!(select_row_center(&items, 1), px(72.));
-        assert_eq!(select_row_center(&items, 2), px(113.));
     }
 }

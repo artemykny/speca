@@ -15,8 +15,9 @@ export type Attachment = { id: string; name: string; size: number }
 export type Request = {
   prompt: string
   attachments: Attachment[]
-  mode: "agent" | "ask"
   model: string
+  effort: string
+  requireApproval: boolean
   tools: ToolName[]
   clarify: boolean
   fail: boolean
@@ -88,11 +89,13 @@ export const isRunning = (phase: Phase) =>
 export const isBusy = (phase: Phase) =>
   isRunning(phase) || phase === "approval" || phase === "clarification"
 
+export function tickDelay(run: Run) {
+  if (run.phase === "streaming") return run.effort === "Low" ? 20 : 45
+  return run.effort === "High" || run.effort === "Ultra" ? 1400 : 850
+}
+
 export function responseFor(run: Run) {
-  const lead =
-    run.mode === "ask"
-      ? "Here is a suggested approach for"
-      : "I prepared a demo change for"
+  const lead = "I prepared a demo change for"
   const detail = run.versions.length
     ? " This revision makes the branch control’s keyboard behavior explicit."
     : " The active branch stays visible above the entity tree, with a labeled control for switching branches."
@@ -125,8 +128,9 @@ export function initialChat(
     {
       prompt,
       attachments: [{ id: "fixture", name: "navigation.md", size: 2048 }],
-      mode: "agent",
-      model: "Balanced",
+      model: "GPT-6.3 Astra",
+      effort: "Medium",
+      requireApproval: true,
       tools: [...toolNames],
       clarify: false,
       fail: false,
@@ -200,8 +204,8 @@ export function chatReducer(state: ChatState, action: Action): ChatState {
         if (run.phase === "planning")
           return {
             ...run,
-            phase: run.mode === "agent" ? "approval" : "tools",
-            approval: run.mode === "agent" ? "pending" : null,
+            phase: run.requireApproval ? "approval" : "tools",
+            approval: run.requireApproval ? "pending" : null,
           }
         if (run.phase === "tools") {
           if (run.fail && !run.failureUsed && run.tools.length > 0)

@@ -236,6 +236,7 @@ impl Chat {
             .font_weight(FontWeight::MEDIUM)
             .line_height(px(19.25))
             .child(tools)
+            .child(option("require-approval", "Require plan approval", self.draft.require_approval, |chat| chat.draft.require_approval ^= true))
             .child(option("clarify", "Ask a clarification question", self.draft.clarify, |chat| chat.draft.clarify ^= true))
             .child(option("fail", "Simulate a tool failure", self.draft.fail, |chat| chat.draft.fail ^= true))
             .child(
@@ -243,7 +244,7 @@ impl Chat {
                     .line_height(px(21.))
                     .font_weight(FontWeight::NORMAL)
                     .text_color(t.muted_foreground)
-                    .child("Agent mode asks for plan approval. Ask mode proceeds directly to the selected tools. A failed tool succeeds when retried."),
+                    .child("When approval is off, the selected tools run after planning. A failed tool succeeds when retried."),
             )
     }
 

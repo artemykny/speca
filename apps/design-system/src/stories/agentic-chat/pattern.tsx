@@ -145,6 +145,8 @@ import {
   TraceLine,
   TraceTitle,
   createToastManager,
+  promptEfforts,
+  promptModels,
   useHighlightedCode,
   cn,
 } from "../../index"
@@ -159,6 +161,7 @@ import {
   plan,
   responseFor,
   sources,
+  tickDelay,
   toolNames,
   type Action,
   type Attachment,
@@ -383,7 +386,7 @@ function RunView({
           )}
           <MessageFooter>
             <span>
-              {run.mode === "agent" ? "Agent" : "Ask"} · {run.model}
+              {run.model} · {run.effort}
             </span>
             <IconButton
               label="Edit message"
@@ -899,8 +902,9 @@ function ChatWorkspace({
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [draft, setDraft] = useState("")
   const { files, setFiles, attach, remove } = usePromptFiles()
-  const [model, setModel] = useState("Balanced")
-  const [mode, setMode] = useState<"agent" | "ask">("agent")
+  const [model, setModel] = useState<string>(promptModels[0])
+  const [effort, setEffort] = useState<string>(promptEfforts[1])
+  const [requireApproval, setRequireApproval] = useState(true)
   const [enabledTools, setEnabledTools] = useState<ToolName[]>([...toolNames])
   const [clarify, setClarify] = useState(false)
   const [fail, setFail] = useState(simulateToolError)
@@ -926,16 +930,7 @@ function ChatWorkspace({
 
   useEffect(() => {
     if (!last || !isRunning(last.phase)) return
-    const timeout = window.setTimeout(
-      () => dispatch({ type: "tick" }),
-      last.phase === "streaming"
-        ? last.model === "Fast"
-          ? 20
-          : 45
-        : last.model === "Thorough"
-          ? 1400
-          : 850
-    )
+    const timeout = window.setTimeout(() => dispatch({ type: "tick" }), tickDelay(last))
     return () => window.clearTimeout(timeout)
   }, [last])
 
@@ -956,8 +951,9 @@ function ChatWorkspace({
       request: {
         prompt: draft.trim(),
         attachments: files,
-        mode,
         model,
+        effort,
+        requireApproval,
         tools: [...enabledTools],
         clarify,
         fail,
@@ -973,8 +969,9 @@ function ChatWorkspace({
     setEditId(run.id)
     setDraft(run.prompt)
     setFiles(run.attachments)
-    setMode(run.mode)
     setModel(run.model)
+    setEffort(run.effort)
+    setRequireApproval(run.requireApproval)
     composer.current?.focus()
   }
 
@@ -1308,8 +1305,8 @@ function ChatWorkspace({
             onValueChange={setDraft}
             model={model}
             onModelChange={setModel}
-            mode={mode}
-            onModeChange={setMode}
+            effort={effort}
+            onEffortChange={setEffort}
             busy={busy}
             running={running}
             sendLabel={!busy && editId !== undefined ? "Send edited message" : undefined}
@@ -1355,6 +1352,16 @@ function ChatWorkspace({
               </div>
             </Field>
             <Field orientation="horizontal">
+              <FieldLabel htmlFor={`${id}-approval`}>
+                Require plan approval
+              </FieldLabel>
+              <Switch
+                id={`${id}-approval`}
+                checked={requireApproval}
+                onCheckedChange={setRequireApproval}
+              />
+            </Field>
+            <Field orientation="horizontal">
               <FieldLabel htmlFor={`${id}-clarify`}>
                 Ask a clarification question
               </FieldLabel>
@@ -1375,8 +1382,8 @@ function ChatWorkspace({
               />
             </Field>
             <FieldDescription>
-              Agent mode asks for plan approval. Ask mode proceeds directly to
-              the selected tools. A failed tool succeeds when retried.
+              When approval is off, the selected tools run after planning. A
+              failed tool succeeds when retried.
             </FieldDescription>
           </FieldGroup>
           <Button onClick={() => setSettingsOpen(false)}>Done</Button>

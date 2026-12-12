@@ -4,22 +4,21 @@ use crate::{
 };
 use components::{
     Attachment, AttachmentSize, Button, ButtonSize, ButtonVariant, Icon, Prompt, PromptAction,
-    PromptMode,
 };
 use gpui::{AnyElement, Context, PathPromptOptions, Window, div, prelude::*, px};
 
-pub(super) const MODELS: [&str; 3] = ["Balanced", "Fast", "Thorough"];
-const MODES: [PromptMode; 2] = [PromptMode::Agent, PromptMode::Ask];
+pub(super) const MODELS: [&str; 3] = ["GPT-6.3 Astra", "GPT-5.4 mini", "GPT-5.3-Codex"];
+pub(super) const EFFORTS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
 
 pub(super) const STORY: Story = Story::component(
     "Prompt",
     Icon::ArrowUp,
-    "Compose a message, choose a model and switch between Agent and Ask.",
+    "Compose a message and choose a model and reasoning effort.",
     render,
 )
 .controls(&[
     Control::Choice("Model", &MODELS, 0),
-    Control::Choice("Mode", &["Agent", "Ask"], 0),
+    Control::Choice("Reasoning effort", &EFFORTS, 1),
     Control::Toggle("Running", false),
     Control::Toggle("Disabled", false),
 ]);
@@ -95,7 +94,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
     let draft = state.read(cx);
     let disabled = gallery.story.enabled("Disabled");
     let running = gallery.story.enabled("Running");
-    let mode = MODES[gallery.story.value("Mode")];
+    let effort = gallery.story.value("Reasoning effort");
     let model = gallery.story.value("Model");
     let files =
         Attachment::group("files")
@@ -125,18 +124,16 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
             }));
     let has_files = !draft.files.is_empty();
     let prompt = Prompt::new("prompt", draft.text.clone(), MODELS)
-        .mode(mode)
         .model(model)
+        .effort(EFFORTS, effort)
         .running(running)
         .disabled(disabled)
         .on_action(cx.listener(move |gallery, action: &PromptAction, _, cx| {
             match action {
                 PromptAction::Edit(value) => state.update(cx, |d, _| d.text.clone_from(value)),
-                PromptAction::SelectMode(mode) => {
-                    gallery
-                        .story
-                        .set("Mode", usize::from(*mode == PromptMode::Ask));
-                    gallery.story.log(format!("Selected {}", mode.label()));
+                PromptAction::SelectEffort(effort) => {
+                    gallery.story.set("Reasoning effort", *effort);
+                    gallery.story.log(format!("Selected {}", EFFORTS[*effort]));
                 }
                 PromptAction::SelectModel(model) => {
                     gallery.story.set("Model", *model);
@@ -165,8 +162,8 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                     let verb = if running { "Queued" } else { "Sent" };
                     gallery.story.log(format!(
                         "{verb} · {} · {} · {}",
-                        mode.label(),
                         MODELS[model],
+                        EFFORTS[effort],
                         draft.text.trim()
                     ));
                 }
@@ -192,51 +189,89 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
 #[cfg(all(test, debug_assertions))]
 mod tests {
     use super::*;
-    use gpui::{Modifiers, TestAppContext, VisualTestContext, point, size};
+    use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, size};
 
     fn click(cx: &mut VisualTestContext, name: &'static str) {
-        let bounds = cx.debug_bounds(name).unwrap();
+        let bounds = cx
+            .debug_bounds(name)
+            .unwrap_or_else(|| panic!("missing {name}"));
         cx.simulate_click(bounds.center(), Modifiers::none());
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
     }
 
     #[gpui::test]
-    fn model_and_mode_keep_their_positions_and_selection(cx: &mut TestAppContext) {
+    fn model_and_effort_are_independent(cx: &mut TestAppContext) {
         let (gallery, cx) = crate::tests::focus_story(cx, "Prompt");
-        let model = cx.debug_bounds("prompt-model").unwrap();
-        let ask = cx.debug_bounds("Ask").unwrap();
-        assert_eq!(model.size, size(px(108.), px(28.)));
-        assert_eq!(ask.size, size(px(54.), px(24.)));
+        let trigger = cx.debug_bounds("prompt-model").unwrap();
         click(cx, "prompt-model");
-        let popup = cx.debug_bounds("picker-popup").unwrap();
-        assert_eq!(popup.left(), model.left());
-        assert_eq!(popup.top(), model.bottom() + px(4.));
-        cx.simulate_keystrokes("down enter");
-        assert!(cx.debug_bounds("picker-popup").is_none());
-        assert_eq!(cx.debug_bounds("Ask").unwrap(), ask);
-        click(cx, "Ask");
-        click(cx, "Ask");
+        let popup = cx.debug_bounds("popover").unwrap();
+        assert_eq!(popup.left(), trigger.left());
+        assert_eq!(popup.bottom() + px(4.), trigger.top());
+        assert_eq!(popup.size, size(px(254.), px(94.)));
+        let track = cx.debug_bounds("prompt-effort").unwrap();
+        assert_eq!(track.size, size(px(230.), px(24.)));
+        let thumb = cx.debug_bounds("effort-thumb").unwrap();
+        assert_eq!(thumb.size, size(px(28.), px(28.)));
+        let end = point(track.right(), track.center().y);
+        cx.simulate_mouse_down(thumb.center(), MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+        gallery.read_with(cx, |g, _| {
+            assert_eq!(g.story.value("Model"), 0);
+            assert_eq!(g.story.value("Reasoning effort"), 3);
+        });
+        click(cx, "choose-model");
+        assert_eq!(
+            cx.debug_bounds("popover").unwrap().size,
+            size(px(254.), px(136.))
+        );
+        click(cx, "prompt-model-1");
         gallery.read_with(cx, |g, _| {
             assert_eq!(g.story.value("Model"), 1);
-            assert_eq!(g.story.value("Mode"), 1);
-            assert_eq!(g.story.actions.len(), 2);
+            assert_eq!(g.story.value("Reasoning effort"), 3);
         });
-        cx.simulate_keystrokes("left space");
-        cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse("space").unwrap(),
-        });
-        click(cx, "prompt-model");
-        cx.simulate_click(
-            point(popup.center().x, popup.bottom() - px(16.)),
-            Modifiers::none(),
-        );
-        click(cx, "prompt-model");
-        cx.simulate_keystrokes("home escape");
+        click(cx, "effort-low");
+        gallery.read_with(cx, |g, _| assert_eq!(g.story.value("Reasoning effort"), 0));
+        click(cx, "effort-reset");
         gallery.read_with(cx, |g, _| {
-            assert_eq!(g.story.value("Mode"), 0);
-            assert_eq!(g.story.value("Model"), 2);
+            assert_eq!(g.story.value("Model"), 0);
+            assert_eq!(g.story.value("Reasoning effort"), 1);
         });
-        assert_eq!(cx.debug_bounds("prompt-model").unwrap(), model);
-        assert!(cx.debug_bounds("picker-popup").is_none());
+        click(cx, "choose-model");
+        click(cx, "prompt-editor");
+        assert!(cx.debug_bounds("popover").is_none());
+        click(cx, "prompt-model");
+        assert!(cx.debug_bounds("prompt-effort").is_some());
+    }
+
+    #[gpui::test]
+    fn keyboard_changes_effort_selects_a_model_and_returns_to_the_trigger(cx: &mut TestAppContext) {
+        let (gallery, cx) = crate::tests::focus_story(cx, "Prompt");
+        let enter = |cx: &mut VisualTestContext| {
+            cx.simulate_keystrokes("enter");
+            cx.simulate_event(gpui::KeyUpEvent {
+                keystroke: gpui::Keystroke::parse("enter").unwrap(),
+            });
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+            cx.run_until_parked();
+        };
+        enter(cx);
+        cx.simulate_keystrokes("end left");
+        gallery.read_with(cx, |g, _| assert_eq!(g.story.value("Reasoning effort"), 2));
+        cx.simulate_keystrokes("shift-tab shift-tab");
+        enter(cx);
+        assert!(cx.debug_bounds("model-back").is_some());
+        cx.simulate_keystrokes("down");
+        enter(cx);
+        gallery.read_with(cx, |g, _| assert_eq!(g.story.value("Model"), 1));
+        enter(cx);
+        cx.simulate_keystrokes("escape");
+        assert!(cx.debug_bounds("choose-model").is_some());
+        cx.simulate_keystrokes("escape");
+        assert!(cx.debug_bounds("popover").is_none());
+        enter(cx);
+        assert!(cx.debug_bounds("prompt-effort").is_some());
     }
 
     #[gpui::test]
@@ -251,12 +286,13 @@ mod tests {
         cx.simulate_input("Check");
         cx.simulate_keystrokes("shift-enter");
         cx.simulate_input("navigation");
-        click(cx, "Ask");
+        click(cx, "prompt-model");
+        cx.simulate_keystrokes("right escape");
         click(cx, "prompt-send");
         gallery.update(cx, |g, cx| {
             assert_eq!(
                 g.story.actions[0],
-                "Sent · Ask · Balanced · Check\nnavigation"
+                "Sent · GPT-6.3 Astra · High · Check\nnavigation"
             );
             assert!(g.story.state::<Draft>(cx).read(cx).text.is_empty());
             g.story.set("Running", 1);
@@ -266,7 +302,7 @@ mod tests {
         cx.simulate_input("More");
         cx.simulate_keystrokes("enter");
         gallery.read_with(cx, |g, _| {
-            assert_eq!(g.story.actions[0], "Queued · Ask · Balanced · More")
+            assert_eq!(g.story.actions[0], "Queued · GPT-6.3 Astra · High · More")
         });
         click(cx, "prompt-stop");
         gallery.update(cx, |g, cx| {
@@ -274,20 +310,20 @@ mod tests {
             g.story.set("Disabled", 1);
             cx.notify();
         });
-        for name in ["Agent", "prompt-model", "prompt-attach", "prompt-send"] {
+        for name in ["prompt-model", "prompt-attach", "prompt-send"] {
             click(cx, name);
         }
         assert!(!cx.did_prompt_for_paths());
-        assert!(cx.debug_bounds("picker-popup").is_none());
+        assert!(cx.debug_bounds("popover").is_none());
         gallery.update(cx, |g, cx| {
-            assert_eq!(g.story.value("Mode"), 1);
+            assert_eq!(g.story.value("Reasoning effort"), 2);
             assert_eq!(g.story.actions.len(), 4);
             g.story = crate::catalog::StoryState::new(&STORY, 0);
             cx.notify();
         });
         click(cx, "prompt-model");
-        assert!(cx.debug_bounds("picker-popup").is_some());
-        gallery.read_with(cx, |g, _| assert_eq!(g.story.value("Mode"), 0));
+        assert!(cx.debug_bounds("popover").is_some());
+        gallery.read_with(cx, |g, _| assert_eq!(g.story.value("Reasoning effort"), 1));
     }
 
     #[gpui::test]

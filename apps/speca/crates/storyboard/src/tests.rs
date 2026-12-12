@@ -350,18 +350,6 @@ fn input_group_keeps_the_input_height_with_a_submit_button(cx: &mut TestAppConte
 
 #[cfg(debug_assertions)]
 #[gpui::test]
-fn selected_option_stays_aligned_with_the_trigger(cx: &mut TestAppContext) {
-    let (_, cx) = focus_story(cx, "Select");
-    let trigger = cx.debug_bounds("status-select").unwrap();
-    cx.simulate_keystrokes("down down enter down");
-    let popup = cx.debug_bounds("picker-popup").unwrap();
-    assert_eq!(popup.size, size(trigger.size.width, px(96.)));
-    assert!((popup.center().y - trigger.center().y).abs() <= px(0.5));
-    assert!((popup.left() + px(8.) - trigger.left() - px(13.)).abs() <= px(0.5));
-}
-
-#[cfg(debug_assertions)]
-#[gpui::test]
 fn chart_readout_follows_keyboard_and_pointer_inside_plot(cx: &mut TestAppContext) {
     use gpui::{Modifiers, point};
     let (_, cx) = focus_story(cx, "Chart");

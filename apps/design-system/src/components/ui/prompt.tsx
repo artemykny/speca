@@ -1,9 +1,11 @@
 "use client"
 
 import { useId, useRef, type Ref } from "react"
-import { Toggle } from "@base-ui/react/toggle"
-import { ToggleGroup } from "@base-ui/react/toggle-group"
-import { ArrowUpIcon, PaperclipIcon, SquareIcon } from "@phosphor-icons/react"
+import {
+  ArrowUpIcon,
+  PaperclipIcon,
+  SquareIcon,
+} from "@phosphor-icons/react"
 import { cn } from "cn"
 
 import {
@@ -14,31 +16,20 @@ import {
 } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+  PromptPicker,
+  promptEfforts,
+  promptModels,
+  type PromptPickerProps,
+} from "@/components/ui/prompt/picker"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
-const promptModels = ["Balanced", "Fast", "Thorough"]
-const modes = { agent: "Agent", ask: "Ask" }
-type PromptMode = keyof typeof modes
-
-type PromptProps = {
+type PromptProps = PromptPickerProps & {
   ref?: Ref<HTMLTextAreaElement>
   className?: string
   value: string
   onValueChange: (value: string) => void
-  model: string
-  models?: readonly string[]
-  onModelChange: (model: string) => void
-  mode: PromptMode
-  onModeChange: (mode: PromptMode) => void
   running?: boolean
   busy?: boolean
-  disabled?: boolean
   placeholder?: string
   sendLabel?: string
   onAttach: (files: File[]) => void
@@ -51,11 +42,6 @@ function Prompt({
   className,
   value,
   onValueChange,
-  model,
-  models = promptModels,
-  onModelChange,
-  mode,
-  onModeChange,
   running = false,
   busy = running,
   disabled = false,
@@ -64,6 +50,7 @@ function Prompt({
   onAttach,
   onSend,
   onStop,
+  ...picker
 }: PromptProps) {
   const id = useId()
   const fileInput = useRef<HTMLInputElement>(null)
@@ -122,47 +109,7 @@ function Prompt({
               </TooltipTrigger>
               <TooltipContent>Attach files</TooltipContent>
             </Tooltip>
-            <Select
-              value={model}
-              disabled={disabled}
-              onValueChange={(next) => {
-                if (next !== null) onModelChange(next)
-              }}
-            >
-              <SelectTrigger
-                aria-label="Model"
-                size="sm"
-                className="w-[108px] rounded-full border-0 bg-secondary px-2.5 py-0 text-xs font-medium text-foreground hover:bg-accent data-popup-open:bg-accent"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent alignItemWithTrigger={false} align="start" sideOffset={4}>
-                {models.map((item) => (
-                  <SelectItem key={item} value={item}>
-                    {item}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <ToggleGroup
-              aria-label="Conversation mode"
-              className="flex gap-0 rounded-full bg-secondary p-0.5"
-              disabled={disabled}
-              value={[mode]}
-              onValueChange={([next]) => {
-                if (next) onModeChange(next)
-              }}
-            >
-              {Object.entries(modes).map(([key, label]) => (
-                <Toggle
-                  key={key}
-                  value={key}
-                  className="h-6 w-[54px] rounded-full text-xs font-medium text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:ring-1 aria-pressed:ring-foreground/5 dark:aria-pressed:ring-foreground/10"
-                >
-                  {label}
-                </Toggle>
-              ))}
-            </ToggleGroup>
+            <PromptPicker {...picker} disabled={disabled} />
           </div>
           <div className="ml-auto flex items-center gap-2">
             {running && (
@@ -206,4 +153,4 @@ function Prompt({
   )
 }
 
-export { Prompt, promptModels, type PromptMode, type PromptProps }
+export { Prompt, promptModels, promptEfforts, type PromptProps }

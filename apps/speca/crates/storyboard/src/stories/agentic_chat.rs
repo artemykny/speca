@@ -13,7 +13,7 @@ use gpui::{
 };
 
 use self::model::{Action, Conversation, PROMPT, Phase, Request};
-use super::prompt::{File, MODELS, pick_files};
+use super::prompt::{EFFORTS, File, MODELS, pick_files};
 use crate::{Gallery, catalog::Story};
 
 pub(super) const STORY: Story = Story::page(
@@ -498,8 +498,8 @@ impl Chat {
             .last()
             .is_some_and(|run| run.phase.running());
         let prompt = Prompt::new("composer", self.draft.prompt.clone(), MODELS)
-            .mode(self.draft.mode)
             .model(self.draft.model)
+            .effort(EFFORTS, self.draft.effort)
             .busy(busy)
             .running(running)
             .editing(self.edit.is_some())
@@ -508,7 +508,7 @@ impl Chat {
                 match action {
                     PromptAction::Edit(text) => chat.draft.prompt.clone_from(text),
                     PromptAction::SelectModel(model) => chat.draft.model = *model,
-                    PromptAction::SelectMode(mode) => chat.draft.mode = *mode,
+                    PromptAction::SelectEffort(effort) => chat.draft.effort = *effort,
                     PromptAction::Submit => chat.send(cx),
                     PromptAction::Stop => chat.apply(Action::Stop),
                     PromptAction::Attach => pick_files(cx, |chat, result, cx| match result {
@@ -646,6 +646,17 @@ mod tests {
     use std::time::Duration;
 
     #[cfg(debug_assertions)]
+    fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
+        let target = cx
+            .debug_bounds(selector)
+            .unwrap_or_else(|| panic!("missing {selector}"));
+        cx.simulate_click(target.center(), gpui::Modifiers::none());
+        cx.executor().advance_clock(Duration::from_millis(250));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+    }
+
+    #[cfg(debug_assertions)]
     #[gpui::test]
     fn chat_matches_the_transcript_and_composer_widths(cx: &mut TestAppContext) {
         let (gallery, cx) = cx.add_window_view(|window, cx| {
@@ -694,15 +705,6 @@ mod tests {
         });
         cx.simulate_resize(size(px(1160.), px(1000.)));
         let chat = gallery.update(cx, |gallery, cx| gallery.story.state::<Chat>(cx));
-        let click = |cx: &mut gpui::VisualTestContext, selector: &'static str| {
-            let target = cx
-                .debug_bounds(selector)
-                .unwrap_or_else(|| panic!("missing {selector}"));
-            cx.simulate_click(target.center(), gpui::Modifiers::none());
-            cx.executor().advance_clock(Duration::from_millis(250));
-            cx.update(|window, cx| window.simulate_next_frame(cx));
-            cx.run_until_parked();
-        };
         click(cx, "chat-context");
         assert_eq!(
             cx.debug_bounds("popover").unwrap().size,
@@ -773,7 +775,7 @@ mod tests {
 
     #[cfg(debug_assertions)]
     #[gpui::test]
-    fn ask_uses_the_chosen_model_and_skips_plan_approval(cx: &mut TestAppContext) {
+    fn composer_uses_model_effort_and_plan_approval_settings(cx: &mut TestAppContext) {
         let (gallery, cx) = cx.add_window_view(|window, cx| {
             let mut gallery = Gallery::new(window, cx);
             gallery.story = StoryState::new(&STORY, 5);
@@ -781,26 +783,29 @@ mod tests {
         });
         cx.simulate_resize(size(px(1160.), px(780.)));
         let chat = gallery.update(cx, |gallery, cx| gallery.story.state::<Chat>(cx));
-        let click = |cx: &mut gpui::VisualTestContext, selector: &'static str| {
-            let target = cx.debug_bounds(selector).unwrap();
-            cx.simulate_click(target.center(), gpui::Modifiers::none());
-        };
+        click(cx, "chat-settings");
+        click(cx, "require-approval");
+        click(cx, "settings-done");
         click(cx, "prompt-editor");
         cx.simulate_input("Review navigation");
         click(cx, "prompt-model");
-        let menu = cx.debug_bounds("picker-popup").unwrap();
-        let model = cx.debug_bounds("prompt-model").unwrap();
-        assert_eq!(menu.bottom() + px(4.), model.top());
-        cx.simulate_keystrokes("down enter");
-        click(cx, "Ask");
+        let menu = cx.debug_bounds("popover").unwrap();
+        let trigger = cx.debug_bounds("prompt-model").unwrap();
+        assert_eq!(menu.bottom() + px(4.), trigger.top());
+        click(cx, "choose-model");
+        click(cx, "prompt-model-1");
+        click(cx, "effort-low");
+        cx.simulate_keystrokes("escape");
+        assert!(cx.debug_bounds("popover").is_none());
         click(cx, "prompt-send");
         cx.executor().advance_clock(Duration::from_secs(1));
         cx.run_until_parked();
         chat.read_with(cx, |chat, _| {
             let run = &chat.conversation().runs[0];
             assert_eq!(run.request.prompt, "Review navigation");
-            assert_eq!(run.request.mode, components::PromptMode::Ask);
-            assert_eq!(MODELS[run.request.model], "Fast");
+            assert!(!run.request.require_approval);
+            assert_eq!(MODELS[run.request.model], "GPT-5.4 mini");
+            assert_eq!(EFFORTS[run.request.effort], "Low");
             assert_eq!(run.phase, Phase::Tools);
         });
         click(cx, "prompt-stop");

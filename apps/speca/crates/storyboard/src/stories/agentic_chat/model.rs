@@ -1,7 +1,7 @@
 use std::{collections::VecDeque, time::Duration};
 
-use super::{File, MODELS};
-use components::{PromptMode, QuestionnaireState};
+use super::{EFFORTS, File, MODELS};
+use components::QuestionnaireState;
 use serde_json::json;
 
 pub(super) const PROMPT: &str =
@@ -66,8 +66,9 @@ impl Phase {
 pub(super) struct Request {
     pub prompt: String,
     pub files: Vec<File>,
-    pub mode: PromptMode,
     pub model: usize,
+    pub effort: usize,
+    pub require_approval: bool,
     pub tools: [bool; TOOLS.len()],
     pub clarify: bool,
     pub fail: bool,
@@ -78,8 +79,9 @@ impl Default for Request {
         Self {
             prompt: String::new(),
             files: Vec::new(),
-            mode: PromptMode::Agent,
             model: 0,
+            effort: 1,
+            require_approval: true,
             tools: [true; TOOLS.len()],
             clarify: false,
             fail: false,
@@ -157,7 +159,7 @@ impl Run {
     }
 
     pub(super) fn approved(&self) -> bool {
-        self.request.mode == PromptMode::Agent
+        self.request.require_approval
             && matches!(
                 self.resume.unwrap_or(self.phase),
                 Phase::Tools | Phase::Error | Phase::Streaming | Phase::Complete
@@ -165,11 +167,6 @@ impl Run {
     }
 
     fn response(&self) -> String {
-        let lead = if self.request.mode == PromptMode::Ask {
-            "Here is a suggested approach for"
-        } else {
-            "I prepared a demo change for"
-        };
         let detail = if self.versions.is_empty() {
             "The active branch stays visible above the entity tree, with a labeled control for switching branches."
         } else {
@@ -181,16 +178,16 @@ impl Run {
             "Automated checks were not requested."
         };
         format!(
-            "{lead} “{}”. {detail}\n\nScope: {}. {checks} Review the proposed code and source excerpts below before applying the draft.",
+            "I prepared a demo change for “{}”. {detail}\n\nScope: {}. {checks} Review the proposed code and source excerpts below before applying the draft.",
             self.request.prompt, self.scope
         )
     }
 
     pub(super) fn delay(&self) -> Duration {
-        let ms = match (self.phase, self.request.model) {
-            (Phase::Streaming, 1) => 20,
+        let ms = match (self.phase, self.request.effort) {
+            (Phase::Streaming, 0) => 20,
             (Phase::Streaming, _) => 45,
-            (_, 2) => 1400,
+            (_, 2..) => 1400,
             _ => 850,
         };
         Duration::from_millis(ms)
@@ -207,11 +204,11 @@ impl Run {
                 self.answers = state;
             }
             (Planning, Action::Tick) => {
-                self.plan_open = self.request.mode == PromptMode::Agent;
-                self.phase = if self.request.mode == PromptMode::Ask {
-                    Tools
-                } else {
+                self.plan_open = self.request.require_approval;
+                self.phase = if self.request.require_approval {
                     Approval
+                } else {
+                    Tools
                 };
             }
             (Approval, Action::Approve) => self.phase = Tools,
@@ -336,17 +333,27 @@ impl Conversation {
     }
 
     pub(super) fn export(&self) -> String {
-        let runs: Vec<_> = self.runs.iter().enumerate().map(|(i, run)| {
-            let request = &run.request;
-            let files: Vec<_> = request.files.iter().map(|f| json!({"name": f.name, "size": f.size})).collect();
-            let tools: Vec<_> = request.tool_ids().map(|i| TOOLS[i].0).collect();
-            json!({
-                "id": i + 1, "prompt": request.prompt, "attachments": files, "mode": request.mode.label(),
-                "model": MODELS[request.model], "tools": tools, "scope": run.scope,
-                "phase": run.phase.status(), "step": run.step, "versions": run.versions,
-                "version": run.version, "feedback": run.feedback, "output": run.output(),
+        let runs: Vec<_> = self
+            .runs
+            .iter()
+            .enumerate()
+            .map(|(i, run)| {
+                let request = &run.request;
+                let files: Vec<_> = request
+                    .files
+                    .iter()
+                    .map(|f| json!({"name": f.name, "size": f.size}))
+                    .collect();
+                let tools: Vec<_> = request.tool_ids().map(|i| TOOLS[i].0).collect();
+                json!({
+                    "id": i + 1, "prompt": request.prompt, "attachments": files,
+                    "model": MODELS[request.model], "effort": EFFORTS[request.effort],
+                    "requireApproval": request.require_approval, "tools": tools, "scope": run.scope,
+                    "phase": run.phase.status(), "step": run.step, "versions": run.versions,
+                    "version": run.version, "feedback": run.feedback, "output": run.output(),
+                })
             })
-        }).collect();
+            .collect();
         serde_json::to_string_pretty(&runs).expect("JSON values are serializable")
     }
 }
@@ -372,7 +379,15 @@ mod tests {
             },
             None,
         );
-        chat.send(request("What changed?"), None);
+        chat.send(
+            Request {
+                model: 2,
+                effort: 3,
+                require_approval: false,
+                ..request("What changed?")
+            },
+            None,
+        );
         chat.send_queued();
         assert_eq!(chat.queue.len(), 1);
         let run = &mut chat.runs[0];
@@ -397,17 +412,33 @@ mod tests {
         chat.send_queued();
         assert!(chat.queue.is_empty());
         assert_eq!(chat.runs[1].request.prompt, "What changed?");
+        let export: serde_json::Value = serde_json::from_str(&chat.export()).unwrap();
+        assert_eq!(export[0]["model"], "GPT-6.3 Astra");
+        assert_eq!(export[0]["effort"], "Medium");
+        assert_eq!(export[0]["requireApproval"], true);
+        assert_eq!(export[1]["model"], "GPT-5.3-Codex");
+        assert_eq!(export[1]["effort"], "Ultra");
+        assert_eq!(export[1]["requireApproval"], false);
+        let queued = &mut chat.runs[1];
+        assert_eq!(queued.delay(), Duration::from_millis(1400));
+        queued.apply(Action::Tick);
+        assert_eq!(queued.phase, Phase::Tools);
+        assert!(!queued.approved());
     }
 
     #[test]
     fn streaming_unicode_and_revisions_preserve_previous_outputs() {
         let mut run = Run::new(Request {
-            mode: PromptMode::Ask,
+            require_approval: false,
+            effort: 0,
             tools: [false; 3],
             ..request("Review the 🌍 change — 東京")
         });
         run.apply(Action::Tick);
         assert_eq!(run.phase, Phase::Tools);
+        run.apply(Action::Tick);
+        assert_eq!(run.phase, Phase::Streaming);
+        assert_eq!(run.delay(), Duration::from_millis(20));
         for _ in 0..50 {
             run.apply(Action::Tick);
         }

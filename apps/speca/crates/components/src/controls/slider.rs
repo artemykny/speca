@@ -1,9 +1,10 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    App, Bounds, BoxShadow, DispatchPhase, Div, ElementId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, Stateful, Window, black, canvas, div,
-    prelude::*, px, relative, white,
+    App, Bounds, BoxShadow, DispatchPhase, Div, ElementId, FocusHandle, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, SharedString, Stateful,
+    Window, black, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative,
+    white,
 };
 
 use super::Listener;
@@ -37,6 +38,7 @@ struct Scale {
     max: f32,
     step: f32,
     vertical: bool,
+    thumb_radius: Pixels,
 }
 
 #[derive(Clone, Copy)]
@@ -58,7 +60,10 @@ impl Scale {
         } else {
             (point.x - bounds.left(), bounds.size.width)
         };
-        (offset - px(8.), (length - px(16.)).max(px(1.)))
+        (
+            offset - self.thumb_radius,
+            (length - self.thumb_radius * 2.).max(px(1.)),
+        )
     }
 
     fn press(self, value: SliderValue, point: Point<Pixels>, bounds: Bounds<Pixels>) -> Drag {
@@ -70,14 +75,14 @@ impl Scale {
             let other = distance(end);
             // The upper thumb paints last and wins track ties. Grab the lower
             // thumb when both are at the maximum so the range can reopen.
-            if (other.abs() <= px(8.) && value.start < self.max)
-                || (other.abs() > px(8.) && other.abs() <= offset.abs())
+            if (other.abs() <= self.thumb_radius && value.start < self.max)
+                || (other.abs() > self.thumb_radius && other.abs() <= offset.abs())
             {
                 upper = true;
                 offset = other;
             }
         }
-        let over_thumb = offset.abs() <= px(8.);
+        let over_thumb = offset.abs() <= self.thumb_radius;
         Drag {
             upper,
             thumb_press: over_thumb.then_some(point),
@@ -101,6 +106,8 @@ pub struct Slider {
     id: ElementId,
     value: SliderValue,
     scale: Scale,
+    effort: Option<SharedString>,
+    focus: Option<FocusHandle>,
     disabled: bool,
     on_change: Option<Rc<Listener<SliderValue>>>,
 }
@@ -118,7 +125,10 @@ impl Slider {
                 max: 100.,
                 step: 1.,
                 vertical: false,
+                thumb_radius: px(8.),
             },
+            effort: None,
+            focus: None,
             disabled: false,
             on_change: None,
         }
@@ -152,6 +162,17 @@ impl Slider {
         self
     }
 
+    pub(super) fn effort_style(mut self, label: impl Into<SharedString>) -> Self {
+        self.scale.thumb_radius = px(14.);
+        self.effort = Some(label.into());
+        self
+    }
+
+    pub fn focus_handle(mut self, focus: &FocusHandle) -> Self {
+        self.focus = Some(focus.clone());
+        self
+    }
+
     pub fn on_change(
         mut self,
         handler: impl Fn(&SliderValue, &mut Window, &mut App) + 'static,
@@ -163,6 +184,9 @@ impl Slider {
     pub fn render(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         let scale = self.scale;
         let vertical = scale.vertical;
+        let effort = self.effort.is_some();
+        let radius = scale.thumb_radius;
+        let thickness = px(if effort { 24. } else { 4. });
         let start = self.value.start.clamp(scale.min, scale.max);
         let value = SliderValue {
             start,
@@ -178,7 +202,10 @@ impl Slider {
         let handles = window.use_keyed_state(self.id.clone(), cx, |_, cx| {
             [(); 2].map(|_| cx.focus_handle().tab_index(0).tab_stop(true))
         });
-        let handles = handles.read(cx).clone();
+        let mut handles = handles.read(cx).clone();
+        if let Some(focus) = self.focus {
+            handles[0] = focus;
+        }
         let dragging = active
             .read(cx)
             .is_some_and(|drag| drag.thumb_press != Some(window.mouse_position()));
@@ -207,24 +234,41 @@ impl Slider {
                 }
             }
         };
-        let track = div()
-            .relative()
-            .flex_1()
-            .when_else(vertical, |s| s.w(px(4.)), |s| s.h(px(4.)))
-            // Thumb centres travel between the two 8px insets. The single-value
-            // fill also covers the track from its outer edge to the first centre.
-            .when(value.end.is_none(), |s| {
-                s.child(div().absolute().bg(theme.primary).when_else(
+        let track = div().relative().flex_1();
+        let track = if effort {
+            // Extend the same gradient to the outer edge so the rounded end
+            // stays continuous as the thumb moves between its inset centres.
+            track.h(thickness).child(
+                div()
+                    .absolute()
+                    .left(-radius)
+                    .right(relative(1. - high))
+                    .h_full()
+                    .rounded_l_full()
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(theme.foreground, 0.),
+                        linear_color_stop(theme.muted_foreground, 1.),
+                    )),
+            )
+        } else {
+            track
+                .when_else(vertical, |s| s.w(thickness), |s| s.h(thickness))
+                // Thumb centres travel between the two 8px insets. The single-value
+                // fill also covers the track from its outer edge to the first centre.
+                .when(value.end.is_none(), |s| {
+                    s.child(div().absolute().bg(theme.primary).when_else(
+                        vertical,
+                        |s| s.bottom(px(-8.)).h_2().w_full().rounded_b_full(),
+                        |s| s.left(px(-8.)).w_2().h_full().rounded_l_full(),
+                    ))
+                })
+                .child(div().absolute().bg(theme.primary).when_else(
                     vertical,
-                    |s| s.bottom(px(-8.)).h_2().w_full().rounded_b_full(),
-                    |s| s.left(px(-8.)).w_2().h_full().rounded_l_full(),
+                    |s| s.w_full().bottom(relative(low)).h(relative(high - low)),
+                    |s| s.h_full().left(relative(low)).w(relative(high - low)),
                 ))
-            })
-            .child(div().absolute().bg(theme.primary).when_else(
-                vertical,
-                |s| s.w_full().bottom(relative(low)).h(relative(high - low)),
-                |s| s.h_full().left(relative(low)).w(relative(high - low)),
-            ));
+        };
         let mut frame = div()
             .id(self.id.clone())
             .role(Role::Group)
@@ -232,11 +276,21 @@ impl Slider {
             .flex()
             .items_center()
             .rounded_full()
-            .bg(theme.input.opacity(0.9))
+            .bg(if effort {
+                theme.border
+            } else {
+                theme.input.opacity(0.9)
+            })
             .when_else(
                 vertical,
-                |s| s.flex_col().min_h(px(160.)).h_full().w(px(4.)).py_2(),
-                |s| s.w_full().h(px(4.)).px_2(),
+                |s| {
+                    s.flex_col()
+                        .min_h(px(160.))
+                        .h_full()
+                        .w(thickness)
+                        .py(radius)
+                },
+                |s| s.w_full().h(thickness).px(radius),
             )
             .when(self.disabled, |s| s.opacity(0.5))
             .child(
@@ -261,14 +315,31 @@ impl Slider {
                                 .aria_numeric_value_step(scale.step.into())
                                 .aria_min_numeric_value(min.into())
                                 .aria_max_numeric_value(max.into())
+                                .when_some(self.effort.clone(), |s, label| {
+                                    s.aria_label("Reasoning effort")
+                                        .aria_value(label)
+                                        .debug_selector(|| "effort-thumb".into())
+                                })
                                 .absolute()
-                                .size(px(16.))
+                                .size(radius * 2.)
                                 .rounded_full()
                                 .shadow(vec![
                                     BoxShadow::new(px(0.), px(0.), black().opacity(0.1))
                                         .spread_radius(px(1.)),
                                 ])
-                                .when(!self.disabled && !dragging, |s| {
+                                .when(effort && !self.disabled, |s| {
+                                    s.focus_visible(|s| {
+                                        s.shadow(vec![
+                                            BoxShadow::new(
+                                                px(0.),
+                                                px(0.),
+                                                theme.foreground.opacity(0.5),
+                                            )
+                                            .spread_radius(px(2.)),
+                                        ])
+                                    })
+                                })
+                                .when(!effort && !self.disabled && !dragging, |s| {
                                     s.hover(|s| s.shadow(Vec::new())).child(
                                         div()
                                             .absolute()
@@ -290,8 +361,8 @@ impl Slider {
                                 ]))
                                 .when_else(
                                     vertical,
-                                    |s| s.bottom(offset).mb(px(-8.)).left(px(-6.)),
-                                    |s| s.left(offset).ml(px(-8.)).top(px(-6.)),
+                                    |s| s.bottom(offset).mb(-radius).left(thickness * 0.5 - radius),
+                                    |s| s.left(offset).ml(-radius).top(thickness * 0.5 - radius),
                                 )
                                 .when(!self.disabled, |s| {
                                     s.track_focus(&handles[index]).cursor_pointer().when_some(
@@ -391,6 +462,7 @@ mod tests {
             max: 95.,
             step: 10.,
             vertical: false,
+            thumb_radius: px(8.),
         };
         let range = SliderValue {
             start: 25.,
@@ -420,6 +492,7 @@ mod tests {
             max: 150.,
             step: 10.,
             vertical: false,
+            thumb_radius: px(8.),
         };
         let bounds = Bounds::new(point(px(10.), px(0.)), gpui::size(px(384.), px(4.)));
         for (x, expected) in [(18., 50.), (202., 100.), (386., 150.)] {
@@ -428,6 +501,30 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[test]
+    fn effort_thumb_uses_inset_stops_and_keeps_its_drag_offset() {
+        let slider = Slider::new("effort", 1.)
+            .limits(0., 3.)
+            .effort_style("Medium");
+        let scale = slider.scale;
+        let bounds = Bounds::new(point(px(0.), px(0.)), gpui::size(px(232.), px(24.)));
+        let at = |x| point(px(x), px(12.));
+        for (x, expected) in [
+            (0., 0.),
+            (14., 0.),
+            (82., 1.),
+            (150., 2.),
+            (218., 3.),
+            (232., 3.),
+        ] {
+            assert_eq!(scale.pointer_value(at(x), bounds, px(0.)), expected);
+        }
+        let drag = scale.press(slider.value, at(95.), bounds);
+        assert_eq!(drag.thumb_press, Some(at(95.)));
+        assert_eq!(scale.pointer_value(at(128.), bounds, drag.offset), 1.);
+        assert_eq!(scale.pointer_value(at(130.), bounds, drag.offset), 2.);
     }
 
     #[test]
@@ -442,6 +539,7 @@ mod tests {
                 max: 100.,
                 step: 1.,
                 vertical,
+                thumb_radius: px(8.),
             };
             let bounds = Bounds::new(point(px(0.), px(0.)), gpui::size(px(116.), px(116.)));
             let at = |n| {

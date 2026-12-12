@@ -1,36 +1,19 @@
+mod picker;
+
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, ElementId, FocusHandle, FontWeight, Role, SharedString, Stateful, Window, div,
-    prelude::*, px, transparent_black,
+    App, Div, ElementId, FocusHandle, SharedString, Stateful, Window, div, prelude::*, px,
+    transparent_black,
 };
 
-use super::{Listener, interactive, tabs::group_focus};
-use crate::{
-    Button, ButtonSize, ButtonVariant, Icon, InputGroup, Orientation, Select, Textarea, Theme,
-    Tooltip,
-};
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum PromptMode {
-    #[default]
-    Agent,
-    Ask,
-}
-
-impl PromptMode {
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Agent => "Agent",
-            Self::Ask => "Ask",
-        }
-    }
-}
+use super::Listener;
+use crate::{Button, ButtonSize, ButtonVariant, Icon, InputGroup, Textarea, Theme, Tooltip};
 
 pub enum PromptAction {
     Edit(String),
     SelectModel(usize),
-    SelectMode(PromptMode),
+    SelectEffort(usize),
     Attach,
     Submit,
     Stop,
@@ -42,7 +25,8 @@ pub struct Prompt {
     value: SharedString,
     models: Vec<SharedString>,
     model: usize,
-    mode: PromptMode,
+    efforts: Vec<SharedString>,
+    effort: usize,
     busy: bool,
     running: bool,
     editing: bool,
@@ -62,7 +46,8 @@ impl Prompt {
             value: value.into(),
             models: models.into_iter().map(Into::into).collect(),
             model: 0,
-            mode: PromptMode::Agent,
+            efforts: Vec::new(),
+            effort: 0,
             busy: false,
             running: false,
             editing: false,
@@ -77,8 +62,13 @@ impl Prompt {
         self
     }
 
-    pub fn mode(mut self, mode: PromptMode) -> Self {
-        self.mode = mode;
+    pub fn effort(
+        mut self,
+        efforts: impl IntoIterator<Item = impl Into<SharedString>>,
+        index: usize,
+    ) -> Self {
+        self.efforts = efforts.into_iter().map(Into::into).collect();
+        self.effort = index;
         self
     }
 
@@ -115,72 +105,11 @@ impl Prompt {
         self
     }
 
-    fn modes(&self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
-        let modes = [PromptMode::Agent, PromptMode::Ask];
-        let handles = window.use_keyed_state("mode-focus", cx, |_, cx| {
-            Rc::<[_]>::from(modes.map(|_| cx.focus_handle().tab_index(0)))
-        });
-        let handles = handles.read(cx);
-        let current = handles.iter().position(|h| h.is_focused(window));
-        div()
-            .id("mode")
-            .role(Role::Group)
-            .aria_label("Conversation mode")
-            .flex()
-            .flex_none()
-            .p(px(2.))
-            .rounded_full()
-            .bg(theme.secondary)
-            .children(modes.into_iter().enumerate().map(|(i, mode)| {
-                let selected = mode == self.mode;
-                let label = mode.label();
-                let action = self.action.clone();
-                let button = interactive(label.into(), Role::Button, theme, self.disabled)
-                    .debug_selector(move || label.into())
-                    .aria_label(label)
-                    .aria_toggled(selected.into())
-                    .justify_center()
-                    .rounded_full()
-                    .w(px(54.))
-                    .h(px(24.))
-                    .text_size(px(12.))
-                    .line_height(px(16.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.muted_foreground)
-                    .when(selected, |s| {
-                        s.bg(theme.background)
-                            .text_color(theme.foreground)
-                            .shadow(vec![theme.surface_ring()])
-                    })
-                    .focus_visible(|s| s.shadow(vec![theme.focus_ring(1.).spread_radius(px(2.))]))
-                    .when(!selected && !self.disabled, |s| {
-                        s.hover(|s| s.bg(theme.accent).text_color(theme.foreground))
-                    })
-                    .child(label);
-                if self.disabled {
-                    return button;
-                }
-                group_focus(
-                    button,
-                    handles,
-                    i,
-                    current.map_or(selected, |n| n == i),
-                    Orientation::Horizontal,
-                )
-                .on_click(move |_, w, cx| {
-                    if !selected {
-                        action(&PromptAction::SelectMode(mode), w, cx);
-                    }
-                })
-            }))
-    }
-
     pub fn render(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         window.with_element_namespace(self.id.clone(), |window| self.composer(theme, window, cx))
     }
 
     fn composer(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
-        let modes = self.modes(theme, window, cx);
         let focus = self.focus.unwrap_or_else(|| {
             window
                 .use_keyed_state("prompt-focus", cx, |_, cx| {
@@ -224,17 +153,15 @@ impl Prompt {
             .when(!self.disabled, |button| {
                 Tooltip::new("attach-tip", button, "Attach files").render(theme, window, cx)
             });
-        let select = self.action.clone();
-        let model = Select::new("model", self.models)
-            .selected(self.model)
-            .disabled(self.disabled)
-            .pill()
-            .on_select(move |i, w, cx| select(&PromptAction::SelectModel(*i), w, cx))
-            .render(theme, window, cx)
-            .w(px(108.))
-            .flex_none()
-            .aria_label("Model")
-            .debug_selector(|| "prompt-model".into());
+        let picker = picker::ModelPicker {
+            models: self.models,
+            model: self.model,
+            efforts: self.efforts,
+            effort: self.effort,
+            action: self.action.clone(),
+            theme,
+        }
+        .trigger(self.disabled, window, cx);
         let options = div()
             .flex()
             .flex_wrap()
@@ -242,8 +169,7 @@ impl Prompt {
             .items_center()
             .gap_1()
             .child(paperclip)
-            .child(model)
-            .child(modes);
+            .child(picker);
         let stop = self.action.clone();
         let send = self.action;
         let actions = div()

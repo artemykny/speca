@@ -4,6 +4,7 @@ import {
   chatReducer,
   initialChat,
   isRunning,
+  tickDelay,
   type ChatState,
   type Request,
 } from "../src/stories/agentic-chat/model.ts"
@@ -11,8 +12,9 @@ import {
 const request: Request = {
   prompt: "Review keyboard navigation",
   attachments: [],
-  mode: "agent",
-  model: "Fast",
+  model: "GPT-5.4 mini",
+  effort: "Low",
+  requireApproval: true,
   tools: ["Search workspace", "Read files", "Run checks"],
   clarify: false,
   fail: false,
@@ -50,11 +52,11 @@ test("clarification stores the selected scope before planning", () => {
   assert.equal(last(state).phase, "planning")
 })
 
-test("ask mode skips approval and respects disabled tools", () => {
+test("turning off plan approval skips the prompt and respects disabled tools", () => {
   const state = finish(
     chatReducer(initialChat("empty"), {
       type: "send",
-      request: { ...request, mode: "ask", tools: [] },
+      request: { ...request, requireApproval: false, tools: [] },
     })
   )
   assert.equal(last(state).phase, "complete")
@@ -75,7 +77,7 @@ test("stopping freezes partial output and resuming continues it", () => {
 test("a tool failure retries once without restarting completed steps", () => {
   let state = chatReducer(initialChat("empty"), {
     type: "send",
-    request: { ...request, mode: "ask", fail: true },
+    request: { ...request, requireApproval: false, fail: true },
   })
   state = finish(state)
   assert.equal(last(state).phase, "error")
@@ -95,6 +97,45 @@ test("busy runs queue follow-ups and send-next does not bypass approval", () => 
   assert.equal(next.runs.length, 2)
   assert.equal(next.queue.length, 0)
   assert.equal(last(next).prompt, request.prompt)
+})
+
+test("queued messages retain their own model, effort and approval setting", () => {
+  const first = initialChat("approval")
+  const followUp = {
+    ...request,
+    model: "GPT-5.3-Codex",
+    effort: "Ultra",
+    requireApproval: false,
+  }
+  const queued = chatReducer(first, { type: "send", request: followUp })
+  const complete = finish(chatReducer(queued, { type: "approve" }))
+  const next = chatReducer(complete, { type: "send-queued" })
+  const state = chatReducer(next, { type: "tick" })
+  assert.equal(last(state).phase, "tools")
+  assert.deepEqual(
+    state.runs.map(({ model, effort, requireApproval }) => ({
+      model,
+      effort,
+      requireApproval,
+    })),
+    [
+      { model: "GPT-6.3 Astra", effort: "Medium", requireApproval: true },
+      { model: "GPT-5.3-Codex", effort: "Ultra", requireApproval: false },
+    ]
+  )
+})
+
+test("effort determines planning and streaming speed independently of model", () => {
+  for (const [effort, planning, streaming] of [
+    ["Low", 850, 20],
+    ["Medium", 850, 45],
+    ["High", 1400, 45],
+    ["Ultra", 1400, 45],
+  ] as const) {
+    const run = last(initialChat("streaming"))
+    assert.equal(tickDelay({ ...run, effort, phase: "planning" }), planning)
+    assert.equal(tickDelay({ ...run, effort }), streaming)
+  }
 })
 
 test("regeneration retains previous versions and feedback toggles", () => {
@@ -120,12 +161,15 @@ test("editing an earlier prompt replaces its branch and clears its queue", () =>
   const state = finish(
     chatReducer(initialChat(), {
       type: "send",
-      request: { ...request, mode: "ask" },
+      request: { ...request, requireApproval: false },
     })
   )
   const edited = chatReducer(state, { type: "send", request, editId: 1 })
   assert.equal(edited.runs.length, 1)
   assert.equal(last(edited).prompt, request.prompt)
+  assert.equal(last(edited).model, request.model)
+  assert.equal(last(edited).effort, request.effort)
+  assert.equal(last(edited).requireApproval, request.requireApproval)
   assert.equal(last(edited).id, 3)
   assert.equal(last(edited).phase, "planning")
 })
@@ -134,7 +178,7 @@ test("restoring a checkpoint removes later messages", () => {
   const state = finish(
     chatReducer(initialChat(), {
       type: "send",
-      request: { ...request, mode: "ask" },
+      request: { ...request, requireApproval: false },
     })
   )
   assert.equal(state.runs.length, 2)
