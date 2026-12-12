@@ -6,7 +6,7 @@ Propagation brings affected entities up to date in dependency order. An entity i
 
 In each iteration, Speca refreshes every affected entity that qualifies for [refresh](entity-refresh.md) and whose direct and indirect dependencies are all [valid](../entities/structure.md#entity-structure) and [fresh](../entities/dependencies.md#freshness) at the start of the iteration. The user can see which entities are ready before starting propagation.
 
-Refreshes within an iteration are independent. If one fails, Speca preserves the other refreshes’ pending edits and any edits already applied to the worktree.
+Refreshes within an iteration are independent. If one fails, Speca preserves the other refreshes’ pending edits and any edits already applied to the worktree. [Retrying the failed refresh](entity-refresh.md#retrying-a-refresh) continues the same propagation iteration.
 
 After all refreshes succeed, Speca checks the [agent autonomy](../entities/structure.md#identity-and-metadata) of every entity in the iteration, including those that needed no edits. If all use **Act independently**, the iteration completes automatically once Speca applies any pending edits and all [approval conflicts](entity-refresh.md#approval-conflicts) are resolved.
 

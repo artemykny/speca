@@ -13,7 +13,7 @@ After the first commit, Speca can activate other branches, each with its own wor
 
 Active branches persist across Speca restarts. Tabs and work sessions follow the [branch context](branch-context.md).
 
-If propagation or an entity refresh is running on a branch, the user must wait for it to stop before merging or closing that branch.
+While an [entity refresh](../changes/entity-refresh.md) or [propagation](../changes/propagation.md) runs on a branch, Speca blocks closure, deletion and merges into or out of that branch. The operation in progress continues.
 
 ## Create a branch
 
@@ -41,6 +41,6 @@ If merging fails, keep the source worktree. If worktree removal fails after a su
 
 Only branches other than the default branch can be closed or deleted. Closing a branch removes its worktree and makes it inactive. Its Git branch remains available for later activation.
 
-Before closing or deleting the current branch, Speca switches to the default branch.
+Before closing or deleting the current branch, Speca switches to the default branch. If closing requires confirmation, Speca waits for it before switching. A failed closure leaves the worktree and its edits intact.
 
 Uncommitted work is kept by default. Removing a worktree with uncommitted changes requires explicit confirmation to discard those changes.
