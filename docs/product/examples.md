@@ -9,7 +9,7 @@ features (Directory)        features (Features)
     └── spec.md (File)
 ```
 
-Speca cannot change an existing entity’s type. A temporary name lets you create the new collection alongside the original and migrate the login specification before reusing its path.
+A temporary name lets you create the new collection alongside the original and migrate the login specification before reusing its path.
 
 1. Define a `Feature` entity type and a `Features` entity type that accepts `Feature` children.
 2. Create an entity named `features_tmp` of type `Features` alongside `features/`.

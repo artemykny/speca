@@ -4,6 +4,8 @@
 
 - [Children](../../product/entities/structure.md#children)
 - [Entity dependencies](../../product/entities/dependencies.md)
+- [Graph constraints](../../product/entities/dependencies.md#graph-constraints)
+- [Freshness](../../product/entities/dependencies.md#freshness)
 
 ## Scenarios
 
@@ -12,7 +14,8 @@
 **Given**
 
 - `features` and `archive` both accept `Feature` children.
-- `features` contains `login` with two recorded revisions. `release-notes` references it.
+- `features` contains `login`, a fresh `Feature` with two recorded revisions.
+- `release-notes` references `login` and `sign-in-tests` references `login.limitations`.
 
 **When** the user moves `login` to `archive`
 
@@ -20,5 +23,7 @@
 
 - `features` no longer lists `login` as a child.
 - The reference in `release-notes` opens the same entity at `archive/login`.
+- The reference in `sign-in-tests` still opens the `limitations` field of `archive/login`.
 - Both revisions remain in the history of `login`.
-- The parent dependency of `login` now points to `archive`.
+- `archive` replaces `features` as the parent dependency of `login`.
+- `login` is outdated because its last completed refresh used `features` as its parent.

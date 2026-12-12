@@ -1,6 +1,6 @@
 # Entity structure
 
-An entity represents something in a workspace, such as a feature or a spec. It has metadata, a brief, content, and children, with a structure defined by its [type](../entity-types/definition.md).
+An entity represents something in a workspace, such as a feature or a spec.
 
 An entity is invalid if its structure does not match its type definition or any of its dependencies violates a [graph constraint](dependencies.md#graph-constraints).
 
@@ -8,9 +8,10 @@ An entity is invalid if its structure does not match its type definition or any 
 
 Every entity has:
 
+- A [type](../entity-types/definition.md) fixed at creation.
 - A [version ID](#version-id).
 - [Dependencies](dependencies.md).
-- **Agent autonomy** — **Ask first** or **Act independently**, inherited from the parent unless the user chooses a setting for the entity.
+- **Agent autonomy** — **Ask first** or **Act independently**, inherited from the parent unless the user overrides it for that entity.
 
 ## Version ID
 

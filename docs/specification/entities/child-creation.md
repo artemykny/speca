@@ -2,9 +2,8 @@
 
 ## Sources
 
-- [Children](../../product/entities/structure.md#children)
+- [Identity and metadata](../../product/entities/structure.md#identity-and-metadata)
 - [Default operations](../../product/entities/operations.md#default-operations)
-- [Migrating a feature directory](../../product/examples.md#migrate-a-feature-directory-to-a-custom-entity)
 
 ## Scenarios
 
@@ -14,14 +13,15 @@
 
 - `features` accepts `Directory` and `Feature` children. It already contains a `login` directory.
 
-**When** the user tries to change the type of `login` to `Feature`
+**When** the agent for `features` creates `mobile-login` as a `Feature`
 
 **Then**
 
-- `login` keeps its `Directory` type.
+- `features` lists both `login` and `mobile-login` as children.
+- Inspecting `mobile-login` reports its type as `Feature`.
 
-**When** the parent’s agent creates `mobile-login` as a `Feature`
+**When** the user tries to change the type of `mobile-login` to `Directory`
 
 **Then**
 
-- The child list shows `login` as a `Directory` and `mobile-login` as a `Feature`.
+- Inspecting `mobile-login` still reports `Feature`.
