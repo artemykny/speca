@@ -29,7 +29,7 @@ pub(super) const STORY: Story = Story::component(
 ])
 .passive();
 
-fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyElement {
+fn render(gallery: &Gallery, window: &mut Window, _: &mut Context<Gallery>) -> AnyElement {
     let variant = [
         BubbleVariant::Default,
         BubbleVariant::Secondary,
@@ -46,7 +46,7 @@ fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyEle
         reply = reply.reactions(BubbleReactions::new("👍 2"));
     }
     Bubble::group()
-        .w(px(448.))
+        .w(px(448.).min(window.viewport_size().width * 0.85))
         .max_w_full()
         .child(
             Bubble::new("Is the navigation draft ready?")

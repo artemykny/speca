@@ -1,9 +1,9 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    App, Bounds, BoxShadow, DispatchPhase, Div, ElementId, MouseButton, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, Role, Stateful, Window, black, canvas, div, prelude::*, px,
-    relative, white,
+    App, Bounds, BoxShadow, DispatchPhase, Div, ElementId, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, Stateful, Window, black, canvas, div,
+    prelude::*, px, relative, white,
 };
 
 use super::Listener;
@@ -13,6 +13,22 @@ use crate::Theme;
 pub struct SliderValue {
     pub start: f32,
     pub end: Option<f32>,
+}
+
+impl SliderValue {
+    fn move_thumb(self, upper: bool, next: f32) -> Self {
+        if upper {
+            Self {
+                start: self.start.min(next),
+                end: Some(next),
+            }
+        } else {
+            Self {
+                start: next,
+                end: self.end.map(|end| end.max(next)),
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -26,7 +42,8 @@ struct Scale {
 #[derive(Clone, Copy)]
 struct Drag {
     upper: bool,
-    origin: Point<Pixels>,
+    thumb_press: Option<Point<Pixels>>,
+    offset: Pixels,
 }
 
 impl Scale {
@@ -34,34 +51,49 @@ impl Scale {
         ((value - self.min) / (self.max - self.min)).clamp(0., 1.)
     }
 
-    fn pointer_value(self, point: Point<Pixels>, bounds: Bounds<Pixels>) -> f32 {
-        let offset = if self.vertical {
-            bounds.bottom() - point.y
+    // Measure both axes from the centre of the thumb at the minimum value.
+    fn position(self, point: Point<Pixels>, bounds: Bounds<Pixels>) -> (Pixels, Pixels) {
+        let (offset, length) = if self.vertical {
+            (bounds.bottom() - point.y, bounds.size.height)
         } else {
-            point.x - bounds.left()
+            (point.x - bounds.left(), bounds.size.width)
         };
-        let length = if self.vertical {
-            bounds.size.height
-        } else {
-            bounds.size.width
-        };
-        let fraction = ((offset - px(8.)) / (length - px(16.)).max(px(1.))).clamp(0., 1.);
-        self.min + fraction * (self.max - self.min)
+        (offset - px(8.), (length - px(16.)).max(px(1.)))
     }
 
-    fn change(self, value: SliderValue, upper: bool, input: f32) -> SliderValue {
-        let snapped = self.min + ((input - self.min) / self.step).round() * self.step;
-        if upper {
-            SliderValue {
-                end: Some(snapped.clamp(value.start, self.max)),
-                ..value
-            }
-        } else {
-            SliderValue {
-                start: snapped.clamp(self.min, value.end.unwrap_or(self.max)),
-                ..value
+    fn press(self, value: SliderValue, point: Point<Pixels>, bounds: Bounds<Pixels>) -> Drag {
+        let (position, length) = self.position(point, bounds);
+        let distance = |number| position - length * self.fraction(number);
+        let mut upper = false;
+        let mut offset = distance(value.start);
+        if let Some(end) = value.end {
+            let other = distance(end);
+            // The upper thumb paints last and wins track ties. Grab the lower
+            // thumb when both are at the maximum so the range can reopen.
+            if (other.abs() <= px(8.) && value.start < self.max)
+                || (other.abs() > px(8.) && other.abs() <= offset.abs())
+            {
+                upper = true;
+                offset = other;
             }
         }
+        let over_thumb = offset.abs() <= px(8.);
+        Drag {
+            upper,
+            thumb_press: over_thumb.then_some(point),
+            offset: if over_thumb { offset } else { px(0.) },
+        }
+    }
+
+    fn snap(self, input: f32) -> f32 {
+        self.min + ((input - self.min) / self.step).round() * self.step
+    }
+
+    fn pointer_value(self, point: Point<Pixels>, bounds: Bounds<Pixels>, offset: Pixels) -> f32 {
+        let (position, length) = self.position(point, bounds);
+        let fraction = ((position - offset) / length).clamp(0., 1.);
+        self.snap(self.min + fraction * (self.max - self.min))
+            .clamp(self.min, self.max)
     }
 }
 
@@ -143,9 +175,38 @@ impl Slider {
         };
         let high = scale.fraction(value.end.unwrap_or(start));
         let active = window.use_keyed_state(self.id.clone(), cx, |_, _| None::<Drag>);
+        let handles = window.use_keyed_state(self.id.clone(), cx, |_, cx| {
+            [(); 2].map(|_| cx.focus_handle().tab_index(0).tab_stop(true))
+        });
+        let handles = handles.read(cx).clone();
         let dragging = active
             .read(cx)
-            .is_some_and(|drag| drag.origin != window.mouse_position());
+            .is_some_and(|drag| drag.thumb_press != Some(window.mouse_position()));
+        let bounds = Rc::new(Cell::new(Bounds::default()));
+        // The thumbs extend outside the track, so both need the press handler.
+        let press = {
+            let rect = bounds.clone();
+            let active = active.clone();
+            let handles = handles.clone();
+            let change = self.on_change.clone();
+            move |event: &MouseDownEvent, window: &mut Window, cx: &mut App| {
+                let bounds = rect.get();
+                let grab = scale.press(value, event.position, bounds);
+                window.focus(&handles[usize::from(grab.upper)], cx);
+                window.prevent_default();
+                cx.stop_propagation();
+                active.update(cx, |state, _| *state = Some(grab));
+                if grab.thumb_press.is_none()
+                    && let Some(change) = &change
+                {
+                    let number = scale.pointer_value(event.position, bounds, grab.offset);
+                    let next = value.move_thumb(grab.upper, number);
+                    if next != value {
+                        change(&next, window, cx);
+                    }
+                }
+            }
+        };
         let track = div()
             .relative()
             .flex_1()
@@ -183,6 +244,13 @@ impl Slider {
                     |(index, number)| {
                         let number = number?;
                         let upper = index == 1;
+                        // Keyboard adjustments stop at the neighbouring thumb.
+                        // Pointer drags can push it along the track.
+                        let (min, max) = if upper {
+                            (start, scale.max)
+                        } else {
+                            (scale.min, value.end.unwrap_or(scale.max))
+                        };
                         let offset = relative(scale.fraction(number));
                         Some(
                             div()
@@ -191,17 +259,8 @@ impl Slider {
                                 .role(Role::Slider)
                                 .aria_numeric_value(number.into())
                                 .aria_numeric_value_step(scale.step.into())
-                                .aria_min_numeric_value(
-                                    if upper { start } else { scale.min }.into(),
-                                )
-                                .aria_max_numeric_value(
-                                    if upper {
-                                        scale.max
-                                    } else {
-                                        value.end.unwrap_or(scale.max)
-                                    }
-                                    .into(),
-                                )
+                                .aria_min_numeric_value(min.into())
+                                .aria_max_numeric_value(max.into())
                                 .absolute()
                                 .size(px(16.))
                                 .rounded_full()
@@ -221,31 +280,47 @@ impl Slider {
                                             .group_hover("slider-thumb", |s| s.opacity(1.)),
                                     )
                                 })
-                                .child(div().size_full().rounded_full().bg(white()).shadow_md())
+                                .child(div().size_full().rounded_full().bg(white()).shadow(vec![
+                                    BoxShadow::new(px(0.), px(4.), black().opacity(0.1))
+                                        .blur_radius(px(3.))
+                                        .spread_radius(px(-1.)),
+                                    BoxShadow::new(px(0.), px(2.), black().opacity(0.1))
+                                        .blur_radius(px(2.))
+                                        .spread_radius(px(-2.)),
+                                ]))
                                 .when_else(
                                     vertical,
                                     |s| s.bottom(offset).mb(px(-8.)).left(px(-6.)),
                                     |s| s.left(offset).ml(px(-8.)).top(px(-6.)),
                                 )
                                 .when(!self.disabled, |s| {
-                                    s.tab_index(0).cursor_pointer().when_some(
+                                    s.track_focus(&handles[index]).cursor_pointer().when_some(
                                         self.on_change.clone(),
                                         |s, handler| {
-                                            s.on_key_down(move |event, window, cx| {
-                                                let next = match event.keystroke.key.as_str() {
-                                                    "up" | "right" => number + scale.step,
-                                                    "down" | "left" => number - scale.step,
-                                                    "home" => scale.min,
-                                                    "end" => scale.max,
-                                                    _ => return,
-                                                };
-                                                handler(
-                                                    &scale.change(value, upper, next),
-                                                    window,
-                                                    cx,
-                                                );
-                                                cx.stop_propagation();
-                                            })
+                                            s.on_mouse_down(MouseButton::Left, press.clone())
+                                                .on_key_down(move |event, window, cx| {
+                                                    let step = if event.keystroke.modifiers.shift {
+                                                        10.
+                                                    } else {
+                                                        scale.step
+                                                    };
+                                                    let number = scale.snap(number);
+                                                    let next = match event.keystroke.key.as_str() {
+                                                        "up" | "right" => number + step,
+                                                        "down" | "left" => number - step,
+                                                        "pageup" => number + 10.,
+                                                        "pagedown" => number - 10.,
+                                                        "home" => min,
+                                                        "end" => max,
+                                                        _ => return,
+                                                    };
+                                                    let next = value
+                                                        .move_thumb(upper, next.clamp(min, max));
+                                                    if next != value {
+                                                        handler(&next, window, cx);
+                                                    }
+                                                    cx.stop_propagation();
+                                                })
                                         },
                                     )
                                 }),
@@ -256,25 +331,9 @@ impl Slider {
         if let Some(change) = self.on_change
             && !self.disabled
         {
-            let bounds = Rc::new(Cell::new(Bounds::default()));
-            let press = active.clone();
-            let rect = bounds.clone();
-            let drag = change.clone();
             frame = frame
                 .cursor_pointer()
-                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-                    let number = scale.pointer_value(event.position, rect.get());
-                    let upper = value
-                        .end
-                        .is_some_and(|end| (end - number).abs() < (start - number).abs());
-                    press.update(cx, |state, _| {
-                        *state = Some(Drag {
-                            upper,
-                            origin: event.position,
-                        });
-                    });
-                    change(&scale.change(value, upper, number), window, cx);
-                })
+                .on_mouse_down(MouseButton::Left, press)
                 .child(
                     canvas(
                         |_, _, _| (),
@@ -287,12 +346,15 @@ impl Slider {
                                         && event.pressed_button == Some(MouseButton::Left)
                                         && let Some(active) = *moving.read(cx)
                                     {
-                                        let number = scale.pointer_value(event.position, area);
-                                        drag(
-                                            &scale.change(value, active.upper, number),
-                                            window,
-                                            cx,
+                                        let number = scale.pointer_value(
+                                            event.position,
+                                            area,
+                                            active.offset,
                                         );
+                                        let next = value.move_thumb(active.upper, number);
+                                        if next != value {
+                                            change(&next, window, cx);
+                                        }
                                     }
                                 },
                             );
@@ -323,7 +385,7 @@ mod tests {
     use super::*;
     use gpui::point;
     #[test]
-    fn snaps_relative_to_minimum_and_keeps_thumbs_ordered() {
+    fn snaps_relative_to_minimum_and_pushes_the_other_thumb() {
         let scale = Scale {
             min: 5.,
             max: 95.,
@@ -334,9 +396,21 @@ mod tests {
             start: 25.,
             end: Some(55.),
         };
-        assert_eq!(scale.change(range, false, 32.).start, 35.);
-        assert_eq!(scale.change(range, false, 90.).start, 55.);
-        assert_eq!(scale.change(range, true, 0.).end, Some(25.));
+        assert_eq!(scale.snap(32.), 35.);
+        assert_eq!(
+            range.move_thumb(false, 85.),
+            SliderValue {
+                start: 85.,
+                end: Some(85.)
+            }
+        );
+        assert_eq!(
+            range.move_thumb(true, 5.),
+            SliderValue {
+                start: 5.,
+                end: Some(5.)
+            }
+        );
     }
 
     #[test]
@@ -349,7 +423,37 @@ mod tests {
         };
         let bounds = Bounds::new(point(px(10.), px(0.)), gpui::size(px(384.), px(4.)));
         for (x, expected) in [(18., 50.), (202., 100.), (386., 150.)] {
-            assert_eq!(scale.pointer_value(point(px(x), px(2.)), bounds), expected);
+            assert_eq!(
+                scale.pointer_value(point(px(x), px(2.)), bounds, px(0.)),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn off_center_drag_preserves_the_grab_offset_on_both_axes() {
+        let value = SliderValue {
+            start: 50.,
+            end: None,
+        };
+        for vertical in [false, true] {
+            let scale = Scale {
+                min: 0.,
+                max: 100.,
+                step: 1.,
+                vertical,
+            };
+            let bounds = Bounds::new(point(px(0.), px(0.)), gpui::size(px(116.), px(116.)));
+            let at = |n| {
+                if vertical {
+                    point(px(58.), px(116. - n))
+                } else {
+                    point(px(n), px(58.))
+                }
+            };
+            let grab = scale.press(value, at(64.), bounds);
+            assert_eq!(grab.thumb_press, Some(at(64.)));
+            assert_eq!(scale.pointer_value(at(74.), bounds, grab.offset), 60.);
         }
     }
 }

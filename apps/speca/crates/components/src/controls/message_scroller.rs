@@ -38,7 +38,7 @@ impl MessageScroller {
             label: "Messages".into(),
             items: Vec::new(),
             initial: MessageScrollPosition::End,
-            follow: true,
+            follow: false,
             gap: 32.,
             padding_x: 0.,
             padding_y: 0.,

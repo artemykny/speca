@@ -151,11 +151,9 @@ impl Button {
                 theme.primary_foreground,
                 theme.primary.opacity(0.88),
             ),
-            ButtonVariant::Secondary => (
-                theme.secondary,
-                theme.foreground,
-                theme.secondary.blend(theme.foreground.opacity(0.05)),
-            ),
+            ButtonVariant::Secondary => {
+                (theme.secondary, theme.foreground, theme.secondary_hover())
+            }
             ButtonVariant::Outline | ButtonVariant::Ghost => (
                 if self.expanded == Some(true) {
                     theme.muted
@@ -257,7 +255,7 @@ impl Button {
                     }
                 })
                 .hover(|s| match self.variant {
-                    ButtonVariant::Link => s.underline(),
+                    ButtonVariant::Link if self.wrap => s.underline(),
                     ButtonVariant::Outline | ButtonVariant::Ghost => s.text_color(theme.foreground),
                     _ => s,
                 })
@@ -274,6 +272,19 @@ impl Button {
             .when(!icon_only, |s| {
                 if self.wrap {
                     s.child(div().flex_1().min_w_0().child(self.label))
+                } else if self.variant == ButtonVariant::Link && !self.disabled {
+                    // Offset the underline four pixels from the Geist baseline.
+                    s.child(
+                        div().relative().child(self.label).child(
+                            div()
+                                .absolute()
+                                .bottom_0()
+                                .left_0()
+                                .right_0()
+                                .h_px()
+                                .group_hover("button", |s| s.bg(fg)),
+                        ),
+                    )
                 } else {
                     s.child(self.label)
                 }

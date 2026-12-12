@@ -208,9 +208,9 @@ impl Chat {
             .child("Available tools")
             .children(TOOLS.iter().enumerate().map(|(i, &(name, _, _))| {
                 Checkbox::new(i, name, self.draft.tools[i])
+                    .label_gap(12.)
                     .on_click(click(cx, move |chat, _, _| chat.draft.tools[i] ^= true))
                     .render(t)
-                    .gap_1()
             }));
         let option = |id: &'static str, label: &'static str, value: bool, toggle: fn(&mut Self)| {
             row()

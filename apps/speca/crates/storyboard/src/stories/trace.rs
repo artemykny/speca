@@ -16,7 +16,7 @@ pub(super) const STORY: Story = Story::component(
     Control::Toggle("Expanded", false),
 ]);
 
-fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     let status = [
         TraceStatus::Done,
         TraceStatus::Running,
@@ -59,7 +59,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
         )
         .line(TraceLine::new("Awaiting approval").status(TraceStatus::Pending))
         .render(gallery.theme)
-        .w(px(448.))
+        .w(px(448.).min(window.viewport_size().width * 0.85))
         .max_w_full()
         .into_any_element()
 }

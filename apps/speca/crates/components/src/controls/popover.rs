@@ -110,34 +110,39 @@ struct PopupState {
     popup: FocusHandle,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     open: bool,
+    keyboard_focus: bool,
     dismissed: bool,
     focus_on_open: Cell<bool>,
-    close: Option<Task<()>>,
+    transition: Option<Task<()>>,
 }
 
 impl PopupState {
-    fn hover(&mut self, over: bool, cx: &mut Context<Self>) {
-        self.close = None;
+    fn hover(&mut self, over: bool, mode: Trigger, cx: &mut Context<Self>) {
+        self.transition = None;
         if over {
             self.dismissed = false;
-            self.open = true;
-            cx.notify();
-        } else {
-            // Leave time to cross the gap between a trigger and an interactive preview.
-            self.close = Some(cx.spawn(async |state, cx| {
-                cx.background_executor()
-                    .timer(Duration::from_millis(100))
-                    .await;
-                let _ = state.update(cx, |state, cx| {
-                    state.open = false;
-                    cx.notify();
-                });
-            }));
         }
+        if self.open == over {
+            return;
+        }
+        if mode == Trigger::Tooltip {
+            self.open = over;
+            cx.notify();
+            return;
+        }
+        // Preview cards wait before opening and stay open while crossing the gap.
+        let delay = Duration::from_millis(if over { 600 } else { 300 });
+        self.transition = Some(cx.spawn(async move |state, cx| {
+            cx.background_executor().timer(delay).await;
+            let _ = state.update(cx, |state, cx| {
+                state.open = over;
+                cx.notify();
+            });
+        }));
     }
 
     fn dismiss(&mut self, cx: &mut Context<Self>) {
-        self.close = None;
+        self.transition = None;
         self.open = false;
         self.dismissed = true;
         cx.notify();
@@ -200,19 +205,28 @@ impl Popover {
             popup: cx.focus_handle().tab_index(0).tab_stop(false),
             bounds: Rc::default(),
             open: false,
+            keyboard_focus: false,
             dismissed: false,
             focus_on_open: Cell::new(false),
-            close: None,
+            transition: None,
         });
+        let focused = state.read(cx).trigger.is_focused(window);
+        let keyboard_focus = focused && window.last_input_was_keyboard();
+        if mode == Trigger::Hover && state.read(cx).keyboard_focus != keyboard_focus {
+            state.update(cx, |state, cx| {
+                state.keyboard_focus = keyboard_focus;
+                if keyboard_focus {
+                    state.hover(true, mode, cx);
+                } else if !focused {
+                    state.dismiss(cx);
+                }
+            });
+        }
         let data = state.read(cx);
         let bounds = data.bounds.clone();
         let target = bounds.get();
         let hover = mode != Trigger::Click;
-        let open = data.open
-            || (hover
-                && !data.dismissed
-                && data.trigger.is_focused(window)
-                && window.last_input_was_keyboard());
+        let open = data.open || (mode == Trigger::Tooltip && !data.dismissed && keyboard_focus);
         if open && data.focus_on_open.take() {
             let popup = data.popup.clone();
             window.on_next_frame(move |window, cx| {
@@ -228,7 +242,7 @@ impl Popover {
         let hover_listener = {
             let state = state.clone();
             move |over: &bool, _: &mut Window, cx: &mut App| {
-                state.update(cx, |state, cx| state.hover(*over, cx));
+                state.update(cx, |state, cx| state.hover(*over, mode, cx));
             }
         };
         let trigger = self

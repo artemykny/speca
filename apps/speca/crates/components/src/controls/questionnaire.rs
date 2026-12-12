@@ -1,7 +1,8 @@
 use std::{collections::HashMap, rc::Rc};
 
 use gpui::{
-    App, Div, ElementId, FontWeight, Role, SharedString, Stateful, Window, div, prelude::*, px,
+    App, ClickEvent, Div, ElementId, FocusHandle, FontFeatures, FontWeight, KeyboardButton, Role,
+    SharedString, Stateful, Window, div, prelude::*, px,
 };
 
 use super::{Listener, interactive};
@@ -121,6 +122,12 @@ enum Action {
     Previous,
     Skip,
     Next,
+}
+
+struct ChoiceTarget {
+    index: usize,
+    focus: FocusHandle,
+    shortcut: Option<char>,
 }
 
 impl QuestionnaireState {
@@ -258,27 +265,59 @@ impl Questionnaire {
         let current = state.current;
         let item = Rc::new(self.items.into_iter().nth(current).unwrap());
         let last = current + 1 == total;
+        let narrow = window.viewport_size().width < px(640.);
+        // A step change focuses the question. A validation failure focuses the
+        // first editable answer so typing or navigating works immediately.
+        let (question_focus, answer_focus) = window.with_id(self.id.clone(), |window| {
+            let question = window.use_state(cx, |_, cx| cx.focus_handle());
+            let answer = window.use_state(cx, |_, cx| cx.focus_handle());
+            (question.read(cx).clone(), answer.read(cx).clone())
+        });
         let dispatch = {
             let item = item.clone();
             let state = state.clone();
+            let question_focus = question_focus.clone();
+            let answer_focus = answer_focus.clone();
             Rc::new(move |action, window: &mut Window, cx: &mut App| {
                 let mut next = state.clone();
                 next.apply(action, &item, last);
+                if next.invalid {
+                    window.focus(&answer_focus, cx);
+                } else if next.current != current {
+                    window.focus(&question_focus, cx);
+                }
                 if let Some(on_change) = &self.on_change {
                     on_change(&next, window, cx);
                 }
             })
         };
-        let mut root = root.when(total > 1, |s| {
-            s.child(
-                div()
-                    .text_size(px(12.))
-                    .line_height(px(16.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.muted_foreground)
-                    .child(format!("Question {} of {}", current + 1, total)),
-            )
-        });
+        let advance = dispatch.clone();
+        let root = root
+            .track_focus(&question_focus)
+            .capture_key_down(move |event, window, cx| {
+                let key = &event.keystroke;
+                let submit = (key.modifiers.platform || key.modifiers.control)
+                    && !key.modifiers.alt
+                    && !key.modifiers.shift;
+                if key.key == "enter" && (submit || event.is_held) {
+                    if !event.is_held {
+                        advance(Action::Next, window, cx);
+                    }
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            })
+            .when(total > 1, |s| {
+                s.child(
+                    div()
+                        .text_size(px(12.))
+                        .line_height(px(16.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .font_features(FontFeatures(vec![("tnum".into(), 1)].into()))
+                        .text_color(theme.muted_foreground)
+                        .child(format!("Question {} of {}", current + 1, total)),
+                )
+            });
         let mut question = div().flex().flex_col().min_w_0().gap_5().child(
             div()
                 .child(
@@ -292,33 +331,40 @@ impl Questionnaire {
                     s.child(div().text_color(theme.muted_foreground).child(text))
                 }),
         );
-        if item.choices.is_empty() {
+        let is_text = item.choices.is_empty();
+        let multiple = item.multiple;
+        let selected = item.choices.iter().position(|choice| {
+            !choice.disabled && state.values(&item.name).contains(&choice.value)
+        });
+        let mut targets = Vec::new();
+        if is_text {
             let change = dispatch.clone();
             let submit = dispatch.clone();
             let input = Input::new(item.name.clone(), state.value(&item.name).to_owned())
                 .placeholder(item.placeholder.clone())
+                .focus_handle(&answer_focus.clone().tab_stop(true))
                 .invalid(state.invalid)
                 .on_change(move |text, window, cx| {
                     change(Action::Text(text.clone().into()), window, cx)
                 })
-                .on_submit(move |_, window, cx| submit(Action::Next, window, cx));
+                .on_submit(move |value, window, cx| {
+                    if !value.trim().is_empty() {
+                        submit(Action::Next, window, cx);
+                    }
+                });
             question = question.child(window.with_id(self.id, |window| {
                 input
                     .render(theme, window, cx)
                     .aria_label(item.title.clone())
+                    .when(narrow, |s| s.min_h(px(44.)))
             }));
         } else {
-            let mut keymap = Vec::new();
             let choices = item.choices.iter().enumerate().map(|(index, choice)| {
                 let checked = state.values(&item.name).contains(&choice.value);
-                let shortcut = if !choice.disabled
-                    && let Some(key) = self.shortcuts.and_then(|keys| keys.key(keymap.len()))
-                {
-                    keymap.push((key, index));
-                    Some(key)
-                } else {
-                    None
-                };
+                let shortcut = self
+                    .shortcuts
+                    .filter(|_| !choice.disabled)
+                    .and_then(|keys| keys.key(targets.len()));
                 let offset = px(if choice.description.is_some() {
                     2.
                 } else {
@@ -429,30 +475,121 @@ impl Questionnaire {
                 });
                 if !choice.disabled {
                     let select = dispatch.clone();
+                    let tab_stop = multiple || selected.map_or(targets.is_empty(), |i| i == index);
+                    let focus = if targets.is_empty() {
+                        answer_focus.clone()
+                    } else {
+                        window.with_id(self.id.clone(), |window| {
+                            window
+                                .use_keyed_state(("choice", index), cx, |_, cx| cx.focus_handle())
+                                .read(cx)
+                                .clone()
+                        })
+                    }
+                    .tab_stop(tab_stop);
                     row = row
-                        .when(!checked, |s| s.hover(|s| s.bg(theme.muted)))
-                        .on_click(move |_, window, cx| select(Action::Select(index), window, cx));
+                        .track_focus(&focus)
+                        .hover(|s| s.bg(theme.muted))
+                        .on_click(move |event, window, cx| {
+                            let enter = matches!(
+                                event,
+                                ClickEvent::Keyboard(key) if key.button == KeyboardButton::Enter
+                            );
+                            if enter {
+                                if checked {
+                                    select(Action::Next, window, cx);
+                                }
+                            } else {
+                                select(Action::Select(index), window, cx);
+                            }
+                        });
+                    targets.push(ChoiceTarget {
+                        index,
+                        focus,
+                        shortcut,
+                    });
                 }
                 row
             });
             question = question.child(div().flex().flex_col().gap_3().children(choices));
-            if !keymap.is_empty() {
-                let select = dispatch.clone();
-                root = root.tab_index(0).on_key_down(move |event, window, cx| {
-                    let key = &event.keystroke;
-                    if key.modifiers.platform || key.modifiers.control || key.modifiers.alt {
-                        return;
-                    }
-                    if let Some((_, index)) = keymap
-                        .iter()
-                        .find(|(shortcut, _)| key.key.eq_ignore_ascii_case(&shortcut.to_string()))
-                    {
-                        select(Action::Select(*index), window, cx);
-                        cx.stop_propagation();
-                    }
-                });
-            }
         }
+        let select = dispatch.clone();
+        let answered = if is_text {
+            !state.value(&item.name).trim().is_empty()
+        } else {
+            selected.is_some()
+        };
+        let root = root.on_key_down(move |event, window, cx| {
+            let key = &event.keystroke;
+            if key.modifiers.platform
+                || key.modifiers.control
+                || key.modifiers.alt
+                || (is_text && answer_focus.is_focused(window))
+            {
+                return;
+            }
+            let active = targets
+                .iter()
+                .position(|target| target.focus.is_focused(window));
+            let count = targets.len();
+            match key.key.as_str() {
+                "left" | "right" if multiple || active.is_none() => {
+                    if !event.is_held {
+                        if key.key == "left" && current > 0 {
+                            select(Action::Previous, window, cx);
+                        } else if key.key == "right" && answered && !last {
+                            select(Action::Next, window, cx);
+                        }
+                    }
+                }
+                "up" | "down" if question_focus.is_focused(window) => {
+                    if is_text {
+                        window.focus(&answer_focus, cx);
+                    } else if count > 0 {
+                        let target = selected
+                            .and_then(|index| targets.iter().find(|t| t.index == index))
+                            .unwrap_or_else(|| {
+                                if key.key == "up" {
+                                    &targets[count - 1]
+                                } else {
+                                    &targets[0]
+                                }
+                            });
+                        window.focus(&target.focus, cx);
+                        if !multiple && selected.is_none() {
+                            select(Action::Select(target.index), window, cx);
+                        }
+                    }
+                }
+                "left" | "right" | "up" | "down" => {
+                    let Some(active) = active else { return };
+                    let delta = if matches!(key.key.as_str(), "left" | "up") {
+                        count - 1
+                    } else {
+                        1
+                    };
+                    let target = &targets[(active + delta) % count];
+                    window.focus(&target.focus, cx);
+                    if !multiple {
+                        select(Action::Select(target.index), window, cx);
+                    }
+                }
+                _ => {
+                    let Some(target) = targets.iter().find(|t| {
+                        t.shortcut
+                            .is_some_and(|k| key.key.eq_ignore_ascii_case(&k.to_string()))
+                    }) else {
+                        return;
+                    };
+                    if !event.is_held {
+                        window.focus(&target.focus, cx);
+                        select(Action::Select(target.index), window, cx);
+                    }
+                }
+            }
+            window.prevent_default();
+            cx.stop_propagation();
+        });
         let previous = dispatch.clone();
         let skip = dispatch.clone();
         root.child(question)
@@ -471,7 +608,8 @@ impl Questionnaire {
                                 .on_click(move |_, window, cx| {
                                     previous(Action::Previous, window, cx)
                                 })
-                                .render(theme),
+                                .render(theme)
+                                .when(narrow, |s| s.min_h(px(44.))),
                         )
                     })
                     .child(div().flex_1())
@@ -480,13 +618,15 @@ impl Questionnaire {
                             Button::new("skip", "Skip")
                                 .variant(ButtonVariant::Outline)
                                 .on_click(move |_, window, cx| skip(Action::Skip, window, cx))
-                                .render(theme),
+                                .render(theme)
+                                .when(narrow, |s| s.min_h(px(44.))),
                         )
                     })
                     .child(
                         Button::new("next", if last { self.submit } else { "Next".into() })
                             .on_click(move |_, window, cx| dispatch(Action::Next, window, cx))
-                            .render(theme),
+                            .render(theme)
+                            .when(narrow, |s| s.min_h(px(44.))),
                     ),
             )
     }

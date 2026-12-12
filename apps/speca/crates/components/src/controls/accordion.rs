@@ -100,7 +100,7 @@ impl Accordion {
                     .font_weight(FontWeight::MEDIUM)
                     .when(!item.disabled, |s| {
                         s.hover(|s| s.underline())
-                            .focus_visible(|s| s.underline())
+                            .focus_visible(|s| s)
                             .when_some(self.on_toggle.clone(), |s, h| {
                                 s.on_click(move |_, w, cx| h(&i, w, cx))
                             })

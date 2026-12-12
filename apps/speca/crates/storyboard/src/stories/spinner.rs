@@ -14,6 +14,7 @@ fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyEle
     let t = gallery.theme;
     div()
         .flex()
+        .flex_wrap()
         .items_center()
         .gap_6()
         .child(

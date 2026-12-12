@@ -17,7 +17,7 @@ pub(super) const STORY: Story = Story::component(
     Control::Toggle("Reviewed", false),
 ]);
 
-fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     let t = gallery.theme;
 
     let reviewed = gallery.story.enabled("Reviewed");
@@ -30,7 +30,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
         .flex()
         .flex_col()
         .gap_3()
-        .w(px(448.))
+        .w(px(448.).min(window.viewport_size().width * 0.85))
         .child(
             Item::new("Update navigation")
                 .variant(

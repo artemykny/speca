@@ -1,4 +1,4 @@
-use super::{Listener, input::field_border};
+use super::{Listener, checkbox::indicator_target, input::field_border};
 use crate::Theme;
 use gpui::{
     App, Div, ElementId, FocusHandle, FontWeight, Role, SharedString, Stateful, Window, div,
@@ -81,7 +81,6 @@ impl RadioGroup {
             .flex()
             .flex_col()
             .gap_3()
-            .when_else(self.rtl, |s| s.items_end(), |s| s.items_start())
             .when(enabled, |s| {
                 let on_select = self.on_select.clone();
                 s.on_key_down(move |event, window, cx| {
@@ -146,6 +145,13 @@ impl RadioGroup {
                 let circle = field_border(circle, theme, self.invalid, focus_visible, 8., 3.)
                     .when(checked && !focus_visible && !self.invalid, |s| {
                         s.border_color(theme.primary)
+                    })
+                    .when_some(self.on_select.clone().filter(|_| enabled), |s, handler| {
+                        let focus = focus.clone();
+                        s.child(indicator_target(move |_, window, cx| {
+                            window.focus(&focus, cx);
+                            handler(&index, window, cx);
+                        }))
                     });
                 div()
                     .id(index)

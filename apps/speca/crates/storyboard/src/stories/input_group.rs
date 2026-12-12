@@ -71,3 +71,17 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         )
         .into_any_element()
 }
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn clicking_the_search_icon_focuses_the_editor(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, "Input group");
+    let group = cx.debug_bounds("search-group").unwrap();
+    let icon = gpui::point(group.left() + px(17.), group.center().y);
+    cx.simulate_click(icon, gpui::Modifiers::none());
+    cx.simulate_input("Draft");
+    cx.simulate_keystrokes("enter");
+    gallery.read_with(cx, |g, _| {
+        assert_eq!(g.story.actions.front().unwrap(), "Searching for “Draft”.");
+    });
+}

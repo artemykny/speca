@@ -6,7 +6,7 @@ use components::{
     Icon, Questionnaire, QuestionnaireChoice, QuestionnaireItem, QuestionnaireShortcuts,
     QuestionnaireState,
 };
-use gpui::{AnyElement, Context, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Role, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
     "Questionnaire",
@@ -23,6 +23,8 @@ pub(super) const STORY: Story = Story::component(
 
 fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     let state = gallery.story.state::<QuestionnaireState>(cx);
+    let saved = gallery.story.state::<String>(cx);
+    let result = saved.read(cx).clone();
     let answers = state.read(cx);
     let mut questionnaire = Questionnaire::new("survey", answers);
     if gallery.story.case == 0 {
@@ -48,20 +50,6 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                 .choice(QuestionnaireChoice::new("contrast", "Color contrast").disabled(true)),
         );
     }
-    let result = if !answers.submitted() {
-        None
-    } else if gallery.story.case == 0 {
-        Some(format!(
-            "Saved {} as {}.",
-            answers.value("name"),
-            answers.value("status")
-        ))
-    } else {
-        Some(format!(
-            "Selected {} checks.",
-            answers.values("checks").len()
-        ))
-    };
     questionnaire = match gallery.story.value("Shortcuts") {
         1 => questionnaire.shortcuts(QuestionnaireShortcuts::Letters),
         2 => questionnaire.shortcuts(QuestionnaireShortcuts::Numbers),
@@ -72,6 +60,13 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .on_change(
             cx.listener(move |gallery, next: &QuestionnaireState, _, cx| {
                 if next.submitted() {
+                    saved.update(cx, |result, _| {
+                        *result = if gallery.story.case == 0 {
+                            format!("Saved {} as {}.", next.value("name"), next.value("status"))
+                        } else {
+                            format!("Selected {} checks.", next.values("checks").len())
+                        };
+                    });
                     gallery.story.log("Saved answers");
                 } else if next.invalid() {
                     gallery.story.log("Required answer missing");
@@ -87,7 +82,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .render(gallery.theme, window, cx);
     div()
         .id("questions")
-        .w(px(460.))
+        .w(px(448.).min(window.viewport_size().width * 0.85) + px(12.))
         .max_w_full()
         .max_h_full()
         .overflow_y_scroll()
@@ -95,11 +90,14 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .child(form)
         .child(
             div()
+                .id("result")
+                .role(Role::Status)
+                .aria_label(result.clone())
                 .mt_4()
                 .text_size(px(14.))
                 .line_height(px(20.))
                 .text_color(gallery.theme.muted_foreground)
-                .children(result),
+                .when(!result.is_empty(), |s| s.child(result)),
         )
         .into_any_element()
 }
@@ -108,7 +106,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
 mod tests {
     use super::*;
     use crate::catalog::StoryState;
-    use gpui::{KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
+    use gpui::{KeyDownEvent, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
 
     fn activate(cx: &mut VisualTestContext, key: &str) {
         let keystroke =
@@ -128,23 +126,82 @@ mod tests {
         let answers = gallery.update(cx, |gallery, cx| {
             gallery.story.state::<QuestionnaireState>(cx)
         });
-        cx.simulate_keystrokes("shift-tab");
+        cx.simulate_keystrokes("shift-tab down");
+        answers.read_with(cx, |state, _| assert!(state.value("status").is_empty()));
         activate(cx, "enter");
         answers.read_with(cx, |state, _| assert!(state.invalid()));
-        cx.simulate_keystrokes("shift-tab");
-        activate(cx, "space");
+        cx.simulate_keystrokes("down");
+        answers.read_with(cx, |state, _| {
+            assert!(!state.invalid());
+            assert_eq!(state.value("status"), "review");
+        });
+        cx.simulate_keystrokes("right");
+        answers.read_with(cx, |state, _| assert_eq!(state.value("status"), "draft"));
+        cx.simulate_keystrokes("up");
         cx.simulate_keystrokes("tab");
         activate(cx, "enter");
         answers.read_with(cx, |state, _| {
             assert_eq!(state.value("status"), "review");
             assert_eq!(state.current(), 1);
         });
-        cx.simulate_keystrokes("shift-tab shift-tab");
+        cx.simulate_keystrokes("down");
+        activate(cx, "enter");
+        answers.read_with(cx, |state, _| assert!(!state.invalid()));
+        cx.simulate_keystrokes("tab tab");
+        activate(cx, "enter");
+        answers.read_with(cx, |state, _| assert!(state.invalid()));
         cx.simulate_input("Navigation");
         cx.simulate_keystrokes("enter");
         answers.read_with(cx, |state, _| {
             assert_eq!(state.value("name"), "Navigation");
             assert!(state.submitted());
         });
+        cx.simulate_keystrokes("tab");
+        activate(cx, "enter");
+        cx.simulate_keystrokes("down");
+        answers.read_with(cx, |state, _| {
+            assert_eq!(state.current(), 0);
+            assert_eq!(state.value("status"), "review");
+        });
+        gallery.update(cx, |gallery, cx| {
+            assert_eq!(
+                gallery.story.state::<String>(cx).read(cx),
+                "Saved Navigation as review."
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn multiple_choice_navigation_skips_disabled_answers(cx: &mut TestAppContext) {
+        let (gallery, cx) = cx.add_window_view(|window, cx| {
+            let mut gallery = Gallery::new(window, cx);
+            gallery.story = StoryState::new(&STORY, 1);
+            gallery.story.set("Shortcuts", 2);
+            gallery.expanded = true;
+            gallery
+        });
+        let answers = gallery.update(cx, |gallery, cx| {
+            gallery.story.state::<QuestionnaireState>(cx)
+        });
+        cx.simulate_keystrokes("shift-tab 1");
+        let keystroke =
+            cx.update(|_, cx| Keystroke::parse_with_os("1", cx.platform_info().os).unwrap());
+        cx.simulate_event(KeyDownEvent {
+            keystroke,
+            is_held: true,
+            prefer_character_input: false,
+        });
+        cx.simulate_keystrokes("up");
+        activate(cx, "space");
+        answers.read_with(cx, |state, _| {
+            assert_eq!(state.values("checks"), &["focus", "mobile"]);
+        });
+        cx.simulate_keystrokes("3 down");
+        activate(cx, "space");
+        answers.read_with(cx, |state, _| {
+            assert_eq!(state.values("checks"), &["mobile"])
+        });
+        cx.simulate_keystrokes("ctrl-enter");
+        answers.read_with(cx, |state, _| assert!(state.submitted()));
     }
 }

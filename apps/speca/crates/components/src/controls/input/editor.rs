@@ -26,6 +26,11 @@ impl Buffer {
         self.cursor = range.end;
     }
 
+    fn select_digit(&mut self, index: usize, limit: usize) {
+        let start = index.min(self.text.len()).min(limit.saturating_sub(1));
+        self.set_selection(start..(start + 1).min(self.text.len()));
+    }
+
     // GPUI's platform text input protocol counts UTF-16 code units. TextLayout uses bytes.
     fn byte(&self, utf16: usize) -> usize {
         let mut units = 0;
@@ -82,7 +87,18 @@ impl Buffer {
         }
         let inserted = range.start..range.start + replacement.len();
         self.text.replace_range(range, &replacement);
-        self.set_selection(inserted.end..inserted.end);
+        if let Mode::Digits(limit) = mode {
+            // A filled slot is always selected for replacement. Only an empty
+            // trailing slot has a collapsed caret.
+            let index = if inserted.is_empty() && inserted.end < self.text.len() {
+                inserted.end.saturating_sub(1)
+            } else {
+                inserted.end
+            };
+            self.select_digit(index, limit);
+        } else {
+            self.set_selection(inserted.end..inserted.end);
+        }
         inserted
     }
 }
@@ -97,6 +113,7 @@ pub(crate) enum Mode {
 pub(crate) struct Editor {
     buffer: Buffer,
     pub focus: FocusHandle,
+    focused: bool,
     pub mode: Mode,
     pub layout: Option<TextLayout>,
     pub selecting: bool,
@@ -110,6 +127,7 @@ impl Editor {
     pub fn new(focus: FocusHandle, mode: Mode) -> Self {
         Self {
             focus,
+            focused: false,
             mode,
             scroll: ScrollHandle::new(),
             buffer: Buffer::default(),
@@ -121,7 +139,7 @@ impl Editor {
         }
     }
 
-    pub fn sync(&mut self, value: &str) {
+    pub fn sync(&mut self, value: &str, disabled: bool, window: &Window) {
         if self.buffer.text != value {
             self.buffer = Buffer {
                 text: value.to_owned(),
@@ -129,9 +147,18 @@ impl Editor {
                 anchor: value.len(),
                 marked: None,
             };
+            if let Mode::Digits(limit) = self.mode {
+                self.buffer.select_digit(value.len(), limit);
+            }
             self.layout = None;
             self.reveal_caret = true;
         }
+        let focused = !disabled && self.focus.is_focused(window);
+        if focused && !self.focused && self.mode == Mode::Single && window.last_input_was_keyboard()
+        {
+            self.buffer.set_selection(0..value.len());
+        }
+        self.focused = focused;
     }
 
     pub fn selection(&self) -> Range<usize> {
@@ -179,10 +206,10 @@ impl Editor {
     }
 
     pub fn select_slot(&mut self, index: usize, window: &Window, cx: &mut Context<Self>) {
-        let len = self.buffer.text.len();
-        self.buffer
-            .set_selection(index.min(len)..(index + 1).min(len));
-        self.selection_changed(window, cx);
+        if let Mode::Digits(limit) = self.mode {
+            self.buffer.select_digit(index, limit);
+            self.selection_changed(window, cx);
+        }
     }
 
     fn move_to(&mut self, index: usize, extend: bool) {
@@ -232,6 +259,18 @@ impl Editor {
                 if let Some(value) = cx.read_from_clipboard().and_then(|item| item.text()) {
                     self.replace_text_in_range(None, &value, window, cx);
                 }
+            }
+            "left" | "right" | "home" | "end" if !shift && matches!(self.mode, Mode::Digits(_)) => {
+                let index = match key.key.as_str() {
+                    "left" if !command => selection.start.saturating_sub(1),
+                    "right" if !command => selection.end,
+                    "left" | "home" => 0,
+                    _ => text.len(),
+                };
+                self.select_slot(index, window, cx);
+                cx.stop_propagation();
+                window.prevent_default();
+                return;
             }
             "left" | "right" => {
                 let forward = key.key == "right";
@@ -420,5 +459,25 @@ mod tests {
         assert_eq!(buffer.text, "123456");
         buffer.replace(None, "999", Mode::Digits(6));
         assert_eq!(buffer.text, "129956");
+    }
+
+    #[test]
+    fn otp_replaces_filled_slots_and_advances_until_the_last_digit() {
+        let mut buffer = Buffer::default();
+        let digits = Mode::Digits(6);
+        buffer.replace(None, "123", digits);
+        assert_eq!(buffer.selection(), 3..3);
+        buffer.select_digit(2, 6);
+        buffer.replace(None, "8", digits);
+        assert_eq!(buffer.text, "128");
+        buffer.replace(None, "456", digits);
+        assert_eq!(buffer.selection(), 5..6);
+        buffer.select_digit(3, 6);
+        buffer.replace(None, "9", digits);
+        assert_eq!(buffer.text, "128956");
+        assert_eq!(buffer.selection(), 4..5);
+        buffer.replace(None, "", digits);
+        assert_eq!(buffer.text, "12896");
+        assert_eq!(buffer.selection(), 3..4);
     }
 }

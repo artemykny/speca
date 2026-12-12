@@ -41,6 +41,7 @@ mod navigation_menu;
 mod pagination;
 mod popover;
 mod progress;
+mod prompt;
 mod questionnaire;
 mod radio_group;
 mod resizable;
@@ -105,6 +106,7 @@ pub use navigation_menu::NavigationMenu;
 pub use pagination::Pagination;
 pub use popover::{OverlayAlign, OverlaySide, Placement, Popover};
 pub use progress::Progress;
+pub use prompt::{Prompt, PromptAction, PromptMode};
 pub use questionnaire::{
     Questionnaire, QuestionnaireChoice, QuestionnaireItem, QuestionnaireShortcuts,
     QuestionnaireState,

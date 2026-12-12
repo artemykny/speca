@@ -1,4 +1,7 @@
-use crate::{Gallery, catalog::Story};
+use crate::{
+    Gallery,
+    catalog::{Control, Story},
+};
 use components::{Button, ButtonVariant, Icon, MessageScroller};
 use gpui::{AnyElement, Context, ScrollHandle, Window, div, prelude::*, px};
 
@@ -7,7 +10,8 @@ pub(super) const STORY: Story = Story::component(
     Icon::ArrowDown,
     "Follow new messages or jump to either end of the conversation.",
     render,
-);
+)
+.controls(&[Control::Toggle("Follow new messages", false)]);
 
 fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     let t = gallery.theme;
@@ -16,6 +20,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
     let scroll = gallery.story.state::<ScrollHandle>(cx);
     let messages = MessageScroller::new("messages", scroll.read(cx))
         .label("Review messages")
+        .follow(gallery.story.enabled("Follow new messages"))
         .gap(16.)
         .padding(16.)
         .children((1..=count).map(|i| {
@@ -33,7 +38,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .border_color(t.border)
         .rounded_lg();
     div()
-        .w(px(448.))
+        .w(px(448.).min(window.viewport_size().width * 0.85))
         .max_w_full()
         .h(px(372.))
         .max_h_full()
@@ -62,7 +67,7 @@ mod tests {
     use gpui::{TestAppContext, size};
 
     #[gpui::test]
-    fn follows_appends_until_the_reader_scrolls_away(cx: &mut TestAppContext) {
+    fn appends_keep_the_scroll_position_unless_following_at_the_end(cx: &mut TestAppContext) {
         let (gallery, cx) = cx.add_window_view(|window, cx| {
             let mut gallery = Gallery::new(window, cx);
             gallery.story = StoryState::new(&STORY, 0);
@@ -81,10 +86,22 @@ mod tests {
         });
         cx.run_until_parked();
         assert!(handle.max_offset().y > initial);
+        assert_eq!(handle.offset().y, -initial);
+        handle.scroll_to_bottom();
+        gallery.update(cx, |gallery, cx| {
+            gallery.story.set("Follow new messages", 1);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        gallery.update(cx, |gallery, cx| {
+            gallery.story.set("Added", 2);
+            cx.notify();
+        });
+        cx.run_until_parked();
         assert_eq!(handle.offset().y, -handle.max_offset().y);
         handle.set_offset(Default::default());
         gallery.update(cx, |gallery, cx| {
-            gallery.story.set("Added", 2);
+            gallery.story.set("Added", 3);
             cx.notify();
         });
         cx.run_until_parked();

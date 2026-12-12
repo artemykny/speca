@@ -10,14 +10,14 @@ pub(super) const STORY: Story = Story::component(
 )
 .passive();
 
-fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyElement {
+fn render(gallery: &Gallery, window: &mut Window, _: &mut Context<Gallery>) -> AnyElement {
     let t = gallery.theme;
     div()
         .id("placeholder")
         .role(Role::Status)
         .aria_label("Loading change")
         .flex()
-        .w(px(384.))
+        .w(px(384.).min(window.viewport_size().width * 0.85))
         .max_w_full()
         .items_center()
         .gap_4()

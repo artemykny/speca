@@ -23,8 +23,8 @@ pub enum ToggleSize {
 pub struct Toggle {
     id: ElementId,
     label: SharedString,
-    pressed: bool,
-    disabled: bool,
+    pub(super) pressed: bool,
+    pub(super) disabled: bool,
     icon: Option<Icon>,
     size: ToggleSize,
     variant: ToggleVariant,

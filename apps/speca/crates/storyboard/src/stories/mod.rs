@@ -42,6 +42,7 @@ mod navigation_menu;
 mod pagination;
 mod popover;
 mod progress;
+mod prompt;
 mod questionnaire;
 mod radio_group;
 mod resizable;
@@ -154,6 +155,7 @@ pub static STORIES: &[Story] = &[
     marker::STORY.group("AI components"),
     message::STORY.group("AI components"),
     message_scroller::STORY.group("AI components"),
+    prompt::STORY.group("AI components"),
     questionnaire::STORY.group("AI components"),
     trace::STORY.group("AI components"),
     agentic_chat::STORY,

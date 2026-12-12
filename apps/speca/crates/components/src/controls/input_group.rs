@@ -130,6 +130,7 @@ impl<const MULTILINE: bool> InputGroup<MULTILINE> {
                 s.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     if !window.default_prevented() {
                         window.focus(&focus, cx);
+                        window.prevent_default();
                     }
                 })
             })

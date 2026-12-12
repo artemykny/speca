@@ -1,4 +1,8 @@
-use std::{collections::VecDeque, rc::Rc, time::Duration};
+use std::{
+    collections::VecDeque,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use gpui::{
     Anchor, App, ClickEvent, Context, Entity, FontWeight, MouseButton, MouseUpEvent, Role,
@@ -23,6 +27,7 @@ pub struct Toast {
     description: Option<SharedString>,
     kind: ToastKind,
     timeout: Option<Duration>,
+    timer: Option<(Instant, gpui::Task<()>)>,
     action: Option<(SharedString, Rc<Listener<ClickEvent>>)>,
 }
 
@@ -33,6 +38,7 @@ impl Toast {
             description: None,
             kind: ToastKind::Neutral,
             timeout: Some(Duration::from_secs(5)),
+            timer: None,
             action: None,
         }
     }
@@ -77,27 +83,47 @@ impl Toast {
         };
         Some(icon.render(16., color).into_any_element())
     }
+
+    fn set_paused(&mut self, id: usize, paused: bool, cx: &mut Context<ToastManager>) {
+        let Some(remaining) = self.timeout.as_mut() else {
+            return;
+        };
+        if self.kind == ToastKind::Loading || remaining.is_zero() {
+            return;
+        }
+        let now = cx.background_executor().now();
+        if paused {
+            if let Some((started, _)) = self.timer.take() {
+                *remaining = remaining
+                    .saturating_sub(now - started)
+                    .max(Duration::from_millis(1));
+            }
+        } else if self.timer.is_none() {
+            let delay = *remaining;
+            let task = cx.spawn(async move |entity, cx| {
+                cx.background_executor().timer(delay).await;
+                let _ = entity.update(cx, |manager, cx| manager.dismiss(id, cx));
+            });
+            self.timer = Some((now, task));
+        }
+    }
 }
 
 #[derive(Default)]
 pub struct ToastManager {
     pending: VecDeque<(usize, Toast)>,
     next_id: usize,
-    expanded: bool,
+    hover: bool,
+    focused: bool,
+    focus: Option<gpui::FocusHandle>,
     drag_start: Option<(usize, gpui::Point<gpui::Pixels>)>,
 }
 
 impl ToastManager {
-    pub fn add(&mut self, toast: Toast, cx: &mut Context<Self>) -> usize {
+    pub fn add(&mut self, mut toast: Toast, cx: &mut Context<Self>) -> usize {
         let id = self.next_id;
         self.next_id += 1;
-        if let Some(timeout) = toast.timeout {
-            cx.spawn(async move |entity, cx| {
-                cx.background_executor().timer(timeout).await;
-                let _ = entity.update(cx, |manager, cx| manager.dismiss(id, cx));
-            })
-            .detach();
-        }
+        toast.set_paused(id, self.hover || self.focused, cx);
         self.pending.push_back((id, toast));
         cx.notify();
         id
@@ -106,7 +132,15 @@ impl ToastManager {
     pub fn dismiss(&mut self, id: usize, cx: &mut Context<Self>) {
         self.pending.retain(|(key, _)| *key != id);
         if self.pending.is_empty() {
-            self.expanded = false;
+            self.hover = false;
+            self.focused = false;
+        }
+        cx.notify();
+    }
+
+    fn update_timers(&mut self, cx: &mut Context<Self>) {
+        for (id, toast) in &mut self.pending {
+            toast.set_paused(*id, self.hover || self.focused, cx);
         }
         cx.notify();
     }
@@ -117,7 +151,22 @@ pub struct Toaster(Entity<ToastManager>);
 
 impl Toaster {
     pub fn new(id: impl Into<gpui::ElementId>, window: &mut Window, cx: &mut App) -> Self {
-        Self(window.use_keyed_state(id, cx, |_, _| ToastManager::default()))
+        let manager = window.use_keyed_state(id, cx, |_, cx| ToastManager {
+            focus: Some(cx.focus_handle().tab_stop(false)),
+            ..Default::default()
+        });
+        let data = manager.read(cx);
+        let focused = data
+            .focus
+            .as_ref()
+            .is_some_and(|handle| handle.contains_focused(window, cx));
+        if focused != data.focused {
+            manager.update(cx, |state, cx| {
+                state.focused = focused;
+                state.update_timers(cx);
+            });
+        }
+        Self(manager)
     }
 
     pub fn add(&self, toast: Toast, cx: &mut App) -> usize {
@@ -132,10 +181,11 @@ impl Toaster {
         let size = window.viewport_size();
         let data = self.0.read(cx);
         let width = px(384.).min(size.width - px(32.));
-        let expanded = data.expanded;
+        let expanded = data.hover || data.focused;
         let hover = self.clone();
         let stack = div()
             .id(("toaster", self.0.entity_id()))
+            .when_some(data.focus.as_ref(), |s, focus| s.track_focus(focus))
             .occlude()
             .flex()
             .flex_col()
@@ -144,8 +194,8 @@ impl Toaster {
             .max_h(size.height - px(32.))
             .on_hover(move |over, _, cx| {
                 hover.0.update(cx, |manager, cx| {
-                    manager.expanded = *over;
-                    cx.notify();
+                    manager.hover = *over;
+                    manager.update_timers(cx);
                 })
             })
             .children(data.pending.iter().rev().take(3).enumerate().rev().map(
@@ -191,6 +241,7 @@ impl Toaster {
                         let inset = width * (0.05 * index as f32);
                         return card
                             .absolute()
+                            .rounded(px(Theme::RADIUS_2XL * (1. - index as f32 * 0.1)))
                             .left(inset)
                             .w(width - inset * 2.)
                             .top(px(-12. * index as f32))

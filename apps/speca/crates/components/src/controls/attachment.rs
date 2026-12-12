@@ -37,6 +37,18 @@ pub struct Attachment {
     remove: Option<Box<Listener<ClickEvent>>>,
 }
 
+#[derive(IntoElement)]
+struct AttachmentCard(Attachment, Theme);
+
+impl RenderOnce for AttachmentCard {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let focus = window.use_state(cx, |_, cx| cx.focus_handle());
+        let focus = focus.read(cx);
+        let within = !focus.is_focused(window) && focus.contains_focused(window, cx);
+        self.0.card(self.1, within).track_focus(focus)
+    }
+}
+
 impl Attachment {
     pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
         Self {
@@ -123,6 +135,15 @@ impl Attachment {
     }
 
     pub fn render(self, theme: Theme) -> Stateful<Div> {
+        div()
+            .id(self.id.clone())
+            .flex()
+            .flex_none()
+            .max_w_full()
+            .child(AttachmentCard(self, theme))
+    }
+
+    fn card(self, theme: Theme, focused: bool) -> Div {
         let compact = self.size == AttachmentSize::ExtraSmall;
         let error = self.state == AttachmentState::Error;
         let busy = matches!(
@@ -147,86 +168,81 @@ impl Attachment {
         } else {
             Theme::RADIUS_2XL
         });
-        let body = div()
-            .flex()
-            .min_w_0()
-            .gap(px(gap))
-            .when_else(
-                self.vertical,
-                |s| s.flex_col().w_full(),
-                |s| s.items_center(),
-            )
-            .when(has_media, |s| {
-                s.child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(if compact {
-                            Theme::RADIUS_MD
-                        } else {
-                            Theme::RADIUS_LG
-                        }))
-                        .overflow_hidden()
-                        .size(px(if self.vertical {
-                            118. - 2. * padding
-                        } else {
-                            media_size
-                        }))
-                        .bg(if error {
-                            theme.destructive.opacity(0.1)
-                        } else {
-                            theme.muted
-                        })
-                        .when((busy || error) && self.media.is_some(), |s| s.opacity(0.6))
-                        .child(self.media.unwrap_or_else(|| {
-                            self.icon
-                                .unwrap_or(Icon::File)
-                                .render(
-                                    icon_size,
-                                    if error {
-                                        theme.destructive
-                                    } else {
-                                        theme.foreground
-                                    },
-                                )
-                                .into_any_element()
-                        })),
+        let body =
+            div()
+                .flex()
+                .min_w_0()
+                .gap(px(gap))
+                .when_else(
+                    self.vertical,
+                    |s| s.flex_col().w_full(),
+                    |s| s.items_center(),
                 )
-            })
-            .child(
-                div()
-                    .min_w_0()
-                    .max_w_full()
-                    .when_some(self.title_limit, |s, width| s.max_w(px(width)))
-                    .when(self.vertical, |s| s.px_1())
-                    .child(activity_title(
+                .when(has_media, |s| {
+                    s.child(
                         div()
-                            .truncate()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(self.title.clone()),
-                        busy,
-                    ))
-                    .when_some(self.description, |s, text| {
-                        s.child(
-                            div()
-                                .mt(px(2.))
-                                .truncate()
-                                .text_size(px(12.))
-                                .line_height(px(16.))
-                                .text_color(if error {
-                                    theme.destructive.opacity(0.8)
-                                } else {
-                                    theme.muted_foreground
-                                })
-                                .child(text),
-                        )
-                    }),
-            );
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(if compact {
+                                Theme::RADIUS_MD
+                            } else {
+                                Theme::RADIUS_LG
+                            }))
+                            .overflow_hidden()
+                            .size(px(if self.vertical {
+                                118. - 2. * padding
+                            } else {
+                                media_size
+                            }))
+                            .bg(if error {
+                                theme.destructive.opacity(0.1)
+                            } else {
+                                theme.muted
+                            })
+                            .child(self.media.unwrap_or_else(|| {
+                                self.icon
+                                    .unwrap_or(Icon::File)
+                                    .render(
+                                        icon_size,
+                                        if error {
+                                            theme.destructive
+                                        } else {
+                                            theme.foreground
+                                        },
+                                    )
+                                    .into_any_element()
+                            })),
+                    )
+                })
+                .child(
+                    div()
+                        .min_w_0()
+                        .max_w_full()
+                        .when_some(self.title_limit, |s, width| s.max_w(px(width)))
+                        .when(self.vertical, |s| s.px_1())
+                        .child(div().truncate().font_weight(FontWeight::MEDIUM).child(
+                            activity_title(self.title.clone(), busy, theme, theme.foreground),
+                        ))
+                        .when_some(self.description, |s, text| {
+                            s.child(
+                                div()
+                                    .mt(px(2.))
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .line_height(px(16.))
+                                    .text_color(if error {
+                                        theme.destructive.opacity(0.8)
+                                    } else {
+                                        theme.muted_foreground
+                                    })
+                                    .child(text),
+                            )
+                        }),
+                );
         let small = self.size != AttachmentSize::Default;
         div()
-            .id(self.id)
             .relative()
             .flex()
             .flex_none()
@@ -252,16 +268,22 @@ impl Attachment {
             .line_height(px(if small { 15. } else { 17.5 }))
             .text_color(theme.foreground)
             .child(body)
+            .when(focused, |s| {
+                s.child(
+                    div()
+                        .absolute()
+                        .inset(px(-2.))
+                        .rounded(radius + px(1.))
+                        .border_1()
+                        .border_color(theme.ring.opacity(0.3)),
+                )
+            })
             .when_some(self.open, |s, listener| {
                 s.hover(|s| s.bg(theme.muted.opacity(0.5))).child(
                     interactive("open".into(), Role::Button, theme, false)
                         .absolute()
-                        .inset(px(-2.))
-                        .border_1()
-                        .border_color(gpui::transparent_black())
-                        .rounded(radius + px(1.))
+                        .inset_0()
                         .aria_label(self.title.clone())
-                        .focus(|s| s.border_color(theme.ring.opacity(0.3)))
                         .focus_visible(|s| s)
                         .on_click(listener),
                 )

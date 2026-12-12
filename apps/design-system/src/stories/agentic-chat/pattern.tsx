@@ -20,12 +20,10 @@ import {
   FileTextIcon,
   GearIcon,
   GitDiffIcon,
-  PaperclipIcon,
   PencilSimpleIcon,
   PlusIcon,
   RobotIcon,
   SidebarIcon,
-  SquareIcon,
   ThumbsDownIcon,
   ThumbsUpIcon,
   XIcon,
@@ -48,14 +46,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  Attachment as AttachmentCard,
-  AttachmentAction,
-  AttachmentActions,
-  AttachmentContent,
-  AttachmentDescription,
-  AttachmentGroup,
-  AttachmentMedia,
-  AttachmentTitle,
   Avatar,
   AvatarFallback,
   Badge,
@@ -90,10 +80,6 @@ import {
   HoverCardContent,
   HoverCardTrigger,
   Input,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupTextarea,
   Kbd,
   Label,
   Marker,
@@ -117,6 +103,7 @@ import {
   Progress,
   ProgressLabel,
   ProgressValue,
+  Prompt,
   Questionnaire,
   QuestionnaireActions,
   QuestionnaireChoice,
@@ -126,11 +113,6 @@ import {
   QuestionnaireSubmit,
   QuestionnaireTitle,
   ScrollArea,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Sheet,
   SheetContent,
   SheetDescription,
@@ -150,8 +132,6 @@ import {
   TabsList,
   TabsTrigger,
   Toaster,
-  ToggleGroup,
-  ToggleGroupItem,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -168,6 +148,7 @@ import {
   useHighlightedCode,
   cn,
 } from "../../index"
+import { FileChips, usePromptFiles } from "../prompt-files"
 import {
   chatReducer,
   initialChat,
@@ -203,10 +184,6 @@ const suggestions = [
   "Summarize the proposed change",
   "Check the mobile layout",
 ]
-const models = ["Balanced", "Fast", "Thorough"].map((value) => ({
-  value,
-  label: value,
-}))
 const toolsOutput: Record<ToolName, { input: string; output: string }> = {
   "Search workspace": {
     input: '{ "query": "active branch navigation" }',
@@ -263,50 +240,6 @@ function IconButton({
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
-  )
-}
-
-function FileChips({
-  files,
-  onRemove,
-  onOpen,
-}: {
-  files: Attachment[]
-  onRemove?: (id: string) => void
-  onOpen: (file: Attachment) => void
-}) {
-  return (
-    <AttachmentGroup className="flex-wrap overflow-visible">
-      {files.map((file) => (
-        <AttachmentCard key={file.id} size="sm">
-          <AttachmentMedia>
-            <FileTextIcon aria-hidden="true" />
-          </AttachmentMedia>
-          <AttachmentContent>
-            <button
-              type="button"
-              onClick={() => onOpen(file)}
-              className="max-w-40 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <AttachmentTitle>{file.name}</AttachmentTitle>
-              <AttachmentDescription>
-                {Math.max(1, Math.round(file.size / 1024))} KB
-              </AttachmentDescription>
-            </button>
-          </AttachmentContent>
-          {onRemove && (
-            <AttachmentActions>
-              <AttachmentAction
-                aria-label={`Remove ${file.name}`}
-                onClick={() => onRemove(file.id)}
-              >
-                <XIcon />
-              </AttachmentAction>
-            </AttachmentActions>
-          )}
-        </AttachmentCard>
-      ))}
-    </AttachmentGroup>
   )
 }
 
@@ -965,7 +898,7 @@ function ChatWorkspace({
   const [historyQuery, setHistoryQuery] = useState("")
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [draft, setDraft] = useState("")
-  const [files, setFiles] = useState<Attachment[]>([])
+  const { files, setFiles, attach, remove } = usePromptFiles()
   const [model, setModel] = useState("Balanced")
   const [mode, setMode] = useState<"agent" | "ask">("agent")
   const [enabledTools, setEnabledTools] = useState<ToolName[]>([...toolNames])
@@ -977,7 +910,6 @@ function ChatWorkspace({
   const [editId, setEditId] = useState<number | undefined>()
   const [restoreId, setRestoreId] = useState<number | null>(null)
   const [sessionKey, setSessionKey] = useState(0)
-  const fileInput = useRef<HTMLInputElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const last = state.runs.at(-1)
   const busy = !!last && isBusy(last.phase)
@@ -1366,140 +1298,24 @@ function ChatWorkspace({
           {!!files.length && (
             <FileChips
               files={files}
-              onRemove={(fileId) =>
-                setFiles(files.filter((file) => file.id !== fileId))
-              }
+              onRemove={remove}
               onOpen={(file) => setInspect({ kind: "attachment", file })}
             />
           )}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              send()
-            }}
-          >
-            <Label htmlFor={`${id}-composer`} className="sr-only">
-              Message the agent
-            </Label>
-            <InputGroup className="rounded-3xl border-transparent bg-muted">
-              <InputGroupTextarea
-                ref={composer}
-                id={`${id}-composer`}
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                placeholder={
-                  busy
-                    ? "Add a follow-up to the queue…"
-                    : "Ask about this workspace…"
-                }
-                className="max-h-36 min-h-20 resize-none px-4 py-3"
-                onKeyDown={(event) => {
-                  if (
-                    event.key === "Enter" &&
-                    !event.shiftKey &&
-                    !event.nativeEvent.isComposing
-                  ) {
-                    event.preventDefault()
-                    send()
-                  }
-                }}
-              />
-              <InputGroupAddon
-                align="block-end"
-                className="flex-wrap justify-between gap-2 px-3 pb-3"
-              >
-                <div className="flex flex-wrap items-center gap-1">
-                  <IconButton
-                    label="Attach files"
-                    onClick={() => fileInput.current?.click()}
-                  >
-                    <PaperclipIcon />
-                  </IconButton>
-                  <Select
-                    items={models}
-                    value={model}
-                    onValueChange={(value) => {
-                      if (value) setModel(value)
-                    }}
-                  >
-                    <SelectTrigger
-                      aria-label="Demo model"
-                      size="sm"
-                      className="border-0 bg-transparent text-xs"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {models.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <ToggleGroup
-                    value={[mode]}
-                    onValueChange={(value) => {
-                      if (value[0] === "agent" || value[0] === "ask")
-                        setMode(value[0])
-                    }}
-                    size="sm"
-                    spacing={0}
-                    aria-label="Conversation mode"
-                  >
-                    <ToggleGroupItem value="agent">Agent</ToggleGroupItem>
-                    <ToggleGroupItem value="ask">Ask</ToggleGroupItem>
-                  </ToggleGroup>
-                </div>
-                <div className="flex items-center gap-2">
-                  {running && (
-                    <InputGroupButton
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => dispatch({ type: "stop" })}
-                    >
-                      <SquareIcon />
-                      Stop
-                    </InputGroupButton>
-                  )}
-                  <InputGroupButton
-                    type="submit"
-                    size="icon-sm"
-                    variant="default"
-                    aria-label={
-                      busy
-                        ? "Queue message"
-                        : editId !== undefined
-                          ? "Send edited message"
-                          : "Send message"
-                    }
-                    disabled={!draft.trim()}
-                  >
-                    <ArrowUpIcon />
-                  </InputGroupButton>
-                </div>
-              </InputGroupAddon>
-            </InputGroup>
-          </form>
-          <input
-            ref={fileInput}
-            type="file"
-            multiple
-            className="sr-only"
-            tabIndex={-1}
-            aria-label="Attach local files"
-            onChange={(event) => {
-              const selected = Array.from(event.target.files ?? []).map(
-                (file, index) => ({
-                  id: `${Date.now()}-${index}-${file.name}`,
-                  name: file.name,
-                  size: file.size,
-                })
-              )
-              setFiles((previous) => [...previous, ...selected])
-              event.target.value = ""
-            }}
+          <Prompt
+            ref={composer}
+            value={draft}
+            onValueChange={setDraft}
+            model={model}
+            onModelChange={setModel}
+            mode={mode}
+            onModeChange={setMode}
+            busy={busy}
+            running={running}
+            sendLabel={!busy && editId !== undefined ? "Send edited message" : undefined}
+            onAttach={attach}
+            onSend={send}
+            onStop={() => dispatch({ type: "stop" })}
           />
           <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
             <span>Demo only · No connected model or workspace</span>

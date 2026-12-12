@@ -3,16 +3,17 @@ mod panels;
 mod run;
 
 use components::{
-    Attachment, AttachmentSize, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Empty,
-    Icon, InputGroup, Kbd, Marker, MarkerVariant, MessageScrollPosition, MessageScroller, Select,
-    Textarea, Theme, Toast, ToastKind, Toaster, Toggle, ToggleGroup, ToggleSize, Tooltip,
+    Attachment, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Empty, Icon, Kbd, Marker,
+    MarkerVariant, MessageScrollPosition, MessageScroller, Prompt, PromptAction, Theme, Toast,
+    ToastKind, Toaster, Tooltip,
 };
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, FocusHandle, FontWeight, PathPromptOptions,
-    ScrollHandle, Task, Window, div, prelude::*, px, transparent_black,
+    AnyElement, App, ClickEvent, Context, Div, FocusHandle, FontWeight, ScrollHandle, Task, Window,
+    div, prelude::*, px,
 };
 
-use self::model::{Action, Conversation, File, MODELS, PROMPT, Phase, Request};
+use self::model::{Action, Conversation, PROMPT, Phase, Request};
+use super::prompt::{File, MODELS, pick_files};
 use crate::{Gallery, catalog::Story};
 
 pub(super) const STORY: Story = Story::page(
@@ -240,53 +241,6 @@ impl Chat {
         }
     }
 
-    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: true,
-            prompt: Some("Attach".into()),
-        });
-        cx.spawn(async move |chat, cx| {
-            let paths = match paths.await {
-                Ok(Ok(Some(paths))) => paths,
-                Ok(Ok(None)) => return,
-                _ => {
-                    _ = chat.update(cx, |chat, cx| {
-                        chat.notice("Could not open the file picker", ToastKind::Error, cx);
-                        cx.notify();
-                    });
-                    return;
-                }
-            };
-            let files = cx
-                .background_executor()
-                .spawn(async move {
-                    paths
-                        .into_iter()
-                        .map(|path| {
-                            let name = path
-                                .file_name()
-                                .unwrap_or_default()
-                                .to_string_lossy()
-                                .into_owned();
-                            let size = path.metadata()?.len();
-                            Ok(File { name, size })
-                        })
-                        .collect::<std::io::Result<Vec<_>>>()
-                })
-                .await;
-            _ = chat.update(cx, |chat, cx| {
-                match files {
-                    Ok(files) => chat.draft.files.extend(files),
-                    Err(_) => chat.notice("Could not read the file metadata", ToastKind::Error, cx),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     fn save(&self, name: &'static str, data: String, cx: &mut Context<Self>) {
         let directory = std::env::home_dir().unwrap_or_default();
         let path = cx.prompt_for_new_path(&directory, Some(name));
@@ -323,11 +277,8 @@ impl Chat {
         Attachment::group("files")
             .flex_wrap()
             .children(files.iter().enumerate().map(|(index, file)| {
-                let mut item = Attachment::new(index, file.name.clone())
-                    .size(AttachmentSize::Small)
-                    .icon(Icon::FileText)
-                    .max_content_width(160.)
-                    .description(format!("{} KB", (file.size as f64 / 1024.).round().max(1.)))
+                let mut item = file
+                    .chip(index)
                     .on_open(open(cx, Panel::File(file.clone())));
                 if removable {
                     item = item.on_remove(click(cx, move |chat, _, _| {
@@ -443,7 +394,6 @@ impl Chat {
         let mut scroller = MessageScroller::new("chat", &self.scroll)
             .label("Conversation messages")
             .initial(MessageScrollPosition::Start)
-            .follow(false)
             .gap(36.)
             .padding(32.)
             .padding_x(self.width.padding())
@@ -547,93 +497,27 @@ impl Chat {
             .runs
             .last()
             .is_some_and(|run| run.phase.running());
-        let editor = Textarea::new("message", self.draft.prompt.clone())
-            .placeholder(if busy {
-                "Add a follow-up to the queue…"
-            } else {
-                "Ask about this workspace…"
-            })
+        let prompt = Prompt::new("composer", self.draft.prompt.clone(), MODELS)
+            .mode(self.draft.mode)
+            .model(self.draft.model)
+            .busy(busy)
+            .running(running)
+            .editing(self.edit.is_some())
             .focus_handle(self.focus.as_ref().unwrap())
-            .on_change(cx.listener(|chat, text: &String, _, cx| {
-                chat.draft.prompt.clone_from(text);
-                cx.notify();
-            }))
-            .on_submit(cx.listener(|chat, _, _, cx| {
-                chat.send(cx);
+            .on_action(cx.listener(|chat, action: &PromptAction, _, cx| {
+                match action {
+                    PromptAction::Edit(text) => chat.draft.prompt.clone_from(text),
+                    PromptAction::SelectModel(model) => chat.draft.model = *model,
+                    PromptAction::SelectMode(mode) => chat.draft.mode = *mode,
+                    PromptAction::Submit => chat.send(cx),
+                    PromptAction::Stop => chat.apply(Action::Stop),
+                    PromptAction::Attach => pick_files(cx, |chat, result, cx| match result {
+                        Ok(files) => chat.draft.files.extend(files),
+                        Err(error) => chat.notice(error, ToastKind::Error, cx),
+                    }),
+                }
                 cx.notify();
             }));
-        let muted = Theme {
-            foreground: t.muted_foreground,
-            ..t
-        };
-        let attach = icon("Attach files", Icon::Paperclip)
-            .on_click(click(cx, Self::attach))
-            .render(muted);
-        let options = row()
-            .flex_wrap()
-            .gap_1()
-            .child(Tooltip::new("attach-tip", attach, "Attach files").render(t, window, cx))
-            .child(
-                Select::new("model", MODELS)
-                    .selected(self.draft.model)
-                    .small(true)
-                    .on_select(cx.listener(|chat, i: &usize, _, cx| {
-                        chat.draft.model = *i;
-                        cx.notify();
-                    }))
-                    .render(t, window, cx)
-                    .border_0()
-                    .bg(transparent_black())
-                    .text_size(px(12.))
-                    .line_height(px(16.))
-                    .text_color(t.muted_foreground)
-                    .aria_label("Demo model"),
-            )
-            .child(
-                ToggleGroup::new(
-                    "mode",
-                    [("Agent", false), ("Ask", true)].map(|(label, ask)| {
-                        Toggle::new(label, label, self.draft.ask == ask)
-                            .on_click(click(cx, move |chat, _, _| chat.draft.ask = ask))
-                    }),
-                )
-                .spacing(0.)
-                .size(ToggleSize::Small)
-                .render(muted)
-                .aria_label("Conversation mode"),
-            );
-        let send = row()
-            .when(running, |s| {
-                s.child(
-                    button("Stop")
-                        .size(ButtonSize::Default)
-                        .icon(Icon::Square)
-                        .icon_color(t.muted_foreground)
-                        .on_click(click(cx, |chat, _, _| chat.apply(Action::Stop)))
-                        .render(t)
-                        .text_color(t.muted_foreground)
-                        .rounded(px(Theme::RADIUS_2XL))
-                        .pl_4(),
-                )
-            })
-            .child(
-                icon(
-                    if busy {
-                        "Queue message"
-                    } else if self.edit.is_some() {
-                        "Send edited message"
-                    } else {
-                        "Send message"
-                    },
-                    Icon::ArrowUp,
-                )
-                .variant(ButtonVariant::Default)
-                .disabled(self.draft.prompt.trim().is_empty())
-                .on_click(click(cx, |chat, _, cx| chat.send(cx)))
-                .render(t)
-                .size(px(32.))
-                .rounded(px(Theme::RADIUS_2XL)),
-            );
         column()
             .flex_none()
             .self_center()
@@ -671,30 +555,8 @@ impl Chat {
                 s.child(self.files(&self.draft.files, true, cx))
             })
             .child(
-                InputGroup::new("composer", editor)
-                    .block_end(
-                        row()
-                            .w_full()
-                            .flex_wrap()
-                            .justify_between()
-                            .child(options)
-                            .child(send),
-                    )
-                    .editor_style(|s| {
-                        s.min_h(px(80.))
-                            .max_h(px(144.))
-                            .px_4()
-                            .py_3()
-                            .justify_start()
-                    })
-                    .block_end_style(|s| s.px_3().pb_3())
-                    .radius(Theme::RADIUS_3XL)
+                prompt
                     .render(t, window, cx)
-                    .bg(t.muted)
-                    .when(!self.focus.as_ref().unwrap().is_focused(window), |s| {
-                        s.border_color(transparent_black())
-                    })
-                    .aria_label("Message the agent")
                     .debug_selector(|| "chat-composer".into()),
             )
             .child(
@@ -906,6 +768,44 @@ mod tests {
         chat.read_with(cx, |chat, _| {
             assert_eq!(chat.conversation().queue[0].prompt, "Check");
             assert!(chat.draft.prompt.is_empty());
+        });
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
+    fn ask_uses_the_chosen_model_and_skips_plan_approval(cx: &mut TestAppContext) {
+        let (gallery, cx) = cx.add_window_view(|window, cx| {
+            let mut gallery = Gallery::new(window, cx);
+            gallery.story = StoryState::new(&STORY, 5);
+            gallery
+        });
+        cx.simulate_resize(size(px(1160.), px(780.)));
+        let chat = gallery.update(cx, |gallery, cx| gallery.story.state::<Chat>(cx));
+        let click = |cx: &mut gpui::VisualTestContext, selector: &'static str| {
+            let target = cx.debug_bounds(selector).unwrap();
+            cx.simulate_click(target.center(), gpui::Modifiers::none());
+        };
+        click(cx, "prompt-editor");
+        cx.simulate_input("Review navigation");
+        click(cx, "prompt-model");
+        let menu = cx.debug_bounds("picker-popup").unwrap();
+        let model = cx.debug_bounds("prompt-model").unwrap();
+        assert_eq!(menu.bottom() + px(4.), model.top());
+        cx.simulate_keystrokes("down enter");
+        click(cx, "Ask");
+        click(cx, "prompt-send");
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        chat.read_with(cx, |chat, _| {
+            let run = &chat.conversation().runs[0];
+            assert_eq!(run.request.prompt, "Review navigation");
+            assert_eq!(run.request.mode, components::PromptMode::Ask);
+            assert_eq!(MODELS[run.request.model], "Fast");
+            assert_eq!(run.phase, Phase::Tools);
+        });
+        click(cx, "prompt-stop");
+        chat.read_with(cx, |chat, _| {
+            assert_eq!(chat.conversation().runs[0].phase, Phase::Stopped);
         });
     }
 

@@ -33,7 +33,10 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .border_1()
         .border_dashed()
         .border_color(t.border)
-        .focus_visible(|s| s.border_color(t.ring))
+        .focus_visible(|mut s| {
+            s.border_style = Some(gpui::BorderStyle::Solid);
+            s.border_2().border_color(t.ring.opacity(0.5))
+        })
         .child("Right-click or press Shift+F10");
     let menu = ContextMenu::new(
         "context",

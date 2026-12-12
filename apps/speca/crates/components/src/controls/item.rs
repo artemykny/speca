@@ -114,6 +114,7 @@ impl Item {
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .w_full()
                     .items_center()
                     .gap(px(gap))

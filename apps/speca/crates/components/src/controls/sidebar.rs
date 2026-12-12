@@ -483,23 +483,43 @@ impl Sidebar {
                         .child(child),
                 )
         });
+        // Like SidebarProvider, listen throughout this window while the sidebar
+        // is mounted. A key handler on the panel misses focus in sibling views.
+        if can_toggle && let Some(toggle) = self.toggle {
+            let shortcut = window.use_keyed_state(self.id.clone(), cx, |window, cx| {
+                let owner = window.window_handle();
+                let state = cx.weak_entity();
+                let subscription = cx.intercept_keystrokes(move |event, w, cx| {
+                    let key = &event.keystroke;
+                    if w.window_handle() == owner
+                        && key.key == "b"
+                        && (key.modifiers.platform || key.modifiers.control)
+                        && let Some(state) = state.upgrade()
+                    {
+                        let Shortcut {
+                            collapsed, toggle, ..
+                        } = state.read(cx);
+                        toggle.clone()(&!*collapsed, w, cx);
+                        cx.stop_propagation();
+                    }
+                });
+                Shortcut {
+                    _subscription: subscription,
+                    collapsed,
+                    toggle: toggle.clone(),
+                }
+            });
+            shortcut.update(cx, |state, _| {
+                state.toggle = toggle;
+                state.collapsed = collapsed;
+            });
+        }
         let mut layout = div()
             .id(self.id)
             .flex()
             .size_full()
             .text_color(theme.foreground)
-            .when(inset, |s| s.bg(theme.sidebar))
-            .when(can_toggle, |s| {
-                s.when_some(self.toggle, |s, toggle| {
-                    s.on_key_down(move |event, w, cx| {
-                        let key = &event.keystroke;
-                        if key.key == "b" && (key.modifiers.platform || key.modifiers.control) {
-                            toggle(&!collapsed, w, cx);
-                            cx.stop_propagation();
-                        }
-                    })
-                })
-            });
+            .when(inset, |s| s.bg(theme.sidebar));
         if hidden {
             layout = layout.children(body);
         } else if left {
@@ -509,4 +529,10 @@ impl Sidebar {
         }
         layout
     }
+}
+
+struct Shortcut {
+    _subscription: gpui::Subscription,
+    collapsed: bool,
+    toggle: Rc<Listener<bool>>,
 }

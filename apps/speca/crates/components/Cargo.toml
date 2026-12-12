@@ -8,3 +8,6 @@ publish.workspace = true
 gpui.workspace = true
 chrono = "0.4"
 unicode-segmentation = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDictionary", "NSObject", "NSString", "NSUserDefaults", "NSValue"] }

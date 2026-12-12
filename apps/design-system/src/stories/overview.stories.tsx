@@ -82,6 +82,7 @@ import bubbleMeta from "./bubble.stories"
 import messageMeta from "./message.stories"
 import messageScrollerMeta from "./message-scroller.stories"
 import markerMeta from "./marker.stories"
+import promptMeta from "./prompt.stories"
 import traceMeta from "./trace.stories"
 
 function ButtonExamples() {
@@ -498,6 +499,11 @@ function Overview() {
             <Specimen name={traceMeta.title.slice("Components/".length)}>
               <traceMeta.component />
             </Specimen>
+            <div className="md:col-span-2">
+              <Specimen name={promptMeta.title.slice("AI components/".length)}>
+                <promptMeta.component />
+              </Specimen>
+            </div>
           </div>
         </section>
       </main>

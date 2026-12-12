@@ -8,8 +8,8 @@ use gpui::{ClipboardItem, prelude::*};
 
 use super::{
     Action, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Chat, Context, Div, FontWeight,
-    Icon, Panel, Phase, Theme, Window, button, click, column, div, icon,
-    model::{MODELS, Run, SCOPE, TOOLS},
+    Icon, MODELS, Panel, Phase, Theme, Window, button, click, column, div, icon,
+    model::{Run, SCOPE, TOOLS},
     open, px, row,
 };
 use crate::stories::code_block::highlight;
@@ -71,7 +71,11 @@ impl Chat {
         let blocked = self.conversation().busy();
         let footer = row()
             .gap_0()
-            .child(format!("{} · {}", request.mode(), MODELS[request.model]))
+            .child(format!(
+                "{} · {}",
+                request.mode.label(),
+                MODELS[request.model]
+            ))
             .child(
                 icon("Edit message", Icon::Pencil)
                     .icon_color(t.muted_foreground)
@@ -82,7 +86,7 @@ impl Chat {
                         chat.draft.prompt.clone_from(&request.prompt);
                         chat.draft.files.clone_from(&request.files);
                         chat.draft.model = request.model;
-                        chat.draft.ask = request.ask;
+                        chat.draft.mode = request.mode;
                         if let Some(focus) = &chat.focus {
                             window.focus(focus, cx);
                         }

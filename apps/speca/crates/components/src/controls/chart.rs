@@ -1,8 +1,9 @@
 use crate::Theme;
 use gpui::{
-    Context, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Window, div,
-    prelude::*, px, relative,
+    App, Bounds, Context, Div, ElementId, FocusHandle, FontWeight, Hsla, Pixels, Role,
+    SharedString, Stateful, Window, canvas, div, prelude::*, px, relative,
 };
+use std::cell::Cell;
 
 pub struct ChartSeries {
     label: SharedString,
@@ -32,7 +33,6 @@ pub struct Chart {
     legend: bool,
 }
 
-#[derive(Clone)]
 struct Readout {
     label: SharedString,
     entries: Vec<(SharedString, Hsla, f32)>,
@@ -43,11 +43,26 @@ fn swatch(color: Hsla, size: f32) -> Div {
     div().size(px(size)).rounded(px(2.)).bg(color)
 }
 
-impl Render for Readout {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+impl Readout {
+    fn render(&self, x: Pixels, y: Pixels, bounds: Bounds<Pixels>) -> Div {
         let t = self.theme;
+        let width = px(128.).min(bounds.size.width);
+        let height = px(28. + 18. * self.entries.len() as f32);
+        let position = |cursor: Pixels, length: Pixels, limit: Pixels| {
+            let gap = px(10.);
+            if cursor + gap + length <= limit {
+                cursor + gap
+            } else {
+                (cursor - gap - length).max(px(0.))
+            }
+        };
         div()
-            .min_w(px(128.))
+            .absolute()
+            .debug_selector(|| "chart-readout".into())
+            .min_w(width)
+            .max_w_full()
+            .left(position(x, width, bounds.size.width))
+            .top(position(y, height, bounds.size.height))
             .rounded(px(Theme::RADIUS_XL))
             .shadow(t.popup_shadows())
             .px(px(10.))
@@ -160,22 +175,12 @@ impl Chart {
                 .color
                 .unwrap_or(t.chart[index % t.chart.len()])
         };
-        let plot = div()
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .w_full()
-            .children((0..=4).map(|i| {
-                div()
-                    .absolute()
-                    .bottom(relative(i as f32 / 4.))
-                    .h_px()
-                    .w_full()
-                    .bg(t.border.opacity(0.5))
-            }))
-            .children(self.labels.iter().enumerate().map(|(i, label)| {
-                let entries: Vec<_> = self
+        let columns = self
+            .labels
+            .iter()
+            .enumerate()
+            .map(|(i, label)| {
+                let entries = self
                     .series
                     .iter()
                     .enumerate()
@@ -186,40 +191,19 @@ impl Chart {
                             .then(|| (series.label.clone(), color(j), value))
                     })
                     .collect();
-                let details = entries
-                    .iter()
-                    .map(|(name, _, v)| format!("{name} {v}"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                let readout = Readout {
+                Readout {
                     label: label.clone(),
                     entries,
                     theme: t,
-                };
-                div()
-                    .id(i)
-                    .role(Role::Group)
-                    .aria_label(format!("{label}, {details}"))
-                    .flex()
-                    .h_full()
-                    .flex_1()
-                    .min_w_0()
-                    .gap_1()
-                    .px(relative(0.1 / self.labels.len() as f32))
-                    .hover(|s| s.bg(t.muted))
-                    .children(readout.entries.iter().map(|(_, color, v)| {
-                        div().relative().flex_1().h_full().child(
-                            div()
-                                .absolute()
-                                .w_full()
-                                .bottom(relative(baseline + v.min(0.) / span))
-                                .h(relative(v.abs() / span))
-                                .bg(*color)
-                                .rounded(px(4.)),
-                        )
-                    }))
-                    .tooltip(move |_, cx| cx.new(|_| readout.clone()).into())
-            }));
+                }
+            })
+            .collect();
+        let plot = Plot {
+            columns,
+            baseline,
+            span,
+            theme: t,
+        };
         div()
             .id(self.id)
             .role(Role::Figure)
@@ -231,7 +215,7 @@ impl Chart {
             // Recharts applies the same default tick fill in both themes.
             .text_color(gpui::rgb(0x666666))
             .child(plot)
-            .child(div().flex().flex_none().h(px(30.)).pt(px(4.5)).children(
+            .child(div().flex().flex_none().h(px(30.)).pt(px(4.)).children(
                 self.labels.into_iter().map(|label| {
                     div()
                         .flex_1()
@@ -258,6 +242,153 @@ impl Chart {
                                 .child(series.label.clone())
                         })),
                 )
+            })
+    }
+}
+
+struct Cursor {
+    focus: FocusHandle,
+    bounds: Cell<Bounds<Pixels>>,
+    active: Option<usize>,
+    pointer_y: Option<Pixels>,
+}
+
+impl Cursor {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle().tab_index(0).tab_stop(true);
+        cx.on_blur(&focus, window, |cursor, _, cx| {
+            cursor.select(Some(0), None, cx)
+        })
+        .detach();
+        Self {
+            focus,
+            bounds: Cell::default(),
+            active: Some(0),
+            pointer_y: None,
+        }
+    }
+
+    fn select(&mut self, active: Option<usize>, pointer_y: Option<Pixels>, cx: &mut Context<Self>) {
+        if self.active != active || self.pointer_y != pointer_y {
+            self.active = active;
+            self.pointer_y = pointer_y;
+            cx.notify();
+        }
+    }
+}
+
+#[derive(IntoElement)]
+struct Plot {
+    columns: Vec<Readout>,
+    baseline: f32,
+    span: f32,
+    theme: Theme,
+}
+
+impl RenderOnce for Plot {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let t = self.theme;
+        let count = self.columns.len();
+        let cursor = window.use_state(cx, Cursor::new);
+        let state = cursor.read(cx);
+        let bounds = state.bounds.get();
+        let keyboard_focus = state.focus.is_focused(window) && window.last_input_was_keyboard();
+        let active = state
+            .active
+            .filter(|i| *i < count && (keyboard_focus || state.pointer_y.is_some()));
+        let (measure, hover, keyboard) = (cursor.clone(), cursor.clone(), cursor.clone());
+        div()
+            .id("plot")
+            .debug_selector(|| "chart-plot".into())
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .w_full()
+            .when(count > 0, |s| {
+                s.track_focus(&state.focus)
+                    .on_key_down(move |event, _, cx| {
+                        let index = active.unwrap_or(0);
+                        let next = match event.keystroke.key.as_str() {
+                            "left" => Some(index.saturating_sub(1)),
+                            "right" => Some((index + 1).min(count - 1)),
+                            "escape" if active.is_some() => None,
+                            _ => return,
+                        };
+                        keyboard.update(cx, |state, cx| state.select(next, None, cx));
+                        cx.stop_propagation();
+                    })
+                    .on_hover(move |over, _, cx| {
+                        if !over && hover.read(cx).pointer_y.is_some() {
+                            hover.update(cx, |state, cx| state.select(Some(0), None, cx));
+                        }
+                    })
+            })
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |bounds, _, _, cx| {
+                        measure.read(cx).bounds.set(bounds);
+                    },
+                )
+                .absolute()
+                .inset_0(),
+            )
+            .children((0..=4).map(|i| {
+                div()
+                    .absolute()
+                    .bottom(relative(i as f32 / 4.))
+                    .mb(px(-0.5))
+                    .h_px()
+                    .w_full()
+                    .bg(t.border.opacity(0.5))
+            }))
+            .children(self.columns.iter().enumerate().map(|(i, column)| {
+                let cursor = cursor.clone();
+                let details = column
+                    .entries
+                    .iter()
+                    .map(|(name, _, v)| format!("{name} {v}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                div()
+                    .id(i)
+                    .role(Role::Group)
+                    .aria_label(format!("{}, {details}", column.label))
+                    .flex()
+                    .h_full()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_1()
+                    .px(relative(0.1 / count as f32))
+                    .when(active == Some(i), |s| {
+                        s.bg(t.muted).aria_active_descendant()
+                    })
+                    .on_mouse_move(move |event, _, cx| {
+                        cursor.update(cx, |state, cx| {
+                            let y = event.position.y - state.bounds.get().top();
+                            state.select(Some(i), Some(y), cx);
+                        });
+                    })
+                    .children(column.entries.iter().map(|(_, color, v)| {
+                        div().relative().flex_1().h_full().child(
+                            div()
+                                .absolute()
+                                .w_full()
+                                .bottom(relative(self.baseline + v.min(0.) / self.span))
+                                .h(relative(v.abs() / self.span))
+                                .bg(*color)
+                                .rounded(px(4.)),
+                        )
+                    }))
+            }))
+            .when_some(active, |s, i| {
+                let x = bounds.size.width * ((i as f32 + 0.5) / count as f32);
+                // Keyboard navigation uses the chart midpoint including the tick labels.
+                let y = state
+                    .pointer_y
+                    .unwrap_or((bounds.size.height + px(30.)) * 0.5 + px(3.));
+                s.child(self.columns[i].render(x, y, bounds))
             })
     }
 }

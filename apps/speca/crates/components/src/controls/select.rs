@@ -68,6 +68,7 @@ pub struct Picker<Style> {
     disabled: bool,
     invalid: bool,
     small: bool,
+    pill: bool,
     placeholder: SharedString,
     empty: SharedString,
     focus: Option<FocusHandle>,
@@ -86,11 +87,12 @@ struct ListState {
 }
 
 impl ListState {
-    fn toggle(&mut self, cx: &mut gpui::Context<Self>) {
+    fn toggle(&mut self, selected: Option<usize>, cx: &mut gpui::Context<Self>) {
         if self.open {
             self.close();
         } else {
             self.open = true;
+            self.highlighted = selected;
         }
         cx.notify();
     }
@@ -103,6 +105,13 @@ impl ListState {
 }
 
 impl Select {
+    /// Compact toolbar trigger. Keep the menu clear of the neighboring controls.
+    pub fn pill(mut self) -> Self {
+        self.pill = true;
+        self.small = true;
+        self
+    }
+
     pub fn render(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         self.render_picker(Kind::Select, theme, window, cx)
     }
@@ -121,6 +130,7 @@ impl<Style> Picker<Style> {
             disabled: false,
             invalid: false,
             small: false,
+            pill: false,
             placeholder: "".into(),
             empty: "No results.".into(),
             focus: None,
@@ -200,7 +210,12 @@ impl<Style> Picker<Style> {
         let target = state.bounds;
         let open = command || state.open;
         let scroll = state.scroll.clone();
-        let visible = matches_for(&self.items, state.query.as_deref().unwrap_or_default());
+        let query = state.query.as_deref().unwrap_or_default();
+        let visible = if command {
+            command_matches(&self.items, query)
+        } else {
+            matches_for(&self.items, query)
+        };
         let enabled: Vec<_> = visible
             .iter()
             .copied()
@@ -209,17 +224,20 @@ impl<Style> Picker<Style> {
             .map(|(row, index)| (index, row, self.items[index].label.clone()))
             .collect();
         let selected = self.selected.first().copied();
-        let highlighted = state
-            .highlighted
-            .or(selected)
-            .filter(|i| enabled.iter().any(|(index, _, _)| index == i))
-            .or_else(|| {
-                if kind == Kind::Combo && state.query.as_ref().is_none_or(String::is_empty) {
-                    None
-                } else {
-                    enabled.first().map(|item| item.0)
-                }
-            });
+        // A combobox can highlight the input itself. Filtering does not select
+        // the first match until the user moves onto a row.
+        let highlighted = if kind == Kind::Combo && open {
+            state.highlighted
+        } else {
+            state.highlighted.or(selected)
+        }
+        .filter(|i| enabled.iter().any(|(index, _, _)| index == i))
+        .or_else(|| {
+            enabled
+                .first()
+                .filter(|_| kind != Kind::Combo)
+                .map(|item| item.0)
+        });
         let choose: Rc<Listener<usize>> = {
             let model = model.clone();
             let handler = self.on_select.clone();
@@ -282,13 +300,18 @@ impl<Style> Picker<Style> {
         }
         let model = frame.model.clone();
         let bounds = model.clone();
+        let borderless = search || self.pill;
         picker = picker.child(
             canvas(
                 |_, _, _| (),
                 move |area, _, _, cx| {
                     // The absolute canvas covers the padding box inside the trigger's border.
                     bounds.update(cx, |state, _| {
-                        state.bounds = if search { area } else { area.dilate(px(1.)) };
+                        state.bounds = if borderless {
+                            area
+                        } else {
+                            area.dilate(px(1.))
+                        };
                     });
                 },
             )
@@ -306,6 +329,19 @@ impl<Style> Picker<Style> {
         let native = kind == Kind::Native;
         let popup = list
             .debug_selector(|| "picker-popup".into())
+            .when(kind == Kind::Combo, |s| {
+                let model = model.clone();
+                s.on_hover(move |over, window, cx| {
+                    // GPUI ends hover when a key hides the pointer. Keep the row
+                    // that the keyboard handler just highlighted in that case.
+                    if !*over && !window.last_input_was_keyboard() {
+                        model.update(cx, |state, cx| {
+                            state.highlighted = None;
+                            cx.notify();
+                        });
+                    }
+                })
+            })
             .when(kind == Kind::Select, |s| {
                 s.max_h((window.viewport_size().height - px(10.)).max(px(32.)))
             })
@@ -331,7 +367,11 @@ impl<Style> Picker<Style> {
                     });
                 }
             });
-        let position = if kind == Kind::Select {
+        let position = if self.pill {
+            anchored()
+                .attach(target, Anchor::BottomLeft)
+                .offset(point(px(0.), px(4.)))
+        } else if kind == Kind::Select {
             let index = selected
                 .filter(|i| *i < self.items.len())
                 .unwrap_or_default();
@@ -391,7 +431,6 @@ impl<Style> Picker<Style> {
         let model = &frame.model;
         let focus = &frame.focus;
         let query = model.read(cx).query.clone();
-        let has_query = query.as_ref().is_some_and(|s| !s.is_empty());
         let value = query.unwrap_or_else(|| {
             if command || self.chips {
                 String::new()
@@ -432,10 +471,8 @@ impl<Style> Picker<Style> {
                 .mt_1();
         }
 
-        let clear = self
-            .on_clear
-            .clone()
-            .filter(|_| current.is_some() || has_query);
+        let selected = self.selected.first().copied();
+        let clear = self.on_clear.clone().filter(|_| current.is_some());
         let (label, icon) = if clear.is_some() {
             ("Clear", Icon::Close)
         } else {
@@ -445,6 +482,7 @@ impl<Style> Picker<Style> {
         let input_focus = focus.clone();
         let trigger = div()
             .id("toggle")
+            .debug_selector(|| "combobox-toggle".into())
             .role(Role::Button)
             .aria_label(label)
             .size(px(24.))
@@ -473,7 +511,8 @@ impl<Style> Picker<Style> {
                             cx.stop_propagation();
                             input_focus.focus(window, cx);
                             button.update(cx, |state, cx| {
-                                state.close();
+                                state.query = None;
+                                state.highlighted = None;
                                 cx.notify();
                             });
                             clear(&(), window, cx);
@@ -482,7 +521,7 @@ impl<Style> Picker<Style> {
                     trigger.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         cx.stop_propagation();
                         input_focus.focus(window, cx);
-                        button.update(cx, ListState::toggle);
+                        button.update(cx, |state, cx| state.toggle(selected, cx));
                     })
                 }
             });
@@ -501,8 +540,9 @@ impl<Style> Picker<Style> {
             s.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 window.focus(&focus, cx);
                 show.update(cx, |state, cx| {
-                    state.open = true;
-                    cx.notify();
+                    if !state.open {
+                        state.toggle(selected, cx);
+                    }
                 });
             })
         })
@@ -605,7 +645,7 @@ impl<Style> Picker<Style> {
         let current = self.selected_label();
 
         let toggle = frame.model.clone();
-        input_border(
+        let trigger =
             picker
                 .flex_row()
                 .items_center()
@@ -640,19 +680,32 @@ impl<Style> Picker<Style> {
                                 if window.default_prevented() {
                                     return;
                                 }
-                                toggle.update(cx, ListState::toggle);
+                                toggle.update(cx, |state, cx| state.toggle(None, cx));
                             },
                         )
                     },
                     |s| s.opacity(0.5),
-                ),
-            theme,
-            self.invalid,
-            !self.disabled
-                && !frame.open
-                && focus.is_focused(window)
-                && window.last_input_was_keyboard(),
-        )
+                );
+        let focused = !self.disabled
+            && !frame.open
+            && focus.is_focused(window)
+            && window.last_input_was_keyboard();
+        if self.pill {
+            return trigger
+                .rounded_full()
+                .px(px(10.))
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .font_weight(FontWeight::MEDIUM)
+                .bg(if frame.open {
+                    theme.accent
+                } else {
+                    theme.secondary
+                })
+                .when(!self.disabled, |s| s.hover(|s| s.bg(theme.accent)))
+                .when(focused, |s| s.shadow(vec![theme.focus_ring(0.3)]));
+        }
+        input_border(trigger, theme, self.invalid, focused)
     }
 
     fn options(
@@ -815,7 +868,8 @@ impl PickerFrame {
         let keyboard = self.model.clone();
         let select = self.choose.clone();
 
-        picker.on_key_down(move |event, window, cx| {
+        let combo = self.kind == Kind::Combo;
+        picker.capture_key_down(move |event, window, cx| {
             let key = event.keystroke.key.as_str();
             match key {
                 "escape" | "tab" if open && !command => {
@@ -827,22 +881,29 @@ impl PickerFrame {
                         return;
                     }
                 }
-                "up" | "down" if !enabled.is_empty() => {
+                "up" | "down" | "home" | "end"
+                    if !enabled.is_empty()
+                        && (!matches!(key, "home" | "end") || (open && !combo)) =>
+                {
                     let len = enabled.len();
                     let current = enabled
                         .iter()
                         .position(|index| Some(index.0) == highlighted);
-                    let next = match current {
-                        None if key == "up" => len - 1,
-                        None => 0,
-                        Some(index) if !open => index,
-                        Some(index) if key == "down" => (index + 1) % len,
-                        Some(index) => (index + len - 1) % len,
+                    let next = match (key, current) {
+                        ("end", _) | ("up", None) => Some(len - 1),
+                        ("home", _) | (_, None) => Some(0),
+                        (_, Some(index)) if !open => Some(index),
+                        ("down", Some(index)) if index + 1 < len => Some(index + 1),
+                        ("up", Some(index)) if index > 0 => Some(index - 1),
+                        _ if combo => None,
+                        _ => current,
                     };
                     keyboard.update(cx, |state, cx| {
-                        state.highlighted = Some(enabled[next].0);
+                        state.highlighted = next.map(|i| enabled[i].0);
                         state.open = true;
-                        scroll.scroll_to_item(enabled[next].1);
+                        if let Some(next) = next {
+                            scroll.scroll_to_item(enabled[next].1);
+                        }
                         cx.notify();
                     });
                 }
@@ -855,6 +916,11 @@ impl PickerFrame {
                 "enter" | "space" if open && (key == "enter" || !search) => {
                     if let Some(index) = highlighted {
                         select(&index, window, cx);
+                    } else if combo {
+                        keyboard.update(cx, |state, cx| {
+                            state.close();
+                            cx.notify();
+                        });
                     }
                 }
                 _ if !search
@@ -914,6 +980,49 @@ fn matches_for(items: &[SelectOption], query: &str) -> Vec<usize> {
         .collect()
 }
 
+fn command_matches(items: &[SelectOption], query: &str) -> Vec<usize> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return (0..items.len()).collect();
+    }
+
+    // Command search accepts non-contiguous letters and ranks contiguous
+    // matches, especially at the start of a word, ahead of skipped letters.
+    let mut ranked = items
+        .iter()
+        .enumerate()
+        .filter_map(|(index, item)| {
+            let label = item.label.to_lowercase();
+            let mut end = 0;
+            let mut gaps = 0;
+            for letter in query.chars() {
+                let skip = label[end..].find(letter)?;
+                if end != 0 {
+                    gaps += skip;
+                }
+                end += skip + letter.len_utf8();
+            }
+            let rank = if label == query {
+                0
+            } else if label.starts_with(&query) {
+                1
+            } else if label
+                .split_whitespace()
+                .any(|word| word.starts_with(&query))
+            {
+                2
+            } else if label.contains(&query) {
+                3
+            } else {
+                4
+            };
+            Some((rank, gaps, index))
+        })
+        .collect::<Vec<_>>();
+    ranked.sort_unstable();
+    ranked.into_iter().map(|(_, _, index)| index).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -923,6 +1032,14 @@ mod tests {
         assert_eq!(matches_for(&items, " ReViEw "), [1]);
         assert_eq!(matches_for(&items, ""), [0, 1, 2]);
         assert!(matches_for(&items, "xyz").is_empty());
+    }
+
+    #[test]
+    fn command_search_ranks_prefixes_and_matches_skipped_letters() {
+        let items = ["Create change", "Open review", "View settings"].map(SelectOption::new);
+        assert_eq!(command_matches(&items, "v"), [2, 1]);
+        assert_eq!(command_matches(&items, "vw"), [1, 2]);
+        assert_eq!(command_matches(&items, "rev"), [1]);
     }
 
     #[test]

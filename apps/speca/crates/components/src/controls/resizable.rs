@@ -1,9 +1,8 @@
 use super::Listener;
 use crate::{Orientation, Theme};
 use gpui::{
-    AnyElement, App, Bounds, CursorStyle, DispatchPhase, Div, ElementId, MouseButton,
-    MouseMoveEvent, MouseUpEvent, Pixels, Role, Stateful, Window, canvas, div, prelude::*, px,
-    relative,
+    AnyElement, App, CursorStyle, DispatchPhase, Div, ElementId, MouseButton, MouseMoveEvent,
+    MouseUpEvent, Pixels, Role, Stateful, Window, canvas, div, prelude::*, px, relative,
 };
 use std::rc::Rc;
 
@@ -19,13 +18,9 @@ pub struct Resizable {
     on_resize: Option<Rc<Listener<f32>>>,
 }
 
-fn fraction_at(bounds: Bounds<Pixels>, vertical: bool, event: &MouseMoveEvent) -> f32 {
-    let (offset, length) = if vertical {
-        (event.position.y - bounds.top(), bounds.size.height)
-    } else {
-        (event.position.x - bounds.left(), bounds.size.width)
-    };
-    (offset / length.max(px(1.))).clamp(0., 1.)
+struct SplitState {
+    initial: f32,
+    drag: Option<(Pixels, f32)>,
 }
 
 impl Resizable {
@@ -74,7 +69,10 @@ impl Resizable {
         let vertical = self.orientation == Orientation::Vertical;
         let (min, max) = (self.min, self.max);
         let fraction = self.fraction.clamp(min, max);
-        let moving = window.use_keyed_state(self.id.clone(), cx, |_, _| false);
+        let moving = window.use_keyed_state(self.id.clone(), cx, |_, _| SplitState {
+            initial: fraction,
+            drag: None,
+        });
         let start = moving.clone();
         let change = self.on_resize.clone();
         let grip = div()
@@ -125,14 +123,28 @@ impl Resizable {
                     |s| s.w(px(4.)).h(px(24.)),
                 ))
             })
-            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                start.update(cx, |v, _| *v = true)
+            .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+                let position = if vertical {
+                    event.position.y
+                } else {
+                    event.position.x
+                };
+                start.update(cx, |state, _| state.drag = Some((position, fraction)));
             })
             .when_some(change, |s, change| {
-                s.on_key_down(move |event, w, cx| {
+                let reset = change.clone();
+                let initial = moving.read(cx).initial;
+                s.on_click(move |event, w, cx| {
+                    if event.click_count() == 2 {
+                        reset(&initial.clamp(min, max), w, cx);
+                    }
+                })
+                .on_key_down(move |event, w, cx| {
                     let next = match event.keystroke.key.as_str() {
-                        "left" | "up" => fraction - 0.05,
-                        "right" | "down" => fraction + 0.05,
+                        "left" if !vertical => fraction - 0.05,
+                        "right" if !vertical => fraction + 0.05,
+                        "up" if vertical => fraction - 0.05,
+                        "down" if vertical => fraction + 0.05,
                         "home" => min,
                         "end" => max,
                         _ => return,
@@ -175,22 +187,24 @@ impl Resizable {
                         window.on_mouse_event(move |event: &MouseMoveEvent, phase, w, cx| {
                             if phase == DispatchPhase::Capture
                                 && event.pressed_button == Some(MouseButton::Left)
-                                && *drag.read(cx)
+                                && let Some((origin, start)) = drag.read(cx).drag
                                 && let Some(change) = &self.on_resize
                             {
-                                change(
-                                    &fraction_at(bounds, vertical, event).clamp(min, max),
-                                    w,
-                                    cx,
-                                );
+                                let (position, length) = if vertical {
+                                    (event.position.y, bounds.size.height)
+                                } else {
+                                    (event.position.x, bounds.size.width)
+                                };
+                                let delta = (position - origin) / (length - px(1.)).max(px(1.));
+                                change(&(start + delta).clamp(min, max), w, cx);
                             }
                         });
                         window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
                             if phase == DispatchPhase::Capture
                                 && event.button == MouseButton::Left
-                                && *moving.read(cx)
+                                && moving.read(cx).drag.is_some()
                             {
-                                moving.update(cx, |v, _| *v = false);
+                                moving.update(cx, |state, _| state.drag = None);
                             }
                         });
                     },

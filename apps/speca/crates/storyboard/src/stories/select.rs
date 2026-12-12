@@ -52,3 +52,13 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         )
         .into_any_element()
 }
+
+#[cfg(test)]
+#[gpui::test]
+fn arrows_stop_at_the_ends_of_the_list(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, STORY.name);
+    cx.simulate_keystrokes("down end down enter");
+    assert_eq!(gallery.read_with(cx, |g, _| g.story.value("Status")), 2);
+    cx.simulate_keystrokes("down home up enter");
+    assert_eq!(gallery.read_with(cx, |g, _| g.story.value("Status")), 0);
+}

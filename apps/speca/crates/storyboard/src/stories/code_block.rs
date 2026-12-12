@@ -70,7 +70,7 @@ pub(super) fn highlight(line: &str, theme: Theme) -> StyledText {
     StyledText::new(line.to_owned()).with_highlights(highlights)
 }
 
-fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     let diff = gallery.story.case == 1;
     let mut block = CodeBlock::new("source", if diff { CHANGES } else { CODE })
         .title("change.ts")
@@ -94,7 +94,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
     }
     block
         .render(gallery.theme)
-        .w(px(512.))
+        .w(px(512.).min(window.viewport_size().width * 0.85))
         .max_w_full()
         .max_h_full()
         .into_any_element()

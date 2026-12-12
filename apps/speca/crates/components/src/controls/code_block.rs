@@ -2,7 +2,7 @@ use std::{collections::HashMap, time::Duration};
 
 use gpui::{
     AnyElement, App, BoxShadow, ClickEvent, ClipboardItem, Div, ElementId, FontWeight, Hsla,
-    SharedString, Stateful, StyledText, Task, Window, div, prelude::*, px,
+    ScrollHandle, SharedString, Stateful, StyledText, Task, Window, div, prelude::*, px,
 };
 
 use super::Listener;
@@ -29,6 +29,7 @@ struct CopyButton {
     theme: Theme,
     color: Hsla,
     floating: bool,
+    content_focused: bool,
     listener: Option<Box<Listener<ClickEvent>>>,
 }
 
@@ -74,7 +75,7 @@ impl RenderOnce for CopyButton {
                         BoxShadow::new(px(0.), px(0.), self.theme.foreground.opacity(0.1))
                             .spread_radius(px(1.)),
                     ])
-                    .opacity(0.)
+                    .opacity(if self.content_focused { 1. } else { 0. })
                     .group_hover("code-block", |s| s.opacity(1.))
                     .focus_visible(|s| s.opacity(1.).shadow(vec![self.theme.focus_ring(0.3)]))
             })
@@ -82,6 +83,15 @@ impl RenderOnce for CopyButton {
 }
 
 type HighlightLine = dyn FnMut(&str, Theme) -> StyledText;
+
+#[derive(IntoElement)]
+struct CodePanel(CodeBlock, Theme);
+
+impl RenderOnce for CodePanel {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.0.panel(self.1, window, cx)
+    }
+}
 
 pub struct CodeBlock {
     id: ElementId,
@@ -185,7 +195,24 @@ impl CodeBlock {
         self
     }
 
-    pub fn render(mut self, theme: Theme) -> Stateful<Div> {
+    pub fn render(self, theme: Theme) -> Stateful<Div> {
+        div()
+            .id(self.id.clone())
+            .flex()
+            .flex_col()
+            .w_full()
+            .min_w_0()
+            .min_h_0()
+            .child(CodePanel(self, theme))
+    }
+
+    fn panel(mut self, theme: Theme, window: &mut Window, cx: &mut App) -> Div {
+        let state = window.use_state(cx, |_, cx| {
+            (cx.focus_handle().tab_stop(true), ScrollHandle::new())
+        });
+        let (focus, scroll) = state.read(cx);
+        let focused = focus.is_focused(window);
+        let scroll = scroll.clone();
         let error = self.variant == CodeBlockVariant::Destructive;
         let fg = if error {
             theme.destructive
@@ -274,12 +301,36 @@ impl CodeBlock {
             });
         let content = div()
             .id("code")
-            .tab_index(0)
+            .track_focus(focus)
             .aria_label("Code")
             .min_h_0()
             .min_w_0()
             .overflow_scroll()
-            .focus_visible(|s| s.bg(theme.ring.opacity(0.08)))
+            .track_scroll(&scroll)
+            .on_key_down(move |event, window, cx| {
+                let mut offset = scroll.offset();
+                let max = scroll.max_offset();
+                let page = scroll.bounds().size.height * 0.875;
+                match event.keystroke.key.as_str() {
+                    "left" => offset.x += px(40.),
+                    "right" => offset.x -= px(40.),
+                    "up" => offset.y += px(40.),
+                    "down" => offset.y -= px(40.),
+                    "home" => offset.y = px(0.),
+                    "end" => offset.y = -max.y,
+                    "space" if event.keystroke.modifiers.shift => offset.y += page,
+                    "pageup" => offset.y += page,
+                    "pagedown" | "space" => offset.y -= page,
+                    _ => return,
+                }
+                offset.x = offset.x.clamp(-max.x, px(0.));
+                offset.y = offset.y.clamp(-max.y, px(0.));
+                if offset != scroll.offset() {
+                    scroll.set_offset(offset);
+                    window.refresh();
+                    cx.stop_propagation();
+                }
+            })
             .flex()
             .flex_col()
             .font_family(if cfg!(target_os = "macos") {
@@ -311,10 +362,13 @@ impl CodeBlock {
                         theme.muted_foreground
                     },
                     floating: !header,
+                    content_focused: focused,
                     listener: self.on_copy,
                 })
             });
-        let ring = if error {
+        let ring = if focused && window.last_input_was_keyboard() {
+            theme.focus_ring(0.3)
+        } else if error {
             BoxShadow::new(
                 px(0.),
                 px(0.),
@@ -325,12 +379,12 @@ impl CodeBlock {
             theme.surface_ring()
         };
         div()
-            .id(self.id)
             .group("code-block")
             .relative()
             .flex()
             .flex_col()
             .w_full()
+            .min_h_0()
             .min_w_0()
             .overflow_hidden()
             .rounded(px(if self.small {

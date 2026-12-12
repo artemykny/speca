@@ -125,12 +125,10 @@ impl Carousel {
         div()
             .id(self.id)
             .role(Role::Region)
-            .tab_index(0)
+            .focusable()
             .flex()
             .items_center()
             .gap_5()
-            .rounded_lg()
-            .focus_visible(|s| s.bg(t.ring.opacity(0.08)))
             .when(vertical, |s| s.flex_col())
             .when_some(self.on_select.clone(), |s, h| {
                 s.on_key_down(move |event, w, cx| {

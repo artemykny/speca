@@ -252,20 +252,47 @@ fn step(items: &[MenuItem], from: Option<usize>, reverse: bool) -> Option<usize>
 }
 
 impl Cursor {
-    fn open(&mut self, root: usize, items: &[MenuItem], reverse: bool) {
+    fn show(&mut self, root: usize) {
         self.root = Some(root);
         self.rows.clear();
+    }
+
+    fn open(&mut self, root: usize, items: &[MenuItem], reverse: bool) {
+        self.show(root);
         self.rows.extend(step(items, None, reverse));
     }
 
     fn select(&mut self, depth: usize, index: usize, item: &MenuItem) {
-        self.rows.truncate(depth);
-        self.rows.push(index);
+        self.highlight(depth, index);
         if let Some(children) = item.children() {
             // Keep a level open even if it has no enabled rows.
             self.rows
                 .push(step(children, None, false).unwrap_or(children.len()));
         }
+    }
+
+    fn highlight(&mut self, depth: usize, index: usize) {
+        self.rows.truncate(depth);
+        self.rows.push(index);
+    }
+
+    fn tab_link(&mut self, items: &[MenuItem], reverse: bool) -> bool {
+        let current = self.rows.pop();
+        if reverse {
+            let Some(current) = current else {
+                return false;
+            };
+            // Shift-Tab from the first link returns to the trigger.
+            self.rows
+                .extend(items.iter().take(current).rposition(MenuItem::selectable));
+        } else {
+            let start = current.map_or(0, |i| i + 1);
+            let Some(next) = (start..items.len()).find(|&index| items[index].selectable()) else {
+                return false;
+            };
+            self.rows.push(next);
+        }
+        true
     }
 
     fn close(&mut self) {
@@ -331,10 +358,14 @@ impl Menu {
         self.state.update(cx, |state, cx| {
             state.hover = None;
             match &item.kind {
+                Kind::Action(_) if item.checked.is_some() && depth.is_some() => {}
                 Kind::Action(_) => state.cursor.close(),
                 Kind::Submenu(children) => match depth {
                     Some(level) => state.cursor.select(level, index, item),
                     None if state.cursor.root == Some(index) => state.cursor.close(),
+                    None if !window.last_input_was_keyboard() || self.mode == Mode::Navigation => {
+                        state.cursor.show(index)
+                    }
                     None => state.cursor.open(index, children, false),
                 },
                 _ => return,
@@ -374,11 +405,20 @@ impl Menu {
             .is_some();
         match key {
             "tab" if open => {
-                self.state.update(cx, |state, cx| {
-                    state.cursor.close();
+                let keep_open = self.state.update(cx, |state, cx| {
+                    let keep_open = self.mode == Mode::Navigation
+                        && state
+                            .cursor
+                            .tab_link(items, event.keystroke.modifiers.shift);
+                    if !keep_open {
+                        state.cursor.close();
+                    }
                     cx.notify();
+                    keep_open
                 });
-                return;
+                if !keep_open {
+                    return;
+                }
             }
             "escape" | "left" if depth > 0 => {
                 self.state.update(cx, |state, cx| {
@@ -395,6 +435,8 @@ impl Menu {
             "enter" | "space" | "right" if open && (key != "right" || submenu) => {
                 if let Some(index) = selected {
                     self.activate(Some(depth), index, window, cx);
+                } else if self.mode == Mode::Navigation {
+                    self.activate(None, root, window, cx);
                 }
             }
             "left" | "right" if matches!(self.mode, Mode::Bar | Mode::Navigation) => {
@@ -412,6 +454,14 @@ impl Menu {
                     });
                 }
             }
+            "up" | "down" | "home" | "end" if self.mode == Mode::Navigation => {
+                if !open && key == "down" && trigger.children().is_some() {
+                    self.state.update(cx, |state, cx| {
+                        state.cursor.show(root);
+                        cx.notify();
+                    });
+                }
+            }
             "up" | "down" | "home" | "end" if open => {
                 let from = if matches!(key, "home" | "end") {
                     None
@@ -420,8 +470,7 @@ impl Menu {
                 };
                 if let Some(index) = step(items, from, matches!(key, "up" | "end")) {
                     self.state.update(cx, |state, cx| {
-                        state.cursor.rows.truncate(depth);
-                        state.cursor.rows.push(index);
+                        state.cursor.highlight(depth, index);
                         cx.notify();
                     });
                 }
@@ -440,6 +489,35 @@ impl Menu {
                     state
                         .cursor
                         .open(root, trigger.children().unwrap_or_default(), key == "up");
+                    cx.notify();
+                });
+            }
+            _ if open
+                && self.mode != Mode::Navigation
+                && !event.keystroke.modifiers.platform
+                && !event.keystroke.modifiers.control =>
+            {
+                let Some(text) = event
+                    .keystroke
+                    .key_char
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                else {
+                    return;
+                };
+                let prefix = text.to_lowercase();
+                let start = selected.map_or(0, |index| index + 1);
+                let Some(index) = (0..items.len())
+                    .map(|offset| (start + offset) % items.len())
+                    .find(|&index| {
+                        items[index].selectable()
+                            && items[index].title.to_lowercase().starts_with(&prefix)
+                    })
+                else {
+                    return;
+                };
+                self.state.update(cx, |state, cx| {
+                    state.cursor.highlight(depth, index);
                     cx.notify();
                 });
             }
@@ -513,6 +591,10 @@ impl Menu {
             .track_focus(&data.handles[index])
             .when(self.mode == Mode::Dropdown, |s| s.flex_grow_1())
             .when(has_popup, |s| s.aria_expanded(expanded))
+            .when(
+                expanded && (!navigation || !data.cursor.rows.is_empty()),
+                |s| s.focus_visible(|s| s).focus(|s| s),
+            )
             .when(expanded && self.mode == Mode::Dropdown, |s| {
                 expanded_trigger(s, theme)
             });
@@ -532,11 +614,7 @@ impl Menu {
                     menu.state.update(cx, |state, cx| {
                         state.handles[index].focus(window, cx);
                         state.cursor.position = Some(event.position);
-                        state.cursor.open(
-                            index,
-                            menu.roots[index].children().unwrap_or_default(),
-                            false,
-                        );
+                        state.cursor.show(index);
                         cx.notify();
                     });
                     cx.stop_propagation();
@@ -561,9 +639,9 @@ impl Menu {
                     if window.last_input_was_keyboard() {
                         return;
                     }
-                    let Some(items) = menu.roots[index].children() else {
+                    if menu.roots[index].children().is_none() {
                         return;
-                    };
+                    }
                     menu.state.update(cx, |state, cx| {
                         if navigation {
                             state.hover = None;
@@ -577,7 +655,7 @@ impl Menu {
                             && state.cursor.root != Some(index)
                         {
                             state.handles[index].focus(window, cx);
-                            state.cursor.open(index, items, false);
+                            state.cursor.show(index);
                             cx.notify();
                         }
                     });

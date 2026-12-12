@@ -40,6 +40,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
                                 cx.notify();
                             }))
                             .render(t)
+                            .w_full()
                             .aria_label(format!("{label} status")),
                     )
             }),

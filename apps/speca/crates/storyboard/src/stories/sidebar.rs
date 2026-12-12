@@ -90,3 +90,30 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .render(t, window, cx);
     sidebar.into_any_element()
 }
+
+#[cfg(test)]
+#[gpui::test]
+fn shortcut_follows_the_mounted_sidebar(cx: &mut gpui::TestAppContext) {
+    use crate::catalog::StoryState;
+    let (gallery, cx) = cx.add_window_view(|window, cx| {
+        let mut gallery = Gallery::new(window, cx);
+        gallery.story = StoryState::new(&STORY, 0);
+        gallery
+    });
+    cx.simulate_keystrokes("ctrl-b");
+    gallery.read_with(cx, |g, _| assert!(g.story.enabled("Collapsed")));
+    cx.simulate_keystrokes("ctrl-b");
+    gallery.update(cx, |g, cx| {
+        assert!(!g.story.enabled("Collapsed"));
+        g.story.set("Collapse", 2);
+        cx.notify();
+    });
+    cx.simulate_keystrokes("ctrl-b");
+    gallery.update(cx, |g, cx| {
+        assert_eq!(g.story.actions.len(), 2);
+        g.story = StoryState::new(crate::stories::DEFAULT, 0);
+        cx.notify();
+    });
+    cx.simulate_keystrokes("ctrl-b");
+    gallery.read_with(cx, |g, _| assert!(g.story.actions.is_empty()));
+}

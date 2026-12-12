@@ -53,7 +53,17 @@ fn checkbox(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> Any
     .into_any_element()
 }
 
-fn switch(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+fn switch(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+    let focus = super::input::focus(window, cx);
+    let disabled = gallery.story.enabled("Disabled");
+    let action = || {
+        let focus = focus.clone();
+        cx.listener(move |gallery, event, window, cx| {
+            window.focus(&focus, cx);
+            toggle(gallery, event, window, cx);
+            cx.stop_propagation();
+        })
+    };
     div()
         .flex()
         .items_center()
@@ -64,19 +74,36 @@ fn switch(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
         .child(
             Switch::new("completed", gallery.story.enabled("Checked"))
                 .size([SwitchSize::Default, SwitchSize::Small][gallery.story.value("Size")])
-                .disabled(gallery.story.enabled("Disabled"))
+                .disabled(disabled)
                 .invalid(gallery.story.enabled("Invalid"))
-                .on_click(cx.listener(toggle))
+                .on_click(action())
                 .render(gallery.theme)
+                .debug_selector(|| "completed-switch".into())
+                .when(!disabled, |s| s.track_focus(&focus))
                 .aria_label("Show completed changes"),
         )
         .child(
             div()
                 .id("switch-label")
-                .when(!gallery.story.enabled("Disabled"), |s| {
-                    s.cursor_pointer().on_click(cx.listener(toggle))
-                })
+                .when(!disabled, |s| s.cursor_pointer().on_click(action()))
                 .child("Show completed changes"),
         )
         .into_any_element()
+}
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn extended_switch_target_and_label_preserve_keyboard_control(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, "Switch");
+    let bounds = cx.debug_bounds("completed-switch").unwrap();
+    for x in [bounds.left() - px(6.), bounds.right() + px(26.)] {
+        cx.simulate_click(gpui::point(x, bounds.center().y), gpui::Modifiers::none());
+        gallery.read_with(cx, |g, _| assert!(g.story.enabled("Checked")));
+        cx.simulate_keystrokes("space");
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("space").unwrap(),
+        });
+        gallery.read_with(cx, |g, _| assert!(!g.story.enabled("Checked")));
+    }
+    gallery.read_with(cx, |g, _| assert_eq!(g.story.actions.len(), 4));
 }

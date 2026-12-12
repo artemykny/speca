@@ -79,3 +79,35 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         )
         .into_any_element()
 }
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn hover_select_and_clear_preserve_the_popup_state(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = cx.add_window_view(|window, cx| {
+        let mut gallery = Gallery::new(window, cx);
+        gallery.story = crate::catalog::StoryState::new(&STORY, 0);
+        gallery
+    });
+    cx.run_until_parked();
+    let toggle = cx.debug_bounds("combobox-toggle").unwrap().center();
+    let mods = gpui::Modifiers::none();
+    cx.simulate_click(toggle, mods);
+    let popup = cx.debug_bounds("picker-popup").unwrap();
+    let first = gpui::point(popup.center().x, popup.top() + px(16.));
+    cx.simulate_mouse_move(first, None, mods);
+    cx.simulate_keystrokes("down enter");
+    assert!(cx.debug_bounds("picker-popup").is_none());
+    gallery.read_with(cx, |g, _| {
+        assert_eq!(g.story.actions.front().unwrap(), "Selected In review")
+    });
+    cx.simulate_click(toggle, mods);
+    assert!(cx.debug_bounds("picker-popup").is_none());
+    cx.simulate_click(toggle, mods);
+    cx.simulate_click(popup.center(), mods);
+    cx.simulate_click(toggle - gpui::point(px(80.), px(0.)), mods);
+    cx.simulate_click(toggle, mods);
+    assert!(cx.debug_bounds("picker-popup").is_some());
+    gallery.read_with(cx, |g, _| {
+        assert_eq!(g.story.actions.front().unwrap(), "Cleared statuses")
+    });
+}

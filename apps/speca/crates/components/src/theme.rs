@@ -1,10 +1,34 @@
 use gpui::{App, BoxShadow, Hsla, WindowAppearance, px, rgb};
 use std::borrow::Cow;
 
+#[cfg(target_os = "macos")]
+pub const FONT_FAMILY: &str = "GeistMac";
+#[cfg(not(target_os = "macos"))]
 pub const FONT_FAMILY: &str = "Geist";
 
 pub fn load_fonts(cx: &App) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{NSDictionary, NSNumber, NSString, NSUserDefaults, ns_string};
+
+        // Match the web system's grayscale antialiasing. Registration only supplies
+        // a process-local fallback, so an explicit user preference still wins.
+        let defaults = NSDictionary::<NSString>::from_slices(
+            &[ns_string!("AppleFontSmoothing")],
+            &[&*NSNumber::new_i32(0)],
+        );
+        // SAFETY: The dictionary contains a string key and a property-list number.
+        unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&defaults) };
+    }
+
     // GPUI selects the closest available face by weight.
+    #[cfg(target_os = "macos")]
+    let faces: &[&'static [u8]] = &[
+        include_bytes!("../assets/fonts/GeistMac-Regular.ttf"),
+        include_bytes!("../assets/fonts/GeistMac-Medium.ttf"),
+        include_bytes!("../assets/fonts/GeistMac-SemiBold.ttf"),
+    ];
+    #[cfg(not(target_os = "macos"))]
     let faces: &[&'static [u8]] = &[
         include_bytes!("../assets/fonts/Geist-Regular.ttf"),
         include_bytes!("../assets/fonts/Geist-Medium.ttf"),
@@ -45,6 +69,11 @@ impl Theme {
     pub const RADIUS_2XL: f32 = Self::RADIUS_LG * 1.8;
     pub const RADIUS_3XL: f32 = Self::RADIUS_LG * 2.2;
     pub const RADIUS_4XL: f32 = Self::RADIUS_LG * 2.6;
+
+    pub fn secondary_hover(self) -> Hsla {
+        // The web button mixes 5% foreground into secondary in OKLCH.
+        rgb(if self.dark { 0x303030 } else { 0xe5e3e3 }).into()
+    }
 
     pub fn focus_ring(self, opacity: f32) -> BoxShadow {
         BoxShadow::new(px(0.), px(0.), self.ring.opacity(opacity)).spread_radius(px(3.))

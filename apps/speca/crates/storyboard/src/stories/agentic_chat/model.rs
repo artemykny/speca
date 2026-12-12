@@ -1,12 +1,12 @@
 use std::{collections::VecDeque, time::Duration};
 
-use components::QuestionnaireState;
+use super::{File, MODELS};
+use components::{PromptMode, QuestionnaireState};
 use serde_json::json;
 
 pub(super) const PROMPT: &str =
     "Review the workspace navigation and prepare a change that keeps the active branch visible.";
 pub(super) const SCOPE: &str = "Navigation and branch switching";
-pub(super) const MODELS: [&str; 3] = ["Balanced", "Fast", "Thorough"];
 pub(super) const TOOLS: [(&str, &str, &str); 3] = [
     (
         "Search workspace",
@@ -63,16 +63,10 @@ impl Phase {
 }
 
 #[derive(Clone)]
-pub(super) struct File {
-    pub name: String,
-    pub size: u64,
-}
-
-#[derive(Clone)]
 pub(super) struct Request {
     pub prompt: String,
     pub files: Vec<File>,
-    pub ask: bool,
+    pub mode: PromptMode,
     pub model: usize,
     pub tools: [bool; TOOLS.len()],
     pub clarify: bool,
@@ -84,7 +78,7 @@ impl Default for Request {
         Self {
             prompt: String::new(),
             files: Vec::new(),
-            ask: false,
+            mode: PromptMode::Agent,
             model: 0,
             tools: [true; TOOLS.len()],
             clarify: false,
@@ -94,10 +88,6 @@ impl Default for Request {
 }
 
 impl Request {
-    pub(super) fn mode(&self) -> &'static str {
-        if self.ask { "Ask" } else { "Agent" }
-    }
-
     pub(super) fn tool_ids(&self) -> impl Iterator<Item = usize> + '_ {
         self.tools
             .iter()
@@ -167,7 +157,7 @@ impl Run {
     }
 
     pub(super) fn approved(&self) -> bool {
-        !self.request.ask
+        self.request.mode == PromptMode::Agent
             && matches!(
                 self.resume.unwrap_or(self.phase),
                 Phase::Tools | Phase::Error | Phase::Streaming | Phase::Complete
@@ -175,7 +165,7 @@ impl Run {
     }
 
     fn response(&self) -> String {
-        let lead = if self.request.ask {
+        let lead = if self.request.mode == PromptMode::Ask {
             "Here is a suggested approach for"
         } else {
             "I prepared a demo change for"
@@ -217,8 +207,12 @@ impl Run {
                 self.answers = state;
             }
             (Planning, Action::Tick) => {
-                self.plan_open = !self.request.ask;
-                self.phase = if self.request.ask { Tools } else { Approval };
+                self.plan_open = self.request.mode == PromptMode::Agent;
+                self.phase = if self.request.mode == PromptMode::Ask {
+                    Tools
+                } else {
+                    Approval
+                };
             }
             (Approval, Action::Approve) => self.phase = Tools,
             (Approval, Action::Decline) => self.phase = Declined,
@@ -347,7 +341,7 @@ impl Conversation {
             let files: Vec<_> = request.files.iter().map(|f| json!({"name": f.name, "size": f.size})).collect();
             let tools: Vec<_> = request.tool_ids().map(|i| TOOLS[i].0).collect();
             json!({
-                "id": i + 1, "prompt": request.prompt, "attachments": files, "mode": request.mode(),
+                "id": i + 1, "prompt": request.prompt, "attachments": files, "mode": request.mode.label(),
                 "model": MODELS[request.model], "tools": tools, "scope": run.scope,
                 "phase": run.phase.status(), "step": run.step, "versions": run.versions,
                 "version": run.version, "feedback": run.feedback, "output": run.output(),
@@ -408,7 +402,7 @@ mod tests {
     #[test]
     fn streaming_unicode_and_revisions_preserve_previous_outputs() {
         let mut run = Run::new(Request {
-            ask: true,
+            mode: PromptMode::Ask,
             tools: [false; 3],
             ..request("Review the 🌍 change — 東京")
         });

@@ -51,12 +51,21 @@ impl Metrics {
         }
         let track = (self.length - px(2.)).max(px(0.));
         let length = (track * (self.length / (self.length + self.max)))
-            .max(px(20.))
+            .round()
+            .max(px(16.))
             .min(track);
         (
             px(1.) + (track - length) * (self.offset / self.max).clamp(0., 1.),
             length,
         )
+    }
+
+    fn scroll_for_thumb(self, position: Pixels) -> Pixels {
+        let travel = self.length - px(2.) - self.thumb().1;
+        if travel <= px(0.) {
+            return self.offset;
+        }
+        self.max * ((position - px(1.)) / travel).clamp(0., 1.)
     }
 }
 
@@ -101,6 +110,7 @@ impl ScrollArea {
         let press = drag.clone();
         let (position, length) = metrics.thumb();
         let keys = handle.clone();
+        let track = handle.clone();
         let viewport = div()
             .id("viewport")
             .size_full()
@@ -119,18 +129,23 @@ impl ScrollArea {
             .relative()
             .tab_index(0)
             .overflow_hidden()
-            .focus_visible(|s| s.bg(t.background).shadow(vec![t.focus_ring(0.5)]))
+            .focus_visible(|s| {
+                s.bg(t.background)
+                    .border_color(t.ring.opacity(0.5))
+                    .shadow(vec![t.focus_ring(0.5).spread_radius(px(2.))])
+            })
             .on_key_down(move |e, w, cx| {
                 let m = Metrics::read(&keys, vertical);
+                let page = (m.length * 0.875).floor();
                 let next = match e.keystroke.key.as_str() {
                     "home" => px(0.),
                     "end" => m.max,
-                    "pageup" => m.offset - m.length,
-                    "pagedown" => m.offset + m.length,
-                    "up" if vertical => m.offset - px(32.),
-                    "down" if vertical => m.offset + px(32.),
-                    "left" if !vertical => m.offset - px(32.),
-                    "right" if !vertical => m.offset + px(32.),
+                    "pageup" => m.offset - page,
+                    "pagedown" => m.offset + page,
+                    "up" if vertical => m.offset - px(40.),
+                    "down" if vertical => m.offset + px(40.),
+                    "left" if !vertical => m.offset - px(40.),
+                    "right" if !vertical => m.offset + px(40.),
                     _ => return,
                 };
                 scroll(&keys, vertical, next, w);
@@ -140,26 +155,46 @@ impl ScrollArea {
             .when(metrics.max > px(0.), |s| {
                 s.child(
                     div()
-                        .id("thumb")
+                        .id("track")
                         .role(Role::ScrollBar)
+                        .debug_selector(|| "scrollbar".into())
                         .absolute()
-                        .bg(t.border)
-                        .rounded_full()
+                        .when_else(
+                            vertical,
+                            |s| s.w(px(10.)).right_0().top_0().h_full(),
+                            |s| s.h(px(10.)).bottom_0().left_0().w_full(),
+                        )
                         .when(self.auto_hide && drag.read(cx).is_none(), |s| {
                             s.opacity(0.).group_hover("scroll-area", |s| s.opacity(1.))
                         })
-                        .when_else(
+                        .child(div().absolute().bg(t.border).rounded_full().when_else(
                             vertical,
                             |s| s.w(px(7.)).right(px(1.)).h(length).top(position),
                             |s| s.h(px(7.)).bottom(px(1.)).w(length).left(position),
-                        )
-                        .on_mouse_down(MouseButton::Left, move |event, _, cx| {
-                            let pointer = if vertical {
-                                event.position.y
+                        ))
+                        .on_mouse_down(MouseButton::Left, move |event, w, cx| {
+                            let (pointer, origin) = if vertical {
+                                (event.position.y, track.bounds().top())
                             } else {
-                                event.position.x
+                                (event.position.x, track.bounds().left())
                             };
-                            press.update(cx, |state, _| *state = Some(pointer - position + px(1.)));
+                            let local = pointer - origin;
+                            // Keep the grab point on the thumb. A track press centers it first.
+                            let grab = if (position..=position + length).contains(&local) {
+                                local - position
+                            } else {
+                                // Base UI subtracts both 1px track insets on a jump.
+                                let center = length * 0.5 + px(1.);
+                                scroll(
+                                    &track,
+                                    vertical,
+                                    metrics.scroll_for_thumb(local - center),
+                                    w,
+                                );
+                                center
+                            };
+                            press.update(cx, |state, _| *state = Some(origin + grab));
+                            w.prevent_default();
                             cx.stop_propagation();
                         }),
                 )
@@ -182,9 +217,12 @@ impl ScrollArea {
                                 } else {
                                     event.position.x
                                 };
-                                let fraction = (pointer - start)
-                                    / (metrics.length - px(2.) - length).max(px(1.));
-                                scroll(&handle, vertical, metrics.max * fraction, w);
+                                scroll(
+                                    &handle,
+                                    vertical,
+                                    metrics.scroll_for_thumb(pointer - start),
+                                    w,
+                                );
                             }
                         });
                         w.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
@@ -192,7 +230,10 @@ impl ScrollArea {
                                 && event.button == MouseButton::Left
                                 && drag.read(cx).is_some()
                             {
-                                drag.update(cx, |v, _| *v = None);
+                                drag.update(cx, |v, cx| {
+                                    *v = None;
+                                    cx.notify();
+                                });
                             }
                         });
                     },
@@ -213,8 +254,10 @@ mod tests {
             max: px(900.),
             offset: px(900.),
         };
-        assert_eq!(metrics.thumb(), (px(79.), px(20.)));
+        assert_eq!(metrics.thumb(), (px(83.), px(16.)));
         metrics.offset = px(450.);
-        assert_eq!(metrics.thumb(), (px(40.), px(20.)));
+        assert_eq!(metrics.thumb(), (px(42.), px(16.)));
+        assert_eq!(metrics.scroll_for_thumb(px(42.)), px(450.));
+        assert_eq!(metrics.scroll_for_thumb(px(101.)), px(900.));
     }
 }

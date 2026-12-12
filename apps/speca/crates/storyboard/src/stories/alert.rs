@@ -10,13 +10,13 @@ pub(super) const STORY: Story = Story::component(
 )
 .passive();
 
-fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyElement {
+fn render(gallery: &Gallery, window: &mut Window, _: &mut Context<Gallery>) -> AnyElement {
     let t = gallery.theme;
 
     div()
         .flex()
         .flex_col()
-        .w(px(448.))
+        .w(px(448.).min(window.viewport_size().width * 0.85))
         .gap_4()
         .child(
             Alert::new("ready", "Ready for review")

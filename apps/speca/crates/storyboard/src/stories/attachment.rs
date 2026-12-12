@@ -5,7 +5,7 @@ use crate::{
 use components::{
     Attachment, AttachmentSize, AttachmentState, Button, ButtonVariant, Icon, Spinner,
 };
-use gpui::{AnyElement, Context, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Role, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
     "Attachment",
@@ -21,6 +21,7 @@ pub(super) const STORY: Story = Story::component(
     ),
     Control::Choice("Size", &["Default", "Small", "Extra small"], 0),
     Control::Toggle("Vertical", false),
+    Control::Toggle("Open on click", false),
 ]);
 
 fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
@@ -54,7 +55,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
             .render(t)
     } else {
         let vertical = gallery.story.enabled("Vertical");
-        let file = Attachment::new("file", "navigation.md")
+        let mut file = Attachment::new("file", "navigation.md")
             .description(match state {
                 AttachmentState::Idle => "Ready to upload",
                 AttachmentState::Uploading => "Uploading…",
@@ -65,11 +66,13 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
             .size(size)
             .state(state)
             .vertical(vertical)
-            .on_open(cx.listener(|gallery, _, _, cx| {
+            .on_remove(toggle);
+        if gallery.story.enabled("Open on click") {
+            file = file.on_open(cx.listener(|gallery, _, _, cx| {
                 gallery.story.log("Opened navigation.md");
                 cx.notify();
-            }))
-            .on_remove(toggle);
+            }));
+        }
         match state {
             AttachmentState::Uploading | AttachmentState::Processing => file.media(
                 Spinner::new()
@@ -82,6 +85,11 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
         .render(t)
         .debug_selector(|| "attachment-card".into())
     };
+    let status = if removed {
+        "Attachment removed."
+    } else {
+        "One file attached."
+    };
     div()
         .flex()
         .flex_col()
@@ -90,11 +98,14 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
         .line_height(px(20.))
         .gap_4()
         .child(content)
-        .child(div().text_color(t.muted_foreground).child(if removed {
-            "Attachment removed."
-        } else {
-            "One file attached."
-        }))
+        .child(
+            div()
+                .id("status")
+                .role(Role::Status)
+                .aria_label(status)
+                .text_color(t.muted_foreground)
+                .child(status),
+        )
         .into_any_element()
 }
 
@@ -106,6 +117,7 @@ fn remove_does_not_open_the_attachment(cx: &mut gpui::TestAppContext) {
     let (gallery, cx) = cx.add_window_view(|window, cx| {
         let mut gallery = Gallery::new(window, cx);
         gallery.story = StoryState::new(&STORY, 0);
+        gallery.story.set("Open on click", 1);
         gallery.expanded = true;
         gallery
     });

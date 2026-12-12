@@ -1,11 +1,40 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, ElementId, FontWeight, Role, Stateful, Window, div, prelude::*, px, transparent_black,
+    App, BoxShadow, Div, ElementId, FocusHandle, FontWeight, Role, Stateful, Window, black, div,
+    prelude::*, px, transparent_black,
 };
 
 use super::{Listener, interactive};
-use crate::Theme;
+use crate::{Orientation, Theme};
+
+// Tabs and grouped toggles move focus independently of activation by Space or Enter.
+pub(super) fn group_focus(
+    item: Stateful<Div>,
+    handles: &Rc<[FocusHandle]>,
+    index: usize,
+    tab_stop: bool,
+    orientation: Orientation,
+) -> Stateful<Div> {
+    let handles = handles.clone();
+    item.track_focus(&handles[index].clone().tab_stop(tab_stop))
+        .on_key_down(move |event, window, cx| {
+            let count = handles.len();
+            let next = match (orientation, event.keystroke.key.as_str()) {
+                (Orientation::Horizontal, "left") | (Orientation::Vertical, "up") => {
+                    (index + count - 1) % count
+                }
+                (Orientation::Horizontal, "right") | (Orientation::Vertical, "down") => {
+                    (index + 1) % count
+                }
+                (_, "home") => 0,
+                (_, "end") => count - 1,
+                _ => return,
+            };
+            handles[next].focus(window, cx);
+            cx.stop_propagation();
+        })
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TabsVariant {
@@ -79,22 +108,9 @@ impl RenderOnce for TabTriggers {
             .when(line, |s| s.gap_1())
             .children(tabs.labels.iter().enumerate().map(|(index, &label)| {
                 let selected = tabs.selected == index;
-                let keys = handles.clone();
                 interactive(index.into(), Role::Tab, theme, false)
                     .debug_selector(|| format!("tab-{index}"))
-                    .track_focus(&handles[index].clone().tab_stop(selected))
-                    .on_key_down(move |event, window, cx| {
-                        // Arrow keys move focus. Space or Enter selects the focused tab.
-                        let next = match event.keystroke.key.as_str() {
-                            "left" => (index + count - 1) % count,
-                            "right" => (index + 1) % count,
-                            "home" => 0,
-                            "end" => count - 1,
-                            _ => return,
-                        };
-                        keys[next].focus(window, cx);
-                        cx.stop_propagation();
-                    })
+                    .map(|s| group_focus(s, handles, index, selected, Orientation::Horizontal))
                     .aria_label(label)
                     .aria_selected(selected)
                     .relative()
@@ -130,7 +146,12 @@ impl RenderOnce for TabTriggers {
                                 theme.focus_ring(1.).spread_radius(px(1.)),
                             ])
                     })
-                    .when(selected && !line, |s| s.bg(theme.popover).shadow_xs())
+                    .when(selected && !line, |s| {
+                        s.bg(theme.popover).shadow(vec![
+                            BoxShadow::new(px(0.), px(1.), black().opacity(0.05))
+                                .blur_radius(px(1.)),
+                        ])
+                    })
                     .when_some(tabs.on_select.clone(), |s, listener| {
                         s.on_click(move |_, window, cx| listener(&index, window, cx))
                     })

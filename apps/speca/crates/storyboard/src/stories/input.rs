@@ -86,3 +86,16 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         )
         .into_any_element()
 }
+
+#[cfg(test)]
+#[gpui::test]
+fn keyboard_refocus_selects_the_existing_input(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, "Input");
+    cx.simulate_input("Previous");
+    cx.simulate_keystrokes("tab shift-tab");
+    cx.simulate_input("Replacement");
+    cx.simulate_keystrokes("enter");
+    gallery.read_with(cx, |g, _| {
+        assert_eq!(g.story.actions.front().unwrap(), "Submitted “Replacement”");
+    });
+}

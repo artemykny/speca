@@ -145,12 +145,12 @@ impl Bubble {
                 theme.primary_foreground,
             ),
             BubbleVariant::Secondary => {
-                (theme.secondary, tint(0xe2e3e5, 0x303030), theme.foreground)
+                (theme.secondary, theme.secondary_hover(), theme.foreground)
             }
-            BubbleVariant::Muted => (theme.muted, tint(0xe9e9eb, 0x252525), theme.foreground),
+            BubbleVariant::Muted => (theme.muted, tint(0xebe8e9, 0x252525), theme.foreground),
             BubbleVariant::Tinted => (
-                tint(0xe7e8e9, 0x2e2e2e),
-                tint(0xd7d7d9, 0x3a3a3a),
+                tint(0xe9e7e8, 0x2e2e2e),
+                tint(0xd9d7d7, 0x3a3a3a),
                 theme.foreground,
             ),
             BubbleVariant::Outline => (

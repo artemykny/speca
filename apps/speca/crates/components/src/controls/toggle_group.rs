@@ -1,6 +1,7 @@
-use super::button_group::joined;
+use super::{button_group::joined, tabs::group_focus};
 use crate::{Orientation, Theme, Toggle, ToggleSize, ToggleVariant};
-use gpui::{Div, ElementId, Role, Stateful, div, prelude::*, px};
+use gpui::{App, Div, ElementId, Role, Stateful, Window, div, prelude::*, px};
+use std::rc::Rc;
 
 pub struct ToggleGroup {
     id: ElementId,
@@ -44,17 +45,51 @@ impl ToggleGroup {
     }
 
     pub fn render(self, t: Theme) -> Stateful<Div> {
-        let count = self.toggles.len();
         div()
-            .id(self.id)
+            .id(self.id.clone())
             .role(Role::Group)
             .flex()
-            .gap(px(self.spacing))
-            .when(self.orientation == Orientation::Vertical, |s| s.flex_col())
-            .children(self.toggles.into_iter().enumerate().map(|(i, toggle)| {
-                let item = toggle.size(self.size).variant(self.variant).render(t);
-                if self.spacing == 0. {
-                    joined(item.px_2(), self.orientation, i == 0, i + 1 == count)
+            .child(ToggleButtons(self, t))
+    }
+}
+
+#[derive(IntoElement)]
+struct ToggleButtons(ToggleGroup, Theme);
+
+impl RenderOnce for ToggleButtons {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self(group, theme) = self;
+        let count = group.toggles.len();
+        let enabled = group.toggles.iter().filter(|toggle| !toggle.disabled);
+        let selected = enabled
+            .clone()
+            .position(|toggle| toggle.pressed)
+            .unwrap_or(0);
+        let stops = enabled.count();
+        let handles = window.use_keyed_state(("toggle-group", stops), cx, |_, cx| {
+            (0..stops)
+                .map(|_| cx.focus_handle().tab_index(0))
+                .collect::<Rc<[_]>>()
+        });
+        let handles = handles.read(cx);
+        let current = handles
+            .iter()
+            .position(|h| h.is_focused(window))
+            .unwrap_or(selected);
+        let mut index = 0;
+        div()
+            .flex()
+            .gap(px(group.spacing))
+            .when(group.orientation == Orientation::Vertical, |s| s.flex_col())
+            .children(group.toggles.into_iter().enumerate().map(|(i, toggle)| {
+                let disabled = toggle.disabled;
+                let mut item = toggle.size(group.size).variant(group.variant).render(theme);
+                if !disabled {
+                    item = group_focus(item, handles, index, index == current, group.orientation);
+                    index += 1;
+                }
+                if group.spacing == 0. {
+                    joined(item.px_2(), group.orientation, i == 0, i + 1 == count)
                 } else {
                     item
                 }

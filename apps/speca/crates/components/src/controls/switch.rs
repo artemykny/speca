@@ -3,8 +3,9 @@ use gpui::{
     transparent_black,
 };
 
-use super::{Listener, indicator_outline, interactive};
+use super::{Listener, checkbox::indicator_target, indicator_outline, interactive};
 use crate::Theme;
+use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SwitchSize {
@@ -18,7 +19,7 @@ pub struct Switch {
     size: SwitchSize,
     disabled: bool,
     invalid: bool,
-    on_click: Option<Box<Listener<ClickEvent>>>,
+    on_click: Option<Rc<Listener<ClickEvent>>>,
 }
 
 impl Switch {
@@ -52,7 +53,7 @@ impl Switch {
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        self.on_click = Some(Box::new(handler));
+        self.on_click = Some(Rc::new(handler));
         self
     }
 
@@ -87,7 +88,13 @@ impl Switch {
             .when(self.checked, |s| s.justify_end().border_color(track))
             .map(|s| indicator_outline(s, theme, self.invalid, height / 2., 2.))
             .when(!self.disabled, |s| {
-                s.when_some(self.on_click, |s, listener| s.on_click(listener))
+                s.when_some(self.on_click, |s, listener| {
+                    let area_action = listener.clone();
+                    s.on_click(move |event, window, cx| listener(event, window, cx))
+                        .child(indicator_target(move |event, window, cx| {
+                            area_action(event, window, cx)
+                        }))
+                })
             })
             .child(
                 div()

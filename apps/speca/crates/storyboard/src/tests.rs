@@ -43,7 +43,7 @@ fn renders_every_story_and_case_in_both_themes(cx: &mut TestAppContext) {
     }
 }
 
-fn focus_story<'a>(
+pub(crate) fn focus_story<'a>(
     cx: &'a mut TestAppContext,
     title: &str,
 ) -> (gpui::Entity<Gallery>, &'a mut gpui::VisualTestContext) {
@@ -95,6 +95,9 @@ fn filters_and_selects_a_combobox_option(cx: &mut TestAppContext) {
     let (gallery, cx) = focus_story(cx, "Combobox");
     cx.simulate_input("app");
     cx.simulate_keystrokes("enter");
+    gallery.read_with(cx, |gallery, _| assert!(gallery.story.actions.is_empty()));
+    cx.simulate_input("app");
+    cx.simulate_keystrokes("down enter");
     gallery.read_with(cx, |gallery, _| {
         assert_eq!(gallery.story.actions.front().unwrap(), "Selected Approved");
     });
@@ -355,4 +358,85 @@ fn selected_option_stays_aligned_with_the_trigger(cx: &mut TestAppContext) {
     assert_eq!(popup.size, size(trigger.size.width, px(96.)));
     assert!((popup.center().y - trigger.center().y).abs() <= px(0.5));
     assert!((popup.left() + px(8.) - trigger.left() - px(13.)).abs() <= px(0.5));
+}
+
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn chart_readout_follows_keyboard_and_pointer_inside_plot(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, point};
+    let (_, cx) = focus_story(cx, "Chart");
+    let plot = cx.debug_bounds("chart-plot").unwrap();
+    let first = cx
+        .debug_bounds("chart-readout")
+        .expect("first bar on focus");
+    assert_eq!(first.size, size(px(128.), px(46.)));
+    cx.simulate_keystrokes("right");
+    let second = cx.debug_bounds("chart-readout").unwrap();
+    assert!((second.left() - first.left() - plot.size.width / 5.).abs() <= px(1.));
+    cx.simulate_keystrokes("left left");
+    assert_eq!(cx.debug_bounds("chart-readout").unwrap(), first);
+    cx.simulate_keystrokes("escape");
+    assert!(cx.debug_bounds("chart-readout").is_none());
+    cx.simulate_mouse_move(
+        point(plot.right() - px(2.), plot.bottom() - px(2.)),
+        None,
+        Modifiers::none(),
+    );
+    let last = cx.debug_bounds("chart-readout").unwrap();
+    assert!(last.right() < plot.right() && last.bottom() < plot.bottom());
+    cx.simulate_mouse_move(
+        point(plot.right(), plot.bottom() + px(10.)),
+        None,
+        Modifiers::none(),
+    );
+    assert!(cx.debug_bounds("chart-readout").is_none());
+}
+
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn divider_uses_its_axis_and_double_click_restores_the_initial_split(cx: &mut TestAppContext) {
+    use gpui::{MouseDownEvent, MouseUpEvent, point};
+    let (gallery, cx) = focus_story(cx, "Resizable");
+    cx.simulate_keystrokes("right down");
+    gallery.read_with(cx, |g, _| assert_eq!(g.story.value("Split"), 40));
+    let bounds = cx.debug_bounds("resize-example").unwrap();
+    let position = point(bounds.left() + bounds.size.width * 0.4, bounds.center().y);
+    cx.simulate_event(MouseDownEvent {
+        position,
+        click_count: 2,
+        ..Default::default()
+    });
+    cx.simulate_event(MouseUpEvent {
+        position,
+        click_count: 2,
+        ..Default::default()
+    });
+    gallery.update(cx, |g, cx| {
+        assert_eq!(g.story.value("Split"), 35);
+        g.story.set("Vertical", 1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("up left");
+    gallery.read_with(cx, |g, _| assert_eq!(g.story.value("Split"), 30));
+}
+
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn scroll_track_centers_thumb_and_continues_dragging(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point};
+    let (gallery, cx) = focus_story(cx, "Scroll area");
+    let handle = gallery.update(cx, |g, cx| {
+        g.story.state::<ScrollHandle>(cx).read(cx).clone()
+    });
+    let track = cx.debug_bounds("scrollbar").unwrap();
+    let end = point(track.center().x, track.bottom());
+    cx.simulate_mouse_down(track.center(), MouseButton::Left, Modifiers::none());
+    // The browser subtracts both track insets when centering the thumb.
+    assert!((handle.offset().y + handle.max_offset().y / 2.).abs() < px(4.));
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+    assert_eq!(handle.offset().y, -handle.max_offset().y);
+    cx.simulate_keystrokes("home down");
+    assert_eq!(handle.offset().y, px(-40.));
 }

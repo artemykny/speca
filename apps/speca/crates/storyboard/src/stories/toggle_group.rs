@@ -17,7 +17,7 @@ pub(super) const STORY: Story = Story::component(
     Control::Toggle("Vertical", false),
 ]);
 
-fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     let t = gallery.theme;
 
     let current = gallery.story.value("Alignment");
@@ -41,7 +41,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
     div()
         .flex()
         .flex_col()
-        .w(px(384.))
+        .w(px(384.).min(window.viewport_size().width * 0.85))
         .items_start()
         .gap_4()
         .child(
@@ -63,7 +63,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
         .child(
             div()
                 .w_full()
-                .rounded_lg()
+                .rounded(px(components::Theme::RADIUS_LG))
                 .border_1()
                 .border_color(t.border)
                 .p_4()
@@ -72,4 +72,26 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
                 .child("Preview text"),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn arrow_keys_move_group_focus_before_activation(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, "Toggle group");
+    cx.simulate_keystrokes("right");
+    gallery.read_with(cx, |g, _| assert_eq!(g.story.value("Alignment"), 0));
+    cx.simulate_keystrokes("space");
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("space").unwrap(),
+    });
+    gallery.update(cx, |g, cx| {
+        assert_eq!(g.story.value("Alignment"), 1);
+        g.story.set("Vertical", 1);
+        cx.notify();
+    });
+    cx.simulate_keystrokes("down enter");
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("enter").unwrap(),
+    });
+    gallery.read_with(cx, |g, _| assert_eq!(g.story.value("Alignment"), 2));
 }

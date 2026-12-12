@@ -132,7 +132,7 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
                 edit.focus = focus;
             }
             edit.mode = mode;
-            edit.sync(&self.value);
+            edit.sync(&self.value, self.disabled, window);
             edit.on_change = self.on_change.take();
             edit.on_submit = self.on_submit.take();
         });
@@ -273,9 +273,14 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
             .when_else(
                 MULTILINE,
                 |s| s.min_h_0().overflow_y_scroll(),
-                |s| s.whitespace_nowrap().overflow_x_scroll(),
+                |s| s.flex().whitespace_nowrap().overflow_x_scroll(),
             )
-            .child(text);
+            .child(if MULTILINE {
+                text.into_any_element()
+            } else {
+                // Preserve the full line width for scrolling, including room for the caret.
+                div().flex_none().pr(px(2.)).child(text).into_any_element()
+            });
         if !self.disabled {
             content = content.child(
                 canvas(
