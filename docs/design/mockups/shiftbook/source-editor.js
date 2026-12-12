@@ -1,6 +1,6 @@
 'use strict';
 
-function mountSourceEditor(container, {name, text, references, onChange, onSelection}) {
+function mountSourceEditor(container, {name, text, references, onChange, onReference}) {
   container.classList.add('source-editor');
   container.innerHTML = `
     <pre class="source-gutter" aria-hidden="true"></pre>
@@ -15,6 +15,7 @@ function mountSourceEditor(container, {name, text, references, onChange, onSelec
   // The textarea owns text, selection and undo. Only the read-only mirror gets colored.
   const tokens = /\/\/.*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|`(?:\\.|[^`\\])*`?|\b\d+(?:\.\d+)?\b|[\w$]+/g;
   const keywords = new Set('import export from default function return const let var if else for of in new throw async await try catch class extends interface type as typeof true false null undefined'.split(' '));
+  const symbols = [];
   function tokenKind(word, pos, source) {
     if (word[0] === '/') return 'comment';
     const tail = source.slice(pos + word.length);
@@ -34,12 +35,14 @@ function mountSourceEditor(container, {name, text, references, onChange, onSelec
   function syncCursor() {
     const {selectionStart, selectionEnd, selectionDirection} = input;
     const offset = selectionDirection === 'backward' ? selectionStart : selectionEnd;
-    const lines = input.value.slice(0, offset).split('\n');
+    const line = input.value.slice(0, offset).split('\n').length - 1;
     for (const layer of [gutter, code]) {
       layer.querySelector('.current-line')?.classList.remove('current-line');
-      layer.children[lines.length - 1]?.classList.add('current-line');
+      layer.children[line]?.classList.add('current-line');
     }
-    onSelection(selectionEnd - selectionStart);
+    const focused = document.activeElement === input;
+    const ref = focused && symbols.find(({start, end}) => start <= selectionStart && selectionEnd <= end);
+    onReference(ref?.id);
   }
 
   function paint() {
@@ -51,11 +54,10 @@ function mountSourceEditor(container, {name, text, references, onChange, onSelec
       row = rows.appendChild(document.createElement('span'));
       numbers.appendChild(document.createElement('span')).textContent = ++count;
     }
-    function append(text, kind) {
+    function append(text, kind, reference) {
       text.split('\n').forEach((part, i) => {
         if (i) nextLine();
         if (!part) return;
-        const reference = references.get(part);
         if (!kind && !reference) return row.append(part);
         const token = row.appendChild(document.createElement('span'));
         if (kind) token.className = 'tok-' + kind;
@@ -64,11 +66,14 @@ function mountSourceEditor(container, {name, text, references, onChange, onSelec
       });
     }
     nextLine();
+    symbols.length = 0;
     let index = 0;
     for (const match of source.matchAll(tokens)) {
       append(source.slice(index, match.index));
-      append(match[0], tokenKind(match[0], match.index, source));
+      const id = references.get(match[0]);
+      append(match[0], tokenKind(match[0], match.index, source), id);
       index = match.index + match[0].length;
+      if (id) symbols.push({id, start: match.index, end: index});
     }
     append(source.slice(index));
     code.replaceChildren(rows);
@@ -82,7 +87,7 @@ function mountSourceEditor(container, {name, text, references, onChange, onSelec
     onChange(input.value);
   };
   input.onscroll = syncScroll;
-  input.onselectionchange = syncCursor;
+  input.onfocus = input.onblur = input.onselectionchange = syncCursor;
   let leave = false;
   input.onkeydown = event => {
     const exit = leave;

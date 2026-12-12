@@ -13,7 +13,7 @@ const designs = [
   },
   {
     id: 'ember', name: 'Ember', feature: 'Lower status bar',
-    idea: 'Green highlights strings and orange marks names. The path and selection count sit below the editor.'
+    idea: 'Green highlights strings and orange marks names. The path sits below the editor.'
   },
   {
     id: 'original', name: 'Original', feature: 'Rounded tabs and a framed editor',

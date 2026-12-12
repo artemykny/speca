@@ -45,7 +45,7 @@
   --shadow: none;
 }
 
-/* A single row for switching context. Keep the path beside the selection count. */
+/* A single row for switching context. */
 main { background: var(--page); }
 #surface { border: none; border-radius: 0; flex-direction: column-reverse; }
 #tabbar, .side-tabs, .side-title { border-bottom: 1px solid var(--line); }

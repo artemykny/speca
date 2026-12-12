@@ -32,7 +32,6 @@
   --ui: 13px;
   --code-size: 14px;
   --leading: 23px;
-  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
   font: 14px/1.5 Inter, system-ui, sans-serif;
   letter-spacing: -.012em;
 }
@@ -42,13 +41,9 @@ button, .tree-row, .tab, .side-tabs [role=tab], #filter, #send { border-radius: 
 .brand svg { width: 19px; height: 19px; }
 #activity { border: 0; margin: 0 2px 6px; height: 32px; }
 #changeView { font-size: var(--ui); font-weight: 550; }
-#tree ul ul { margin-left: 13px; padding-left: 3px; }
 #tree ul ul::before { bottom: 3px; top: 3px; }
-#tree ul ul > li::before { display: none; }
-[data-glyph=expand] path { d: path("M9 5L16 12L9 19"); }
-[data-glyph=collapse] path { d: path("M5 9L12 16L19 9"); }
 .tree-row { height: var(--row); }
-.tree-row .tool { width: 20px; margin: 0; height: 100%; }
+.tree-row .tool { width: 20px; margin: 0; }
 .tree-row button.tree-name { font-size: var(--ui); }
 .tree-row.leaf { padding-left: 22px; }
 .tree-row.current { font-weight: 560; }
@@ -62,7 +57,7 @@ footer { min-height: 46px; }
 .tab.active button:first-child .icon { color: var(--accent); }
 .statusline { height: 35px; }
 .path button:last-child { color: var(--ink); }
-.source-editor > * { font-family: var(--mono); font-size: var(--code-size); line-height: var(--leading); }
+.source-editor > * { font-size: var(--code-size); line-height: var(--leading); }
 .source-code .tok-keyword { color: var(--keyword); }
 .source-code .tok-name { color: var(--name); }
 .source-code .tok-string { color: var(--string); }
@@ -86,29 +81,13 @@ h2, .inspector .relations h2 { font-weight: 590; }
 @container (max-width: 560px) {
   .source-editor { --code-size: 13px; --leading: 22px; }
 }
-@container (max-width: 385px) {
-  #tabbar { gap: 2px; padding-inline: 2px; }
-  .tab button:first-child { max-width: calc(100cqw - 155px); }
-}
-@media (pointer: coarse) {
-  .tree-row, .inspector .relations button { min-height: 38px; }
-  .tree-row .tool { width: 28px; min-height: 36px; }
-  .tree-row.leaf { padding-left: 30px; }
-}
 body.right-hidden #right, body.left-hidden #side { overflow: clip; }
-.facts button { white-space: normal; width: auto; height: auto; min-height: 23px; }
 
 /* Keep the small marks legible at 14–16 px. */
 :where(.icon) { shape-rendering: geometricPrecision; }
-[data-glyph=sidebar] path { d: path("M5 4H19Q22 4 22 7V17Q22 20 19 20H5Q2 20 2 17V7Q2 4 5 4ZM9 4V20"); }
-[data-glyph=right] path { d: path("M5 4H19Q22 4 22 7V17Q22 20 19 20H5Q2 20 2 17V7Q2 4 5 4ZM15 4V20"); }
-[data-glyph=fileCode] path { d: path("M8 6L2 12L8 18M16 6L22 12L16 18M14 4L10 20"); }
-[data-glyph=folder] path { d: path("M4 5H9L12 8H20Q22 8 22 10V18Q22 20 20 20H4Q2 20 2 18V7Q2 5 4 5Z"); }
-[data-glyph=frontend] path { d: path("M5 4H19Q22 4 22 7V14Q22 17 19 17H5Q2 17 2 14V7Q2 4 5 4ZM12 17V20M8 20H16"); }
 [data-glyph=agent] path { d: path("M10 3Q11 12 20 13Q11 14 10 23Q9 14 1 13Q9 12 10 3ZM19 1V7M16 4H22"); }
 [data-glyph=keys] path { d: path("M9 9H6A3 3 0 1 1 9 6V18A3 3 0 1 1 6 15H18A3 3 0 1 1 15 18V6A3 3 0 1 1 18 9Z"); }
 [data-glyph=feature] path { d: path("M12 3L22 9L12 15L2 9ZM2 14L12 20L22 14"); }
-[data-glyph=config] path { d: path("M3 7H7M11 7H21M9 5A2 2 0 1 0 9 9A2 2 0 1 0 9 5M3 17H13M17 17H21M15 15A2 2 0 1 0 15 19A2 2 0 1 0 15 15"); }
 .brand svg path { d: path("M9 2H22L18 6H9C6 6 6 10 9 10H15C23.5 10 23.5 22 15 22H2L6 18H15C18 18 18 14 15 14H9C.5 14 .5 2 9 2Z"); }
 .source-editor > * { font-variant-ligatures: none; }
 .source-gutter > span { font-size: 11.5px; }

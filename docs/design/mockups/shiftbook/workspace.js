@@ -5,7 +5,7 @@ const overlay = { left: matchMedia('(max-width: 770px)'), right: matchMedia('(ma
 const escapeHtml = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 const glyphs = {
-  sidebar: 'M3 4H21V20H3ZM9 4V20',
+  sidebar: 'M5 4H19Q22 4 22 7V17Q22 20 19 20H5Q2 20 2 17V7Q2 4 5 4ZM9 4V20',
   back: 'M15 5L8 12L15 19', forward: 'M9 5L16 12L9 19',
   down: 'M5 9L12 16L19 9', up: 'M5 15L12 8L19 15',
   arrow: 'M4 12H20M14 6L20 12L14 18', send: 'M12 20V4M5 11L12 4L19 11',
@@ -20,10 +20,11 @@ const glyphs = {
   agent: 'M12 2V22M2 12H22M7 3.34L17 20.66M3.34 7L20.66 17M3.34 17L20.66 7M7 20.66L17 3.34',
   history: 'M3 4V10H9M3.4 10A9 9 0 1 1 4.5 17M12 7V12L16 14',
   fold: 'M6 4L12 10L18 4M6 20L12 14L18 20',
-  expand: 'M3 3H21V21H3ZM7 12H17M12 7V17', collapse: 'M3 3H21V21H3ZM7 12H17',
+  tree: 'M3 5H13M6 5V18H11M6 11H11M14 11H21M14 18H21',
+  expand: 'M9 5L16 12L9 19', collapse: 'M5 9L12 16L19 9',
   types: 'M4 13H11V20H4ZM12 3L17 10H7ZM21 17A3.5 3.5 0 1 1 14 17A3.5 3.5 0 1 1 21 17',
   branch: 'M6 3V16.5M8.5 19A2.5 2.5 0 1 1 3.5 19A2.5 2.5 0 1 1 8.5 19M20.5 5A2.5 2.5 0 1 1 15.5 5A2.5 2.5 0 1 1 20.5 5M18 7.5Q18 14 12 14Q6 14 6 16.5',
-  right: 'M3 4H21V20H3ZM15 4V20',
+  right: 'M5 4H19Q22 4 22 7V17Q22 20 19 20H5Q2 20 2 17V7Q2 4 5 4ZM15 4V20',
   files: 'M8 3H16L21 8V17H8ZM16 3V8H21M4 7H3V21H16V20',
   details: 'M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 11V16M12 7.5V8',
   commit: 'M2 12H7M17 12H22M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12',
@@ -35,18 +36,25 @@ const glyphs = {
   layers: 'M12 3L22 8L12 13L2 8ZM2 12L12 17L22 12M2 16L12 21L22 16',
   feature: 'M2.5 12L12 2.5L21.5 12L12 21.5Z',
   file: 'M5 2.5H14L19 7.5V21.5H5ZM14 2.5V8H19M9 12H15M9 16H14',
-  fileCode: 'M5 2.5H14L19 7.5V21.5H5ZM14 2.5V8H19M10 12L8 14.5L10 17M14 12L16 14.5L14 17',
-  folder: 'M2.5 5H10L12.5 8H21.5V20H2.5ZM3 10H21',
-  frontend: 'M3 4H21V17H3ZM12 17V20M8 20H16',
+  fileCode: 'M8 6L2 12L8 18M16 6L22 12L16 18M14 4L10 20',
+  folder: 'M4 5H9L12 8H20Q22 8 22 10V18Q22 20 20 20H4Q2 20 2 18V7Q2 5 4 5Z',
+  frontend: 'M5 4H19Q22 4 22 7V14Q22 17 19 17H5Q2 17 2 14V7Q2 4 5 4ZM12 17V20M8 20H16',
   backend: 'M3 4H21V10H3ZM3 14H21V20H3ZM6.5 7H7M6.5 17H7',
   design: 'M4 20L5 14L16.5 2.5L21.5 7.5L10 19ZM14 5L19 10M5 14L10 19M3 21H21',
   product: 'M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6ZM12 6V20',
   tests: 'M9 3H15M10 3V9L4 19Q3 21 6 21H18Q21 21 20 19L14 9V3M8 14H16',
-  config: 'M3 7H7M11 7H21M7 5H11V9H7ZM3 17H13M17 17H21M13 15H17V19H13Z',
+  config: 'M3 7H7M11 7H21M9 5A2 2 0 1 0 9 9A2 2 0 1 0 9 5M3 17H13M17 17H21M15 15A2 2 0 1 0 15 19A2 2 0 1 0 15 15',
   plan: 'M9 5H4V21H20V5H15M9 3H15V7H9ZM8 12H16M8 16H14'
 };
-function icon(name) {
-  return `<svg class="icon" data-glyph="${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[name]}"/></svg>`;
+const classicTreeGlyphs = {
+  expand: 'M3 3H21V21H3ZM7 12H17M12 7V17', collapse: 'M3 3H21V21H3ZM7 12H17',
+  fileCode: 'M5 2.5H14L19 7.5V21.5H5ZM14 2.5V8H19M10 12L8 14.5L10 17M14 12L16 14.5L14 17',
+  folder: 'M2.5 5H10L12.5 8H21.5V20H2.5ZM3 10H21',
+  frontend: 'M3 4H21V17H3ZM12 17V20M8 20H16',
+  config: 'M3 7H7M11 7H21M7 5H11V9H7ZM3 17H13M17 17H21M13 15H17V19H13Z'
+};
+function icon(name, paths = glyphs) {
+  return `<svg class="icon" data-glyph="${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name] ?? glyphs[name]}"/></svg>`;
 }
 function button(action, label, content, cls = 'tool', id = '') {
   return `<button class="${cls}" data-do="${action}" data-id="${id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${content}</button>`;
@@ -60,6 +68,15 @@ for (const el of document.querySelectorAll('button[data-do]')) {
 }
 $('#entry').insertAdjacentHTML('afterbegin', icon('search'));
 $('#send').innerHTML = icon('send');
+
+function renderThemeButton() {
+  const control = $('[data-do=theme]');
+  const dark = document.documentElement.classList.contains('dark');
+  control.innerHTML = icon(dark ? 'sun' : 'moon');
+  control.title = dark ? 'Switch to light theme' : 'Switch to dark theme';
+  control.setAttribute('aria-label', control.title);
+}
+renderThemeButton();
 
 const byId = Object.fromEntries(shiftbook.map(item => [item.id, item]));
 const children = id => shiftbook.filter(item => item.parent === id);
@@ -107,20 +124,32 @@ const stale = id => Object.entries(get(id).recorded).some(([ref, version]) => ge
 const outdated = () => shiftbook.filter(item => stale(item.id));
 const flag = '<span class="dot warning" title="Outdated" aria-label="Outdated"></span>';
 
+const tree = $('#tree');
+const treePicker = $('[data-do=tree-styles]');
+const treeStyles = {old: 'Old style', new: 'New style'};
+const treeStyleKey = 'shiftbook.treeStyle';
+tree.dataset.style = 'old';
+try {
+  if (localStorage.getItem(treeStyleKey) === 'new') tree.dataset.style = 'new';
+} catch { /* Storage is optional. */ }
+
 function renderTree() {
+  const paths = tree.dataset.style === 'old' ? classicTreeGlyphs : glyphs;
+  treePicker.title = `Tree style · ${treeStyles[tree.dataset.style]}`;
   function rows(parent) {
     return children(parent).map(({id, name}) => {
       const group = children(id).length > 0;
       const expanded = state.expanded.has(id);
       const selected = id === state.active;
-      const toggle = group ? `<button class="tool" aria-expanded="${expanded}" data-do="toggle" data-id="${id}" aria-label="${expanded ? 'Collapse' : 'Expand'} ${name}">${icon(expanded ? 'collapse' : 'expand')}</button>` : '';
+      const toggle = group ? `<button class="tool" aria-expanded="${expanded}" data-do="toggle" data-id="${id}" aria-label="${expanded ? 'Collapse' : 'Expand'} ${name}">${icon(expanded ? 'collapse' : 'expand', paths)}</button>` : '';
       const dot = stale(id) || (!expanded && descendants(id).some(item => stale(item.id)));
       return `<li><div class="tree-row ${group ? '' : 'leaf'} ${selected ? 'current' : ''}">
-        ${toggle}${button('open', name, `${icon(symbol(id))}<span class="clip">${name}</span>${dot ? flag : ''}`, 'tree-name', id)}
+        ${toggle}${button('open', name, `${icon(symbol(id), paths)}<span class="clip">${name}</span>${dot ? flag : ''}`, 'tree-name', id)}
         </div>${expanded ? `<ul>${rows(id)}</ul>` : ''}</li>`;
     }).join('');
   }
-  $('#tree').innerHTML = `<ul>${rows(null)}</ul>`;
+  tree.innerHTML = `<ul>${rows(null)}</ul>`;
+  $('#tree .current .tree-name')?.setAttribute('aria-current', 'page');
   const count = outdated().length;
   $('#fresh').innerHTML = count ? `${flag}${count} outdated` : `${icon('ready')}All fresh`;
   $('#fresh').disabled = count === 0;
@@ -196,7 +225,6 @@ function renderStatus(id) {
   }
   $('.path').innerHTML = trail.join('<span aria-hidden="true">/</span>') || button('home', 'Show workspace', 'Shiftbook', '');
   $('.path').scrollLeft = $('.path').scrollWidth;
-  $('#selection-count').textContent = state.buffers.get(id)?.selection ?? '';
   $('#save-code').hidden = item?.type !== 'File' || !dirty(id);
   const ask = $('.statusline [data-do=ask]');
   ask.hidden = !item;
@@ -220,22 +248,67 @@ function renderLeft() {
   }).join('');
   filterEntities();
 }
-function filterEntities() {
-  const term = $('#filter').value.toLowerCase().trim();
-  const nameMatch = item => item.name.toLowerCase().includes(term);
-  const matches = shiftbook.filter(({id}) => {
-    const {name, brief, body = ''} = get(id);
-    return `${name} ${brief} ${body}`.toLowerCase().includes(term);
-  }).sort((a,b) => Number(nameMatch(b)) - Number(nameMatch(a)));
-  $('#matches').innerHTML = matches.map(({id, name, type}) => button('open', name,
-    `<span class="row">${icon(symbol(id))}<span class="clip">${name}</span></span><small class="clip">${parents(id).map(titleOf).join(' / ') || type}</small>`,
-    'result' + (id === state.active ? ' selected' : ''), id)
-  ).join('') || '<small>No matching entities</small>';
+
+function searchText(input) {
+  const term = input.value.trim();
+  const pattern = new RegExp('(' + term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'i');
+  const matches = text => pattern.test(text);
+  function highlight(text) {
+    if (!term) return escapeHtml(text);
+    return text.split(pattern).map((part, i) => i % 2 ? `<mark>${escapeHtml(part)}</mark>` : escapeHtml(part)).join('');
+  }
+  function excerpt(text) {
+    const index = text.search(pattern);
+    let start = Math.max(0, index - 20);
+    let end = index + term.length + 36;
+    if (start) {
+      const gap = text.slice(start, index).search(/\s/);
+      if (gap >= 0) start += gap;
+    }
+    if (end < text.length) end = Math.max(index + term.length, text.lastIndexOf(' ', end));
+    return (start ? '…' : '') + highlight(text.slice(start, end).trim()) + (end < text.length ? '…' : '');
+  }
+  return {matches, highlight, excerpt};
 }
-$('#filter').oninput = filterEntities;
-$('#filter').onkeydown = event => {
-  if (event.key === 'Enter') $('#matches button')?.click();
-};
+
+function navigateResults(event, list) {
+  if (event.isComposing || !['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key)) return;
+  const picked = list.querySelector('.picked');
+  if (!picked) return;
+  event.preventDefault();
+  if (event.key === 'Enter') return picked.click();
+  const rows = [...list.querySelectorAll(':scope > button')];
+  const next = rows[(rows.indexOf(picked) + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length];
+  picked.classList.remove('picked');
+  next.classList.add('picked');
+  next.scrollIntoView({block: 'nearest'});
+}
+
+const noResults = '<small role="status">No matches. Try a shorter search.</small>';
+const filter = $('#filter');
+const resultsList = $('#matches');
+function filterEntities(reset = false) {
+  const {matches, highlight, excerpt} = searchText(filter);
+  const rows = [];
+  for (const {id, name, type} of shiftbook) {
+    const {brief, body = ''} = get(id);
+    const byName = matches(name);
+    const detail = byName ? parents(id).map(titleOf).join(' / ') || type : [brief, state.edits[id] ?? body].find(matches);
+    if (detail === undefined) continue;
+    rows.push({id, name, byName, detail});
+  }
+  rows.sort((a,b) => b.byName - a.byName);
+  const picked = (!reset && rows.find(row => row.id === state.active)) || rows[0];
+  resultsList.innerHTML = rows.map(({id, name, byName, detail}) => button('open', name,
+    `<span class="row">${icon(symbol(id))}<span class="clip">${highlight(name)}</span></span>` +
+    (byName ? `<small class="clip">${escapeHtml(detail)}</small>` : `<small class="excerpt">${excerpt(detail)}</small>`),
+    id === picked.id ? 'result picked' : 'result', id)
+  ).join('') || noResults;
+  if (reset) resultsList.scrollTop = 0;
+  else resultsList.querySelector('.picked')?.scrollIntoView({block: 'nearest'});
+}
+filter.oninput = () => filterEntities(true);
+filter.onkeydown = event => navigateResults(event, resultsList);
 
 function renderCommit({subject, author, when, hash, changes}) {
   $('#document').innerHTML = `<div class="scroll"><article>
@@ -302,13 +375,27 @@ function relations(title, items, from) {
     const recorded = get(from || id).recorded[target];
     const changed = recorded !== entity.version;
     const version = changed ? `v${recorded} → v${entity.version}` : 'v'+get(id).version;
-    const desc = changed ? `${name} uses ${entity.name} v${recorded}, now v${entity.version}` : name;
+    const desc = changed ? `${get(from || id).name} uses ${entity.name} v${recorded}, now v${entity.version}` : name;
     return button('open', desc, `${icon(symbol(id))}<span class="clip">${name}</span><span class="spacer"></span><span class="version ${changed ? 'warning' : 'muted'}">${version}</span>`, '', id);
   }).join('')}</section>`;
 }
 
+// Link a symbol under the caret to its entry in Details. Hovering a dependency takes precedence.
+function previewReference() {
+  const buffer = state.buffers.get(state.active);
+  if (!buffer) return;
+  const link = $('#details .relations button:is(:hover, :focus-visible)');
+  const id = link?.dataset.id || buffer.reference;
+  let matched = false;
+  for (const token of buffer.node.querySelectorAll('[data-ref]')) {
+    if (token.classList.toggle('reference-match', token.dataset.ref === id)) matched = true;
+  }
+  for (const row of document.querySelectorAll('#details .relations button')) {
+    row.classList.toggle('reference-match', matched && row.dataset.id === id);
+  }
+}
+
 function renderInspector(item) {
-  for (const token of document.querySelectorAll('.reference-match')) token.classList.remove('reference-match');
   const {name, type, brief, id, version} = item;
   const refs = dependencies(item).map(get);
   const usedBy = users(id).filter(other => other.parent !== id);
@@ -332,30 +419,25 @@ function renderInspector(item) {
   $('#details').scrollTop = 0;
   if (type !== 'File') return;
   for (const link of document.querySelectorAll('#details .relations button')) {
-    // Preview the linked file's symbol without moving the caret or opening a tab.
-    const preview = () => {
-      const source = state.buffers.get(id)?.node;
-      const matches = source?.querySelectorAll(`[data-ref="${link.dataset.id}"]`) || [];
-      for (const token of matches) token.classList.toggle('reference-match', link.matches(':hover, :focus-visible'));
-    };
-    link.onpointerenter = link.onpointerleave = link.onfocus = link.onblur = preview;
+    link.onpointerenter = link.onpointerleave = link.onfocus = link.onblur = previewReference;
   }
+  previewReference();
 }
 
 // Keep each open file's native editing session intact across tab switches.
 function renderSource({id, name, body}) {
   const session = state;
   if (session.buffers.has(id)) return;
-  const buffer = {node: document.createElement('div'), selection: ''};
+  const buffer = {node: document.createElement('div')};
   session.buffers.set(id, buffer);
   $('#view').append(buffer.node);
   const files = dependencies(get(id)).map(get).filter(item => item.type === 'File');
   const references = new Map(files.map(file => [file.name.replace(/\.[^.]+$/, ''), file.id]));
   mountSourceEditor(buffer.node, {
     name, text: body, references,
-    onSelection(count) {
-      buffer.selection = count ? `${count} selected` : '';
-      if (!buffer.node.hidden) $('#selection-count').textContent = buffer.selection;
+    onReference(reference) {
+      buffer.reference = reference;
+      if (session === state && id === state.active) previewReference();
     },
     onChange(value) {
       const wasDirty = dirty(id);
@@ -507,13 +589,13 @@ function showMenu(title, html, search = false) {
   else (options.querySelector('[data-do]:not([data-do=dismiss])') || options.querySelector('button')).focus();
 }
 
-function choose(title, items, selected, action, labels = {}) {
-  const selector = {role: '#mode', switch: '#branch', permission: '[data-do=autonomy]', panel: '#changeView'}[action];
+function choose(title, items, selected, action, labels = {}, icons = {}) {
+  const selector = {role: '#mode', switch: '#branch', permission: '[data-do=autonomy]', panel: '#changeView', 'tree-style': '[data-do=tree-styles]'}[action];
   const anchor = (document.activeElement.matches(selector) ? document.activeElement : $(selector)).getBoundingClientRect();
   palette.classList.add('switcher');
   showMenu('', items.map(id => {
     const label = labels[id] ?? id;
-    return button(action, label, `${label}<span class="spacer"></span>${id === selected ? icon('check') : ''}`, '', id);
+    return button(action, label, `${icons[id] || ''}${label}<span class="spacer"></span>${id === selected ? icon('check') : ''}`, '', id);
   }).join(''));
   palette.setAttribute('aria-label', title);
   const x = Math.min(innerWidth - palette.offsetWidth - 10, anchor.left);
@@ -526,10 +608,17 @@ function choose(title, items, selected, action, labels = {}) {
 }
 palette.onclose = () => {
   $('#changeView').setAttribute('aria-expanded', 'false');
+  treePicker.setAttribute('aria-expanded', 'false');
   palette.classList.remove('switcher');
   palette.removeAttribute('style');
 };
 palette.onkeydown = event => {
+  if (event.key === 'Escape' && event.target === query && !event.isComposing) {
+    event.preventDefault();
+    event.stopPropagation();
+    palette.close();
+    return;
+  }
   if (event.target === query || !['ArrowUp','ArrowDown'].includes(event.key)) return;
   event.preventDefault();
   const buttons = [...options.querySelectorAll('button')];
@@ -540,32 +629,19 @@ palette.onkeydown = event => {
 function searchEntities(action = 'open', items = shiftbook, title = '') {
   query.value = '';
   query.placeholder = action === 'context' ? 'Attach an entity…' : 'Find an entity…';
-  let picked = 0;
   function paint() {
-    const term = query.value.toLowerCase().trim();
-    const matches = items.filter(item => `${item.name} ${item.type}`.toLowerCase().includes(term));
-    picked = 0;
-    showMenu(title, matches.map(({id,name}, i) => button(action, name,
-      `${icon(symbol(id))}<span class="clip">${name}</span><div class="spacer"></div><small class="clip">${parents(id).map(titleOf).join(' / ')}</small>${stale(id) ? flag : ''}`,
-      i ? '' : 'picked', id)).join('') || '<small>No matching entities</small>', true);
+    const {matches, highlight} = searchText(query);
+    const rows = items.filter(({name, type}) => matches(name) || matches(type));
+    showMenu(title, rows.map(({id, name, type}, i) => {
+      const detail = matches(name) ? parents(id).map(titleOf).join(' / ') : type;
+      return button(action, name,
+        `${icon(symbol(id))}<span class="clip">${highlight(name)}</span><div class="spacer"></div><small class="clip">${highlight(detail)}</small>${stale(id) ? flag : ''}`,
+        i ? '' : 'picked', id);
+    }).join('') || noResults, true);
     palette.setAttribute('aria-label', title || query.placeholder);
   }
   query.oninput = paint;
-  query.onkeydown = event => {
-    const rows = [...options.querySelectorAll(`button[data-do=${action}]`)];
-    if (!rows.length) return;
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      rows[picked].click();
-      return;
-    }
-    if (!['ArrowDown','ArrowUp'].includes(event.key)) return;
-    event.preventDefault();
-    rows[picked].classList.remove('picked');
-    picked = (picked + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
-    rows[picked].classList.add('picked');
-    rows[picked].scrollIntoView({block:'nearest'});
-  };
+  query.onkeydown = event => navigateResults(event, options);
   paint();
 }
 palette.onclick = event => {
@@ -580,10 +656,16 @@ const keyList = [
 const visible = side => !document.body.classList.contains(side+'-hidden');
 function syncPanels() {
   const left = visible('left'), right = visible('right');
+  const leftDrawer = left && overlay.left.matches;
+  const rightDrawer = right && overlay.right.matches;
+  $('main').inert = leftDrawer || rightDrawer;
+  $('#side').inert = rightDrawer;
+  $('#right').inert = leftDrawer;
   for (const pane of document.querySelectorAll('#side .pane')) pane.hidden = pane.id !== panel;
   $('#changeView').innerHTML = (sidebarViews[panel] ?? 'Search') + icon('down');
   $('#activity [data-id=find]').setAttribute('aria-pressed', panel === 'find');
   $('#activity [data-do=fold]').hidden = panel !== 'explorer';
+  treePicker.hidden = panel !== 'explorer';
   $('[data-do=sidebar]').setAttribute('aria-expanded', left);
   $('#tabbar [data-do=right]').setAttribute('aria-expanded', right);
   const focus = $('[data-do=focus]');
@@ -591,11 +673,17 @@ function syncPanels() {
   focus.title = !left && !right ? 'Restore sidebars' : 'Focus editor';
   focus.setAttribute('aria-label', focus.title);
 }
-function setPanel(side, open) {
+function setPanel(side, open, moveFocus = true) {
   const other = side === 'left' ? 'right' : 'left';
+  const drawer = overlay[side].matches && open !== visible(side);
   if (open && overlay[other].matches) document.body.classList.add(other+'-hidden');
   document.body.classList.toggle(side+'-hidden', !open);
   syncPanels();
+  if (drawer && moveFocus) {
+    const control = side === 'left' ? '#tabbar [data-do=sidebar]' : '#tabbar [data-do=right]';
+    const close = side === 'left' ? '.side-title .tool' : '.side-tabs [data-do=right]';
+    $(open ? close : control).focus({preventScroll: true});
+  }
 }
 function closeDrawers() {
   for (const side of ['left','right']) if (overlay[side].matches) setPanel(side, false);
@@ -612,7 +700,7 @@ function setRightTab(id) {
 }
 for (const [side, media] of Object.entries(overlay)) {
   document.body.classList.toggle(side+'-hidden', media.matches);
-  media.onchange = () => setPanel(side, !media.matches);
+  media.onchange = () => setPanel(side, !media.matches, false);
 }
 syncPanels();
 let restorePanels = ['left','right'];
@@ -621,6 +709,7 @@ function toggleFocus() {
   if (shown.length) {
     restorePanels = shown;
     shown.forEach(side => setPanel(side, false));
+    $('.source-editor:not([hidden]) .source-input, .content-input')?.focus({preventScroll: true});
   } else {
     restorePanels.filter(side => !overlay[side].matches).forEach(side => setPanel(side,true));
   }
@@ -673,10 +762,20 @@ function handle(action, id) {
       break;
     }
     case 'styles': browseStyles(); break;
+    case 'tree-styles':
+      treePicker.setAttribute('aria-expanded', 'true');
+      choose('Tree style', Object.keys(treeStyles), tree.dataset.style, 'tree-style', treeStyles,
+        {old: icon('expand', classicTreeGlyphs), new: icon('expand')});
+      break;
+    case 'tree-style':
+      tree.dataset.style = id;
+      try { localStorage.setItem(treeStyleKey, id); } catch { /* In-memory only. */ }
+      renderTree();
+      break;
     case 'theme': {
       const dark = document.documentElement.classList.toggle('dark');
-      $('[data-do=theme]').innerHTML = icon(dark ? 'sun' : 'moon');
-      $('[data-do=theme]').title = dark ? 'Light theme' : 'Dark theme';
+      renderThemeButton();
+      try { localStorage.setItem(themeKey, dark ? 'dark' : 'light'); } catch { /* In-memory only. */ }
       break;
     }
     case 'search': case 'find': searchEntities(); break;
@@ -773,7 +872,7 @@ document.addEventListener('click', event => {
   }
 });
 
-$('#tree').addEventListener('keydown', event => {
+tree.addEventListener('keydown', event => {
   const button = event.target.closest('button');
   if (!button || !event.key.startsWith('Arrow')) return;
   event.preventDefault();

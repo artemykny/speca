@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shiftbook · Speca</title>
   <link rel="icon" href="data:,">
+  <script>
+    const themeKey = 'shiftbook.theme';
+    let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    try { theme = localStorage.getItem(themeKey) || theme; } catch { /* Storage is optional. */ }
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+  </script>
   <link rel="stylesheet" href="workspace.css">
   <link rel="stylesheet" href="foundation.css" data-styles="zaragoza overprint" media="not all">
   <link rel="stylesheet" href="zaragoza.css" data-styles="zaragoza" media="not all">
@@ -28,10 +34,12 @@
       </button>
       <div class="spacer"></div>
       <button class="row" data-do="branch" id="branch"></button>
+      <button class="tool" data-do="dismiss-panel" data-icon="close" aria-label="Close left sidebar"></button>
     </div>
     <nav id="activity" aria-label="Activity bar">
       <button id="changeView" data-do="views" aria-haspopup="dialog" aria-controls="palette" aria-expanded="false" title="Switch sidebar view"></button>
       <div class="spacer"></div>
+      <button class="tool" data-do="tree-styles" data-icon="tree" aria-label="Tree style" aria-haspopup="dialog" aria-controls="palette" aria-expanded="false"></button>
       <button class="tool" data-do="fold" aria-label="Collapse all" aria-controls="tree"></button>
       <button class="tool" data-do="panel" data-id="find" data-icon="search" aria-controls="find" aria-label="Search"></button>
     </nav>
@@ -73,7 +81,6 @@
         <button class="tool" data-do="forward" aria-label="Forward" title="Forward (⌘])"></button>
         <nav class="path row" aria-label="Breadcrumb"></nav>
         <div class="spacer"></div>
-        <span id="selection-count"></span>
         <button data-do="save" id="save-code" hidden>Save <kbd>⌘S</kbd></button>
         <button class="tool" data-do="ask" data-icon="agent" aria-label="Ask about this entity"></button>
         <button class="tool" data-do="focus" aria-label="Focus editor"></button>
@@ -135,10 +142,10 @@
   </dialog>
   <dialog id="design-guide" aria-label="Design system"></dialog>
   <dialog id="palette" aria-label="Workspace menu">
-    <label class="row" id="entry">
+    <div class="row" id="entry">
       <input id="query" type="search" placeholder="Find an entity…" autocomplete="off" aria-label="Search entities">
-      <kbd>esc</kbd>
-    </label>
+      <button data-do="dismiss" aria-label="Close search"><kbd>esc</kbd></button>
+    </div>
     <div id="options"></div>
   </dialog>
   <div id="notice" role="status" hidden></div>
