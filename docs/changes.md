@@ -9,15 +9,15 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
 | Area | Items | Scenarios before | Scenarios after all changes |
 | --- | --- | ---: | ---: |
 | [Workspace and agents](#workspace-and-agents) | W01–W05 | 7 | 7 |
-| [Entities](#entities) | E01–E07 | 10 | 10 |
+| [Entities](#entities) | E01–E02, E04–E07 | 10 | 10 |
 | [Dependencies and freshness](#dependencies-and-freshness) | D01–D07 | 7 | 10 |
 | [Entity types](#entity-types) | T01–T14 | 13 | 17 |
 | [Version control](#version-control) | V01–V18 | 24 | 31 |
-| [Change planning](#change-planning) | P01–P12 | 10 | 13 |
-| [Entity refresh](#entity-refresh) | R01–R15 | 13 | 20 |
+| [Change planning](#change-planning) | P01, P03–P05, P07–P12 | 10 | 13 |
+| [Entity refresh](#entity-refresh) | R01–R13, R15 | 13 | 20 |
 | [Change propagation](#change-propagation) | G01–G10 | 8 | 12 |
 | [Documentation indexes](#documentation-indexes) | I01–I04 | — | — |
-| **Total across 58 capabilities** | **92 items** | **92** | **120** |
+| **Total across 58 capabilities** | **88 items** | **92** | **120** |
 
 ## Workspace and agents
 
@@ -35,8 +35,8 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
 
 - [ ] **W04. Separate browsing from the three ways to change content**
   - **Earlier** — In [navigation](product/workspace/navigation.md), remove interface labels. Keep the ability to follow dependencies in either direction and compare recorded and current versions. Distinguish direct edits, planning and refresh comments, linking the last two to their workflows.
-  - **Review** — Tie entity and type tabs to the current branch context (V02), so inspecting another branch does not switch tabs. Link freshness from entity inspection. Drop the generic changes index from [direct editing](specification/workspace/direct-editing.md).
-  - **Check** — Changing `checkout.owner` from Payments to Orders directly starts no plan.
+  - **Review** — Tie entity and type tabs to the current branch context (V02). Link freshness from entity inspection. Drop the generic changes index from [direct editing](specification/workspace/direct-editing.md).
+  - **Check** — While the user inspects the history of inactive `checkout`, the same entity and type tabs remain visible on `main`.
 
 - [ ] **W05. Identify the agent and the result separately**
   - **Review** — In [agent roles](product/agents/roles.md), say the Explorer inspects the project to answer questions and the Refresher proposes and checks edits. Leave input details in the refresh guide. In [project questions](specification/workspace/project-questions.md), check the agent engine as part of the outcome.
@@ -53,10 +53,6 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
   - **Review** — Separate metadata from the inheritance rule in [entity structure][structure]. Start [the autonomy scenario](specification/entities/agent-autonomy.md) with `features` set to **Ask first** and no descendant overrides. Switch it to **Act independently**, then override `login` back to **Ask first**.
   - **Check** — Both children and the grandchild inherit the first change. Only `login` and its child `login-spec` adopt the override. The other child, `checkout`, remains independent.
 
-- [ ] **E03. Make a rename preserve identifiable revisions**
-  - **Review** — In [child renaming](specification/entities/child-renaming.md), give `draft-spec` revisions `v1` and `v2` and an incoming test plan reference before the parent renames it to `login-spec`.
-  - **Check** — The new name opens the same child, the test plan still resolves and both named revisions remain.
-
 - [ ] **E04. Follow a move through dependencies and freshness**
   - **Review** — Cite graph constraints and freshness in [child moves](specification/entities/child-moving.md). Move a fresh `login` with two revisions from `features` to `archive`. Give `release-notes` a reference to the entity and `sign-in-tests` a reference to `login.limitations`.
   - **Check** — Both references resolve and history survives. The old parent no longer lists the child. Replacing the parent dependency with `archive` makes the moved entity outdated.
@@ -69,10 +65,10 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
   - **Review** — In [the brief section][structure], describe a child’s brief as the parent’s expectations. Link to [default operations][operations] for agent permissions. State that users may edit any brief and the root agent may edit the root brief. Name the actors and expected text in [brief editing](specification/entities/brief-editing.md).
   - **Check** — Both agents read the intent set by `login` for `login-spec`. The parent’s agent can inspect the new field version. The user expands coverage from expired codes to expired and reused codes. In the root case, the agent reads the checkout goal and tax instruction. After the agent revises the latter, the user sees `Include local sales taxes`.
 
-- [ ] **E07. Separate version IDs from commits and child changes**
-  - **Earlier** — Use “version ID” consistently in [entity structure][structure] and [version tracking](specification/entities/version-tracking.md). Each committed revision has a version ID distinct from its Git hash.
-  - **Review** — State that only edits to the entity’s own content advance its ID. Leave dependency examples in the scenario table. Compare known IDs after one edit at a time, reading the brief field through the parent.
-  - **Check** — An uncommitted content edit advances the entity and that field. A brief edit advances only its field. Editing a child’s brief, adding a child, adding a dependency or updating its recorded version leaves the parent’s IDs unchanged.
+- [ ] **E07. Check parent version IDs after child changes**
+  - **Earlier** — Use “version ID” consistently in [entity structure][structure] and [version tracking](specification/entities/version-tracking.md).
+  - **Review** — Compare known IDs after one edit at a time. Read the child’s brief field version through the parent.
+  - **Check** — Adding a child or editing its brief leaves the parent’s entity and field version IDs unchanged.
 
 ## Dependencies and freshness
 
@@ -118,13 +114,13 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
   - **Check** — Both examples have an `intent` brief. Give `Feature` a `limitations` field and a `specs` collection of `Spec` children. Give `Code directory` no content fields and a collection of `Directory` and `File` children. Link its file tree and test and build results to code integration.
 
 - [ ] **T03. Show a local package using two sources**
-  - **Review** — Link [package creation][creation] to definitions and specify that a type becomes available as soon as the user defines it. In [the local package case](specification/entity-types/package-creation.md), create `Product` with a `Feature` type allowing `Article` from local `Writing` and `Mockup` from Git-installed `Design`.
-  - **Check** — Users can immediately create a `Feature` with either allowed child type.
+  - **Review** — Link [package creation][creation] to type definitions. In [the local package case](specification/entity-types/package-creation.md), create `Product` with a `Feature` type allowing `Article` from local `Writing` and `Mockup` from Git-installed `Design`.
+  - **Check** — Users can create a `Feature` with either allowed child type.
 
 - [ ] **T04. Test one field or child definition per row**
   - **Earlier** — In [type creation][creation], replace complexity labels with capabilities. Speca derives operations and presentation from fields chosen in the UI. Developers define both explicitly with the JavaScript SDK.
-  - **Review** — Specify a shared type and package format, a single package list, allowed children, brief and content fields, and arrays or string-keyed maps of any supported type. Start [the definition table](specification/entity-types/type-definition.md) with `Region` and `Spec` available.
-  - **Check** — Cover a formatted Markdown brief field `intent`, string `owner` set to `Identity`, only `draft` or `approved` for `status`, numeric `priority` set to `2`, boolean `public` set to `false`, a `Region` for `market`, a region list and counts keyed by region name. Allow a named `overview` child and additions to `specs`, both of type `Spec`.
+  - **Review** — Explain how to specify allowed children in the UI. Split the combined rows in [the definition table](specification/entity-types/type-definition.md). Start with `Region` and `Spec` available.
+  - **Check** — Cover a formatted Markdown brief field `intent`, string `owner` set to `Identity`, only `draft` or `approved` for `status`, numeric `priority` set to `2`, boolean `public` set to `false` and a `Region` for `market`. Allow a named `overview` child and additions to `specs`, both of type `Spec`.
 
 - [ ] **T05. Distinguish unset fields from explicit empty values**
   - **Review** — Apply [field addition rules][definition] to brief and content fields. In [the addition scenarios](specification/entity-types/field-addition.md), add required brief field `audience` and identify optional `reviewer` as content.
@@ -152,12 +148,12 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
   - **Review** — In [sharing instructions][creation], check remote dependency rules before committing and pushing. In [the sharing table](specification/entity-types/package-sharing.md), give a collaborator read access and push a commit containing `Product`.
   - **Check** — The collaborator can retrieve `Product` alongside workspace files or from a dedicated package repository.
 
-- [ ] **T11. Test direct and indirect dependency locations**
-  - **Review** — Separate [installation][installation] from dependencies and updates. Keep local packages free to use both local and Git-installed types. For remote packages, cover a marketplace or a Git URL plus package path, installation at remote `HEAD` and availability of every type. In [marketplace installation][spec-package-installation], start with nothing installed and let `Product` depend on `Writing`, which depends on `Text`.
-  - **Check** — Install all three automatically if they share the marketplace repository. Reject `Product` if only `Writing`, only `Text`, or both are elsewhere.
+- [ ] **T11. Test both dependencies outside the marketplace repository**
+  - **Review** — Split the `Writing` row in [marketplace installation][spec-package-installation] by the location of `Text`.
+  - **Check** — Speca rejects `Product` when both `Writing` and `Text` are outside the marketplace repository.
 
 - [ ] **T12. Reject the entire update if a removed type remains in use**
-  - **Earlier** — Link [updates][installation] and [reinstallation tests][spec-package-installation] to type removal. Reinstall `Product` at a new `HEAD` adding `Milestone`. Remove one used type per case from the dependency chain in T11, with all three packages in one repository.
+  - **Earlier** — Link [updates][installation] and [reinstallation tests][spec-package-installation] to type removal. Reinstall `Product` at a new `HEAD` adding `Milestone`. Remove one used type per case from the marketplace dependency chain, with all three packages in one repository.
   - **Review** — Give updates their own section. Keep other types in each package to isolate the removal.
   - **Check** — Each error names the type and affected entity. Test `Product`’s `Feature` on `login`, `Writing`’s `Article` on `release-notes`, or `Text`’s `Paragraph` on `intro`. Preserve all installed versions, `.speca/` settings and entity types. Keep `Milestone` unavailable.
 
@@ -173,17 +169,16 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
 ## Version control
 
 - [ ] **V01. Separate the default branch from the initial checkout**
-  - **Review** — Group the existing default selection order and initial checkout under “Open a repository” in [Branches][branches]. Link [default selection](specification/version-control/default-branch-selection.md) and [repository opening](specification/version-control/repository-opening.md) to that section. Use consistent apostrophes in the saved-choice case.
+  - **Review** — Group the existing default selection order and initial checkout under “Open a repository” in [Branches][branches]. Link [default selection](specification/version-control/default-branch-selection.md) and [repository opening](specification/version-control/repository-opening.md) to that section.
   - **Check** — Opening on default `main` activates it in the project directory. Opening on `checkout` selects it but leaves it inactive and checked out there.
 
 - [ ] **V02. Distinguish inspecting a branch from switching to it**
-  - **Earlier** — Reuse an active branch’s worktree when it reopens.
-  - **Review** — Define a worktree as an active branch’s editable directory in [Branches][branches]. Call the active branch in use “current” in [switching](specification/version-control/branch-switching.md) and [activation][spec-branch-activation]. Move the worktree reuse check from retry to the saved `Tax rules` tab example.
-  - **Check** — Selecting inactive `checkout` shows history without creating a worktree or leaving `main`. Activation makes `checkout` current only after preparation. Reopening it retains the tab and the same single worktree.
+  - **Review** — Define a worktree as an active branch’s editable directory in [Branches][branches]. Call the active branch in use “current” in [switching](specification/version-control/branch-switching.md) and [activation][spec-branch-activation].
+  - **Check** — Selecting inactive `checkout` shows history without creating a worktree or leaving `main`. Activation makes `checkout` current only after preparation.
 
 - [ ] **V03. Reconcile saved branch activity with external changes**
-  - **Review** — Qualify restart persistence in [Branches][branches] with a link to the external change rules. Trigger [external change scenarios](specification/version-control/external-changes.md) with terminal actions. Remove an active non-default worktree both during use and while Speca is closed.
-  - **Check** — During use the Git branch stays available but becomes inactive. On startup a missing worktree prevents restoring active status.
+  - **Review** — Qualify restart persistence in [Branches][branches] with a link to the external change rules. In [external changes](specification/version-control/external-changes.md), remove an active non-default branch’s worktree while Speca is closed.
+  - **Check** — On startup the Git branch remains available but Speca marks it inactive.
 
 - [ ] **V04. Require a first commit before creating another branch**
   - **Review** — Put the prerequisite for creation and activation in [Branches][branches]. In [branch creation](specification/version-control/branch-creation.md), try creating `checkout` before any commit on `main`, then test a collision with an inactive branch that has no worktree after the first commit.
@@ -204,15 +199,15 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
   - **Review** — Check which branch becomes current after retry.
   - **Check** — Failure leaves the original checkout and edit intact, with `checkout` inactive. A successful retry makes it current with the edit in its separate worktree.
 
-- [ ] **V08. Separate saved tabs from reviews and agent sessions**
-  - **Earlier** — Start [branch closure][spec-branch-closing] on a clean current `checkout`.
-  - **Review** — Group [branch context][branch-context] by action. Switching saves and restores tabs while agents and reviews stay on their branches. Closing saves tabs and clears reviews. Deletion forgets tabs. App exit stops agents but preserves tabs and resumable sessions. Link these rules from [Branches][branches].
-  - **Check** — Closing `checkout` switches to `main` before removing its worktree. The Git branch remains inactive. Reactivation restores `Tax rules` without the pending plan review.
+- [ ] **V08. Check saved tabs and reviews after reactivation**
+  - **Earlier** — Start [branch closure][spec-branch-closing] on a clean current `checkout` with a pending plan review.
+  - **Review** — Reactivate `checkout` after closing it.
+  - **Check** — The `Tax rules` tab reopens without the pending plan review.
 
 - [ ] **V09. Protect running refreshes and propagation on either side of a merge**
-  - **Earlier** — In [Branches][branches], block closure, [deletion][spec-branch-deletion] and [merging][spec-branch-merging] into or out of a busy branch. Test a merge from active `checkout` to active `main` with either side busy.
-  - **Review** — Group protections under “Protect work in progress” and link both workflows. In [blocked closure][spec-branch-closing], cover default `main`, propagation on `checkout` and refresh on `login`.
-  - **Check** — Blocked closure or deletion keeps the branch and worktree active and work running. A blocked merge preserves both worktrees and the target history.
+  - **Earlier** — In [Branches][branches], block [deletion][spec-branch-deletion] of a busy branch and [merging][spec-branch-merging] into or out of it. Test a merge from active `checkout` to active `main` with either side busy.
+  - **Review** — Group protections under “Protect work in progress” and link both workflows.
+  - **Check** — [Blocked closure][spec-branch-closing] or deletion keeps the branch and worktree active and work running. A blocked merge preserves both worktrees and the target history.
 
 - [ ] **V10. Confirm discards before switching or starting a merge**
   - **Earlier** — In [Branches][branches], require confirmation before a merge, closure or deletion that would remove a modified worktree. Discard edits only on successful removal. In [closure][spec-branch-closing], keep `checkout` current while asking about `tax.md`.
@@ -220,7 +215,7 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
   - **Check** — Declining leaves the current branch and edit intact. Confirming switches to `main` first. Success removes the worktree and edit but keeps the Git branch. Failure preserves the edit.
 
 - [ ] **V11. Delete the local branch and its saved context**
-  - **Earlier** — In [Branches][branches], prohibit closing or deleting the default branch. Distinguish closure from deletion. Cite the full guide in [deletion][spec-branch-deletion] and check Git’s branch and worktree lists.
+  - **Earlier** — In [deletion][spec-branch-deletion], check Git’s branch and worktree lists.
   - **Review** — Compare a clean current `checkout` with an inactive one lacking a worktree. Give both a saved `Tax rules` tab.
   - **Check** — Switch to `main` first if `checkout` is current. Otherwise stay on `main`. Both cases remove the local branch, any separate worktree and the saved context.
 
@@ -264,13 +259,8 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
   - **Review** — Define scope as the entities to cover. Include an attempt with both inputs missing.
   - **Check** — If either input is missing, no iteration starts. Requesting tax before payment for the checkout documentation starts one.
 
-- [ ] **P02. Limit the first plan to the selected entities**
-  - **Earlier** — Name the Planner throughout [change planning][planning]. Let the user decide whether to include outside dependencies.
-  - **Review** — Link the Planner to agent roles. Describe the Markdown summary, proposed edits per file and flagged dependencies together. Use the same terms in [plan creation][spec-plan-creation].
-  - **Check** — For a checkout documentation request, the first plan proposes changes to `cart.md` and `tax.md`. It flags `tax.ts` without editing it.
-
 - [ ] **P03. Follow answers into the next proposal**
-  - **Review** — Group questions alone, drafts with questions and ready plans in [change planning][planning]. In [proposal review][spec-plan-review], drop the redundant roles link and ask where a tax estimate belongs in the checkout documentation.
+  - **Review** — Group questions alone, drafts with questions and ready plans in [change planning][planning]. In [proposal review][spec-plan-review], ask where a tax estimate belongs in the checkout documentation.
   - **Check** — Questions alone contain no edits. The next proposal puts the estimate in the cart for the suggested answer or below the delivery address for the user’s own answer.
 
 - [ ] **P04. Apply feedback and a scope decision together**
@@ -281,10 +271,6 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
   - **Earlier** — In [change planning][planning] and [plan comments](specification/changes/plan-comments.md), cover comments on the plan, original file or proposal. Detaching preserves the selection and comment.
   - **Review** — Create a Plan comments subsection under Reviewing proposals. Cite it from the scenario and make saving an edit to a detached comment an explicit step.
   - **Check** — Saving attaches the latest text to the next response. Deleting removes both the comment and its attachment.
-
-- [ ] **P06. Keep plan history tied to its iteration**
-  - **Review** — Lead [plan history in the guide][planning] with read-only access. Cite Plan comments (P05) in the [history scenarios](specification/changes/plan-history.md). Give iteration 1 a draft, `tax.md` proposal, tax question, submitted answer and attached comment.
-  - **Check** — All five are visible in iteration 1. Iteration 2 accepts replies and omits the earlier comment. Approval archives both iterations locally for temporary review.
 
 - [ ] **P07. Require a ready plan and no unsent feedback**
   - **Earlier** — Add an “Approving a plan” section to [change planning][planning]. Require all feedback to be sent or withdrawn. In [approval scenarios][spec-plan-approval], test a draft with questions and a ready plan with an unsent comment, revision request or scope change.
@@ -334,7 +320,7 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
 
 - [ ] **R04. Report one result before approval**
   - **Earlier** — In [the result rules][entity-refresh], name the Refresher and distinguish prepared edits from applied edits.
-  - **Review** — Place Result before Approval. Call one run an attempt. In [result scenarios][spec-refresh-results], cite the full guide and combine a brief requiring an example, a 7% rule and a comment requesting whole-cent rounding.
+  - **Review** — Place Result before Approval. Call one run an attempt. In [result scenarios][spec-refresh-results], combine a brief requiring an example, a 7% rule and a comment requesting whole-cent rounding.
   - **Check** — After verifying all three requirements, `success(summary)` reports validation and describes the proposed rate correction or explains why the original example needed no edit.
 
 - [ ] **R05. Preserve the last successful state on error**
@@ -348,7 +334,7 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
   - **Check** — Success leaves 5% in the worktree and a proposal awaiting review. Approval writes 7% to that branch.
 
 - [ ] **R07. Record the inputs actually checked, including when no edit is needed**
-  - **Earlier** — Rename Dependency versions to Recorded versions in [entity refresh][entity-refresh]. Include brief fields and dependency versions. Link [freshness][dependencies] to that section and cite freshness in [the input-change scenario][spec-entity-refresh].
+  - **Earlier** — Rename Dependency versions to Recorded versions in [entity refresh][entity-refresh]. Include brief fields and dependency versions. Cite freshness in [the input-change scenario][spec-entity-refresh].
   - **Review** — Make approval the completion point. Start with `tax-rules` recorded at `v4`. Verify `intent` at `v2` and `tax-rules` at `v5` without proposing edits. Hold other inputs fixed and leave no open comments.
   - **Check** — Before approval the record stays at `v4` and the entity stays outdated. Approval records `v5`. It is fresh only if neither `intent` nor `tax-rules` advanced during review.
 
@@ -367,7 +353,7 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
 
 - [ ] **R11. Specify the content retained by each conflict resolution**
   - **Earlier** — In [approval conflicts][entity-refresh], compare each file against the Refresher’s input. Pause the affected file for comparison and remove the editor layout detail.
-  - **Review** — Cite the full guide in [conflict scenarios][spec-refresh-conflicts]. Start with 5% in `tax.md`, a proposal of 6% with an example and a disk version of 7% with a new note. Keep the disk version pending resolution.
+  - **Review** — In [conflict scenarios][spec-refresh-conflicts], start with 5% in `tax.md`, a proposal of 6% with an example and a disk version of 7% with a new note. Keep the disk version pending resolution.
   - **Check** — Approving either version keeps its rate and accompanying text. A manual merge combines 7% with the example. An AI-assisted merge combines 6% with the note.
 
 - [ ] **R12. Reopen feedback lost in an approved conflict resolution**
@@ -379,10 +365,6 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
   - **Earlier** — In [approval conflicts][entity-refresh] and [propagation after a merge][spec-refresh-conflicts], allow approval without Verify or with unresolved findings. Use a valid merge, current inputs and the requested rounding example in both versions.
   - **Review** — Check the rate the dependent reads once it is ready to refresh.
   - **Check** — After the last approval, the comment stays hidden and `checkout` is fresh. The refresh of `receipt` reads 7% when Verify was skipped or 6% when the user kept that rate despite a warning requiring 7%.
-
-- [ ] **R14. Separate a failed attempt from blocked approval**
-  - **Review** — In [retry rules][entity-refresh] and [retry scenarios][spec-refresh-retry], use “attempt” for a single refresh and cite the full guide. Distinguish tests failing to run from validation blocking approval.
-  - **Check** — The user can inspect an error and retry a failed check. After a blocked approval, **Ask first** waits for the user and **Act independently** starts a new attempt automatically.
 
 - [ ] **R15. Carry a dropped request into the next attempt**
   - **Review** — Add a [retry scenario][spec-refresh-retry] where `checkout` last used `tax` at `v2`. A proposal using `v3` adds a requested rounding example, but a separate edit in it creates a cycle.
@@ -415,9 +397,9 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
   - **Review** — Add the retry rule to [propagation][propagation] and cite refresh retries in the [failure scenario][spec-change-propagation]. Let the tests fail to start for `checkout` under **Ask first**. Restore the runner and retry.
   - **Check** — The agent explains the failure and approval waits. The worktree keeps the earlier `tax.md` edits. After success, the user reviews the new `checkout` proposal alongside the original pending `invoice` edits.
 
-- [ ] **G07. Choose the approver using every participant**
-  - **Review** — In [iteration approval rules][propagation], link autonomy and include every participant, even those without edits. In the [approval table][spec-iteration-approval], start after all refreshes succeed and before any edit applies.
-  - **Check** — With both entities on **Act independently**, Speca automatically applies valid conflict-free edits or completes an unchanged iteration. An unresolved conflict keeps it open. Any **Ask first** participant allows the user to request revisions or approve separately or together. If only `invoice` asks, edits solely to `checkout` still need approval.
+- [ ] **G07. Test automatic approval before edits apply**
+  - **Review** — Start the [approval table][spec-iteration-approval] after all refreshes succeed and before any edit applies. Set both entities to **Act independently** for the automatic approval cases.
+  - **Check** — Speca automatically applies valid conflict-free edits or completes an unchanged iteration. An unresolved conflict keeps it open.
 
 - [ ] **G08. Approve an iteration with no edits**
   - **Review** — Add an [approval scenario][spec-iteration-approval] where `checkout` and `invoice` already satisfy the new tax rules and only `invoice` uses **Ask first**.
@@ -425,7 +407,7 @@ Four items use the workspace mockup to fill gaps in the written rules. Review D0
 
 - [ ] **G09. Validate combined edits and retry only proposals causing the cycle**
   - **Earlier** — In [propagation][propagation], link to refresh approval and retry rules. Validate selected proposals against the current worktree, including earlier approvals. Check all pending edits together for automatic or bulk approval. In [iteration approval][spec-iteration-approval], have the `checkout` and `invoice` refreshes propose reciprocal dependencies between `checkout-tests` and `invoice-tests` alongside an unrelated `shipping.md` edit.
-  - **Review** — Cite graph constraints and the full refresh guide in place of separate approval and retry links. Make each proposal valid alone at the start of review. A failed approval identifies the cycle, adds no dependencies and keeps the iteration open with `shipping.md` unchanged and its edit pending.
+  - **Review** — Cite graph constraints. Make each proposal valid alone at the start of review. A failed approval identifies the cycle, adds no dependencies and keeps the iteration open with `shipping.md` unchanged and its edit pending.
   - **Check** — For a joint failure, retry only `checkout` and `invoice`. The user retries both under **Ask first** and Speca retries both under **Act independently**. If only `invoice` uses **Ask first**, the user retries it and Speca retries `checkout`. With both on **Ask first** and `checkout` already approved, preserve its dependency and retry only `invoice`.
 
 - [ ] **G10. Distinguish approved and pending revisions in history**
