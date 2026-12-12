@@ -40,7 +40,7 @@ Speca can block approval if the proposed edits fail validation, including when t
 
 Before applying refresh edits, Speca compares each affected file on disk with the version the agent used. If a file changed, Speca reports the conflict and pauses edits to that file. The user can keep the disk version, accept the refresh version, or merge the two in a side-by-side editor. The user can merge manually or with AI assistance.
 
-After a merge, the user can run the [Verify agent](../agents/roles.md) to check the merged content.
+After a merge, the user can run the [Verify agent](../agents/roles.md).
 
 ## Result
 

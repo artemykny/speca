@@ -3,6 +3,7 @@
 ## Sources
 
 - [Refresh result](../../product/changes/entity-refresh.md#result)
+- [Agent roles](../../product/agents/roles.md)
 
 ## Scenarios
 
@@ -10,24 +11,24 @@
 
 **Given**
 
-- The agent has checked the tax example against the brief, `tax-rules`, and the user’s comment.
+- The Refresher has checked the tax example against the brief, `tax-rules`, and the user’s comment.
 
-**When** the agent reports that all requirements are satisfied
+**When** the Refresher reports that all requirements are satisfied
 
 **Then**
 
 | Outcome | Expected call |
 | --- | --- |
-| The agent corrected a rate | `success(summary)` describes the correction and the validation results. |
+| The Refresher corrected a rate | `success(summary)` describes the correction and the validation results. |
 | The rate was already correct | `success(summary)` explains why no edit was needed and reports the validation results. |
 
 ### Unresolved requirements
 
 **Given**
 
-- The agent cannot determine what tax rule to apply to `checkout`.
+- The Refresher cannot determine what tax rule to apply to `checkout`.
 
-**When** the agent reports a problem that prevents completion
+**When** the Refresher reports a problem that prevents completion
 
 **Then**
 
@@ -40,7 +41,7 @@
 
 **Given**
 
-- The agent has updated the example in `tax.md`. Checking the rounding rule requires a test run.
+- The Refresher has updated the example in `tax.md`. Checking the rounding rule requires a test run.
 
 **When** the test runner fails to start
 

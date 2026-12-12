@@ -11,11 +11,11 @@
 
 **Given**
 
-- The Explorer runs on OpenAI Codex.
+- The Explorer runs on Speca’s agent engine.
 - The `checkout` brief requires a tax estimate before payment.
 
-**When** the user asks the Explorer agent when to show estimated tax
+**When** the user asks the Explorer when to show estimated tax
 
 **Then**
 
-- The Explorer’s answer says to show estimated tax before payment.
+- The Explorer says to show the estimate before payment.
