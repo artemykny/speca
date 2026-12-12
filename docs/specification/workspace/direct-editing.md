@@ -3,7 +3,7 @@
 ## Sources
 
 - [Workspace navigation](../../product/workspace/navigation.md)
-- [Changes](../../product/changes/README.md)
+- [Change propagation](../../product/changes/propagation.md)
 
 ## Scenarios
 

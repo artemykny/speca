@@ -14,7 +14,7 @@ For [external changes](../product/version-control/git-operations.md#external-cha
 
 ## Agent operations
 
-The adapter for the [agent engine](../product/agents/) translates requests into [Speca entity operations](../product/entities/operations.md). The branch session resolves the target entity and its type. A type-specific operation, such as running a test, goes to the integration that implements it.
+The adapter for the [agent engine](../product/agents/engine.md) translates requests into [Speca entity operations](../product/entities/operations.md). The branch session resolves the target entity and its type. A type-specific operation, such as running a test, goes to the integration that implements it.
 
 ## Applying a refresh
 

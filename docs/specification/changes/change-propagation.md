@@ -2,7 +2,6 @@
 
 ## Sources
 
-- [Changes](../../product/changes/README.md)
 - [Change propagation](../../product/changes/propagation.md)
 
 ## Scenarios
