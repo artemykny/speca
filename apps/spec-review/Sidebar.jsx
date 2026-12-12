@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import {
-  Box, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, FileDiff,
+  Box, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck,
   Download, FileText, GitBranch, Layers, ListFilter, MessageSquare, PanelLeft,
   PanelsTopLeft, Search, Shapes, X,
 } from 'lucide-react'
@@ -94,7 +94,6 @@ export default function Sidebar({ spec, review, matches, query, filter, setQuery
       <div>Review progress <span>{total} / {specs.length}</span></div>
       <progress aria-label="Specs reviewed" max={specs.length} value={total} />
       <button className="outline" onClick={review.download}><Download /> Export review</button>
-      <a href="/changes"><FileDiff />Review changes</a>
     </div>
   </aside>
 }
