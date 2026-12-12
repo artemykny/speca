@@ -108,7 +108,7 @@ svg { flex-shrink: 0; display: block; }
 #side, main, #right, .pane, #agent {
   min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative; grid-row: 1;
 }
-#shade { display: none; }
+#shade, #masthead { display: none; }
 #side, #right { background: var(--paper); }
 #side { grid-column: 1; padding-inline: var(--shell); container-type: inline-size; }
 #right { grid-column: 3; }
@@ -164,6 +164,13 @@ body.resizing { cursor: col-resize; user-select: none; }
 .tree-row.current .tree-name .icon { color: inherit; }
 footer { flex: none; margin: 0 4px; min-height: 54px; padding-bottom: 2px; gap: 4px; }
 footer button { padding: 4px; color: var(--dim); font-size: 13px; }
+@media (pointer: coarse) {
+  footer .tool { height: 38px; width: 34px; }
+}
+@container (max-width: 220px) {
+  #side footer { gap: 0; }
+  #fresh { padding-inline: 0; font-size: 12px; gap: 4px; }
+}
 #filter { border: 1px solid var(--edge); background: var(--paper); margin: 0 10px 8px; width: calc(100% - 20px); border-radius: 4px; padding: 6px 8px; font-size: 13px; }
 .pane .scroll { padding: 0 9px 14px; }
 .pane .scroll > button { width: 100%; padding: 7px; font-size: 13.5px; }
@@ -339,6 +346,7 @@ h1 { font-size: clamp(24px, 3.2cqw, 30px); line-height: 1.15; letter-spacing: -.
 
 /* Context stays in the inspector, independent of the active editor. */
 .inspector { padding: 6px 21px 24px; }
+#details > button { width: 100%; margin-inline: 0; white-space: normal; height: auto; min-height: 32px; }
 .inspector h2.item-name { margin-bottom: 6px; font-size: 18px; letter-spacing: -.03em; overflow-wrap: anywhere; }
 .detail-title p { color: var(--dim); font-size: 14px; line-height: 1.45; }
 

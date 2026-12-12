@@ -13,6 +13,8 @@ const glyphs = {
   close: 'M6 6L18 18M6 18L18 6', plus: 'M12 4V20M4 12H20', minus: 'M4 12H20',
   search: 'M17.5 10.5A7 7 0 1 1 3.5 10.5A7 7 0 1 1 17.5 10.5M16 16L21 21',
   keys: 'M2 5H22V19H2ZM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8',
+  styles: 'M12 3a9 9 0 1 0 0 18c2 0 2.4-1.6 1.5-2.9S13.4 15 15 15h2a4 4 0 0 0 4-4c0-4.4-4.1-8-9-8ZM7 11h.5M10 7.5h.5M15 7.5h.5M17.5 11h.5',
+  star: 'M12 2l3 6.3 7 1-5 5 .99 7-6-3.3-6 3.3 1-7-5-5 7-1Z',
   moon: 'M20.7 14.5A9 9 0 0 1 9.5 3.3A9 9 0 1 0 20.7 14.5Z',
   sun: 'M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5',
   agent: 'M12 2V22M2 12H22M7 3.34L17 20.66M3.34 7L20.66 17M3.34 17L20.66 7M7 20.66L17 3.34',
@@ -198,6 +200,9 @@ function renderStatus(id) {
   ask.hidden = !item;
   ask.dataset.id = id;
   ask.title = item ? 'Ask about ' + item.name : '';
+  const masthead = $('#masthead');
+  masthead.hidden = item?.type !== 'File';
+  masthead.textContent = masthead.hidden ? '' : item.name;
 }
 
 function renderLeft() {
@@ -665,6 +670,7 @@ function handle(action, id) {
       if (panel === 'find') $('#filter').select();
       break;
     }
+    case 'styles': browseStyles(); break;
     case 'theme': {
       const dark = document.documentElement.classList.toggle('dark');
       $('[data-do=theme]').innerHTML = icon(dark ? 'sun' : 'moon');
@@ -806,10 +812,10 @@ for (const list of document.querySelectorAll('#tabs, .side-tabs [role=tablist]')
   };
 }
 document.addEventListener('keydown', event => {
-  if (palette.open || event.isComposing) return;
+  if (document.querySelector('dialog[open]') || event.isComposing) return;
   const modifier = event.metaKey || event.ctrlKey;
   const key = event.key.toLowerCase();
-  const input = event.target.matches('input, textarea');
+  const input = event.target.matches('input, textarea, select');
   let action;
   if (modifier) {
     action = {k: 'search', b:event.altKey ? 'right' : 'sidebar', l:'focus-agent', '[':'back', ']':'forward'}[key];

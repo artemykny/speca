@@ -57,10 +57,10 @@ article { max-width: 720px; }
 .diff { gap: 12px; border-radius: 0; }
 .diff div, .diff div + div { background: none; padding: 5px 0 5px 13px; border-left: 2px solid var(--edge); }
 .diff div + div { border-color: var(--blue); }
-#masthead { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 13px 15px 3px 55px; }
-#masthead h1 { font-weight: 470; font-size: clamp(20px,4cqw,30px); }
-#masthead button { padding: 6px; color: var(--focus); }
-#surface:has(#masthead:not([hidden])) .statusline [data-do=ask] { display: none; }
+#masthead {
+  display: block; padding: 13px 15px 3px 55px; font-size: clamp(20px,4cqw,30px);
+  font-weight: 470; overflow-wrap: anywhere;
+}
 #side .side-title, #right .side-tabs { align-items: center; }
 @media (min-width: 771px) {
   #tabbar { order: 2; border-top: 1px solid var(--line); }

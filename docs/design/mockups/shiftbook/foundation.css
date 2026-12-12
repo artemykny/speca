@@ -1,5 +1,4 @@
-@import "fonts/type.css";
-/* Shared defaults for the new concepts. The original four keep their own styles. */
+/* Shared defaults for Zaragoza and Overprint. */
 :root, :root.dark {
   --paper: light-dark(#f5f6f9, #17191e);
   --page: light-dark(#fff, #1e2128);
@@ -116,7 +115,6 @@ body.right-hidden #right, body.left-hidden #side { overflow: clip; }
 .tree-row .tool .icon { width: 13px; height: 13px; stroke-width: 2; }
 #activity .tool .icon, footer .tool .icon { width: 15px; height: 15px; }
 #tabbar button .icon, .side-tabs button .icon { stroke-width: 1.75; }
-#details > button { width: 100%; margin-inline: 0; overflow: hidden; text-overflow: ellipsis; }
 #details .version { letter-spacing: 0; }
 #details .relations button:hover .version { color: inherit; }
 #answer .files button { min-height: 32px; }

@@ -6,10 +6,15 @@
   <title>Shiftbook · Speca</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="foundation.css" data-styles="zaragoza overprint" media="not all">
+  <link rel="stylesheet" href="zaragoza.css" data-styles="zaragoza" media="not all">
+  <link rel="stylesheet" href="overprint.css" data-styles="overprint" media="not all">
+  <link rel="stylesheet" href="ember.css" data-styles="ember" media="not all">
+  <link rel="stylesheet" href="appearance.css">
   <script defer src="shiftbook.js"></script>
   <script defer src="source-editor.js"></script>
   <script defer src="workspace.js"></script>
-  <script defer src="designs/preview.js"></script>
+  <script defer src="appearance.js"></script>
 </head>
 <body>
   <button id="shade" aria-label="Close panel" data-do="dismiss-panel"></button>
@@ -47,6 +52,7 @@
       <button class="row" data-do="outdated" id="fresh"></button>
       <div class="spacer"></div>
       <button class="tool" data-do="keys" aria-label="Keyboard shortcuts"></button>
+      <button class="tool" data-do="styles" aria-label="Choose workspace style" aria-haspopup="dialog" aria-controls="gallery"></button>
       <button class="tool" data-do="theme" data-icon="moon" aria-label="Toggle theme"></button>
     </footer>
     <div class="resize" title="Drag to resize" role="separator" aria-label="Left sidebar width" tabindex="0" aria-orientation="vertical"></div>
@@ -72,6 +78,7 @@
         <button class="tool" data-do="ask" data-icon="agent" aria-label="Ask about this entity"></button>
         <button class="tool" data-do="focus" aria-label="Focus editor"></button>
       </div>
+      <h1 id="masthead" hidden></h1>
       <section id="view" aria-label="Editor">
         <div id="document"></div>
       </section>
@@ -106,6 +113,27 @@
     <div class="resize" title="Drag to resize" role="separator" aria-label="Right sidebar width" tabindex="0" aria-orientation="vertical"></div>
   </aside>
 
+  <dialog id="gallery" aria-labelledby="gallery-title">
+    <div class="row">
+      <h2 id="gallery-title">Workspace style</h2>
+      <div class="spacer"></div>
+      <button id="saved" aria-pressed="false" aria-label="Show favorites" title="Show favorites"><span>Favorites</span></button>
+      <button id="close-gallery" class="tool" aria-label="Close style picker"></button>
+    </div>
+    <div id="results"></div>
+    <div class="row">
+      <button id="guide" aria-haspopup="dialog" aria-controls="design-guide">Design guide</button>
+      <div class="spacer"></div>
+      <select id="screen" aria-label="Jump to example">
+        <option value="">Jump to…</option>
+        <option value="schedule-route">Code</option>
+        <option value="setup-spec">Document</option>
+        <option value="plan">Plan review</option>
+        <option value="agent">Agent chat</option>
+      </select>
+    </div>
+  </dialog>
+  <dialog id="design-guide" aria-label="Design system"></dialog>
   <dialog id="palette" aria-label="Workspace menu">
     <label class="row" id="entry">
       <input id="query" type="search" placeholder="Find an entity…" autocomplete="off" aria-label="Search entities">
