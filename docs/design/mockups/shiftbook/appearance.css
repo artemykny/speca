@@ -11,7 +11,7 @@
 #gallery button, #screen { min-height: 32px; border-radius: 6px; padding: 0 8px; }
 #gallery button { justify-content: center; }
 #gallery .tool, #gallery .pin { width: 32px; color: var(--dim); }
-#saved[aria-pressed=true] { background: var(--active); }
+#saved[aria-pressed=true] { background: var(--selected); }
 #gallery [aria-pressed=true] .icon { fill: currentColor; color: light-dark(#956105, #ffd271); }
 #results {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -25,6 +25,8 @@
 }
 #results img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
 #results [aria-current=true] img, #results .card:hover img { outline: 2px solid var(--focus); outline-offset: 1px; }
+[data-design=original] #results [aria-current=true] { background: var(--selected); }
+[data-design=original] #results [aria-current=true] img { outline: none; border-color: transparent; }
 #results .caption { display: flex; align-items: center; padding: 0 32px 0 4px; gap: 6px; font-size: 14px; font-weight: 560; }
 #results .caption .icon { color: var(--focus); stroke-width: 2.25; }
 #results small { padding: 0 4px 6px; font-size: 12px; white-space: normal; }

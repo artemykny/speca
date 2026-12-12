@@ -189,10 +189,12 @@ function closeTab(id) {
 
 function renderStatus(id) {
   const item = get(id);
-  const trail = item ? parents(id) : [];
-  $('.path').innerHTML = trail.length ? trail.map(key =>
-    button('open', titleOf(key), titleOf(key), '', key)).join('<span>/</span>') :
-    button('home', 'Show workspace', 'Shiftbook', '');
+  const trail = parents(id).map(key => button('open', titleOf(key), titleOf(key), '', key));
+  if (item?.type === 'File' && document.documentElement.dataset.design === 'original') {
+    const name = escapeHtml(item.name);
+    trail.push(`<span class="clip" aria-current="page" title="${name}">${name}</span>`);
+  }
+  $('.path').innerHTML = trail.join('<span aria-hidden="true">/</span>') || button('home', 'Show workspace', 'Shiftbook', '');
   $('.path').scrollLeft = $('.path').scrollWidth;
   $('#selection-count').textContent = state.buffers.get(id)?.selection ?? '';
   $('#save-code').hidden = item?.type !== 'File' || !dirty(id);

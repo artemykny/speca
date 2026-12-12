@@ -4,14 +4,16 @@
   --paper: #edeae4;
   --page: #f7f4ee;
   --ink: #2b3b3c;
-  --dim: #606668;
+  --dim: #545a5a;
   --line: #cac7c1;
   --edge: var(--line);
   --hover: color-mix(in srgb, var(--ink) 3%, var(--paper));
   --active: #e3dfd9;
+  --selected: var(--active);
+  --accent: var(--ink);
   --action: var(--ink);
   --on-action: var(--paper);
-  --focus: #435f62;
+  --focus: var(--dim);
   --ok: #346546;
   --add: #dce8dc;
   --remove: #f3ded6;
@@ -21,8 +23,7 @@
   --shell: 12px;
   --side: clamp(252px, 20.8vw, 340px);
   --right: clamp(276px, 22vw, 384px);
-  --title: 56px;
-  --accent: var(--ink);
+  --title: 48px;
   font: 14px/1.45 "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   letter-spacing: -.012em;
   -webkit-font-smoothing: antialiased;
@@ -32,17 +33,19 @@
   --paper: #1f2829;
   --page: #273132;
   --ink: #e5e2dc;
-  --dim: #9da6a7;
+  --dim: #afb3b2;
   --line: #384143;
   --edge: #3e4748;
   --active: #263232;
-  --focus: #b2c4c5;
   --ok: #9cc9ae;
   --add: #2f4d43;
   --remove: #523a32;
   --del: #e7a696;
   --warn: #facb97;
   --shadow: 0 1px 2px #06120d33;
+}
+[data-design=original] {
+  --selected: light-dark(#dedbd5, #3d4445);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -141,7 +144,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 #changeView { font-size: 14px; font-weight: 500; margin-left: -1px; padding: 4px 5px; }
 #changeView .icon { width: 13px; height: 13px; }
 #changeView[aria-expanded=true] { background: var(--hover); }
-#activity .tool[aria-pressed=true] { color: var(--accent); background: var(--active); }
+#activity .tool[aria-pressed=true] { color: var(--accent); background: var(--selected); }
 @container (max-width: 215px) {
   #branch .icon:first-child { display: none; }
 }
@@ -152,7 +155,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 #tree ul ul > li::before { content: ''; position: absolute; width: 5px; margin-left: -5px; margin-top: 14px; border-top: 1px solid var(--line); }
 .tree-row { display: flex; border-radius: 5px; align-items: center; height: 29px; padding: 0 7px 0 2px; }
 .tree-row:hover { background: var(--hover); }
-.tree-row.current { background: var(--active); color: var(--accent); font-weight: 500; }
+.tree-row.current { background: var(--selected); color: var(--ink); font-weight: 500; }
 .tree-row button.tree-name { flex: 1; height: 100%; font-size: 14px; background: transparent; gap: 7px; }
 .tree-row .tree-name .icon { color: var(--dim); width: 15px; height: 15px; }
 .tree-row .tool { width: 21px; margin-right: 2px; }
@@ -174,7 +177,7 @@ footer button { padding: 4px; color: var(--dim); font-size: 13px; }
 #filter { border: 1px solid var(--edge); background: var(--paper); margin: 0 10px 8px; width: calc(100% - 20px); border-radius: 4px; padding: 6px 8px; font-size: 13px; }
 .pane .scroll { padding: 0 9px 14px; }
 .pane .scroll > button { width: 100%; padding: 7px; font-size: 13.5px; }
-.pane .scroll > .selected { background: var(--active); }
+.pane .scroll > .selected { background: var(--selected); }
 .pane .scroll > small { display: block; padding: 6px; }
 .pane .scroll .result { flex-direction: column; gap: 2px; align-items: stretch; position: relative; }
 .result small { font-size: 12px; }
@@ -196,8 +199,7 @@ footer button { padding: 4px; color: var(--dim); font-size: 13px; }
 .tab:not(.active) { min-width: 117px; flex-shrink: 1; }
 .tab button:first-child { padding: 0 6px 0 10px; height: 100%; max-width: min(212px, 42cqw); background: none; }
 .tab button:first-child .icon, .side-tabs [role=tab] .icon { width: 15px; height: 15px; }
-.tab.active { color: var(--on-action); background: var(--action); font-weight: 500; box-shadow: var(--shadow); }
-.tab.active button:focus-visible { outline-color: var(--on-action); }
+.tab.active { color: var(--ink); background: var(--selected); font-weight: 500; }
 .tab:hover:not(.active) { background: var(--hover); }
 .tab .tool { height: 21px; width: 21px; color: inherit; }
 .tab .tool .icon { width: 13px; }
@@ -210,7 +212,8 @@ footer button { padding: 4px; color: var(--dim); font-size: 13px; }
   flex: none; height: 29px; padding: 0 7px; color: var(--dim); border-radius: 6px;
   font-size: 13px; font-weight: 500; gap: 6px;
 }
-.side-tabs [role=tab][aria-selected=true] { color: var(--ink); background: var(--active); }
+[data-design=original] :is(.tab, .side-tabs [role=tab]) { height: 26px; }
+.side-tabs [role=tab][aria-selected=true] { color: var(--ink); background: var(--selected); }
 .side-tabs [role=tab][aria-selected=true] .icon { color: var(--accent); }
 .side-tabs .tool { width: 26px; }
 .side-tabs .tool .icon { width: 15px; }
@@ -260,7 +263,8 @@ footer button { padding: 4px; color: var(--dim); font-size: 13px; }
 .statusline .tool { width: 25px; height: 25px; }
 .path { overflow: auto; scrollbar-width: none; gap: 1px; margin-left: 4px; }
 .path > * { flex: none; }
-.path > span { opacity: .46; }
+.path > [aria-hidden=true] { opacity: .46; }
+.path [aria-current] { max-width: 100%; padding-inline: 5px; color: var(--ink); font-weight: 500; }
 #selection-count:empty { display: none; }
 #selection-count { margin-right: 7px; white-space: nowrap; }
 #save-code { color: var(--accent); background: color-mix(in srgb, var(--ink) 10%, var(--page)); margin-right: 4px; }
@@ -372,7 +376,7 @@ dialog::backdrop { background: #14262230; }
 #options > button { width: 100%; padding: 8px 10px; font-size: 14px; gap: 10px; }
 #options h2 { padding: 6px 10px 10px; }
 #options .key-row { padding: 7px 10px; }
-#options .picked { background: var(--active); }
+#options .picked { background: var(--selected); }
 #options small { display: block; padding: 4px 10px; }
 #options button small { padding: 0; }
 #notice {
@@ -385,6 +389,7 @@ dialog::backdrop { background: #14262230; }
 /* Collapse tools before the reading and writing area gets cramped. */
 @container (max-width: 560px) {
   .diff { grid-template-columns: 1fr; }
+  .path:has([aria-current]) > :nth-last-child(n+4) { display: none; }
   .tab button:first-child { max-width: 44cqw; }
   .source-editor { --gutter: 41px; }
   .source-editor > * { font-size: 13px; line-height: 22px; }

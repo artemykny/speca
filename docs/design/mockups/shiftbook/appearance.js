@@ -17,7 +17,7 @@ const designs = [
   },
   {
     id: 'original', name: 'Original', feature: 'Rounded tabs and a framed editor',
-    idea: 'The active tab and primary actions share the same background.'
+    idea: 'The active file, tree row and sidebar tab share a neutral highlight.'
   }
 ];
 
@@ -45,6 +45,7 @@ function selectDesign() {
   }
   picker.title = `Choose workspace style · ${active.name}`;
   $('#guide').title = `${active.name} design guide`;
+  renderStatus(state.active);
   fitTabs();
   if (gallery.open) renderGallery();
   if (guide.open) showGuide();
@@ -120,7 +121,8 @@ function showGuide() {
   const {name, idea, sources = []} = active;
   const colors = {
     paper: 'Shell', page: 'Page', ink: 'Text', dim: 'Muted',
-    action: 'Action', focus: 'Focus', ok: 'Fresh', warn: 'Outdated'
+    ...(active.id === 'original' ? {line: 'Divider', selected: 'Selection'} : {action: 'Action', focus: 'Focus'}),
+    ok: 'Fresh', warn: 'Outdated'
   };
   if (active.id === 'ember') {
     colors.mint = 'Strings';
