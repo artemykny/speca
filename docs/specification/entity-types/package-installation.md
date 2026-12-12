@@ -2,8 +2,9 @@
 
 ## Sources
 
-- [Installing entity type packages](../../product/entity-types/installation.md)
-- [Workspace configuration](../../product/workspace/configuration.md)
+- [Package installation](../../product/entity-types/packages.md#installation)
+- [Package dependencies](../../product/entity-types/packages.md#package-dependencies)
+- [Repository settings](../../product/workspace/configuration.md#repository-settings)
 
 ## Scenarios
 

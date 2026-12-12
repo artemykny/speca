@@ -24,4 +24,4 @@ Once the [approval checks](../product/changes/propagation.md#running-an-iteratio
 
 ## Entity type packages
 
-`EntityTypeStore` exposes one interface for [types defined in the UI or with the JavaScript SDK](../product/entity-types/creation.md#define-an-entity-type). The JavaScript runtime and the interface for rendering custom components in GPUI remain open decisions.
+`EntityTypeStore` exposes one interface for [types defined in the UI or with the JavaScript SDK](../product/entity-types/definition.md#defining-a-type). The JavaScript runtime and the interface for rendering custom components in GPUI remain open decisions.

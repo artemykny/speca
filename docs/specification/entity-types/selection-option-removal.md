@@ -2,7 +2,7 @@
 
 ## Sources
 
-- [Field changes](../../product/entity-types/definition.md#field-changes)
+- [Selection options](../../product/entity-types/fields.md#selection-options)
 
 ## Scenarios
 

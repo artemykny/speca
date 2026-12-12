@@ -2,15 +2,16 @@
 
 ## Sources
 
-- [Sharing a package](../../product/entity-types/creation.md#share-a-package)
+- [Sharing a package](../../product/entity-types/packages.md#sharing)
 
 ## Scenarios
 
-### Share a package through the workspace repository
+### Publish a package for a collaborator
 
 **Given**
 
-- A local package named `Product` is committed in the workspace repository. A collaborator can read the remote repository.
+- The user committed the `Product` package in the workspace repository or a dedicated package repository.
+- A collaborator can read the remote repository.
 
 **When** the user pushes the commit
 

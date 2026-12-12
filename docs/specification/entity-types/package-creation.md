@@ -2,8 +2,8 @@
 
 ## Sources
 
-- [Creating entity type packages](../../product/entity-types/creation.md)
-- [Package dependencies](../../product/entity-types/installation.md#package-dependencies)
+- [Entity type packages](../../product/entity-types/packages.md)
+- [Package dependencies](../../product/entity-types/packages.md#package-dependencies)
 
 ## Scenarios
 

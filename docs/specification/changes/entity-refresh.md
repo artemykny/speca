@@ -4,7 +4,7 @@
 
 - [Entity refresh](../../product/changes/entity-refresh.md)
 - [Entity freshness](../../product/entities/freshness.md)
-- [Field changes](../../product/entity-types/definition.md#field-changes)
+- [Field changes](../../product/entity-types/fields.md#field-changes)
 - [Agent roles](../../product/agents/roles.md)
 
 ## Scenarios

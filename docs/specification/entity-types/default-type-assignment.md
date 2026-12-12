@@ -2,7 +2,8 @@
 
 ## Sources
 
-- [Default entity types](../../product/entity-types/bootstrap.md)
+- [Default entity types](../../product/entity-types/default-types.md)
+- [Repository settings](../../product/workspace/configuration.md#repository-settings)
 
 ## Scenarios
 
@@ -21,4 +22,5 @@
 | `brief.md` | The root brief, excluded from `File` entities. |
 | `docs/` | A `Directory`, which is a subtype of `File`. |
 | `docs/brief.md` | A `File`. |
+| `entity_types/` | Excluded from `Directory` entities. |
 | `Feature` under `entity_types/` | An `Entity type` definition. |

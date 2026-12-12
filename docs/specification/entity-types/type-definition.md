@@ -3,7 +3,10 @@
 ## Sources
 
 - [Entity type definition](../../product/entity-types/definition.md)
-- [Defining an entity type](../../product/entity-types/creation.md#define-an-entity-type)
+- [Field types in the UI](../../product/entity-types/fields.md#field-types-in-the-ui)
+- [Entity type packages](../../product/entity-types/packages.md)
+- [Entities without content fields](../../product/entities/structure.md#content)
+- [Code integration operations](../../product/entities/operations.md#integrations)
 
 ## Scenarios
 
@@ -13,7 +16,7 @@
 
 - The user is defining `Feature` in the workspace using the UI.
 
-**When** the user defines the brief, content, and child collection
+**When** the user defines the fields and children
 
 **Then**
 
@@ -22,7 +25,9 @@
 | Markdown brief field `intent` | The user can enter formatted instructions. |
 | String `owner` and selection `status` with `draft` and `approved` | The user can assign an owner and choose a defined status. |
 | Number `priority` and boolean `public` | The entity accepts `2` and `false` respectively. |
+| A `market` field of type `Region` | The user can supply a `Region` entity. |
 | Array of `Region` entities and a string-keyed map of numbers | The user can supply a list of regions and a count for each named region. |
+| A named child `overview` of type `Spec` | The user can add a `Spec` as `overview`. |
 | A `specs` collection of `Spec` children | The user can add a `Spec` child to the collection. |
 
 ### Define custom behavior in JavaScript
@@ -30,11 +35,19 @@
 **Given**
 
 - A workspace contains a package created through the UI.
+- A JavaScript SDK package defines a `Code directory` with these properties.
+  - **Brief fields** — `intent`, a text field describing what the code should implement.
+  - **Content fields** — none.
+  - **Children** — a collection of directory and file entities.
+  - **Operations** — a test operation provided by a code integration.
+  - **UI presentation** — a file tree and test and build output.
 
-**When** the user adds a JavaScript SDK package defining a `Code directory` with a file tree and a test operation
+**When** the user adds the SDK package to the workspace
 
 **Then**
 
 - The workspace package list includes both packages.
-- A `Code directory` entity shows its file tree.
+- A `Code directory` entity accepts a brief without requiring content fields.
+- The entity shows its files and directories in a tree.
+- The entity displays test and build output.
 - Its supported operations include the test operation.
