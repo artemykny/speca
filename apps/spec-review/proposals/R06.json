@@ -1,0 +1,20 @@
+{
+  "title": "Validate final refresh edits before applying them",
+  "edits": [
+    {
+      "path": "docs/product/changes/entity-refresh.md",
+      "before": "Speca can block approval if the proposed edits fail validation, including when they would violate a [dependency graph constraint](../entities/dependencies.md#graph-constraints).",
+      "after": "A standalone refresh leaves the worktree unchanged until the user approves the result. During propagation, [iteration approval](propagation.md#running-an-iteration) determines who approves.\n\nAt approval, Speca checks the final proposal, including conflict resolutions, against current [type definitions](../entity-types/definition.md) and [graph constraints](../entities/dependencies.md#graph-constraints). If a check fails, Speca reports the violation and applies none of the edits under review."
+    },
+    {
+      "path": "docs/specification/changes/refresh-approval.md",
+      "before": "- A refresh has proposed a change to `tax.md` on `checkout`. Validation passed and the file on disk still matches the agent’s input.\n\n**When** the user approves the edit\n\n**Then**\n\n- The revised `tax.md` appears in the `checkout` worktree.",
+      "after": "- The `checkout` branch has a 5% rate in `tax.md`.\n\n**When** a standalone refresh succeeds with a proposed rate of 7%\n\n**Then**\n\n- The proposal awaits user approval.\n- The rate in the worktree remains 5%.\n\n**When** the user approves the valid, conflict-free proposal\n\n**Then**\n\n- The rate in the `checkout` worktree changes to 7%."
+    },
+    {
+      "path": "docs/specification/changes/refresh-approval.md",
+      "before": "- `checkout-tests` depends on `checkout`. A proposed refresh would make `checkout` depend on `checkout-tests`.\n\n**When** validation rejects the proposed dependency during approval\n\n**Then**\n\n- The user can inspect the validation error.",
+      "after": "- `checkout-tests` depends on `checkout`.\n- A refresh of `features` proposes a new summary and adds `checkout-tests` to the dependencies of its child `checkout`.\n\n**When** the user tries to approve the proposal\n\n**Then**\n\n- Speca identifies the cycle between `checkout` and `checkout-tests`.\n- The summary of `features` stays unchanged."
+    }
+  ]
+}

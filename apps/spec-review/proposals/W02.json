@@ -1,0 +1,15 @@
+{
+  "title": "Preserve existing work during workspace setup",
+  "edits": [
+    {
+      "path": "docs/specification/workspace/workspace-setup.md",
+      "before": "### Start in an empty directory\n\n**When** the user opens an empty directory in Speca\n\n**Then**\n\n- The opened directory is the root of a new Git repository.\n- Git reports `main` as the initial branch.\n- The repository root contains a new `brief.md` file.\n- `.speca/` contains the default entity type configuration.\n- The workspace root uses **Ask first**.",
+      "after": "### Set up a workspace and reopen it\n\n**Given**\n\n- The directory has no Speca configuration or root `brief.md`.\n\n**When** the user opens the directory in Speca\n\n**Then**\n\n| Starting directory | Expected result |\n| --- | --- |\n| Empty | Git reports a new repository on `main`. |\n| Only a draft `tax.md` | Git reports a new repository on `main`. The draft is unchanged. |\n| A Git repository with one commit on `main` | The original commit remains in the history of `main`. |\n\n- The repository root contains a new `brief.md` file.\n- `.speca/` contains the default entity type configuration.\n- The workspace root uses **Ask first**.\n\n**When** the user reopens the workspace\n\n**Then**\n\n- Speca recognizes the generated `brief.md` as the root brief and reports no conflict."
+    },
+    {
+      "path": "docs/product/entity-types/bootstrap.md",
+      "before": "When you first open a directory without a Git repository, Speca initializes Git with `main` as the initial branch.",
+      "after": "When you first open a directory without a Git repository, Speca initializes Git with `main` as the initial branch. Setup preserves existing files and Git history."
+    }
+  ]
+}

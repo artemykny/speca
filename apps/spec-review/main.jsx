@@ -130,4 +130,10 @@ function App() {
   </div>
 }
 
-createRoot(document.getElementById('root')).render(specs.length ? <App /> : <p>No specifications found in docs/specification.</p>)
+const root = createRoot(document.getElementById('root'))
+if (location.pathname.replace(/\/$/, '') === '/changes') {
+  const { default: ChangeReview } = await import('./changes/ChangeReview')
+  root.render(<ChangeReview />)
+} else {
+  root.render(specs.length ? <App /> : <p>No specifications found in docs/specification.</p>)
+}

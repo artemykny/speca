@@ -1,0 +1,25 @@
+{
+  "title": "Preserve the worktree and recorded inputs on refresh errors",
+  "edits": [
+    {
+      "path": "docs/product/changes/entity-refresh.md",
+      "before": "Error details include any changes already made and validation left incomplete.",
+      "after": "Error details identify the proposed edits and unfinished checks. A failed refresh leaves the worktree and the last recorded inputs unchanged."
+    },
+    {
+      "path": "docs/specification/changes/refresh-results.md",
+      "before": "- The agent has updated the example in `tax.md`. Checking the rounding rule requires a test run.",
+      "after": "- The last refresh of `checkout` recorded the brief field `intent` at `v1` and `tax-rules` at `v3`.\n- Using `intent` at `v2` and `tax-rules` at `v4`, the agent proposes a rounding example for `tax.md`. It needs to run tests to check the example."
+    },
+    {
+      "path": "docs/specification/changes/refresh-results.md",
+      "before": "- `error(details)` reports the startup failure, the edit to `tax.md`, and the unfinished rounding check.",
+      "after": "- `error(details)` reports the startup failure, the proposed example and the unfinished rounding check.\n- The worktree still contains the original `tax.md`.\n- The recorded versions remain `v1` for `intent` and `v3` for `tax-rules`."
+    },
+    {
+      "path": "docs/specification/changes/refresh-comments.md",
+      "before": "- The user leaves two comments on `checkout`, one requesting a tax example and one requesting a rounding check.\n\n**When** the next refresh addresses the example but fails before checking rounding",
+      "after": "- `checkout` already contains a tax example. The user asks the Refresher to verify the example and check rounding in separate comments.\n\n**When** the Refresher verifies the example without edits but fails before checking rounding"
+    }
+  ]
+}

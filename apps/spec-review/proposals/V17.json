@@ -1,0 +1,15 @@
+{
+  "title": "Check for new edits before retrying cleanup",
+  "edits": [
+    {
+      "path": "docs/specification/version-control/branch-merging.md",
+      "before": "| Merge succeeds but worktree removal fails | `main` contains the edit. The review is no longer pending. `checkout` stays active and the user can retry removal without repeating the merge. |",
+      "after": "| Merge succeeds but worktree removal fails | `main` contains the edit. The review is no longer pending. `checkout` stays active and the user can retry removal without repeating the merge. |\n\n### Retry removal after another edit\n\n**Given**\n\n- Speca merged `checkout` into the default branch `main` but could not remove the source worktree.\n- The user had confirmed discarding an edit to `cart.md`. That edit remains on `checkout`.\n- The user has since edited `invoice.md` there and resolved the removal problem.\n\n**When** the user retries worktree removal\n\n**Then**\n\n- Speca asks whether to discard the edits to both `cart.md` and `invoice.md`.\n\n**When** the user responds\n\n**Then**\n\n| Response | Expected result |\n| --- | --- |\n| Decline | `checkout` stays active with both edits intact. |\n| Confirm | Git no longer lists the worktree. `checkout` becomes inactive. |\n\n- The history of `main` stays unchanged."
+    },
+    {
+      "path": "docs/product/version-control/branches.md",
+      "before": "If merging fails, keep the source worktree. If worktree removal fails after a successful merge, keep the branch active and allow retrying removal without repeating the merge.",
+      "after": "If the merge fails, Speca keeps the source worktree. If removal fails after a successful merge, the source stays active. The user can retry removal without repeating the merge. Each retry checks for uncommitted changes and asks for fresh confirmation before discarding any of them."
+    }
+  ]
+}

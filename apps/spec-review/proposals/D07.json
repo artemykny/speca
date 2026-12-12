@@ -1,0 +1,20 @@
+{
+  "title": "Check for added, removed and changed inputs",
+  "edits": [
+    {
+      "path": "docs/product/entities/dependencies.md",
+      "before": "An entity is outdated if any of the following apply.\n\n- Its brief is out of date.\n- The entity’s current dependencies differ from those used in its last completed refresh, either in which entities or fields it references or in their versions.",
+      "after": "After a refresh, Speca compares the entity’s current inputs with those checked in its last completed refresh.\n\nAn entity is outdated if any of the following apply.\n\n- The current and recorded sets of brief fields or dependency targets differ.\n- A brief field or dependency target has a different version ID from the one recorded."
+    },
+    {
+      "path": "docs/specification/entities/freshness.md",
+      "before": "- `sign-in-tests` was refreshed against `login.limitations` at `v3`. Its brief was current and it had no open comments.",
+      "after": "- The last completed refresh of `sign-in-tests` checked its `intent` brief field at `v2`, `login.limitations` at `v3` and the whole `policy` entity at `v1`.\n- `sign-in-tests` starts fresh with no open comments. Each case makes at most one change."
+    },
+    {
+      "path": "docs/specification/entities/freshness.md",
+      "before": "| The brief is out of date | Outdated |\n| `login.limitations` advances to `v4` | Outdated |\n| `login.owner` changes and `limitations` stays at `v3` | Fresh |\n| The reference now points to `login.owner` at `v3` | Outdated |",
+      "after": "| Only the content of `sign-in-tests` changes | Fresh |\n| The brief gains an `audience` field | Outdated |\n| The brief loses `intent` | Outdated |\n| `intent` advances to `v3` | Outdated |\n| `sign-in-tests` adds a reference to `security` | Outdated |\n| `sign-in-tests` drops the reference to `policy` | Outdated |\n| `policy` advances to `v2` | Outdated |\n| `login.limitations` advances to `v4` | Outdated |\n| `login.owner` changes and `limitations` stays at `v3` | Fresh |\n| The reference to `login.limitations` now points to `login.owner` at `v3` | Outdated |"
+    }
+  ]
+}

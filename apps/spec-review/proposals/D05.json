@@ -1,0 +1,20 @@
+{
+  "title": "Check reference cleanup across a deleted subtree",
+  "edits": [
+    {
+      "path": "docs/product/entities/dependencies.md",
+      "before": "Only an entity’s parent can delete it. By default, deleting an entity removes references to it and its content fields. Deleting a single content field removes references to that field.",
+      "after": "Only an entity’s parent can delete it directly. Deleting an entity also deletes all its descendants. By default, Speca removes references to every deleted entity and its content fields. Deleting a single content field removes references to that field."
+    },
+    {
+      "path": "docs/specification/entities/entity-deletion.md",
+      "before": "- [Graph constraints](../../product/entities/dependencies.md#graph-constraints)",
+      "after": "- [Entity validity](../../product/entities/structure.md#entity-structure)\n- [Graph constraints](../../product/entities/dependencies.md#graph-constraints)"
+    },
+    {
+      "path": "docs/specification/entities/entity-deletion.md",
+      "before": "### Attempt deletion from a dependent",
+      "after": "### Confirm or cancel deletion of a subtree\n\n**Given**\n\n- `login` contains `login-spec`, which contains `examples`. The `examples` entity has a `body` content field.\n- `release-notes` references `login`. `sign-in-tests` references `examples.body`. Both referring entities are valid.\n- Speca is waiting for the user to confirm direct deletion of `login`.\n\n**When** the user responds to the confirmation request\n\n**Then**\n\n| Response | Subtree | Incoming references |\n| --- | --- | --- |\n| Cancel | All three entities remain in place. | Both references still resolve. |\n| Confirm with default cleanup | Speca deletes all three entities. | Speca removes both references. |\n| Confirm and keep references | Speca deletes all three entities. | Both references remain unresolved, making `release-notes` and `sign-in-tests` invalid. |\n\n### Attempt deletion from a dependent"
+    }
+  ]
+}

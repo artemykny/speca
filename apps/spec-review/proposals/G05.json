@@ -1,0 +1,15 @@
+{
+  "title": "Wait for the last approval before refreshing dependents",
+  "edits": [
+    {
+      "path": "docs/specification/changes/change-propagation.md",
+      "before": "- A direct edit or an approved plan changed `tax`. Both `checkout` and `invoice` are ready to refresh against it.\n- `receipt` needs an update and depends on the outdated `checkout`.",
+      "after": "- A direct edit or an approved plan changed `tax`. Both `checkout` and `invoice` are ready to refresh against it and use **Ask first**.\n- `receipt` needs an update. Its only outdated dependency is `checkout`."
+    },
+    {
+      "path": "docs/specification/changes/change-propagation.md",
+      "before": "**When** the iteration completes with `receipt` ready\n\n**Then**\n\n- The next iteration starts automatically with a refresh of `receipt`.",
+      "after": "**When** both refreshes succeed with valid, conflict-free proposals\n\n**Then**\n\n- Both proposals await approval.\n\n**When** the user approves only `checkout`\n\n**Then**\n\n- Speca applies the `checkout` edits and marks it fresh.\n- The `invoice` edits remain pending.\n- The refresh of `receipt` has not started.\n\n**When** the user approves `invoice`\n\n**Then**\n\n- Speca applies the `invoice` edits.\n- The next iteration starts automatically with a refresh of `receipt`."
+    }
+  ]
+}

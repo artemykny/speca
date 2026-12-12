@@ -1,0 +1,10 @@
+{
+  "title": "Keep local edits when merging from the default branch",
+  "edits": [
+    {
+      "path": "docs/specification/version-control/branch-merging.md",
+      "before": "### Apply a committed change",
+      "after": "### Merge from the default branch\n\n**Given**\n\n- The default branch `main` is active in the project directory.\n- `main` has a commit adding `tax.md` and an uncommitted edit to `cart.md`. The active branch `checkout` has neither change.\n\n**When** the user merges `main` into `checkout`\n\n**Then**\n\n- `checkout` gains `tax.md` and keeps its original `cart.md`.\n- `main` stays active in the project directory with its edit to `cart.md`.\n- Speca shows no discard prompt.\n\n### Apply a committed change"
+    }
+  ]
+}

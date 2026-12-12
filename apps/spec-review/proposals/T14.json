@@ -1,0 +1,10 @@
+{
+  "title": "Verify a feature migration before deleting the source",
+  "edits": [
+    {
+      "path": "docs/product/examples.md",
+      "before": "1. Define a `Feature` entity type and a `Features` entity type that accepts `Feature` children.\n2. Create an entity named `features_tmp` of type `Features` alongside `features/`.\n3. Create a child named `login` of type `Feature` under `features_tmp`.\n4. Use the information in `features/login/spec.md` to populate the new `login` entity’s fields.\n5. Delete the original `features` entity, then rename `features_tmp` to `features`.\n6. Commit the type definitions and the migration together in one Git commit.",
+      "after": "1. [Define the types](entity-types/creation.md#define-an-entity-type) `Feature` and `Features`. Check that the parent of `features/` accepts `Features` and that `Features` accepts `Feature` children.\n2. Check for [incoming references](workspace/navigation.md) to `features/` or its contents from outside the directory. This example assumes there are none.\n3. Create an entity named `features_tmp` of type `Features` alongside `features/`.\n4. Create a child named `login` of type `Feature` under `features_tmp`.\n5. Populate its fields from `features/login/spec.md`. Check each requirement in the source against the copied fields.\n6. Confirm [deletion](entities/dependencies.md#deleting-an-entity-or-content-field) of the original `features` directory, then rename `features_tmp` to `features`.\n7. Commit the type definitions and migration together."
+    }
+  ]
+}

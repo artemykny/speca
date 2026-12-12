@@ -1,0 +1,15 @@
+{
+  "title": "Show descendants and references affected by deletion",
+  "edits": [
+    {
+      "path": "docs/specification/changes/plan-review.md",
+      "before": "### Inspect the impact of a deletion",
+      "after": "### Inspect a proposed subtree deletion\n\n**Given**\n\n- `features` contains only `login`, whose only child is `login-spec`.\n- The subtree has two content fields, `login.limitations` and `login-spec.body`.\n- Outside the selected scope, `tests.md` references `login-spec.body`.\n\n**When** the Planner proposes deleting `features`\n\n**Then**\n\n- The plan lists `features`, `login` and `login-spec` for deletion.\n- It identifies both content fields that would disappear.\n- It shows the reference to `login-spec.body` to remove from `tests.md`.\n\n### Inspect the impact of a deletion"
+    },
+    {
+      "path": "docs/product/changes/planning.md",
+      "before": "The user can request revisions to the plan or proposed file changes. If the agent recommends expanding the scope to include a dependency, the user decides whether to include it. The agent incorporates the user's feedback, answers, and scope changes into the next plan iteration.",
+      "after": "The user can request revisions to the plan or proposed file changes. If the agent recommends expanding the scope to include a dependency, the user decides whether to include it. The agent incorporates the user's feedback, answers, and scope changes into the next plan iteration.\n\nA plan to delete a subtree lists the selected entity, all its descendants and their affected fields."
+    }
+  ]
+}

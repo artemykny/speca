@@ -1,0 +1,20 @@
+{
+  "title": "Check the inputs used to prepare a plan",
+  "edits": [
+    {
+      "path": "docs/product/changes/planning.md",
+      "before": "For each entity the plan proposes to change, Speca records the following.\n\n- The entity’s version ID.\n- Each brief field and its version ID.\n- Each [dependency](../entities/dependencies.md) and its version ID.",
+      "after": "When preparing a plan, Speca records these inputs for every entity affected by an edit, deletion or reference removal.\n\n- The entity’s [version ID](../entities/structure.md#version-id).\n- Each brief field and its current version ID.\n- Each dependency’s target entity or field and its current version ID, which can differ from the version used in the last refresh."
+    },
+    {
+      "path": "docs/specification/changes/plan-approval.md",
+      "before": "- The proposal uses `checkout` at `v4`, its brief field `intent` at `v2`, and its dependency `tax` at `v3`.",
+      "after": "- The proposal uses `checkout` at `v4` and its brief field `intent` at `v2`.\n- `checkout` depends on all of `tax`. The last refresh used `v2`. When the Planner prepared the proposal, both `tax` and its field `tax.rate` were at `v3`."
+    },
+    {
+      "path": "docs/specification/changes/plan-approval.md",
+      "before": "| `v4` | `intent` at `v2` | `fees` at `v3` | A new iteration starts with neither edit applied. |",
+      "after": "| `v4` | `intent` at `v2` | `fees` at `v3` | A new iteration starts with neither edit applied. |\n| `v4` | `intent` at `v2` | Reference to `tax` removed | A new iteration starts with neither edit applied. |\n| `v4` | `intent` at `v2` | `tax.rate` at `v3` | A new iteration starts with neither edit applied. |"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "title": "Recheck field removals before applying a plan",
+  "edits": [
+    {
+      "path": "docs/specification/changes/plan-approval.md",
+      "before": "### Confirm a proposed deletion\n\n**Given**\n\n- The plan is ready, has no unsent feedback, and still matches the workspace. It proposes deleting `checkout.legacy` and removing its references.\n\n**When** the user approves the plan\n\n**Then**\n\n- `checkout` no longer has a `legacy` field.\n- All references listed for removal are gone.\n- The user sees no separate deletion prompt.",
+      "after": "### Recheck a proposed field removal\n\n**Given**\n\n- A ready plan removes the `legacy` content field from `Feature` and its only instance, `checkout`.\n- The plan removes the only reference to `checkout.legacy` from `cart.md`, outside the selected scope.\n- The user has no unsent feedback.\n\n**When** the user approves the plan\n\n**Then**\n\n| Change since review | Expected result |\n| --- | --- |\n| None | Speca removes `legacy` from the definition and `checkout`, deletes only the reviewed reference in `cart.md` and shows no separate prompt. |\n| A new `Feature` named `login` has a value for `legacy`. | A new iteration starts and preserves both field values. |\n| `tests.md` now references `checkout.legacy`. | A new iteration starts and preserves both references. |\n| A user edited unrelated text in `cart.md`. | A new iteration starts and preserves the text and reference. |\n\n- Whenever planning restarts, every file retains its contents from immediately before approval."
+    },
+    {
+      "path": "docs/product/changes/planning.md",
+      "before": "The user can approve a ready plan when no feedback remains unsent. Speca applies the proposed edits if the recorded fields, dependencies, and versions still match the workspace. If any differ, it starts a new planning iteration.",
+      "after": "The user can approve a ready plan when no feedback remains unsent. Speca rechecks the recorded inputs and the versions of files marked for cleanup. It also recalculates which entities, fields and references the proposed deletions would remove.\n\nIf any result differs from the proposal, Speca starts a new planning iteration without applying edits. Otherwise, it applies the reviewed changes."
+    }
+  ]
+}

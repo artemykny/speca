@@ -1,0 +1,15 @@
+{
+  "title": "Trace an autonomy override through two generations",
+  "edits": [
+    {
+      "path": "docs/specification/entities/agent-autonomy.md",
+      "before": "- `features` uses **Act independently**. Its children `login` and `checkout` have no explicit settings.",
+      "after": "- `features` uses **Ask first**. Its children are `login` and `checkout`.\n- `login` contains `login-spec`. None of the descendants has an override.\n\n**When** the user sets `features` to **Act independently**\n\n**Then**\n\n- `login`, `checkout` and `login-spec` all use **Act independently**."
+    },
+    {
+      "path": "docs/specification/entities/agent-autonomy.md",
+      "before": "- `login` uses **Ask first**.",
+      "after": "- `login` and `login-spec` use **Ask first**."
+    }
+  ]
+}

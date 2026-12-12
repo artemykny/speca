@@ -1,0 +1,15 @@
+{
+  "title": "Check freshness before the first completed refresh",
+  "edits": [
+    {
+      "path": "docs/product/entities/dependencies.md",
+      "before": "## Freshness",
+      "after": "## Freshness\n\nSpeca records the brief fields, dependency targets and their version IDs at creation. It uses this record until the first refresh completes."
+    },
+    {
+      "path": "docs/specification/entities/freshness.md",
+      "before": "## Scenarios",
+      "after": "## Scenarios\n\n### Check a new invoice before its first refresh\n\n**Given**\n\n- The agent for `billing` has just created a child `invoice` with an `intent` brief field and a dependency on `tax.rate` at `v2`.\n- `invoice` has no comments.\n\n**When** Speca checks `invoice` before its first refresh\n\n**Then**\n\n| Change since creation | Expected status |\n| --- | --- |\n| No change | Fresh |\n| The agent for `billing` edits the `intent` field in the brief of `invoice` | Outdated |\n| `tax.rate` advances to `v3` | Outdated |"
+    }
+  ]
+}

@@ -82,6 +82,8 @@ progress { display: block; appearance: none; border: 0; border-radius: 4px; over
 progress::-webkit-progress-bar { background: #e4e6ee }
 progress::-webkit-progress-value { background: var(--accent); border-radius: 4px }
 .progress button { width: 100% }
+.progress a { display: flex; justify-content: center; align-items: center; gap: 7px; color: var(--muted); text-decoration: none; margin-top: 15px }
+.progress a:hover { color: var(--accent) }
 
 /* Review toolbar and pager */
 main { flex: 1 }

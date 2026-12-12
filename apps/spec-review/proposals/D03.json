@@ -1,0 +1,25 @@
+{
+  "title": "Compare field and whole-entity versions",
+  "edits": [
+    {
+      "path": "docs/product/entities/dependencies.md",
+      "before": "For example, a spec can depend on another feature's `limitations` content field.",
+      "after": "A reference to a feature’s `limitations` field records the [version ID](structure.md#version-id) of that field. A reference to the whole feature records the feature’s own version ID."
+    },
+    {
+      "path": "docs/specification/entities/dependency-editing.md",
+      "before": "- [Default operations](../../product/entities/operations.md#default-operations)",
+      "after": "- [Default operations](../../product/entities/operations.md#default-operations)\n- [Version IDs](../../product/entities/structure.md#version-id)"
+    },
+    {
+      "path": "docs/specification/entities/dependency-editing.md",
+      "before": "- The child’s agent can open the referenced field.",
+      "after": "- The child’s agent can open the referenced field.\n\n**When** the user edits `login.limitations`, advancing the field to `v4` and `login` to `v5`\n\n**Then**\n\n- The dependency list still records `v3` for `login.limitations`.\n- The child’s agent reads `v4` as the field’s current version ID."
+    },
+    {
+      "path": "docs/specification/entities/dependency-editing.md",
+      "before": "- `login.limitations` is absent from the child’s dependency list.",
+      "after": "- `login.limitations` is absent from the child’s dependency list.\n\n**When** the child’s agent adds a reference to the whole `login` entity\n\n**Then**\n\n- The dependency list records `v5` for `login`."
+    }
+  ]
+}

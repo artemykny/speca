@@ -1,0 +1,25 @@
+{
+  "title": "Keep the current tabs open during branch inspection",
+  "edits": [
+    {
+      "path": "docs/product/workspace/navigation.md",
+      "before": "Tab state follows the selected [branch context](../version-control/branch-context.md).",
+      "after": "Open tabs belong to the [current branch](../version-control/branch-context.md). Inspecting an inactive branch’s history leaves those tabs open."
+    },
+    {
+      "path": "docs/specification/version-control/branch-activation.md",
+      "before": "- [Branch context](../../product/version-control/branch-context.md)",
+      "after": "- [Workspace navigation](../../product/workspace/navigation.md)\n- [Branch context](../../product/version-control/branch-context.md)"
+    },
+    {
+      "path": "docs/specification/version-control/branch-activation.md",
+      "before": "- `main` is active and contains the initial commit. The inactive branch `checkout` has a saved `Tax rules` tab.",
+      "after": "- The current branch `main` contains the initial commit. The user has the `Login` entity and its `Feature` type open in tabs.\n- The inactive branch `checkout` has a saved `Tax rules` tab and no worktree."
+    },
+    {
+      "path": "docs/specification/version-control/branch-activation.md",
+      "before": "- `checkout` remains inactive.",
+      "after": "- `checkout` remains inactive and Git lists no worktree for it.\n- `main` remains current with the `Login` and `Feature` tabs open."
+    }
+  ]
+}

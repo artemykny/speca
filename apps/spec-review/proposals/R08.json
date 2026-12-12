@@ -1,0 +1,15 @@
+{
+  "title": "Reject overlapping dependencies after a merge",
+  "edits": [
+    {
+      "path": "docs/specification/changes/refresh-conflicts.md",
+      "before": "- [Approval conflicts](../../product/changes/entity-refresh.md#approval-conflicts)",
+      "after": "- [Approval conflicts](../../product/changes/entity-refresh.md#approval-conflicts)\n- [Graph constraints](../../product/entities/dependencies.md#graph-constraints)"
+    },
+    {
+      "path": "docs/specification/changes/refresh-conflicts.md",
+      "before": "| Merge | The user can combine the two versions manually or with AI assistance. |",
+      "after": "| Merge | The user can combine the two versions manually or with AI assistance. |\n\n### Reject an overlap introduced by a merge\n\n**Given**\n\n- A refresh of `features` proposes a summary edit and adds a dependency on `tax.rate` to its child `checkout`.\n- An edit on disk adds a dependency on all of `tax` to `checkout`.\n- The user merges the dependency lists, keeping both references.\n\n**When** the user tries to approve the merged proposal\n\n**Then**\n\n- Speca reports the overlap between `tax` and `tax.rate`.\n- The dependency on `tax` remains on disk without the proposed field reference.\n- The summary of `features` stays unchanged."
+    }
+  ]
+}

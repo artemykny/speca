@@ -1,0 +1,20 @@
+{
+  "title": "Record the inputs checked by an approved refresh",
+  "edits": [
+    {
+      "path": "docs/product/changes/entity-refresh.md",
+      "before": "## Dependency versions\n\nWhen the refresh is complete, Speca records the dependency versions the agent used. If the agent used version 2 and version 3 arrived before completion, the entity stays [outdated](../entities/dependencies.md#freshness) until a refresh checks it against version 3.",
+      "after": "## Recorded inputs\n\nApproval completes a refresh, even when no edits are needed. Speca records the versions of the brief fields and dependencies the agent checked. If an input changed during review, the entity stays [outdated](../entities/dependencies.md#freshness)."
+    },
+    {
+      "path": "docs/specification/changes/entity-refresh.md",
+      "before": "- [Agent roles](../../product/agents/roles.md)",
+      "after": "- [Agent roles](../../product/agents/roles.md)\n- [Freshness](../../product/entities/dependencies.md#freshness)"
+    },
+    {
+      "path": "docs/specification/changes/entity-refresh.md",
+      "before": "- While refreshing `checkout`, the Refresher reads `tax-rules` at `v5`. The dependency advances to `v6` before the agent finishes.\n\n**When** the refresh completes using `v5`\n\n**Then**\n\n- The dependency list for `checkout` shows `v5` as the recorded version of `tax-rules`.\n- `checkout` is still outdated.",
+      "after": "- `checkout` last recorded its brief field `intent` at `v1` and its dependency `tax-rules` at `v4`.\n- No other inputs change and there are no open comments.\n\n**When** the Refresher verifies `intent` at `v2` and `tax-rules` at `v5` without proposing edits\n\n**Then**\n\n- While approval is pending, the recorded versions remain `v1` and `v4`.\n- `checkout` remains outdated.\n\n**When** the user approves the result\n\n**Then**\n\n- Speca records `intent` at `v2` and `tax-rules` at `v5` in every case.\n\n| Change during review | Freshness of `checkout` |\n| --- | --- |\n| None | Fresh |\n| `intent` advances to `v3` | Outdated |\n| `tax-rules` advances to `v6` | Outdated |"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "title": "Check field references and freshness after a move",
+  "edits": [
+    {
+      "path": "docs/specification/entities/child-moving.md",
+      "before": "- [Entity dependencies](../../product/entities/dependencies.md)",
+      "after": "- [Entity dependencies](../../product/entities/dependencies.md)\n- [Freshness](../../product/entities/dependencies.md#freshness)"
+    },
+    {
+      "path": "docs/specification/entities/child-moving.md",
+      "before": "- `features` contains `login` with two recorded revisions. `release-notes` references it.",
+      "after": "- `login` is a fresh child of `features` with two recorded revisions.\n- `release-notes` references `login`. `sign-in-tests` references `login.limitations`."
+    },
+    {
+      "path": "docs/specification/entities/child-moving.md",
+      "before": "- The reference in `release-notes` opens the same entity at `archive/login`.",
+      "after": "- The reference in `release-notes` opens the same entity at `archive/login`.\n- The reference in `sign-in-tests` resolves to the `limitations` field on that entity."
+    },
+    {
+      "path": "docs/specification/entities/child-moving.md",
+      "before": "- The parent dependency of `login` now points to `archive`.",
+      "after": "- The parent dependency of `login` now points to `archive`.\n- `login` is outdated."
+    }
+  ]
+}

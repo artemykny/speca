@@ -1,0 +1,40 @@
+{
+  "title": "Validate the complete dependency list",
+  "edits": [
+    {
+      "path": "docs/product/entities/structure.md",
+      "before": "An entity is invalid if its structure does not match its type definition or any of its dependencies violates a [graph constraint](dependencies.md#graph-constraints).",
+      "after": "An entity is invalid if its structure does not match its type definition or its dependency list violates a [graph constraint](dependencies.md#graph-constraints)."
+    },
+    {
+      "path": "docs/product/entities/dependencies.md",
+      "before": "Every entity except the definition of `Entity type` depends on its [type definition](../entity-types/definition.md). Each child depends on its parent. A dependency can reference only a whole entity or one of its content fields. Each reference records the version ID used.",
+      "after": "Each dependency reference records the version ID used."
+    },
+    {
+      "path": "docs/product/entities/dependencies.md",
+      "before": "Speca checks each dependency against these constraints.\n\n- Every reference must resolve to an existing entity or field.\n- An entity's dependencies cannot include both a whole entity and a content field of that same entity.\n- No entity may depend on itself, directly or indirectly.\n- A parent cannot depend on its children or their content fields.",
+      "after": "The complete dependency list must meet these rules.\n\n- Each child depends on its parent.\n- Every entity except the definition of `Entity type` depends on its [type definition](../entity-types/definition.md).\n- Every reference must resolve to an existing entity or one of its content fields.\n- References to the same entity can target the whole entity or distinct content fields, never both.\n- An entity cannot depend on itself, directly or indirectly. Speca follows each field reference to its owner when checking for cycles."
+    },
+    {
+      "path": "docs/specification/entities/dependency-validation.md",
+      "before": "- [Entity dependencies](../../product/entities/dependencies.md)",
+      "after": "- [Graph constraints](../../product/entities/dependencies.md#graph-constraints)"
+    },
+    {
+      "path": "docs/specification/entities/dependency-validation.md",
+      "before": "- `features` contains `login`. Its content fields are `limitations` and `owner`. Its brief field is `intent`.",
+      "after": "- `features` has a `summary` content field and a child named `login`.\n- `login` has content fields `limitations` and `owner` and a brief field `intent`."
+    },
+    {
+      "path": "docs/specification/entities/dependency-validation.md",
+      "before": "| `login` | `login` | Invalid. Direct cycle. |\n| `login` | `sign-in-tests` | Invalid. Indirect cycle. |\n| `features` | `login.limitations` | Invalid. The field belongs to a child. |",
+      "after": "| `login` | `features.summary` | Invalid. The required parent reference already covers `features`. |\n| `login` | `login` | Invalid. Direct cycle. |\n| `login` | `login.owner` | Invalid. The field belongs to `login` itself. |\n| `login` | `sign-in-tests` | Invalid. The reference back to `login.limitations` closes a cycle. |\n| `features` | `login` | Invalid. The required parent reference closes a cycle. |\n| `features` | `login.limitations` | Invalid. The field belongs to a child that depends on `features`. |"
+    },
+    {
+      "path": "docs/specification/entities/dependency-validation.md",
+      "before": "- All entities start valid. Each case adds one reference.\n\n**When** Speca validates the entity that gained the reference",
+      "after": "- All entities start valid. Each case proposes one new reference.\n\n**When** Speca validates the proposed dependency list"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "title": "Check validity after adding a required brief field",
+  "edits": [
+    {
+      "path": "docs/specification/entity-types/field-addition.md",
+      "before": "## Scenarios",
+      "after": "## Scenarios\n\n### Fill a required brief field on one feature\n\n**Given**\n\n- `login` and `checkout` are valid `Feature` entities.\n\n**When** the user adds a required brief field `audience` to `Feature`\n\n**Then**\n\n- Both briefs have an unset `audience` field.\n- Both features are invalid.\n\n**When** the user sets `audience` to `Staff` in the brief of `login`\n\n**Then**\n\n- `login` is valid.\n- `checkout` remains invalid because its `audience` field is still unset."
+    }
+  ]
+}

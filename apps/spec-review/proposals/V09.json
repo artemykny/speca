@@ -1,0 +1,25 @@
+{
+  "title": "Protect running work during branch deletion and merging",
+  "edits": [
+    {
+      "path": "docs/product/version-control/branches.md",
+      "before": "If propagation or an entity refresh is running on a branch, the user must wait for it to stop before merging or closing that branch.",
+      "after": "While an [entity refresh](../changes/entity-refresh.md) or [propagation](../changes/propagation.md) runs on a branch, Speca blocks closure, deletion and merges into or out of that branch. The operation in progress continues."
+    },
+    {
+      "path": "docs/specification/version-control/branch-deletion.md",
+      "before": "- [Close or delete a branch](../../product/version-control/branches.md#close-or-delete-a-branch)",
+      "after": "- [Branches](../../product/version-control/branches.md)"
+    },
+    {
+      "path": "docs/specification/version-control/branch-deletion.md",
+      "before": "- Git still lists `main` as a local branch.",
+      "after": "- Git still lists `main` as a local branch.\n\n### Protect work in progress\n\n**Given**\n\n- `checkout` is an active, non-default branch running an entity refresh or propagation.\n\n**When** the user tries to delete `checkout`\n\n**Then**\n\n- Git still lists `checkout` and its worktree.\n- The branch stays active with its files unchanged by the deletion attempt.\n- The running operation continues."
+    },
+    {
+      "path": "docs/specification/version-control/branch-merging.md",
+      "before": "### Wait for work on the source branch\n\n**Given**\n\n- Speca is running either an entity refresh or propagation on `checkout`.\n\n**When** the user tries to merge `checkout` into `main`\n\n**Then**\n\n- The merge cannot start until that operation stops.",
+      "after": "### Protect work on either branch\n\n**Given**\n\n- Both `main` and `checkout` are active. Only `checkout` has a commit adding `tax.md`.\n- An entity refresh or propagation is running on one branch.\n\n**When** the user tries to merge `checkout` into `main`\n\n**Then**\n\n| Branch | Running operation | Expected result |\n| --- | --- | --- |\n| `checkout` | Entity refresh | The merge is blocked and the refresh continues. |\n| `checkout` | Propagation | The merge is blocked and propagation continues. |\n| `main` | Entity refresh | The merge is blocked and the refresh continues. |\n| `main` | Propagation | The merge is blocked and propagation continues. |\n\n- The merge attempt leaves both worktrees and the history of `main` unchanged."
+    }
+  ]
+}

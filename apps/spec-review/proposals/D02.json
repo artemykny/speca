@@ -1,0 +1,15 @@
+{
+  "title": "Preserve recorded references after a rejected edit",
+  "edits": [
+    {
+      "path": "docs/product/entities/dependencies.md",
+      "before": "## Graph constraints",
+      "after": "## Graph constraints\n\nSpeca validates direct dependency edits before saving them. If an edit breaks a rule, Speca reports the problem and keeps the previous references and their recorded versions."
+    },
+    {
+      "path": "docs/specification/entities/dependency-editing.md",
+      "before": "## Scenarios",
+      "after": "## Scenarios\n\n### Reject an invalid dependency edit\n\n**Given**\n\n- `sign-in-tests` is a child of `tests` and has type `Spec`.\n- Its references record `tests` at `v4`, the `Spec` definition at `v2` and the whole `login` entity at `v5`.\n- `login` has a `limitations` content field and is now at `v6`.\n\n**When** the user tries to save one change to the dependencies of `sign-in-tests`\n\n**Then**\n\n- All three references and their recorded versions remain unchanged.\n\n| Attempted edit | Reported problem |\n| --- | --- |\n| Remove `tests` | The parent is required. |\n| Remove the `Spec` definition | The type definition is required. |\n| Add `login.limitations` | The field overlaps the reference to `login`. |"
+    }
+  ]
+}

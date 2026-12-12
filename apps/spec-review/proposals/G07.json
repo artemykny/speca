@@ -1,0 +1,15 @@
+{
+  "title": "Check iteration approval with and without edits",
+  "edits": [
+    {
+      "path": "docs/specification/changes/iteration-approval.md",
+      "before": "- [Running an iteration](../../product/changes/propagation.md#running-an-iteration)",
+      "after": "- [Running an iteration](../../product/changes/propagation.md#running-an-iteration)\n- [Entity refresh](../../product/changes/entity-refresh.md)"
+    },
+    {
+      "path": "docs/specification/changes/iteration-approval.md",
+      "before": "- All refreshes in an iteration with `checkout` and `invoice` succeeded.\n\n**When** Speca checks whether the iteration can finish\n\n**Then**\n\n| Autonomy | Remaining work | Expected result |\n| --- | --- | --- |\n| Both **Act independently** | All edits applied and conflicts resolved | The iteration completes automatically. |\n| Both **Act independently** | An unresolved file conflict | The iteration stays open. |\n| Only `invoice` uses **Ask first** | Only `checkout` has edits | The `checkout` edits require user approval. |\n| One or both use **Ask first** | No edits | The iteration itself awaits user approval. |",
+      "after": "- The refreshes of `checkout` and `invoice` both succeeded after checking `tax` at `v3`.\n- Both entities last recorded `tax` at `v2`. No edits have been applied.\n\n**When** Speca checks whether the iteration can finish\n\n**Then**\n\n| Autonomy | Pending edits | Expected result |\n| --- | --- | --- |\n| Both **Act independently** | Valid, conflict-free edits | Speca applies the edits and completes the iteration automatically. |\n| Both **Act independently** | None | Speca completes the iteration automatically. |\n| Both **Act independently** | An unresolved file conflict | The iteration stays open. |\n| Only `invoice` uses **Ask first** | Only `checkout` has edits | The `checkout` edits require user approval. |\n| One or both use **Ask first** | None | The iteration awaits approval. Both entities still record `tax` at `v2`. |\n\n**When** the user approves the waiting iteration with no edits\n\n**Then**\n\n- The iteration completes.\n- Both entities record `tax` at `v3`."
+    }
+  ]
+}
