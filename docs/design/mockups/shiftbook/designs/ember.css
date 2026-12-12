@@ -1,0 +1,138 @@
+/* Ember. Keep navigation neutral so names and strings stand out in source. */
+:root {
+  --paper: #f4f4f2;
+  --page: #fdfdfc;
+  --ink: #232321;
+  --dim: #666663;
+  --line: #dfdfdc;
+  --edge: #c7c7c4;
+  --active: #e3e3df;
+  --hover: color-mix(in srgb, currentColor 6%, transparent);
+  --action: #21211f;
+  --on-action: var(--page);
+  --focus: #454541;
+  --ok: #116453;
+  --warn: #9c480e;
+  --del: #993e32;
+  --add: #e3f3eb;
+  --remove: #f9eae4;
+  --mint: #006755;
+  --apricot: #a64b13;
+  --shadow: none;
+  --shell: 0px;
+  --title: 49px;
+  --side: clamp(240px, 19.5vw, 320px);
+  --right: clamp(265px, 21vw, 350px);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+:root.dark {
+  --paper: #1b1b1b;
+  --page: #151515;
+  --ink: #e4e3df;
+  --dim: #a1a09d;
+  --line: #313130;
+  --edge: #4b4b49;
+  --active: #363635;
+  --action: #f2f1ed;
+  --focus: #d3d2cb;
+  --ok: #8ed3ba;
+  --warn: #ffb47f;
+  --del: #efa593;
+  --add: #1c3029;
+  --remove: #362623;
+  --mint: #a3e6ce;
+  --apricot: #ffb47f;
+  --shadow: none;
+}
+
+/* A single row for switching context. Keep the path beside the selection count. */
+main { background: var(--page); }
+#surface { border: none; border-radius: 0; flex-direction: column-reverse; }
+#tabbar, .side-tabs, .side-title { border-bottom: 1px solid var(--line); }
+#tabbar { padding-inline: 12px; }
+.tab, .side-tabs [role=tab] { font-size: 13px; font-weight: 450; border-radius: 5px; }
+.tab.active, .side-tabs [role=tab][aria-selected=true] {
+  background: transparent;
+  color: var(--action);
+  font-weight: 650;
+}
+.tab.active button:focus-visible { outline-color: var(--focus); }
+.tab .tool { color: var(--dim); }
+.statusline {
+  margin: 0; padding-inline: 12px; border: 0; border-top: 1px solid var(--line);
+  height: 41px; font-size: 12.5px;
+}
+.path button:last-child { color: var(--ink); }
+#save-code { background: var(--action); color: var(--on-action); padding-inline: 9px; }
+
+/* Nesting and weight distinguish groups from their files. */
+#side { padding-inline: 11px; }
+.side-title { margin-inline: -11px; padding-inline: 13px; }
+.brand { flex: none; font-size: 16px; font-weight: 650; letter-spacing: -.04em; }
+.brand svg { width: 18px; height: 18px; }
+#activity { margin: 10px 0 2px; padding-inline: 3px; border: none; }
+#changeView { font-size: 13px; color: var(--dim); }
+#tree ul ul { margin-left: 18px; padding: 0; }
+#tree ul ul::before, #tree ul ul > li::before { content: none; }
+#tree > ul > li + li { margin-top: 6px; }
+.tree-row { height: 28px; color: var(--dim); }
+.tree-row button.tree-name { font-size: 13.5px; }
+.tree-row:not(.leaf) .tree-name { font-weight: 550; }
+#tree > ul > li > .tree-row, #tree li:has(.current) > .tree-row, .tree-row:hover { color: var(--ink); }
+.tree-row.leaf { padding-left: 8px; }
+.tree-row.leaf .tree-name .icon { display: none; }
+.tree-row.current { color: var(--action); font-weight: 550; }
+.dot.warning { background-color: var(--warn); }
+footer { min-height: 41px; padding: 0 13px; border-top: 1px solid var(--line); margin-inline: -11px; }
+
+/* Share type metrics across the text, caret and gutter. */
+.source-editor { --gutter: clamp(52px, 9cqw, 80px); }
+.source-editor > * { padding-top: 22px; line-height: 24px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.source-gutter > span { padding-right: 23px; }
+.source-gutter .current-line { font-weight: 600; }
+.source-code .tok-string { color: var(--mint); }
+.source-code .tok-name { color: var(--apricot); }
+.source-code :is(.tok-number, .tok-type, .tok-property) { color: inherit; }
+.source-code .tok-keyword { color: color-mix(in srgb, var(--dim) 60%, var(--ink)); }
+.source-code .reference-match { background: var(--action); color: var(--on-action); outline: none; }
+
+/* Let the first sentence lead the inspector. Align the metadata for scanning. */
+.inspector { padding: 23px 21px; }
+.detail-title p { color: var(--ink); font-size: 16px; line-height: 1.4; letter-spacing: -.026em; }
+.facts { border: none; padding: 0; gap: 7px; margin-block: 22px; }
+.facts > div { display: grid; grid-template-columns: minmax(100px, 46%) minmax(0, 1fr); }
+.facts button { margin: 0 0 0 -5px; max-width: calc(100% + 10px); height: auto; min-height: 23px; white-space: normal; }
+.inspector .relations { margin-top: 25px; }
+.inspector .relations h2, .inspector > h2 { font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+.inspector .relations button { color: var(--dim); height: 29px; font-size: 13px; }
+.inspector .relations button:hover { color: var(--ink); }
+.inspector .version { margin-left: auto; }
+
+article { max-width: 760px; padding-block: clamp(32px, 7cqw, 58px); }
+h1 { font-size: clamp(27px, 4.7cqw, 36px); font-weight: 580; letter-spacing: -.045em; }
+.copy, .brief, .content-input { font-size: 16px; line-height: 1.65; }
+.copy h2 { font-size: 16px; font-weight: 650; margin-top: 31px; }
+.change { border: none; padding: 0; margin-top: 30px; }
+.diff { gap: 4px; }
+.diff div { border-radius: 5px; }
+.solid, .secondary { min-height: 34px; padding-inline: 14px; font-weight: 550; border-radius: 6px; }
+#answer { padding-top: 20px; }
+#answer .request { background: none; padding: 0; margin-left: 0; color: var(--dim); }
+#answer h2 { padding-top: 19px; border-top: 1px solid var(--line); font-weight: 600; }
+#composer { background: var(--page); border-radius: 10px; }
+#palette { background: var(--page); }
+#shade, #palette:not(.switcher)::backdrop { background: #0006; }
+
+@container (max-width: 560px) {
+  #tabbar, .statusline { padding-inline: 6px; gap: 2px; }
+  .source-editor { --gutter: 41px; }
+  .source-editor > * { padding-top: 14px; line-height: 22px; }
+  .source-gutter > span { padding-right: 13px; }
+}
+@media (max-width: 770px) {
+  body { --shell: 0px; }
+}
+@media (pointer: coarse) {
+  .tree-row, .inspector .relations button { height: 38px; }
+  .tree-row .tool, .statusline .tool { height: 36px; width: 31px; }
+}

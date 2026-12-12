@@ -1,0 +1,34 @@
+#design-guide {
+  margin: auto;
+  width: min(660px, 94vw);
+  padding: clamp(18px, 4vw, 36px);
+  background: var(--page);
+  box-shadow: 0 15px 70px #080f2140;
+  container-type: inline-size;
+}
+#design-guide::backdrop { background: #10152866; backdrop-filter: blur(5px); }
+#design-guide .brief { margin: 8px 0 22px; }
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+  gap: 12px 4px;
+  font-size: 12px;
+}
+.swatches div div { height: 48px; margin-bottom: 6px; border-radius: 5px; box-shadow: inset 0 0 0 1px #8080803d; }
+.swatches small { display: block; font-size: 11px; font-variant-numeric: tabular-nums; }
+.specimen {
+  border-block: 1px solid var(--line);
+  margin: 24px 0;
+  padding-block: 21px;
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr;
+  gap: 18px 22px;
+}
+.specimen .copy { margin: 0; }
+.measurements { display: block; margin-top: 10px; }
+.specimen .tree-row { padding-inline: 9px; width: fit-content; }
+@container (max-width: 485px) {
+  .specimen { grid-template-columns: 1fr; gap: 6px; }
+  .specimen small:not(:first-child) { margin-top: 8px; }
+}
