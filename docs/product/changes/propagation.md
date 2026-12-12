@@ -5,11 +5,11 @@ An entity is eligible for [refresh](entity-refresh.md) when its parent, brief, o
 
 ## Running an iteration
 
-In each iteration, Speca refreshes every affected entity that qualifies for refresh and whose direct and indirect dependencies are all [valid](../entities/structure.md#entity-structure) and [fresh](../entities/dependencies.md#freshness) at the start of the iteration. The user can see which entities are ready before starting propagation.
+In each iteration, Speca refreshes every affected entity that qualifies for refresh and whose direct and indirect dependencies are all [valid](../entities/validity.md) and [fresh](../entities/freshness.md) at the start of the iteration. The user can see which entities are ready before starting propagation.
 
 Refreshes within an iteration are independent. If one fails, Speca preserves the other refreshes’ pending edits and any edits already applied to the worktree. [Retrying the failed refresh](entity-refresh.md#retrying-a-refresh) continues the same propagation iteration.
 
-After all refreshes succeed, Speca checks the [agent autonomy](../entities/structure.md#identity-and-metadata) of every entity in the iteration, including those that needed no edits. If all use **Act independently**, the iteration completes automatically once Speca applies any pending edits and all [approval conflicts](entity-refresh.md#approval-conflicts) are resolved.
+After all refreshes succeed, Speca checks the [agent autonomy](../entities/agent-autonomy.md) of every entity in the iteration, including those that needed no edits. If all use **Act independently**, the iteration completes automatically once Speca applies any pending edits and all [approval conflicts](entity-refresh.md#approval-conflicts) are resolved.
 
 If any entity uses **Ask first**, the user can approve changes one entity at a time or all at once, or give feedback and request a revision. Speca applies an entity’s pending edits to the branch’s worktree once [refresh approval](entity-refresh.md#approval) succeeds. The iteration completes once all changes are approved. If there are no changes, the user approves the iteration itself.
 

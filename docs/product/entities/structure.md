@@ -1,40 +1,31 @@
 # Entity structure
 
-An entity represents something in a workspace, such as a feature or a spec.
+An entity is an item in the workspace tree. Its structure has four parts.
 
-An entity is invalid if its structure does not match its type definition or any of its dependencies violates a [graph constraint](dependencies.md#graph-constraints).
+- [Identity and metadata](#identity-and-metadata) — how Speca tracks the entity and its current state.
+- [Brief](#brief) — what the entity should cover.
+- [Content](#content) — the information the entity stores in named fields.
+- [Children](#children) — the entities it contains directly.
 
 ## Identity and metadata
 
-Every entity has:
+An entity keeps its identity across revisions. Speca tracks the following metadata for each entity.
 
-- A [type](../entity-types/definition.md) fixed at creation.
-- A [version ID](#version-id).
-- [Dependencies](dependencies.md).
-- **Agent autonomy** — **Ask first** or **Act independently**, inherited from the parent unless the user overrides it for that entity.
-
-## Version ID
-
-An entity’s version ID changes only when its own content changes, including edits still in the worktree. Updating dependency references or their recorded versions preserves the entity’s version ID.
-
-Each brief or content field has its own version ID, which changes only when that field changes.
-
-Speca extracts committed revisions from Git. Revision IDs are distinct from commit hashes. Each entity’s version history retains at least the ID of every revision.
+- The [type](../entity-types/definition.md) is fixed at creation. It determines which fields and children the entity can have.
+- The [version ID](versions.md) identifies the current revision of the entity’s content.
+- [Dependencies](dependencies.md) identify the entities and content fields the entity relies on.
+- [Agent autonomy](agent-autonomy.md) governs when the agent needs user approval.
 
 ## Brief
 
-A brief describes what the parent expects the entity to cover. It can contain multiple fields. The entity and its parent can read the brief.
-
-The user and the parent entity's agent can edit a child's brief. The user and the root agent can edit the workspace's root brief.
-
-For example, a spec's brief might have an `intent` field: “Check what happens when the invitee already belongs to the group.”
+The brief can span multiple fields. [Brief permissions](brief.md#permissions) determine who can read and edit them. Editing a brief field changes only that field’s version ID.
 
 ## Content
 
-Content is the information an entity stores, organized into fields. See the [example type definitions](../entity-types/definition.md#examples).
+An entity type can omit content fields entirely. When a content field changes, both the field and the entity get new version IDs. Other fields keep their version IDs.
 
 ## Children
 
-Children are entities contained in another entity. Renaming a child or moving it to another parent preserves its identity, version history, and incoming references.
+The entity that contains a child is its parent. Moving a child replaces the old parent with the new one in the child’s [default dependencies](dependencies.md#default-dependencies).
 
-An application might contain `design`, `frontend`, and `backend` entities for its design, frontend code, and backend code.
+Renaming a child or moving it to another parent preserves its identity and version history. References to the child and its content fields still resolve.

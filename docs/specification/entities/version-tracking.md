@@ -2,7 +2,8 @@
 
 ## Sources
 
-- [Version IDs](../../product/entities/structure.md#version-id)
+- [Entity and field versions](../../product/entities/versions.md)
+- [Brief permissions](../../product/entities/brief.md#permissions)
 - [Default operations](../../product/entities/operations.md#default-operations)
 
 ## Scenarios

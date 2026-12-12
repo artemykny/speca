@@ -2,7 +2,7 @@
 
 ## Sources
 
-- [Identity and metadata](../../product/entities/structure.md#identity-and-metadata)
+- [Agent autonomy](../../product/entities/agent-autonomy.md)
 
 ## Scenarios
 

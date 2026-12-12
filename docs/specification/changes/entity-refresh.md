@@ -3,6 +3,8 @@
 ## Sources
 
 - [Entity refresh](../../product/changes/entity-refresh.md)
+- [Entity freshness](../../product/entities/freshness.md)
+- [Field changes](../../product/entity-types/definition.md#field-changes)
 - [Agent roles](../../product/agents/roles.md)
 
 ## Scenarios
@@ -51,6 +53,7 @@
 **Given**
 
 - While refreshing `checkout`, the Refresher reads `tax-rules` at `v5`. The dependency advances to `v6` before the agent finishes.
+- The brief and all other dependencies stay current. There are no unaddressed comments.
 
 **When** the refresh completes using `v5`
 
@@ -58,3 +61,9 @@
 
 - The dependency list for `checkout` shows `v5` as the recorded version of `tax-rules`.
 - `checkout` is still outdated.
+
+**When** the next refresh completes using the current version `v6`
+
+**Then**
+
+- `checkout` is fresh.

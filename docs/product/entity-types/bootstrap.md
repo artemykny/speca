@@ -4,8 +4,6 @@ When you first open a directory without a Git repository, Speca initializes Git 
 
 For a repository without Speca configuration, setup creates `brief.md` at the root and stores the default entity type configuration in `.speca/`. If `brief.md` already exists, setup stops and reports the conflict.
 
-Agent autonomy for the workspace root defaults to **Ask first**.
-
 Every workspace includes these types. Paths are relative to the repository root.
 
 - `Entity type` represents a type definition and includes all its subtypes. Speca stores these definitions in `entity_types/`.

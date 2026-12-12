@@ -3,9 +3,9 @@
 ## Sources
 
 - [Children](../../product/entities/structure.md#children)
-- [Entity dependencies](../../product/entities/dependencies.md)
-- [Graph constraints](../../product/entities/dependencies.md#graph-constraints)
-- [Freshness](../../product/entities/dependencies.md#freshness)
+- [Default dependencies](../../product/entities/dependencies.md#default-dependencies)
+- [Graph constraints](../../product/entities/validity.md#graph-constraints)
+- [Entity freshness](../../product/entities/freshness.md)
 
 ## Scenarios
 

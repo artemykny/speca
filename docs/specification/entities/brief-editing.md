@@ -2,7 +2,8 @@
 
 ## Sources
 
-- [Brief](../../product/entities/structure.md#brief)
+- [Brief permissions](../../product/entities/brief.md#permissions)
+- [Field versions](../../product/entities/versions.md)
 - [Default operations](../../product/entities/operations.md#default-operations)
 
 ## Scenarios
@@ -11,14 +12,15 @@
 
 **Given**
 
-- The `login` feature contains `login-spec`. The child’s brief has an `intent` field.
+- The `login` feature contains `login-spec`. The child’s brief has `intent` and `audience` fields.
 
 **When** the agent for `login` sets the child’s `intent` to `Cover expired codes`
 
 **Then**
 
 - Both the parent and child can read the new intent.
-- The parent can inspect the new version ID of the field.
+- The parent can inspect the new version ID of `intent`.
+- The version ID of `audience` stays the same.
 
 **When** the user changes the intent to `Cover expired and reused codes`
 

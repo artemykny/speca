@@ -3,7 +3,7 @@
 ## Sources
 
 - [Reviewing proposals](../../product/changes/planning.md#reviewing-proposals)
-- [Deleting an entity or content field](../../product/entities/dependencies.md#deleting-an-entity-or-content-field)
+- [Entity and content field deletion](../../product/entities/deletion.md)
 - [Removing a type](../../product/entity-types/definition.md#removing-a-type)
 
 ## Scenarios
@@ -53,6 +53,7 @@
 
 | Proposed deletion | Change since review | Expected result |
 | --- | --- | --- |
+| `checkout` and references to `checkout` and `checkout.legacy` | None | Speca removes the entity and both references without a separate prompt. |
 | `checkout.legacy` and its references | None | Speca removes the field and the listed references without a separate prompt. |
 | `checkout.legacy` and its references | An out-of-scope file, `tests.md`, now references the field. | A new iteration starts with no edits applied. The field and all references remain. |
 | The unused `Feature` type | The user creates `login` as a `Feature`. | A new iteration starts with no edits applied. The type and its new instance remain. |

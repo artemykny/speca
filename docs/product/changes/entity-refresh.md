@@ -1,6 +1,6 @@
 # Entity refresh
 
-Refresh uses an agent to update an [entity](../entities/structure.md) from its context. Only valid entities can refresh.
+Refresh uses an agent to update an [entity](../entities/structure.md) from its context. Only [valid entities](../entities/validity.md) can refresh.
 
 ## Context
 
@@ -27,14 +27,14 @@ The agent checks the current content against its context. It can perform these t
 - Modify content.
 - Modify children:
   - Creation.
-  - Brief edits.
+  - [Brief edits](../entities/brief.md#permissions).
   - Deletion.
   - Dependency updates.
 - Validate changes.
 
 ## Approval
 
-Speca can block approval if the proposed edits fail validation, including when they would violate a [dependency graph constraint](../entities/dependencies.md#graph-constraints).
+Speca can block approval if the proposed edits fail validation, including when they would violate a [dependency graph constraint](../entities/validity.md#graph-constraints).
 
 ### Approval conflicts
 
@@ -62,8 +62,8 @@ Error details include any changes already made and validation left incomplete.
 
 ## Retrying a refresh
 
-After a refresh fails or its [approval is blocked](#approval), the user can view the error and start a new refresh iteration. Speca retries automatically when it blocks approval for an entity set to **Act independently**.
+After a refresh fails or its [approval is blocked](#approval), the user can view the error and start a new refresh iteration. Speca retries automatically when it blocks approval for an entity whose [agent autonomy](../entities/agent-autonomy.md) is **Act independently**.
 
 ## Dependency versions
 
-When the refresh is complete, Speca records the dependency versions the agent used. If the agent used version 2 and version 3 arrived before completion, the entity stays [outdated](../entities/dependencies.md#freshness) until a refresh checks it against version 3.
+When a refresh completes, Speca records which dependency versions the agent used. These versions serve as the baseline for [freshness checks](../entities/freshness.md).

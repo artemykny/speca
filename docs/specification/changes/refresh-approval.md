@@ -3,6 +3,7 @@
 ## Sources
 
 - [Refresh approval](../../product/changes/entity-refresh.md#approval)
+- [Graph constraints](../../product/entities/validity.md#graph-constraints)
 - [Running an iteration](../../product/changes/propagation.md#running-an-iteration)
 
 ## Scenarios

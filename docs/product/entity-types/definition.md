@@ -66,7 +66,7 @@ login (Feature)
    └── notes (optional): null
    ```
 
-4. Remove `notes` and confirm its deletion from existing features. References to `notes` follow the [field deletion rules](../entities/dependencies.md#deleting-an-entity-or-content-field).
+4. Remove `notes` and confirm its deletion from existing features. References to `notes` follow the [field deletion rules](../entities/deletion.md).
 
    ```text
    login (Feature, valid)

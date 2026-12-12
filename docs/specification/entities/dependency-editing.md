@@ -7,11 +7,11 @@
 
 ## Scenarios
 
-### Inspect a new child’s dependencies
+### Inspect a new child’s default dependencies
 
 **Given**
 
-- `features` contains `login` of type `Feature`.
+- The agent created `login` as a `Feature` under `features` without specifying any dependencies.
 
 **When** the agent lists the dependencies of `login`
 
@@ -45,3 +45,16 @@
 **Then**
 
 - `login.limitations` is absent from the child’s dependency list.
+
+**When** the child’s agent adds a reference to the whole `login` entity
+
+**Then**
+
+- The reference records the version ID of `login`.
+- The child’s agent can open `login` through the reference.
+
+**When** the agent for `tests` removes the reference to `login`
+
+**Then**
+
+- The child’s dependency list no longer includes `login`.

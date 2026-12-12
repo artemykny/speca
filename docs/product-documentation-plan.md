@@ -11,7 +11,7 @@
 
 ## Domain migrations
 
-- [ ] **p.4 Entities** — Keep identity, content, and children in `structure.md`. Separate `brief.md`, `versions.md`, `dependencies.md`, `freshness.md`, `validity.md`, and `deletion.md`. Keep the agent API in `operations.md` and brief permissions in one place. Move autonomy rules, including the root default from `product/entity-types/bootstrap.md`, to `agent-autonomy.md`.
+- [x] **p.4 Entities** — Keep identity, content, and children in `structure.md`. Separate `brief.md`, `versions.md`, `dependencies.md`, `freshness.md`, `validity.md`, and `deletion.md`. Keep the agent API in `operations.md` and brief permissions in one place. Move autonomy rules, including the root default from `product/entity-types/bootstrap.md`, to `agent-autonomy.md`.
 - [ ] **p.5 Entity types** — Organize `definition.md`, `default-types.md`, `fields.md`, and `packages.md` from the existing definition, bootstrap, creation, and installation pages. Preserve the field-removal rule before dropping the walkthrough. Move workspace settings to `product/workspace/configuration.md` and setup steps to the workspace setup specification. Convert `product/examples.md` into a feature-directory migration scenario under `specification/entity-types/`.
 - [ ] **p.6 Agents** — Keep the engine in `engine.md` and each agent’s responsibility in `roles.md`. Check Explorer behavior against project questions and the other roles against the change specifications.
 - [ ] **p.7 Workspace** — Keep workspace contents and settings in `configuration.md` and browsing capabilities in `navigation.md`. Cover setup, navigation, direct edits, and session restoration in `specification/workspace/`. Move interface labels to design.

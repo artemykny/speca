@@ -2,7 +2,7 @@
 
 ## Sources
 
-- [Entity structure](../../product/entities/structure.md)
+- [Entity validity](../../product/entities/validity.md)
 - [Entity dependencies](../../product/entities/dependencies.md)
 
 ## Scenarios
@@ -24,6 +24,7 @@
 | `sign-in-tests` | `login` | Invalid. The existing field reference overlaps the whole entity. |
 | `login` | `login` | Invalid. Direct cycle. |
 | `login` | `sign-in-tests` | Invalid. Indirect cycle. |
+| `features` | `login` | Invalid. The target is a child. |
 | `features` | `login.limitations` | Invalid. The field belongs to a child. |
 | `sign-in-tests` | `login.intent` | Invalid. A brief field cannot be a dependency. |
 | `sign-in-tests` | Missing entity `billing` | Invalid. The entity does not resolve. |

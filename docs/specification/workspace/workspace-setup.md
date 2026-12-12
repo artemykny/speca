@@ -3,6 +3,7 @@
 ## Sources
 
 - [Default entity types](../../product/entity-types/bootstrap.md)
+- [Agent autonomy](../../product/entities/agent-autonomy.md)
 
 ## Scenarios
 
