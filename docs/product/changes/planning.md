@@ -30,8 +30,10 @@ For each entity the plan proposes to change, Speca records the following.
 - The entity’s version ID.
 - Each brief field and its version ID.
 - Each [dependency](../entities/dependencies.md) and its version ID.
+- The entities, fields, and references each proposed deletion would remove.
+- Whether a [type proposed for removal](../entity-types/definition.md#removing-a-type) is in use.
 
-The user can approve a ready plan when no feedback remains unsent. Speca applies the proposed edits if the recorded fields, dependencies, and versions still match the workspace. If any differ, it starts a new planning iteration.
+The user can approve a ready plan when no feedback remains unsent. On approval, Speca rechecks each item against the workspace. If anything has changed, Speca starts a new planning iteration without applying any edits. Otherwise, it applies the plan.
 
 ## Plan history
 

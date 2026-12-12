@@ -23,13 +23,16 @@ Creating a branch uses the Git branch name entered by the user and creates its w
 
 Selecting an inactive Git branch shows its history. The branch stays inactive until the user activates it.
 
-Activating a branch creates its worktree and opens its context.
+To activate a branch, Speca creates a worktree or reuses one it already manages for that branch. Once the worktree is ready, Speca marks the branch active and opens its context. If preparation fails, you can retry activation.
 
-Suppose `main` is the default branch and `feature` is checked out in the project directory. When you activate `main` or `feature`, Speca first checks out `main` in the project directory. When you activate `feature`, Speca opens it in a separate worktree and moves any uncommitted changes from the original checkout into that worktree.
+Suppose `main` is the default branch and `feature` is checked out in the project directory. To activate `feature`, Speca takes these steps.
 
-When a Git branch already has a Speca worktree, opening it returns to that context instead of creating another worktree.
+1. Stash any uncommitted changes on `feature`, including untracked files.
+2. Check out `main` in the project directory.
+3. Create a separate worktree for `feature`.
+4. If step 1 created a stash, restore it in the new worktree, preserving which edits were staged. Remove the stash only after restoration succeeds.
 
-Activation completes when the worktree is ready. Failed worktree preparation can be retried.
+If you try to activate `main` first, Speca checks the worktree. If `feature` has uncommitted changes, Speca shows an error explaining why activation is blocked and leaves the checkout untouched. Otherwise, Speca checks out `main` in the project directory.
 
 ## Merge a branch
 

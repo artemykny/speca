@@ -31,6 +31,29 @@
 
 | Outcome | Expected state |
 | --- | --- |
-| Merge fails | The `checkout` worktree still exists. |
+| Merge fails | The `checkout` worktree still exists and the review remains pending. |
 | Merge and worktree removal succeed | `main` contains the edit. The review is no longer pending. `checkout` is inactive and available for reactivation. |
-| Merge succeeds but worktree removal fails | `main` contains the edit. The review is no longer pending. `checkout` stays active and the user can retry removal without repeating the merge. |
+| Merge succeeds but worktree removal fails | `main` contains the edit. `checkout` stays active with its review pending. The user can retry removal without repeating the merge. |
+
+**When** Speca removes the `checkout` worktree on retry
+
+**Then**
+
+- `checkout` becomes inactive.
+- Its review is no longer pending.
+
+### Merge the default branch into a feature branch
+
+**Given**
+
+- The default branch `main` has a committed edit to `tax.md` and a pending review of changes to `login`.
+- The `Tax rules` tab is open on `main`.
+
+**When** the user merges `main` into `checkout`
+
+**Then**
+
+- `checkout` contains the edit to `tax.md`.
+- `main` stays active.
+- The `Tax rules` tab stays open on `main`.
+- The user can still review the changes to `login` on `main`.
