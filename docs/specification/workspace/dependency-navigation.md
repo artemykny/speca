@@ -2,23 +2,25 @@
 
 ## Sources
 
-- [Workspace navigation](../../product/workspace/navigation.md)
 - [Entity dependencies](../../product/entities/dependencies.md)
+- [Entity and field versions](../../product/entities/versions.md)
 
 ## Scenarios
 
-### Compare a field with the version in use
+### Follow a reference in both directions
 
 **Given**
 
-- `sign-in-tests` references version `v2` of the `limitations` field on `login`. The field is now at `v3`.
+- `login` is at `v5`. Its `limitations` field is at `v3`.
 
 **When** the user inspects the dependencies of `sign-in-tests`
 
 **Then**
 
-- The reference identifies `login.limitations`.
-- The user can compare the recorded version `v2` with the current version `v3`.
+| Recorded reference from `sign-in-tests` | Versions the user can compare |
+| --- | --- |
+| Whole entity at `v4` | `login` at `v4` and `v5`. |
+| Content field at `v2` | `login.limitations` at `v2` and `v3`. |
 
 **When** the user follows the reference to `login`
 

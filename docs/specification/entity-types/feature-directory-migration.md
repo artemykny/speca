@@ -5,7 +5,7 @@
 - [Default entity types](../../product/entity-types/default-types.md)
 - [Entity type definition](../../product/entity-types/definition.md)
 - [Entity type packages](../../product/entity-types/packages.md)
-- [Direct workspace edits](../../product/workspace/navigation.md)
+- [Direct workspace edits](../../product/workspace/configuration.md#workspace-contents)
 - [Entity deletion](../../product/entities/deletion.md)
 - [Renaming children](../../product/entities/structure.md#children)
 - [Git operations](../../product/version-control/git-operations.md)

@@ -2,8 +2,7 @@
 
 ## Sources
 
-- [Workspace navigation](../../product/workspace/navigation.md)
-- [Change propagation](../../product/changes/propagation.md)
+- [Workspace contents](../../product/workspace/configuration.md#workspace-contents)
 
 ## Scenarios
 

@@ -31,4 +31,4 @@
 
 **Then**
 
-- The saved `Tax rules` tab is available.
+- The saved `Tax rules` tab is open.
