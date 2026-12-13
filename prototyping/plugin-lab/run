@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+
+case "${1:-run}" in
+    test) exec cargo test --locked ;;
+    run|build) ;;
+    *) echo "Usage: $0 [run|test|build]" >&2; exit 2 ;;
+esac
+cargo build --locked --target-dir target --target wasm32-wasip2 --profile plugin -p plate -p js-runtime
+if [ "${1:-run}" = run ]; then
+    exec cargo run --locked
+fi

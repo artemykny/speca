@@ -1,0 +1,12 @@
+[package]
+name = "js-runtime"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+embedded_gpui.workspace = true
+embedded_gpui_js.workspace = true

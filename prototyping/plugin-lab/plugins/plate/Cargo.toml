@@ -1,0 +1,13 @@
+[package]
+name = "plate"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+embedded_gpui.workspace = true
+gpui.workspace = true
+protocol.workspace = true

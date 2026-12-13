@@ -1,0 +1,9 @@
+[package]
+name = "protocol"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+embedded_gpui.workspace = true
+gpui.workspace = true

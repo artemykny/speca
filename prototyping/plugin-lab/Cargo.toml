@@ -1,0 +1,47 @@
+[workspace]
+members = ["protocol", "plugins/plate", "js-runtime"]
+default-members = ["."]
+resolver = "3"
+
+[workspace.dependencies]
+# Both sides of the experimental bridge need the same GPUI types.
+gpui = { git = "https://github.com/zed-industries/zed.git", branch = "gpui-embedded-in-gpui", default-features = false }
+embedded_gpui = { git = "https://github.com/zed-industries/embedded_gpui", rev = "28bc6d3d559b62040626403040b680ad96ef696b" }
+embedded_gpui_js = { git = "https://github.com/zed-industries/embedded_gpui", rev = "28bc6d3d559b62040626403040b680ad96ef696b" }
+protocol = { path = "protocol" }
+
+[package]
+name = "plugin-lab"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+anyhow = "1"
+embedded_gpui.workspace = true
+embedded_gpui_js.workspace = true
+gpui = { workspace = true, default-features = true }
+gpui_platform = { git = "https://github.com/zed-industries/zed.git", branch = "gpui-embedded-in-gpui", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+protocol.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package.wasmtime]
+opt-level = 3
+[profile.dev.package.wasmtime-environ]
+opt-level = 3
+[profile.dev.package.cranelift-codegen]
+opt-level = 3
+
+[profile.plugin]
+inherits = "release"
+opt-level = "s"
+strip = "debuginfo"
+
+[patch.crates-io]
+async-task = { git = "https://github.com/smol-rs/async-task.git", rev = "b4486cd71e4e94fbda54ce6302444de14f4d190e" }
+calloop = { git = "https://github.com/zed-industries/calloop" }
