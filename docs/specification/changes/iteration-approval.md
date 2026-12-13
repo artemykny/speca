@@ -2,7 +2,10 @@
 
 ## Sources
 
-- [Running an iteration](../../product/changes/propagation.md#running-an-iteration)
+- [Iteration approval](../../product/changes/propagation.md#approval)
+- [Agent autonomy](../../product/entities/agent-autonomy.md)
+- [Refresh approval](../../product/changes/refresh.md#approval)
+- [Graph constraints](../../product/entities/validity.md#graph-constraints)
 
 ## Scenarios
 
@@ -18,10 +21,19 @@
 
 | Autonomy | Remaining work | Expected result |
 | --- | --- | --- |
+| Both **Act independently** | No edits | The iteration completes automatically. |
+| Both **Act independently** | Valid, conflict-free edits pending | Speca applies the edits to the worktree and completes the iteration automatically. |
 | Both **Act independently** | All edits applied and conflicts resolved | The iteration completes automatically. |
 | Both **Act independently** | An unresolved file conflict | The iteration stays open. |
 | Only `invoice` uses **Ask first** | Only `checkout` has edits | The `checkout` edits require user approval. |
 | One or both use **Ask first** | No edits | The iteration itself awaits user approval. |
+
+**When** the user approves the pending iteration with no edits
+
+**Then**
+
+- The iteration completes.
+- The worktree stays unchanged.
 
 ### Approve changes separately
 
@@ -53,11 +65,14 @@
 
 **Given**
 
-- The user is reviewing valid, conflict-free changes to `checkout` and `invoice`. Both use **Ask first**.
+- The user is reviewing changes to `checkout` and `invoice`. Each proposal is valid on its own. All affected files still match the versions the Refresher read.
+- Both entities use **Ask first**.
 
 **When** the user approves all changes at once
 
 **Then**
 
-- The worktree contains the edits to both entities.
-- The iteration completes without a separate approval for either entity.
+| Validation of the combined edits | Expected result |
+| --- | --- |
+| Both proposals pass | The worktree contains both edits. The iteration completes without separate approvals. |
+| Validation rejects a cycle because each entity would depend on the other | The user can inspect the validation error. The iteration stays open. |

@@ -2,7 +2,7 @@
 
 ## Sources
 
-- [Approval conflicts](../../product/changes/entity-refresh.md#approval-conflicts)
+- [Refresh conflicts](../../product/changes/refresh.md#conflicts)
 - [Agent roles](../../product/agents/roles.md)
 
 ## Scenarios
@@ -11,13 +11,14 @@
 
 **Given**
 
-- The agent read `tax.md` with a rate of 5% and proposed 6%. The file on disk now contains 7%.
+- The Refresher proposed edits to `cart.md` and `tax.md`. Only `tax.md` changed on disk.
+- The Refresher read a rate of 5% and proposed 6%. The file on disk now contains 7%.
 
 **When** Speca prepares to apply the proposal
 
 **Then**
 
-- The user sees a conflict for `tax.md`.
+- The user sees a conflict only for `tax.md`.
 - The rate on disk stays at 7% until the user resolves the conflict.
 
 **When** the user chooses how to resolve the conflict
@@ -28,7 +29,7 @@
 | --- | --- |
 | Keep the disk version | The rate stays at 7%. |
 | Accept the refresh version | The rate becomes 6%. |
-| Merge | The user can combine the two versions manually or with AI assistance. |
+| Merge | The user can view the 7% and 6% versions together while combining them manually or with AI assistance. |
 
 ### Check the merged text
 

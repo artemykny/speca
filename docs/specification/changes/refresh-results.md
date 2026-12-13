@@ -2,7 +2,7 @@
 
 ## Sources
 
-- [Refresh result](../../product/changes/entity-refresh.md#result)
+- [Refresh result](../../product/changes/refresh.md#result)
 - [Agent roles](../../product/agents/roles.md)
 
 ## Scenarios

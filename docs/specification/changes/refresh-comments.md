@@ -2,7 +2,7 @@
 
 ## Sources
 
-- [Refresh comments](../../product/changes/entity-refresh.md#comments)
+- [Refresh comments](../../product/changes/refresh.md#comments)
 
 ## Scenarios
 
@@ -12,7 +12,13 @@
 
 - The user leaves two comments on `checkout`, one requesting a tax example and one requesting a rounding check.
 
-**When** the next refresh addresses the example but fails before checking rounding
+**When** the Refresher adds the tax example
+
+**Then**
+
+- Both comments remain visible during the refresh.
+
+**When** the refresh fails before checking rounding
 
 **Then**
 
@@ -24,3 +30,9 @@
 **Then**
 
 - The Refresher receives the outstanding rounding request.
+
+**When** the retry succeeds after checking rounding
+
+**Then**
+
+- Both comments are hidden.

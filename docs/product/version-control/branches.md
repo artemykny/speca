@@ -12,7 +12,7 @@ Once the [worktree is ready](worktrees.md#preparation), Speca marks the branch a
 
 ## Work in progress
 
-While an [entity refresh](../changes/entity-refresh.md) or [propagation](../changes/propagation.md) runs on a branch, Speca blocks closure, deletion, and merges into or out of that branch. The running operation continues.
+While an [entity refresh](../changes/refresh.md) or [propagation](../changes/propagation.md) runs on a branch, Speca blocks closure, deletion, and merges into or out of that branch. The running operation continues.
 
 ## Closure and deletion
 

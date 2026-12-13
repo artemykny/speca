@@ -1,0 +1,35 @@
+# Change plan
+
+A plan requires a message describing the requested change and a scope identifying the entities to cover.
+
+## Proposals
+
+The Markdown plan summarizes the change, proposes edits for each affected file in scope, and identifies dependencies outside the scope that need changes. If the [Planner](../agents/roles.md) recommends adding a dependency to the scope, the user decides whether to include it.
+
+For a proposed [deletion of an entity or content field](../entities/deletion.md) in scope, the plan lists every file containing a dependency reference the deletion would invalidate, including files outside the scope. For each file, it identifies the references Speca will remove when it applies the approved plan.
+
+## Iterations
+
+The Planner can return questions alone, a draft with questions, or a plan ready for approval. It asks questions when something is unclear or there are multiple ways to proceed. Users can choose suggested answers or write their own.
+
+Users can compare each file’s original and proposed content and request revisions to the plan or the proposed edits. The Planner incorporates their feedback, answers, and scope changes into the next iteration.
+
+Earlier iterations are read-only. Users can inspect their plans, proposed file content, questions, and submitted responses with attached comments. After completion, the full plan remains available for review in a temporary local archive.
+
+## Comments
+
+Users can comment on selected text in the plan or in a file’s original or proposed content. Comments belong to the iteration where the user made them and are visible only there. Users can edit or delete comments in the current iteration.
+
+Saving a comment attaches it to the next response to the Planner. Detaching it leaves the comment on the selection.
+
+## Approval
+
+Approval requires a ready plan and no unsent feedback. Speca records the following for each entity the plan would change.
+
+- The entity’s [version ID](../entities/versions.md).
+- Each brief field and its version ID.
+- Each [dependency](../entities/dependencies.md) and its version ID.
+- The entities, fields, and references each proposed deletion would remove.
+- Whether a [type proposed for removal](../entity-types/definition.md#removing-a-type) is in use.
+
+At approval, Speca compares every recorded item with the workspace. If they match, Speca applies the plan. Any mismatch starts a new planning iteration without applying any edits.

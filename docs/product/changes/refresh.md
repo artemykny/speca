@@ -1,0 +1,42 @@
+# Entity refresh
+
+Only [valid entities](../entities/validity.md) can refresh. The [Refresher](../agents/roles.md) checks the entity’s content against its context. It can edit the content, create or [delete](../entities/deletion.md) children, update their [briefs](../entities/brief.md#permissions) and [dependencies](../entities/dependencies.md), and validate the proposed changes.
+
+## Context
+
+- The entity’s type, instructions for that type, and generic agent instructions.
+- The parent, brief, comments, dependencies, and complete current content of the entity.
+- The entity’s [children](../entities/structure.md#children), including their briefs and dependencies.
+
+## Comments
+
+User comments on an entity guide its next refresh iteration. At the end of the iteration, Speca hides the comments it addressed. If the refresh fails, unaddressed comments remain visible and carry over to the retry.
+
+## Result
+
+The Refresher reports the result with one of two calls.
+
+- The Refresher calls `success(summary)` only after verifying that the entity meets every requirement in its brief, dependencies, and user feedback. The summary reports validation results and explains what changed or why no edit was needed.
+- `error(details)` identifies what prevented completion, any changes already made, and any unfinished validation.
+
+| Failure | Required details |
+| --- | --- |
+| Contradictions | Each contradiction and the entities involved |
+| Critical lack of information | Questions needed to resolve the missing information |
+| Generic error | A description of the failure |
+
+When the refresh completes, Speca records the dependency versions the Refresher used. These versions serve as the baseline for [freshness checks](../entities/freshness.md).
+
+## Approval
+
+Speca can block approval if proposed edits fail validation, including when the edits would violate a [dependency graph constraint](../entities/validity.md#graph-constraints). Once an entity’s edits pass approval, Speca applies them to the branch’s [worktree](../version-control/worktrees.md).
+
+## Conflicts
+
+Before applying edits, Speca compares each affected file on disk with the version the Refresher used. If a file changed, Speca reports the conflict and pauses edits to that file.
+
+The user can keep the disk version, accept the proposed version, or merge the two manually or with AI assistance. The [Verify agent](../agents/roles.md) can check the merged content at the user’s request.
+
+## Retries
+
+After a failed refresh or blocked approval, the user can inspect the error and start a new refresh iteration. Speca retries automatically when it blocks approval for an entity whose [agent autonomy](../entities/agent-autonomy.md) is **Act independently**.

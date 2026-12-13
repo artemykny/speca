@@ -2,7 +2,8 @@
 
 ## Sources
 
-- [Retrying a refresh](../../product/changes/entity-refresh.md#retrying-a-refresh)
+- [Refresh retries](../../product/changes/refresh.md#retries)
+- [Agent autonomy](../../product/entities/agent-autonomy.md)
 
 ## Scenarios
 
@@ -10,9 +11,15 @@
 
 **Given**
 
-- `checkout` uses **Ask first**. Its refresh failed because tests could not run.
+- `checkout` uses **Ask first**. Its refresh requires a test run.
 
-**When** the user retries after inspecting the error
+**When** the refresh fails because the tests cannot run
+
+**Then**
+
+- The user can inspect the test error.
+
+**When** the user retries
 
 **Then**
 

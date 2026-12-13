@@ -2,8 +2,8 @@
 
 ## Sources
 
-- [Plan history](../../product/changes/planning.md#plan-history)
-- [Reviewing proposals](../../product/changes/planning.md#reviewing-proposals)
+- [Planning iterations](../../product/changes/plan.md#iterations)
+- [Plan comments](../../product/changes/plan.md#comments)
 
 ## Scenarios
 
@@ -11,21 +11,22 @@
 
 **Given**
 
-- Iteration 1 includes a question about tax and a submitted answer with an attached comment. Iteration 2 is current.
+- In iteration 1, the user detached one comment and submitted an answer about tax with a second comment attached. Iteration 2 is current.
 
 **When** the user opens iteration 1
 
 **Then**
 
-- The user can read its plan, proposed file content, question, answer, and comment.
+- The user can read its plan, proposed file content, question, and submitted answer with its attachment.
+- The detached comment is still on the plan.
 - The earlier iteration is read-only.
 
 **When** the user returns to iteration 2
 
 **Then**
 
-- The user can respond to the current proposal.
-- The comment from iteration 1 is absent.
+- The user can continue reviewing and responding to the current proposal.
+- Neither comment from iteration 1 appears.
 
 ### Review a completed plan
 

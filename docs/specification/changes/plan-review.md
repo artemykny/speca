@@ -2,8 +2,10 @@
 
 ## Sources
 
-- [Reviewing proposals](../../product/changes/planning.md#reviewing-proposals)
-- [Agent roles](../../product/agents/roles.md)
+- [Plan proposals](../../product/changes/plan.md#proposals)
+- [Planning iterations](../../product/changes/plan.md#iterations)
+- [Plan comments](../../product/changes/plan.md#comments)
+- [Entity and content field deletion](../../product/entities/deletion.md)
 
 ## Scenarios
 
@@ -13,30 +15,40 @@
 
 - The user requests a tax estimate without specifying where to display it.
 
-**When** the Planner returns questions alone
+**When** the Planner responds with questions alone
 
 **Then**
 
 - The Planner asks where to show the estimate.
-- The user can choose a suggested answer or write one.
+
+**When** the user answers the question
+
+**Then**
+
+| Answer | Next proposal |
+| --- | --- |
+| Choose the suggested answer `In the cart summary` | The plan proposes showing the estimate in the cart summary. |
+| Write `Below the payment total` | The plan proposes showing the estimate below the payment total. |
 
 ### Revise a draft and decide its scope
 
 **Given**
 
-- A draft covers `cart.md` and `tax.md`. The Planner asks whether to include a dependency, `tax.ts`.
+- The request covers `cart.md` and `tax.md`. The Planner recommends expanding the scope to include a dependency, `tax.ts`.
 
-**When** the user reviews the proposed files
+**When** the Planner returns a draft
 
 **Then**
 
+- The draft asks whether to include `tax.ts`.
 - The user can compare the original and proposed text of each file.
 
-**When** the user sends a scope decision and a request to shorten the explanation in `cart.md`
+**When** the user sends a scope decision with a request to summarize rounding and an attached comment asking for a shorter explanation in `cart.md`
 
 **Then**
 
-- The next proposal has a shorter explanation in `cart.md`.
+- The next plan summary mentions rounding.
+- The proposed explanation in `cart.md` is shorter.
 
 | Answer | Scope of proposed edits |
 | --- | --- |
@@ -47,10 +59,14 @@
 
 **Given**
 
-- `cart.md` is in scope and `tests.md` is outside it. Both contain references to `checkout.legacy`.
+- The scope includes `checkout` and `cart.md`. Both `cart.md` and the out-of-scope `tests.md` reference `checkout.legacy`.
+- A third file, `notes.md`, references the whole `checkout` entity.
 
-**When** the Planner proposes deleting the `legacy` field
+**When** the Planner proposes a deletion
 
 **Then**
 
-- The proposal lists both files and identifies the references that applying the plan would remove from each.
+| Deletion | References listed for removal |
+| --- | --- |
+| The `legacy` field | The references to `checkout.legacy` in `cart.md` and `tests.md` only. |
+| The `checkout` entity | The references to `checkout.legacy` in `cart.md` and `tests.md` and to `checkout` in `notes.md`. |

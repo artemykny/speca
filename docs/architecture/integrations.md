@@ -18,9 +18,9 @@ The adapter for the [agent engine](../product/agents/engine.md) translates reque
 
 ## Applying a refresh
 
-`ChangeStore` keeps the text the agent read and its proposed replacement. Editing a live buffer leaves both review snapshots intact. The filesystem adapter reads the current disk version for [conflict resolution](../product/changes/entity-refresh.md#approval-conflicts).
+`ChangeStore` keeps the text the agent read and its proposed replacement. Editing a live buffer leaves both review snapshots intact. The filesystem adapter reads the current disk version for [conflict resolution](../product/changes/refresh.md#conflicts).
 
-Once the [approval checks](../product/changes/propagation.md#running-an-iteration) pass, `BranchSession` asks the filesystem adapter to write the accepted edits to its worktree.
+Once the [approval checks](../product/changes/refresh.md#approval) pass, `BranchSession` asks the filesystem adapter to write the accepted edits to its worktree.
 
 ## Entity type packages
 

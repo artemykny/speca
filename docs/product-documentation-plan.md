@@ -16,7 +16,7 @@
 - [x] **p.6 Agents** — Keep the engine in `engine.md` and each agent’s responsibility in `roles.md`. Check Explorer behavior against project questions and the other roles against the change specifications.
 - [x] **p.7 Workspace** — Keep workspace contents and settings in `configuration.md`. Cover setup, navigation, direct edits, and session restoration in `specification/workspace/`. Defer navigation details and interface labels to the design phase.
 - [x] **p.8 Version control** — Separate `repositories.md`, `branches.md`, `worktrees.md`, `branch-context.md`, and `git-operations.md`. Check repository opening, activation, switching, merging, closure, and deletion scenarios for preservation of edits, reviews, and recovery after failure.
-- [ ] **p.9 Changes** — Retain `plan.md` for scope and proposal contents, `refresh.md` for context and results, and `propagation.md` for eligibility and ordering. Cover execution, review, approval, conflicts, retries, and history in `specification/changes/`. Preserve the different lifetimes of plan and refresh comments.
+- [x] **p.9 Changes** — Retain `plan.md` for scope and proposal contents, `refresh.md` for context and results, and `propagation.md` for eligibility and ordering. Cover execution, review, approval, conflicts, retries, and history in `specification/changes/`. Preserve the different lifetimes of plan and refresh comments.
 
 ## Final review
 

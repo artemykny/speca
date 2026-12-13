@@ -1,20 +1,24 @@
 # Change propagation
 
-Propagation brings affected entities up to date in dependency order.
-An entity is eligible for [refresh](entity-refresh.md) when its parent, brief, or dependencies change or when it has a comment to address.
+Users can propagate direct edits or changes from an approved plan. Propagation brings affected entities up to date in dependency order.
 
-## Running an iteration
+## Eligibility
 
-In each iteration, Speca refreshes every affected entity that qualifies for refresh and whose direct and indirect dependencies are all [valid](../entities/validity.md) and [fresh](../entities/freshness.md) at the start of the iteration. The user can see which entities are ready before starting propagation.
+An entity is eligible for [refresh](refresh.md) when it is [outdated](../entities/freshness.md).
 
-Refreshes within an iteration are independent. If one fails, Speca preserves the other refreshes’ pending edits and any edits already applied to the worktree. [Retrying the failed refresh](entity-refresh.md#retrying-a-refresh) continues the same propagation iteration.
+An eligible entity is ready for an iteration when it is [valid](../entities/validity.md) and all its direct and indirect dependencies are valid and fresh. Users can see which entities are ready before starting propagation.
 
-After all refreshes succeed, Speca checks the [agent autonomy](../entities/agent-autonomy.md) of every entity in the iteration, including those that needed no edits. If all use **Act independently**, the iteration completes automatically once Speca applies any pending edits and all [approval conflicts](entity-refresh.md#approval-conflicts) are resolved.
+## Iterations
 
-If any entity uses **Ask first**, the user can approve changes one entity at a time or all at once, or give feedback and request a revision. Speca applies an entity’s pending edits to the branch’s worktree once [refresh approval](entity-refresh.md#approval) succeeds. The iteration completes once all changes are approved. If there are no changes, the user approves the iteration itself.
+Each iteration refreshes every affected entity ready at its start. Speca automatically starts the next iteration if any entities are ready when the current one ends. Propagation finishes when all affected entities are fresh and all edits requested in comments are complete.
 
-Once the iteration completes, Speca starts the next one if any entities are ready. Propagation finishes when all affected entities are fresh and all edits requested in comments are complete. If a problem blocks propagation, the agent explains it so the user can resolve it and resume.
+Refreshes within an iteration are independent. If one fails, Speca preserves the others’ pending edits and any changes already applied to the worktree. [Retrying the refresh](refresh.md#retries) continues the same propagation iteration. If a problem blocks propagation, the agent explains what the user must resolve to resume it.
 
-## Iteration history
+Users can inspect the entities, refresh results, content revisions, and approvals for current and completed iterations on a branch. For upcoming iterations, Speca shows which dependencies each entity is waiting for.
 
-For current and completed iterations on a branch, the user can inspect the entities involved, refresh results, content revisions, and approvals. For upcoming iterations, the user can see which dependencies each entity is waiting for.
+## Approval
+
+Once all refreshes succeed, Speca checks the [agent autonomy](../entities/agent-autonomy.md) of every entity in the iteration, including those that needed no edits.
+
+- If all entities use **Act independently**, the iteration completes automatically once all [conflicts](refresh.md#conflicts) are resolved and Speca applies any pending edits.
+- If any entity uses **Ask first**, the user can request revisions with feedback or [approve edits](refresh.md#approval) one entity at a time or all at once. The iteration completes once the user approves all changes. If there are no changes, the user approves the iteration itself.

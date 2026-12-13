@@ -3,6 +3,7 @@
 ## Sources
 
 - [Change propagation](../../product/changes/propagation.md)
+- [Refresh retries](../../product/changes/refresh.md#retries)
 
 ## Scenarios
 
@@ -36,7 +37,7 @@
 
 **Given**
 
-- A previous iteration has applied changes to `tax.md`. The current iteration has pending edits to `invoice`.
+- Iteration 1 applied changes to `tax.md`. Iteration 2 has pending edits to `invoice` and a running refresh of `checkout`.
 
 **When** the refresh of `checkout` fails and blocks propagation
 
@@ -45,4 +46,11 @@
 - The edits to `invoice` remain pending.
 - The worktree retains the changes to `tax.md`.
 - The agent’s explanation identifies the problem blocking propagation.
-- The user can resume propagation after resolving the problem.
+- Iteration 2 stays open.
+
+**When** the user retries the refresh after resolving the problem
+
+**Then**
+
+- Propagation resumes in iteration 2 with a new refresh attempt for `checkout`.
+- The pending edits to `invoice` are unchanged.

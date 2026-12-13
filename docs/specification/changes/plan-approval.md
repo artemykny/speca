@@ -2,23 +2,26 @@
 
 ## Sources
 
-- [Reviewing proposals](../../product/changes/planning.md#reviewing-proposals)
+- [Plan approval](../../product/changes/plan.md#approval)
 - [Entity and content field deletion](../../product/entities/deletion.md)
+- [Field changes](../../product/entity-types/fields.md#field-changes)
 - [Removing a type](../../product/entity-types/definition.md#removing-a-type)
 
 ## Scenarios
 
-### Feedback still pending
+### Check whether approval is available
 
-**Given**
-
-- The Planner has returned a ready plan. The user has attached a comment to an unsent response.
-
-**When** the user tries to approve the plan
+**When** the user checks whether they can approve the plan
 
 **Then**
 
-- Approval is unavailable while the feedback remains unsent.
+| Planner response | Unsent feedback | Approval available |
+| --- | --- | --- |
+| Questions alone | None | No |
+| Draft with questions | None | No |
+| Ready plan | A request for revisions | No |
+| Ready plan | An attached comment | No |
+| Ready plan | None | Yes |
 
 ### Detect a change to the second entity
 
@@ -32,14 +35,17 @@
 
 **Then**
 
-| `checkout` | Brief fields | Dependency | Expected result |
-| --- | --- | --- | --- |
-| `v4` | `intent` at `v2` | `tax` at `v3` | Both edits appear in the workspace. |
-| `v5` | `intent` at `v2` | `tax` at `v3` | A new iteration starts with neither edit applied. |
-| `v4` | `intent` at `v3` | `tax` at `v3` | A new iteration starts with neither edit applied. |
-| `v4` | `intent` at `v2`, `audience` at `v1` | `tax` at `v3` | A new iteration starts with neither edit applied. |
-| `v4` | `intent` at `v2` | `tax` at `v4` | A new iteration starts with neither edit applied. |
-| `v4` | `intent` at `v2` | `fees` at `v3` | A new iteration starts with neither edit applied. |
+| Change to `checkout` since review | Expected result |
+| --- | --- |
+| None | Speca applies both edits. |
+| Its content advances to `v5` | New planning iteration, neither edit applied. |
+| `intent` advances to `v3` | New planning iteration, neither edit applied. |
+| The brief gains an `audience` field | New planning iteration, neither edit applied. |
+| The brief loses `intent` | New planning iteration, neither edit applied. |
+| `tax` advances to `v4` | New planning iteration, neither edit applied. |
+| `fees` at `v3` replaces `tax` | New planning iteration, neither edit applied. |
+| The user adds a dependency on `fees` | New planning iteration, neither edit applied. |
+| The user removes the dependency on `tax` | New planning iteration, neither edit applied. |
 
 ### Recheck a proposed deletion
 
@@ -56,4 +62,5 @@
 | `checkout` and references to `checkout` and `checkout.legacy` | None | Speca removes the entity and both references without a separate prompt. |
 | `checkout.legacy` and its references | None | Speca removes the field and the listed references without a separate prompt. |
 | `checkout.legacy` and its references | An out-of-scope file, `tests.md`, now references the field. | A new iteration starts with no edits applied. The field and all references remain. |
+| The `legacy` field from the `Feature` type | A new `Feature` now has a `legacy` field. | A new iteration starts with no edits applied. Every instance keeps its field. |
 | The unused `Feature` type | The user creates `login` as a `Feature`. | A new iteration starts with no edits applied. The type and its new instance remain. |

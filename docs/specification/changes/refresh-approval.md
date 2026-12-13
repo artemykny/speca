@@ -2,9 +2,9 @@
 
 ## Sources
 
-- [Refresh approval](../../product/changes/entity-refresh.md#approval)
+- [Refresh approval](../../product/changes/refresh.md#approval)
 - [Graph constraints](../../product/entities/validity.md#graph-constraints)
-- [Running an iteration](../../product/changes/propagation.md#running-an-iteration)
+- [Worktrees](../../product/version-control/worktrees.md)
 
 ## Scenarios
 
@@ -12,7 +12,7 @@
 
 **Given**
 
-- A refresh has proposed a change to `tax.md` on `checkout`. Validation passed and the file on disk still matches the agent’s input.
+- A refresh on the `checkout` branch has proposed a change to `tax.md`. Validation passed and the file on disk still matches the agent’s input.
 
 **When** the user approves the edit
 

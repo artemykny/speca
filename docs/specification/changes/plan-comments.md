@@ -2,7 +2,7 @@
 
 ## Sources
 
-- [Reviewing proposals](../../product/changes/planning.md#reviewing-proposals)
+- [Plan comments](../../product/changes/plan.md#comments)
 
 ## Scenarios
 

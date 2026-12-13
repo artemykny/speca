@@ -2,7 +2,8 @@
 
 ## Sources
 
-- [Entity refresh](../../product/changes/entity-refresh.md)
+- [Entity refresh](../../product/changes/refresh.md)
+- [Brief permissions](../../product/entities/brief.md#permissions)
 - [Entity freshness](../../product/entities/freshness.md)
 - [Field changes](../../product/entity-types/fields.md#field-changes)
 - [Agent roles](../../product/agents/roles.md)
@@ -23,7 +24,7 @@
 
 - The agent receives the `Feature` definition, type instructions, and generic instructions.
 - It can inspect `features`, the brief, the comment, `tax-rules`, and all current content of `checkout`.
-- It can inspect both children’s briefs and dependencies.
+- It can inspect `tax-spec` and `legacy-spec`, including each child’s brief and dependencies.
 
 **When** the agent prepares the revised feature
 
