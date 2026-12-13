@@ -2,7 +2,7 @@
 
 ## Sources
 
-- [Create a branch](../../product/version-control/branches.md#create-a-branch)
+- [Branches](../../product/version-control/branches.md)
 
 ## Scenarios
 

@@ -2,7 +2,10 @@
 
 ## Sources
 
-- [Branches](../../product/version-control/branches.md)
+- [Closure and deletion](../../product/version-control/branches.md#closure-and-deletion)
+- [Branch activation](../../product/version-control/branches.md#activation)
+- [Work in progress](../../product/version-control/branches.md#work-in-progress)
+- [Worktree removal](../../product/version-control/worktrees.md#removal)
 - [Branch context](../../product/version-control/branch-context.md)
 
 ## Scenarios
@@ -11,18 +14,25 @@
 
 **Given**
 
-- `main` is the default. The user is on `checkout` with `Tax rules` open and a pending review.
+- `main` is the default branch. The user is on `checkout` with a clean worktree, `Tax rules` open, and a pending review.
 
 **When** the user closes `checkout`
 
 **Then**
 
-- `main` becomes the current branch before the `checkout` worktree is removed.
+- Speca selects `main` before removing the `checkout` worktree.
+- `main` remains inactive.
 - Git no longer lists a worktree for `checkout`.
 - Git still lists `checkout` as a branch.
 - `checkout` is inactive.
-- Its saved tabs still include `Tax rules`.
+- `checkout` has no saved tabs.
 - The review is no longer pending.
+
+**When** the user reactivates `checkout`
+
+**Then**
+
+- `Tax rules` does not reopen.
 
 ### Blocked closure
 
@@ -36,18 +46,30 @@
 
 | Branch | Expected result |
 | --- | --- |
-| `main` | The default branch stays open. |
-| `checkout` | `checkout` stays open while propagation runs. |
-| `login` | `login` stays open while the refresh runs. |
+| `main` | Speca blocks closure of the default branch. |
+| `checkout` | `checkout` stays open and propagation continues. |
+| `login` | `login` stays open and the refresh continues. |
 
-### Uncommitted edit
+### Confirm discarding an edit before switching branches
 
 **Given**
 
-- The `checkout` worktree contains an uncommitted change to `tax.md`.
+- `main` is the default branch. The user is on `checkout` with a saved `Tax rules` tab and an uncommitted edit to `tax.md`.
 
-**When** the user requests closure of `checkout` without confirming a discard
+**When** the user requests closure of `checkout`
 
 **Then**
 
+- Speca asks the user to confirm discarding the edit.
+- `checkout` remains the current branch until the user confirms.
+- `Tax rules` remains saved.
 - The `checkout` worktree still contains the uncommitted edit to `tax.md`.
+
+**When** the user confirms the discard
+
+**Then**
+
+| Closure | Expected result |
+| --- | --- |
+| Succeeds | Speca switches to `main` before removing the `checkout` worktree and discarding the edit. |
+| Fails | The `checkout` worktree and the edit to `tax.md` remain intact. `Tax rules` remains saved. |

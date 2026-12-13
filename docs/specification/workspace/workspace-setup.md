@@ -3,6 +3,7 @@
 ## Sources
 
 - [Repository settings](../../product/workspace/configuration.md#repository-settings)
+- [Branch activation](../../product/version-control/branches.md#activation)
 - [Default entity types](../../product/entity-types/default-types.md)
 - [Agent autonomy](../../product/entities/agent-autonomy.md)
 
@@ -16,6 +17,7 @@
 
 - The opened directory is the root of a new Git repository.
 - Git reports `main` as the initial branch.
+- The default branch remains inactive in Speca.
 
 ### Configure a new or existing repository
 

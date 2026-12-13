@@ -1459,7 +1459,7 @@
           const choices = command === 'branch-close' ? names.filter(name => branches.find(branch => branch.gitName === name)?.worktree) : names;
           commandField('branch', 'Branch', choices, currentBranchId);
           if (command === 'branch-rename') commandField('name', 'New branch name', null);
-          get('git-command-detail').textContent = command === 'branch-close' ? 'Removes the worktree. Keeps the Git branch and saved context for reopening.' : command === 'branch-delete' ? 'Removes the worktree, deletes the Git branch, and deletes its saved context.' : 'Renames the Git branch and keeps its worktree and context.';
+          get('git-command-detail').textContent = command === 'branch-close' ? 'Removes the worktree and clears saved tabs. Keeps the Git branch.' : command === 'branch-delete' ? 'Removes the worktree, deletes the Git branch, and deletes its saved context.' : 'Renames the Git branch and keeps its worktree and context.';
         } else if (command === 'clone') {
           commandField('url', 'Repository URL', null);
         } else if (command.startsWith('commit')) {
@@ -1556,8 +1556,11 @@
             refreshBranches.delete(name);
             if (refreshBranchId === name) refreshBranchId = null;
             if (branch) branches.splice(branches.indexOf(branch), 1);
+          } else if (branch?.context) {
+            branch.context.openTabs = [];
+            branch.context.activeKey = null;
           }
-          feedback = 'Simulated: ' + name + (command === 'branch-delete' ? ' deleted with its worktree and saved context.' : ' closed. Git branch and saved context kept.');
+          feedback = 'Simulated: ' + name + (command === 'branch-delete' ? ' deleted with its worktree and saved context.' : ' closed. Saved tabs cleared. Git branch kept.');
         } else if (command === 'branch-rename') {
           const next = get('command-name').value;
           gitHistory.set(next, historyFor(name));

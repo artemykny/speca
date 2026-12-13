@@ -2,7 +2,7 @@
 
 ## Sources
 
-- [Branches](../../product/version-control/branches.md)
+- [Branch activation](../../product/version-control/branches.md#activation)
 - [Branch context](../../product/version-control/branch-context.md)
 
 ## Scenarios
@@ -11,8 +11,8 @@
 
 **Given**
 
-- `main` and `checkout` are active. `checkout` has a saved `Tax rules` tab.
-- An Explorer session is running on `main` and a Planner session on `checkout`.
+- `billing` and `checkout` are active. `checkout` has a saved `Tax rules` tab.
+- An Explorer session is running on `billing` and a Planner session on `checkout`.
 
 **When** the user closes Speca
 

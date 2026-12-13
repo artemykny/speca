@@ -1,49 +1,27 @@
 # Branches
 
-A branch in Speca is a Git branch. Speca determines an existing repository’s default branch in the following order.
+A branch in Speca is a Git branch. Speca uses the name the user enters for a new branch and creates its [worktree](worktrees.md). If the name is already in use, the user must choose another before creation.
 
-1. If `origin/HEAD` identifies a branch, use that branch.
-2. If exactly one of `main` and `master` exists locally, use it.
-3. If neither exists locally and `init.defaultBranch` names an existing local branch, use that branch.
-4. Otherwise, ask the user to choose a branch and remember their choice for this repository.
+## Activation
 
-When you open an existing repository, Speca selects the branch checked out in the project directory. If it is the default branch, it is active and uses the project directory as its worktree. If another branch is checked out there, Speca shows that branch as inactive.
+Users can select an inactive branch and inspect its Git history and [entities](../entities/structure.md) without activating it. Editing entities requires an active branch.
 
-After the first commit, Speca can activate other branches, each with its own worktree.
+The [default branch](repositories.md#default-branch) is always inactive and cannot be activated. After the first commit, users can activate any other branch.
 
-Active branches persist across Speca restarts. Tabs and work sessions follow the [branch context](branch-context.md).
+Once the [worktree is ready](worktrees.md#preparation), Speca marks the branch active and opens its [context](branch-context.md). If preparation fails, the user can retry activation. Active branches stay active across Speca restarts.
 
-While an [entity refresh](../changes/entity-refresh.md) or [propagation](../changes/propagation.md) runs on a branch, Speca blocks closure, deletion and merges into or out of that branch. The operation in progress continues.
+## Work in progress
 
-## Create a branch
+While an [entity refresh](../changes/entity-refresh.md) or [propagation](../changes/propagation.md) runs on a branch, Speca blocks closure, deletion, and merges into or out of that branch. The running operation continues.
 
-Creating a branch uses the Git branch name entered by the user and creates its worktree. A name conflict requires a different name before creation.
+## Closure and deletion
 
-## Select or activate an existing Git branch
+Only non-default branches can be closed or deleted. Closing a branch [removes its worktree](worktrees.md#removal) and makes it inactive. The Git branch remains available for reactivation. Deleting a branch removes it from the local repository.
 
-Selecting an inactive Git branch shows its history. The branch stays inactive until the user activates it.
+Speca selects the default branch before closing or deleting the current branch. If closure requires confirmation, Speca waits for it before switching. A failed closure leaves the worktree and its edits intact.
 
-To activate a branch, Speca creates a worktree or reuses one it already manages for that branch. Once the worktree is ready, Speca marks the branch active and opens its context. If preparation fails, you can retry activation.
+## Merges
 
-Suppose `main` is the default branch and `feature` is checked out in the project directory. To activate `feature`, Speca takes these steps.
+A merge applies the source branch’s committed changes to the target. The default branch can be the source or the target. If the merge fails, Speca keeps the source worktree.
 
-1. Stash any uncommitted changes on `feature`, including untracked files.
-2. Check out `main` in the project directory.
-3. Create a separate worktree for `feature`.
-4. If step 1 created a stash, restore it in the new worktree, preserving which edits were staged. Remove the stash only after restoration succeeds.
-
-If you try to activate `main` first, Speca checks the worktree. If `feature` has uncommitted changes, Speca shows an error explaining why activation is blocked and leaves the checkout untouched. Otherwise, Speca checks out `main` in the project directory.
-
-## Merge a branch
-
-Merging applies the source Git branch's committed changes to the target. If the source is an active branch other than the default branch, Speca removes its worktree. That branch becomes inactive and remains available to inspect or activate again.
-
-If merging fails, keep the source worktree. If worktree removal fails after a successful merge, keep the branch active and allow retrying removal without repeating the merge.
-
-## Close or delete a branch
-
-Only branches other than the default branch can be closed or deleted. Closing a branch removes its worktree and makes it inactive. Its Git branch remains available for later activation.
-
-Before closing or deleting the current branch, Speca switches to the default branch. If closing requires confirmation, Speca waits for it before switching. A failed closure leaves the worktree and its edits intact.
-
-Uncommitted work is kept by default. Removing a worktree with uncommitted changes requires explicit confirmation to discard those changes.
+After a successful merge from an active branch, Speca removes that branch’s worktree. The branch becomes inactive only when removal succeeds. Users can then inspect or reactivate it. If removal fails, users can retry removal without repeating the merge.

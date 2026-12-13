@@ -4,7 +4,7 @@
 
 A workspace can contain ideas, requirements, designs, code, research, and other content. Users choose what belongs in the workspace and how to organize it.
 
-Users can make direct edits, [describe changes](../changes/planning.md), and [leave comments](../changes/entity-refresh.md#comments) anywhere in the workspace.
+Users can edit entities directly on an [active branch](../version-control/branches.md#activation). They can [describe changes](../changes/planning.md) and [leave comments](../changes/entity-refresh.md#comments) anywhere in the workspace.
 
 ## Repository settings
 

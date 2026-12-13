@@ -1,6 +1,6 @@
 # Git operations
 
-Users work with Git directly in the app: inspect history, stage and commit changes, manage remotes, fetch, pull, push, rebase, and manage stashes and tags. [Branch operations](branches.md) manage branches and their worktrees.
+In Speca, users can inspect Git history, stage and commit changes, fetch, pull, push, rebase, and manage remotes, stashes, and tags. [Branch operations](branches.md) manage branches and their [worktrees](worktrees.md).
 
 ## External changes
 

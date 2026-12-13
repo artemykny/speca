@@ -2,7 +2,9 @@
 
 ## Sources
 
-- [Selecting or activating a branch](../../product/version-control/branches.md#select-or-activate-an-existing-git-branch)
+- [Branch activation](../../product/version-control/branches.md#activation)
+- [Default branch](../../product/version-control/repositories.md#default-branch)
+- [Worktree preparation](../../product/version-control/worktrees.md#preparation)
 - [Branch context](../../product/version-control/branch-context.md)
 
 ## Scenarios
@@ -11,21 +13,24 @@
 
 **Given**
 
-- `main` is active and contains the initial commit. The inactive branch `checkout` has a saved `Tax rules` tab.
+- The repository has an initial commit. The default branch `trunk` is checked out in the project directory.
+- The inactive branch `main` has a saved `Tax rules` tab. The rate in `tax.md` is 5% on `trunk` and 6% on `main`.
 
-**When** the user selects `checkout`
-
-**Then**
-
-- The user can inspect the history of `checkout`.
-- `checkout` remains inactive.
-
-**When** the user activates `checkout`
+**When** the user selects `main`
 
 **Then**
 
-- `checkout` has its own worktree.
-- `checkout` becomes active only when the worktree is ready.
+- The user can inspect the history of `main`.
+- The user can read the 6% rate in `tax.md` but cannot edit it.
+- `main` remains inactive.
+
+**When** the user activates `main`
+
+**Then**
+
+- `main` has its own worktree.
+- `main` becomes active only when the worktree is ready.
+- The user can now edit `tax.md`.
 - The saved `Tax rules` tab is open.
 
 ### Move uncommitted changes to a separate worktree
@@ -35,48 +40,87 @@
 - The committed rate in `tax.md` is 5% on the default branch `main` and 6% on `checkout`.
 - The project directory is on `checkout`. The user staged a change to 7%, edited the rate again to 8%, and created an untracked file, `notes.md`.
 
-**When** the user activates `checkout`
+**When** the user requests activation of `checkout`
 
 **Then**
 
+- Speca stashes the staged edit, the unstaged edit, and `notes.md` before checking out `main`.
+- Speca checks out `main` before creating the separate `checkout` worktree.
+
+**When** Speca finishes restoring the stash
+
+**Then**
+
+- `checkout` is active.
 - The project directory is clean on `main` with the rate at 5%.
+- `main` remains inactive.
 - In the separate `checkout` worktree, the staged rate is 7% and the working copy shows 8%.
 - `notes.md` is untracked in the `checkout` worktree.
 - The temporary stash is gone.
 
-### Activate the default branch first
+### Reject activation of the default branch
 
 **Given**
 
-- The project directory is on `checkout`.
+- `origin/HEAD` identifies `origin/trunk`.
 
-**When** the user tries to activate the default branch `main`
+**When** the user tries to activate `trunk`
 
 **Then**
 
-| Worktree state | Expected result |
-| --- | --- |
-| Clean | Speca activates `main` in the project directory. |
-| Unstaged edit to `tax.md` | Speca shows an error about uncommitted changes. `main` stays inactive. The project directory stays on `checkout` with the edit intact and no new stash. |
+- The default branch `trunk` remains inactive.
+- The same branch stays checked out in the project directory.
+- Speca creates no stash.
+
+| Checked-out branch | Initial worktree state | State after the attempt |
+| --- | --- | --- |
+| `trunk` | Clean | The worktree stays clean. |
+| `checkout` | Clean | The worktree stays clean. |
+| `checkout` | Staged edit to `tax.md` | The edit stays staged. |
+| `checkout` | Unstaged edit to `tax.md` | The edit stays unstaged. |
+| `checkout` | Untracked `notes.md` | `notes.md` stays untracked. |
+
+### Retry worktree creation
+
+**Given**
+
+- The project directory is on `main`. Speca cannot create a worktree for `checkout`.
+
+**When** the user tries to activate `checkout`
+
+**Then**
+
+- `checkout` stays inactive.
+
+**When** the user retries activation after resolving the problem
+
+**Then**
+
+- `checkout` becomes active in its own worktree.
 
 ### Retry a failed restore
 
 **Given**
 
-- During activation, Speca stashed the user's edit to `tax.md` and created the `checkout` worktree.
+- During activation, Speca stashed a staged edit to `tax.md` and an untracked `notes.md`, then created the `checkout` worktree.
+- `checkout` has a saved `Tax rules` tab.
 
 **When** restoring the stash fails
 
 **Then**
 
 - `checkout` stays inactive.
-- The stash still contains the edit to `tax.md`.
+- The stash still contains the edit to `tax.md` and the untracked `notes.md`.
 
 **When** the user retries activation after resolving the problem
 
 **Then**
 
-- `checkout` becomes active with the edit to `tax.md` restored.
+- Speca reuses the `checkout` worktree from the first attempt.
+- The edit to `tax.md` is staged there.
+- `notes.md` is untracked there.
+- Speca removes the temporary stash.
+- `checkout` becomes active with `Tax rules` open.
 
 **When** the user opens `checkout` again
 

@@ -2,7 +2,7 @@
 
 ## Sources
 
-- [Branches](../../product/version-control/branches.md)
+- [Default branch](../../product/version-control/repositories.md#default-branch)
 
 ## Scenarios
 

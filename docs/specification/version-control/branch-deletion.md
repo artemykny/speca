@@ -2,7 +2,10 @@
 
 ## Sources
 
-- [Close or delete a branch](../../product/version-control/branches.md#close-or-delete-a-branch)
+- [Closure and deletion](../../product/version-control/branches.md#closure-and-deletion)
+- [Branch activation](../../product/version-control/branches.md#activation)
+- [Work in progress](../../product/version-control/branches.md#work-in-progress)
+- [Worktree removal](../../product/version-control/worktrees.md#removal)
 - [Branch context](../../product/version-control/branch-context.md)
 
 ## Scenarios
@@ -17,7 +20,8 @@
 
 **Then**
 
-- `main` becomes the current branch before deletion.
+- Speca selects `main` before deletion.
+- `main` remains inactive.
 - Git no longer lists `checkout` as a local branch.
 - No saved context remains for `checkout`.
 
@@ -34,14 +38,18 @@
 - The user is asked to confirm discarding the edit.
 - The worktree and the edit remain intact until the user confirms.
 
-### Protect the default branch
+### Blocked deletion
 
 **Given**
 
-- `main` is the default branch.
+- `main` is the default branch. Propagation is running on `checkout` and an entity refresh is running on `login`.
 
-**When** the user tries to delete `main`
+**When** the user tries to delete a branch
 
 **Then**
 
-- Git still lists `main` as a local branch.
+| Branch | Expected result |
+| --- | --- |
+| `main` | Git still lists `main` as a local branch. |
+| `checkout` | Git still lists `checkout` and propagation continues. |
+| `login` | Git still lists `login` and the refresh continues. |

@@ -15,11 +15,11 @@ A view holds a [GPUI entity handle](https://gpui.rs/docs/concepts/entities/) (`E
 
 ## A refresh from request to review
 
-1. On `main`, the entity view asks `BranchSession` to refresh `login`. The session gathers the [refresh inputs](../product/changes/entity-refresh.md#context) and asks `AgentStore` to start the run.
+1. On `billing`, the entity view asks `BranchSession` to refresh `login`. The session gathers the [refresh inputs](../product/changes/entity-refresh.md#context) and asks `AgentStore` to start the run.
 2. `AgentStore` retains the task handle. The agent works in the session’s worktree and records [which versions it read](../specification/changes/entity-refresh.md).
-3. The user [selects `checkout`](../specification/version-control/branch-switching.md). The running task still holds a weak handle to the store on `main`.
-4. The task updates that store on the foreground thread. `AgentStore` emits a completion event. The session on `main` handles the event and puts the proposal in its `ChangeStore`.
-5. When the user returns to `main`, the review panel reads the pending proposal from the store, even if the panel missed the event.
+3. The user [selects `checkout`](../specification/version-control/branch-switching.md). The running task still holds a weak handle to the store on `billing`.
+4. The task updates that store on the foreground thread. `AgentStore` emits a completion event. The session on `billing` handles the event and puts the proposal in its `ChangeStore`.
+5. When the user returns to `billing`, the review panel reads the pending proposal from the store, even if the panel missed the event.
 
 ## Background execution
 

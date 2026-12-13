@@ -2,7 +2,9 @@
 
 ## Sources
 
-- [Branches](../../product/version-control/branches.md)
+- [Initial selection](../../product/version-control/repositories.md#initial-selection)
+- [Branch activation](../../product/version-control/branches.md#activation)
+- [Worktrees](../../product/version-control/worktrees.md)
 
 ## Scenarios
 
@@ -10,13 +12,18 @@
 
 **Given**
 
-- The default branch is `main`. The repository also contains `checkout`.
+- The default branch is `main`. The `login` feature supports email on `main` and single sign-on on `checkout`.
+- The project directory contains an uncommitted edit to `tax.md`.
 
 **When** the user opens the repository in Speca
 
 **Then**
 
-| Branch checked out in the project directory | Expected selection |
+- Speca selects the checked-out branch and leaves it inactive.
+- The user can inspect its Git history.
+- The edit to `tax.md` remains intact.
+
+| Branch checked out in the project directory | What the user can inspect |
 | --- | --- |
-| `main` | `main` is selected and active. Its worktree is the project directory. |
-| `checkout` | `checkout` is selected and inactive. |
+| `main` | `login` shows email access and is read-only. |
+| `checkout` | `login` shows single sign-on and is read-only. |

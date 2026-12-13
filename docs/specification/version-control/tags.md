@@ -18,7 +18,7 @@
 
 - The tag refers to the release commit.
 
-**When** the user adds another commit to `main`
+**When** `main` advances to another commit
 
 **Then**
 

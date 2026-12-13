@@ -4,11 +4,11 @@ Branch activation determines which sessions `WorkspaceModel` keeps alive. Branch
 
 ## Workspace
 
-`WorkspaceModel` coordinates operations that span branches. Before a [merge](../specification/version-control/branch-merging.md), it checks for work in progress in both the source and target sessions.
+`WorkspaceModel` coordinates operations that span branches. Before a [merge](../specification/version-control/branch-merging.md), it checks the source and target for work in progress in any existing sessions.
 
-`GitStore` serves the whole repository. It can supply [history for an inactive branch](../specification/version-control/branch-activation.md#inspect-an-inactive-branch-before-activating-it) without creating a session.
+`GitStore` supplies history for the whole repository. The workspace view can [show an inactive branch’s history and entities](../specification/version-control/branch-activation.md#inspect-an-inactive-branch-before-activating-it) without creating a `BranchSession`.
 
-`EntityTypeStore` resolves local type definitions in the requesting session’s worktree. Two branches can use different revisions of the same type.
+For active branches, `EntityTypeStore` resolves local type definitions in the requesting session’s worktree. Two branches can use different revisions of the same type.
 
 ## Branch session
 
@@ -25,4 +25,4 @@ When [approving several proposals together](../specification/changes/iteration-a
 
 ## Editor views
 
-Two views of `tax.md` on `main` share a buffer. Each view owns its selection, scroll position, and focus. Opening `tax.md` on `checkout` uses that session’s buffer, even though the relative path is identical.
+Two views of `tax.md` on `billing` share a buffer. Each view owns its selection, scroll position, and focus. Opening `tax.md` on `checkout` uses that session’s buffer, even though the relative path is identical.
