@@ -143,6 +143,7 @@ use crate::Theme;
 
 type Listener<T> = dyn Fn(&T, &mut Window, &mut App);
 
+#[track_caller]
 fn interactive(id: ElementId, role: Role, theme: Theme, disabled: bool) -> Stateful<Div> {
     let base = div().id(id).role(role).flex().items_center().flex_none();
     if disabled {

@@ -4,16 +4,13 @@ use crate::{
     sidebar::action,
 };
 use components::{Icon, Switch, Tabs, Theme};
-use gpui::{
-    Bounds, Context, Div, FontWeight, Hsla, Stateful, Window, canvas, div, fill, point, prelude::*,
-    px, size,
-};
+use gpui::{Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
 
 fn row() -> Div {
     div().flex().flex_none().items_center()
 }
 
-fn tool(name: &'static str, icon: Icon, theme: Theme, selected: bool) -> Stateful<Div> {
+pub(super) fn tool(name: &'static str, icon: Icon, theme: Theme, selected: bool) -> Stateful<Div> {
     let color = if selected {
         theme.primary
     } else {
@@ -42,27 +39,6 @@ impl Render for Tooltip {
     }
 }
 
-fn dots(color: Hsla) -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        move |bounds, _, window, _| {
-            let mut y = bounds.top() + px(10.);
-            while y < bounds.bottom() {
-                let mut x = bounds.left() + px(10.);
-                while x < bounds.right() {
-                    let dot = Bounds::new(point(x, y), size(px(1.5), px(1.5)));
-                    window.paint_quad(fill(dot, color).corner_radii(px(0.75)));
-                    x += px(18.);
-                }
-                y += px(18.);
-            }
-        },
-    )
-    .absolute()
-    .inset_0()
-    .size_full()
-}
-
 fn tab(name: &'static str, selected: bool, t: Theme) -> Stateful<Div> {
     action(name, name, t)
         .h_full()
@@ -82,7 +58,7 @@ fn tab(name: &'static str, selected: bool, t: Theme) -> Stateful<Div> {
 }
 
 impl Gallery {
-    fn toolbar(&self, cx: &mut Context<Self>) -> Div {
+    fn toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let story = self.story.definition;
         let (expand_label, expand_icon) = if self.expanded {
@@ -90,66 +66,83 @@ impl Gallery {
         } else {
             ("Focus on preview", Icon::Expand)
         };
-        row()
+        let bar = row()
             .h(px(52.))
             .px(px(18.))
             .border_b_1()
             .border_color(t.border)
-            .gap(px(10.))
-            .when(!self.expanded, |s| {
-                s.child(
-                    tool("Toggle sidebar", Icon::PanelLeft, t, false).on_click(cx.listener(
-                        |gallery, _, _, cx| {
-                            gallery.show_sidebar = !gallery.show_sidebar;
-                            cx.notify();
-                        },
-                    )),
-                )
-            })
-            .child(
+            .gap(px(10.));
+        if self.picking {
+            return bar.child(self.picker_bar(t, cx));
+        }
+        if self.picked.is_some() {
+            return bar
+                .child(self.picker_bar(t, cx))
+                .child(self.review_tools(cx));
+        }
+        if let Some(review) = &self.review {
+            return bar.child(review.toolbar(t, cx));
+        }
+        let compact =
+            self.show_sidebar && !self.expanded && window.viewport_size().width < px(1000.);
+        bar.when(!self.expanded, |s| {
+            s.child(
+                tool("Toggle sidebar", Icon::PanelLeft, t, false).on_click(cx.listener(
+                    |gallery, _, _, cx| {
+                        gallery.show_sidebar = !gallery.show_sidebar;
+                        cx.notify();
+                    },
+                )),
+            )
+        })
+        .when(!compact, |bar| {
+            bar.child(
                 div()
                     .text_size(px(13.))
                     .text_color(t.muted_foreground)
                     .child(story.group),
             )
             .child(Icon::ChevronRight.render(12., t.muted_foreground))
-            .child(
-                div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_size(px(13.))
-                    .child(story.name),
-            )
-            .child(div().flex_1())
-            .child(
-                action("theme", "Switch color theme", t)
-                    .h(px(30.))
-                    .px_2()
-                    .gap(px(7.))
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(
-                        if t.dark { Icon::Moon } else { Icon::Sun }.render(17., t.muted_foreground),
-                    )
-                    .child(if t.dark { "Dark" } else { "Light" })
-                    .on_click(cx.listener(|gallery, _, _, cx| {
-                        gallery.theme = if gallery.theme.dark {
-                            Theme::light()
-                        } else {
-                            Theme::dark()
-                        };
-                        cx.notify();
-                    })),
-            )
-            .child(div().h(px(18.)).w_px().bg(t.border))
-            .child(
-                tool(expand_label, expand_icon, t, false).on_click(cx.listener(
-                    |gallery, _, window, cx| {
-                        gallery.expanded = !gallery.expanded;
-                        window.focus(&gallery.focus, cx);
-                        cx.notify();
-                    },
-                )),
-            )
+        })
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .font_weight(FontWeight::MEDIUM)
+                .text_size(px(13.))
+                .child(story.name),
+        )
+        .child(div().flex_1())
+        .child(self.review_tools(cx))
+        .child(div().h(px(18.)).w_px().bg(t.border))
+        .child(
+            action("theme", "Switch color theme", t)
+                .h(px(30.))
+                .px_2()
+                .gap(px(7.))
+                .text_size(px(13.))
+                .font_weight(FontWeight::MEDIUM)
+                .child(if t.dark { Icon::Moon } else { Icon::Sun }.render(17., t.muted_foreground))
+                .child(if t.dark { "Dark" } else { "Light" })
+                .on_click(cx.listener(|gallery, _, _, cx| {
+                    gallery.theme = if gallery.theme.dark {
+                        Theme::light()
+                    } else {
+                        Theme::dark()
+                    };
+                    cx.notify();
+                })),
+        )
+        .child(div().h(px(18.)).w_px().bg(t.border))
+        .child(
+            tool(expand_label, expand_icon, t, false).on_click(cx.listener(
+                |gallery, _, window, cx| {
+                    gallery.expanded = !gallery.expanded;
+                    window.focus(&gallery.focus, cx);
+                    cx.notify();
+                },
+            )),
+        )
     }
 
     fn preview_bar(&self, cx: &mut Context<Self>) -> Div {
@@ -181,6 +174,7 @@ impl Gallery {
                     .children(definition.cases.iter().enumerate().map(|(i, &name)| {
                         tab(name, self.story.case == i, t).on_click(cx.listener(
                             move |gallery, _, _, cx| {
+                                gallery.preview_changed();
                                 gallery.story = StoryState::new(definition, i);
                                 gallery.show_actions = false;
                                 cx.notify();
@@ -192,6 +186,7 @@ impl Gallery {
                 s.child(
                     tool("Toggle dot grid", Icon::Grid, t, self.grid).on_click(cx.listener(
                         |gallery, _, _, cx| {
+                            gallery.preview_changed();
                             gallery.grid = !gallery.grid;
                             cx.notify();
                         },
@@ -208,6 +203,7 @@ impl Gallery {
                     .child(Icon::Reset.render(15., t.muted_foreground))
                     .child("Reset")
                     .on_click(cx.listener(|gallery, _, _, cx| {
+                        gallery.preview_changed();
                         gallery.story = StoryState::new(definition, gallery.story.case);
                         gallery.show_actions = false;
                         cx.notify();
@@ -218,46 +214,19 @@ impl Gallery {
     fn canvas(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme;
         let story = self.story.definition;
-        // Reset window-local editor, popup and scroll state along with the story model.
-        let preview_id = ("preview", self.story.state::<()>(cx).entity_id());
-        let preview =
-            window.with_element_namespace(preview_id, |window| (story.render)(self, window, cx));
-        let content = div()
-            .id(preview_id)
-            .font_family(components::FONT_FAMILY)
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .overflow_hidden();
-        let content = if story.full {
-            content.child(preview)
-        } else {
-            // Let tall examples grow from the top instead of clipping the first row.
-            content
-                .when(self.grid, |s| {
-                    s.bg(t.sidebar.opacity(0.55))
-                        .child(dots(t.muted_foreground.opacity(0.22)))
-                })
-                .child(
-                    div()
-                        .id("component-viewport")
-                        .size_full()
-                        .overflow_y_scroll()
-                        .debug_selector(|| "preview-viewport".into())
-                        .child(
-                            div()
-                                .min_h_full()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .px_4()
-                                .py(px(6.))
-                                .debug_selector(|| "preview-content".into())
-                                .child(preview),
-                        ),
-                )
-        };
+        let bounds = self.stage_bounds.clone();
+        let content = self
+            .stage(window, cx)
+            .debug_selector(|| "story-stage".into())
+            .when_some(self.review.as_ref(), |s, review| {
+                s.child(review.overlay(t, cx))
+            });
         div()
+            .on_children_prepainted(move |children, _, _| {
+                if let Some(stage) = children.last() {
+                    bounds.set(*stage);
+                }
+            })
             .flex()
             .flex_col()
             .flex_1()
@@ -278,6 +247,7 @@ impl Gallery {
             Control::Choice(name, options, _) => {
                 let choices = Tabs::new(name, options, self.story.value(name))
                     .on_select(cx.listener(move |gallery, i: &usize, _, cx| {
+                        gallery.preview_changed();
                         gallery.story.set(name, *i);
                         cx.notify();
                     }))
@@ -289,6 +259,7 @@ impl Gallery {
                 let on = self.story.enabled(name);
                 let toggle = Switch::new(name, on)
                     .on_click(cx.listener(move |gallery, _, _, cx| {
+                        gallery.preview_changed();
                         gallery.story.set(name, usize::from(!on));
                         cx.notify();
                     }))
@@ -464,7 +435,7 @@ impl Gallery {
             .h_full()
             .flex()
             .flex_col()
-            .child(self.toolbar(cx))
+            .child(self.toolbar(window, cx))
             .child(
                 div()
                     .flex()

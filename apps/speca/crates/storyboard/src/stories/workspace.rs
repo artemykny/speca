@@ -58,10 +58,12 @@ fn open(gallery: &mut Gallery, index: usize, cx: &mut Context<Gallery>) {
     cx.notify();
 }
 
+#[track_caller]
 fn row() -> Div {
     div().flex().items_center().gap(px(7.)).flex_none()
 }
 
+#[track_caller]
 fn action(id: &'static str, label: &'static str, t: Theme) -> Stateful<Div> {
     row()
         .id(id)
@@ -76,7 +78,7 @@ fn action(id: &'static str, label: &'static str, t: Theme) -> Stateful<Div> {
         .focus_visible(|s| s.bg(t.primary.opacity(0.22)).text_color(t.primary))
 }
 
-fn sidebar(gallery: &Gallery, cx: &mut Context<Gallery>) -> Div {
+fn sidebar(gallery: &Gallery, cx: &mut Context<Gallery>) -> Stateful<Div> {
     let t = gallery.theme;
     let mut tree = div()
         .id("workspace-tree")
@@ -126,7 +128,12 @@ fn sidebar(gallery: &Gallery, cx: &mut Context<Gallery>) -> Div {
                             t.muted_foreground
                         },
                     ))
-                    .child(div().truncate().child(doc.title))
+                    .child(
+                        div()
+                            .debug_selector(move || doc.title.to_owned())
+                            .truncate()
+                            .child(doc.title),
+                    )
                     .on_click(cx.listener(move |gallery, _, _, cx| open(gallery, index, cx))),
             );
         }
@@ -136,6 +143,7 @@ fn sidebar(gallery: &Gallery, cx: &mut Context<Gallery>) -> Div {
         .flex_col()
         .flex_none()
         .w(px(208.))
+        .id("sidebar")
         .bg(t.sidebar)
         .border_r_1()
         .border_color(t.border)
@@ -202,7 +210,12 @@ pub(super) fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery
     } else {
         "Used by"
     };
-    let heading = |label: &'static str| div().font_weight(FontWeight::SEMIBOLD).child(label);
+    let heading = |label: &'static str| {
+        div()
+            .id(label)
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(label)
+    };
     let inspector = div()
         .id("workspace-detail")
         .flex_1()
@@ -232,11 +245,12 @@ pub(super) fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery
                 .child(
                     div()
                         .text_color(t.muted_foreground)
+                        .id("brief")
                         .mb(px(8.))
                         .child(doc.brief),
                 )
                 .child(heading("Content"))
-                .child(div().mb(px(10.)).child(doc.content))
+                .child(div().id("content").mb(px(10.)).child(doc.content))
                 .child(
                     heading(relation)
                         .border_t_1()

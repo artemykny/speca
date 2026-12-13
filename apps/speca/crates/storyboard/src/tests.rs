@@ -16,6 +16,15 @@ fn renders_every_story_and_case_in_both_themes(cx: &mut TestAppContext) {
                     });
                     cx.run_until_parked();
                     #[cfg(debug_assertions)]
+                    for tool in ["Select", "Compare"] {
+                        let bounds = cx.debug_bounds(tool).unwrap();
+                        assert!(
+                            bounds.left() >= px(0.) && bounds.right() <= px(width),
+                            "{tool} outside the window on {}",
+                            story.name
+                        );
+                    }
+                    #[cfg(debug_assertions)]
                     if !story.full {
                         let outer = cx.debug_bounds("preview-viewport").unwrap();
                         let inner = cx.debug_bounds("preview-content").unwrap();

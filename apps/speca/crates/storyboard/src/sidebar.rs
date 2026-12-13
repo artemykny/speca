@@ -25,6 +25,7 @@ pub fn action(id: impl Into<ElementId>, name: &'static str, t: Theme) -> Statefu
 
 impl Gallery {
     fn select(&mut self, story: &'static Story, window: &mut Window, cx: &mut Context<Self>) {
+        self.preview_changed();
         self.story = StoryState::new(story, 0);
         self.collapsed.remove(story.group);
         self.query.clear();

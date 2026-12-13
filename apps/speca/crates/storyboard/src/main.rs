@@ -1,6 +1,9 @@
 mod catalog;
+mod picker;
 mod preview;
+mod review;
 mod sidebar;
+mod stage;
 mod stories;
 #[cfg(test)]
 mod tests;
@@ -11,7 +14,7 @@ use gpui::{
     App, Bounds, Context, FocusHandle, KeyDownEvent, QuitMode, ScrollHandle, TaskExt,
     TitlebarOptions, Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
 };
-use std::collections::HashSet;
+use std::{cell::Cell, collections::HashSet, rc::Rc};
 
 struct Gallery {
     story: StoryState,
@@ -25,10 +28,15 @@ struct Gallery {
     search: FocusHandle,
     query: String,
     story_list: ScrollHandle,
+    stage_bounds: Rc<Cell<Bounds<gpui::Pixels>>>,
+    review: Option<review::Review>,
+    picking: bool,
+    picked: Option<picker::Target>,
 }
 
 impl Gallery {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        picker::install(cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         // A preview can remove the focused element, e.g. after loading a sample.
@@ -48,6 +56,10 @@ impl Gallery {
             search: cx.focus_handle().tab_index(0).tab_stop(true),
             query: String::new(),
             story_list: ScrollHandle::new(),
+            stage_bounds: Rc::default(),
+            review: None,
+            picking: false,
+            picked: None,
         }
     }
 
@@ -59,11 +71,14 @@ impl Gallery {
             "tab" if key.modifiers.shift => window.focus_prev(cx),
             "tab" => window.focus_next(cx),
             "k" if command => {
+                self.stop_picking(window, cx);
                 self.expanded = false;
                 self.show_sidebar = true;
                 self.query.clear();
                 window.focus(&self.search, cx);
             }
+            "escape" if self.picking || self.picked.is_some() => self.stop_picking(window, cx),
+            "escape" if self.review.is_some() => self.review = None,
             "escape" => {
                 self.expanded = false;
                 self.query.clear();
@@ -85,7 +100,15 @@ impl Render for Gallery {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .flex()
-            .size_full()
+            // Keep the preview fixed when GPUI lays out its inspector beside the root.
+            .w(window.viewport_size().width)
+            .h_full()
+            .when(self.picking, |root| {
+                root.capture_any_mouse_up(|_, window, cx| {
+                    window.refresh();
+                    cx.stop_propagation();
+                })
+            })
             .bg(self.theme.background)
             .text_color(self.theme.foreground)
             .text_size(px(14.))
