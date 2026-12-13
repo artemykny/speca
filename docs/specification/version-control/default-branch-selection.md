@@ -19,6 +19,7 @@
 | `origin/HEAD` | Local branches | `init.defaultBranch` | Expected default |
 | --- | --- | --- | --- |
 | `origin/release` | `main`, `release`, `trunk` | `trunk` | `release` |
+| `origin/release` | `main`, `master`, `release` | `master` | `release` |
 | Unset | `main`, `release`, `trunk` | `trunk` | `main` |
 | Unset | `master`, `release`, `trunk` | `trunk` | `master` |
 | Unset | `main`, `master`, `release`, `trunk` | `trunk` | The user is asked to choose. |

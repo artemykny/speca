@@ -11,7 +11,7 @@
 
 **Given**
 
-- A newly configured repository contains a root `brief.md`, a `docs/brief.md` file, and a `Feature` definition under `entity_types/`.
+- A newly configured repository contains a root `brief.md` and a `docs/brief.md` file. The `entity_types/` directory contains a `Feature` definition and a `product/` subdirectory.
 
 **When** the user inspects the workspace
 
@@ -22,5 +22,5 @@
 | `brief.md` | The root brief, excluded from `File` entities. |
 | `docs/` | A `Directory`, which is a subtype of `File`. |
 | `docs/brief.md` | A `File`. |
-| `entity_types/` | Excluded from `Directory` entities. |
-| `Feature` under `entity_types/` | An `Entity type` definition. |
+| `entity_types/` and `entity_types/product/` | Both excluded from `Directory` entities. |
+| `Feature` under `entity_types/` | An `Entity type` definition, excluded from `File` entities. |

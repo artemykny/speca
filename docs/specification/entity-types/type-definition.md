@@ -16,7 +16,7 @@
 
 - The user is defining `Feature` in the workspace using the UI.
 
-**When** the user defines the fields and children
+**When** the user tries to define the fields and children
 
 **Then**
 
@@ -27,6 +27,7 @@
 | Number `priority` and boolean `public` | The entity accepts `2` and `false` respectively. |
 | A `market` field of type `Region` | The user can supply a `Region` entity. |
 | Array of `Region` entities and a string-keyed map of numbers | The user can supply a list of regions and a count for each named region. |
+| Map with numeric keys | The user cannot define this field in the UI. |
 | A named child `overview` of type `Spec` | The user can add a `Spec` as `overview`. |
 | A `specs` collection of `Spec` children | The user can add a `Spec` child to the collection. |
 

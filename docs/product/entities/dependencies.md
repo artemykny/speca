@@ -1,6 +1,8 @@
 # Entity dependencies
 
-A dependency can reference only a whole entity or one of its content fields. For example, a specification can depend on another feature’s `limitations` field. Each reference records the [version ID](versions.md) of the entity or field used.
+A dependency can reference only a whole entity or one of its content fields. Each reference records the [version ID](versions.md) of the entity or field used.
+
+Users can follow references in either direction and compare the recorded version with the current one.
 
 ## Default dependencies
 

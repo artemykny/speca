@@ -5,4 +5,3 @@
 - [Design](design/): mockups, visual design, pages, and user interactions.
 - [Architecture](architecture/) covers how the desktop application is organized and how its components communicate.
 - [Later](LATER.md): deferred capabilities.
-- [Product documentation plan](product-documentation-plan.md) tracks the reorganization by domain.

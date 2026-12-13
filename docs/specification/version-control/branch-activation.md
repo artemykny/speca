@@ -33,6 +33,20 @@
 - The user can now edit `tax.md`.
 - The saved `Tax rules` tab is open.
 
+### Activate a clean checkout
+
+**Given**
+
+- The project directory is on the non-default branch `checkout` with no uncommitted changes.
+- The default branch is `main`.
+
+**When** the user activates `checkout`
+
+**Then**
+
+- The project directory is on `main`.
+- `checkout` is active in a separate worktree.
+
 ### Move uncommitted changes to a separate worktree
 
 **Given**

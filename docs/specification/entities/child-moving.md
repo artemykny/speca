@@ -4,7 +4,6 @@
 
 - [Children](../../product/entities/structure.md#children)
 - [Default dependencies](../../product/entities/dependencies.md#default-dependencies)
-- [Graph constraints](../../product/entities/validity.md#graph-constraints)
 - [Entity freshness](../../product/entities/freshness.md)
 
 ## Scenarios

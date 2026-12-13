@@ -6,6 +6,7 @@
 - [Entity type definition](../../product/entity-types/definition.md)
 - [Entity type packages](../../product/entity-types/packages.md)
 - [Direct workspace edits](../../product/workspace/configuration.md#workspace-contents)
+- [Brief permissions](../../product/entities/brief.md#permissions)
 - [Entity deletion](../../product/entities/deletion.md)
 - [Renaming children](../../product/entities/structure.md#children)
 - [Git operations](../../product/version-control/git-operations.md)
@@ -16,7 +17,7 @@
 
 **Given**
 
-- The workspace root contains a `Directory` named `features`. Its only child is a `Directory` named `login`.
+- On an active branch, the workspace root contains a `Directory` named `features`. Its only child is a `Directory` named `login`.
 - The committed `File` at `features/login/spec.md` describes the intent as `Sign in` and the limitation as `SSO only`.
 
 **When** the user defines `Feature` with a brief field `intent` and a content field `limitations` in a local package

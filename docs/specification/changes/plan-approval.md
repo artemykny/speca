@@ -3,6 +3,8 @@
 ## Sources
 
 - [Plan approval](../../product/changes/plan.md#approval)
+- [Planning iterations](../../product/changes/plan.md#iterations)
+- [Plan comments](../../product/changes/plan.md#comments)
 - [Entity and content field deletion](../../product/entities/deletion.md)
 - [Field changes](../../product/entity-types/fields.md#field-changes)
 - [Removing a type](../../product/entity-types/definition.md#removing-a-type)
@@ -40,6 +42,7 @@
 | None | Speca applies both edits. |
 | Its content advances to `v5` | New planning iteration, neither edit applied. |
 | `intent` advances to `v3` | New planning iteration, neither edit applied. |
+| `audience` at `v2` replaces `intent` | New planning iteration, neither edit applied. |
 | The brief gains an `audience` field | New planning iteration, neither edit applied. |
 | The brief loses `intent` | New planning iteration, neither edit applied. |
 | `tax` advances to `v4` | New planning iteration, neither edit applied. |
@@ -62,5 +65,7 @@
 | `checkout` and references to `checkout` and `checkout.legacy` | None | Speca removes the entity and both references without a separate prompt. |
 | `checkout.legacy` and its references | None | Speca removes the field and the listed references without a separate prompt. |
 | `checkout.legacy` and its references | An out-of-scope file, `tests.md`, now references the field. | A new iteration starts with no edits applied. The field and all references remain. |
+| `checkout.legacy` and its references | `tests.md` no longer references the field. | A new iteration starts with no edits applied. The field and remaining references stay intact. |
 | The `legacy` field from the `Feature` type | A new `Feature` now has a `legacy` field. | A new iteration starts with no edits applied. Every instance keeps its field. |
+| The unused `Feature` type | None | Speca removes the type. |
 | The unused `Feature` type | The user creates `login` as a `Feature`. | A new iteration starts with no edits applied. The type and its new instance remain. |

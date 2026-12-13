@@ -10,6 +10,6 @@ Users can edit entities directly on an [active branch](../version-control/branch
 
 A workspace uses a Git repository. If the directory has none, Speca creates one with `main` as the initial branch.
 
-The workspace root’s [brief](../entities/brief.md) is `brief.md` at the repository root. If that file exists in a repository without Speca configuration, Speca stops setup and reports the conflict without overwriting the file.
+The workspace root’s [brief](../entities/brief.md) is `brief.md` at the repository root. In a repository without Speca configuration, setup creates this file or, if it already exists, stops and reports the conflict without overwriting it.
 
 Speca stores settings for [default entity types](../entity-types/default-types.md) and [installed packages](../entity-types/packages.md#installation) in `.speca/` at the repository root.

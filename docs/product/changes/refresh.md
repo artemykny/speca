@@ -17,7 +17,7 @@ User comments on an entity guide its next refresh iteration. At the end of the i
 The Refresher reports the result with one of two calls.
 
 - The Refresher calls `success(summary)` only after verifying that the entity meets every requirement in its brief, dependencies, and user feedback. The summary reports validation results and explains what changed or why no edit was needed.
-- `error(details)` identifies what prevented completion, any changes already made, and any unfinished validation.
+- If the Refresher cannot finish, it calls `error(details)` with the cause, any changes already made, and any unfinished validation.
 
 | Failure | Required details |
 | --- | --- |
@@ -29,13 +29,13 @@ When the refresh completes, Speca records the dependency versions the Refresher 
 
 ## Approval
 
-Speca can block approval if proposed edits fail validation, including when the edits would violate a [dependency graph constraint](../entities/validity.md#graph-constraints). Once an entity’s edits pass approval, Speca applies them to the branch’s [worktree](../version-control/worktrees.md).
+Speca can block approval if proposed edits fail validation, including when they would violate a [dependency graph constraint](../entities/validity.md#graph-constraints). For [joint approval](propagation.md#approval), Speca validates the combined edits. Once an entity’s edits pass approval, Speca applies them to the branch’s [worktree](../version-control/worktrees.md).
 
 ## Conflicts
 
 Before applying edits, Speca compares each affected file on disk with the version the Refresher used. If a file changed, Speca reports the conflict and pauses edits to that file.
 
-The user can keep the disk version, accept the proposed version, or merge the two manually or with AI assistance. The [Verify agent](../agents/roles.md) can check the merged content at the user’s request.
+The user can keep the disk version, accept the proposed version, or merge the two manually or with AI assistance. The user can ask the Verify agent to check the merged content.
 
 ## Retries
 

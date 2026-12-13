@@ -32,7 +32,7 @@
 
 **Given**
 
-- The workspace brief contains the goal `Document checkout`.
+- The root brief contains the goal `Document checkout`.
 
 **When** the user adds `Include tax rules` to the root brief
 

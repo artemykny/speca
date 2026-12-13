@@ -5,6 +5,7 @@
 - [Iteration approval](../../product/changes/propagation.md#approval)
 - [Agent autonomy](../../product/entities/agent-autonomy.md)
 - [Refresh approval](../../product/changes/refresh.md#approval)
+- [Refresh conflicts](../../product/changes/refresh.md#conflicts)
 - [Graph constraints](../../product/entities/validity.md#graph-constraints)
 
 ## Scenarios

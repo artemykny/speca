@@ -25,6 +25,7 @@
 | Edit `login.limitations` without committing | The entity and `limitations`. |
 | Edit the brief field `login.intent` | Only the brief field `intent`. |
 | Add `recovery-spec` as a child of `login` | None. |
+| Remove `login-spec` from `login` | None. |
 | Edit the brief field `login-spec.intent` | None. |
 | Add a reference to `policy` | None. |
 | Update the recorded version of `auth` | None. |

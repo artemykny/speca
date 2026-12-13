@@ -52,5 +52,6 @@
 
 **Then**
 
-- Propagation resumes in iteration 2 with a new refresh attempt for `checkout`.
+- Propagation resumes in iteration 2.
+- A new refresh iteration starts for `checkout`.
 - The pending edits to `invoice` are unchanged.
