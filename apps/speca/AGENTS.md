@@ -1,6 +1,6 @@
 # Add a GPUI component
 
-1. Check the matching [web component](../design-system/src/components/ui/) and [stories](../design-system/src/stories/) for sizes, variants and interaction states. Use the shared [theme](crates/components/src/theme.rs) and [icons](crates/components/src/icon.rs).
+1. Use the shared [theme](crates/components/src/theme.rs) and [icons](crates/components/src/icon.rs).
 2. Implement the control in `crates/components/src/controls/<name>.rs`. Declare its module and export its public types in [controls.rs](crates/components/src/controls.rs). Keep application data and sample content out of the control.
 3. Add `crates/storyboard/src/stories/<name>.rs` following the [tabs example](crates/storyboard/src/stories/tabs.rs). Define a `pub(super) const STORY` with `Story::component` and render the exported control. Use `.passive()` for displays without actions.
 4. Declare `mod <name>;` and add `<name>::STORY` to `STORIES` in the [registry](crates/storyboard/src/stories/mod.rs). Give each story a unique name.

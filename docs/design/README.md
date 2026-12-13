@@ -1,6 +1,5 @@
 # Design
 
-- [Design system](../../apps/design-system/) provides the visual reference for native components.
 - [Storyboard](../../apps/speca/crates/storyboard/) previews GPUI components and screens with sample data.
 - [Mockups](mockups/): interactive workspace prototypes.
 

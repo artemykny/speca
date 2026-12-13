@@ -1,8 +1,0 @@
-.sbdocs.sbdocs-content {
-  max-width: none;
-  min-width: 0;
-}
-
-.catalog-header {
-  padding-block: clamp(2.5rem, 6vw, 5.5rem);
-}

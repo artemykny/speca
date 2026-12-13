@@ -177,18 +177,18 @@ mod tests {
     }
 
     #[test]
-    fn every_web_control_has_a_native_preview() {
-        let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../design-system/src/components/ui");
+    fn every_control_has_a_preview() {
+        let directory =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../components/src/controls");
         let previews = STORIES
             .iter()
             .filter(|s| !s.full)
-            .map(|s| s.name.to_lowercase().replace(' ', "-"))
+            .map(|s| s.name.to_lowercase().replace(' ', "_"))
             .collect::<HashSet<_>>();
         let mut missing = vec![];
         for entry in directory.read_dir().unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().is_some_and(|ext| ext == "tsx") {
+            if path.extension().is_some_and(|ext| ext == "rs") {
                 let name = path.file_stem().unwrap().to_str().unwrap();
                 if !previews.contains(name) {
                     missing.push(name.to_owned());
