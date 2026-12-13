@@ -5,7 +5,7 @@
 - [Default entity types](../../product/entity-types/default-types.md)
 - [Entity type definition](../../product/entity-types/definition.md)
 - [Entity type packages](../../product/entity-types/packages.md)
-- [Direct workspace edits](../../product/workspace/configuration.md#workspace-contents)
+- [Direct workspace edits](../../product/workspace/configuration.md#direct-edits)
 - [Brief permissions](../../product/entities/brief.md#permissions)
 - [Entity deletion](../../product/entities/deletion.md)
 - [Renaming children](../../product/entities/structure.md#children)
@@ -45,7 +45,7 @@
 - `features_tmp/login` is a `Feature`.
 - `features/login` is still a `Directory`.
 
-**When** the user fills in the new entity’s fields from `features/login/spec.md`
+**When** the user saves the new entity’s fields with the values from `features/login/spec.md`
 
 **Then**
 

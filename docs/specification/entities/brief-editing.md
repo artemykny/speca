@@ -28,6 +28,13 @@
 
 - `login-spec` now has the revised brief.
 
+**When** the agent for `login-spec` tries to replace its own intent with `Cover expired codes only`
+
+**Then**
+
+- The intent remains `Cover expired and reused codes`.
+- Its version ID stays the same.
+
 ### Update the root brief
 
 **Given**

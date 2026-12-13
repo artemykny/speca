@@ -5,6 +5,7 @@
 - [Closure and deletion](../../product/version-control/branches.md#closure-and-deletion)
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Work in progress](../../product/version-control/branches.md#work-in-progress)
+- [Propagation iterations](../../product/changes/propagation.md#iterations)
 - [Worktree removal](../../product/version-control/worktrees.md#removal)
 - [Branch context](../../product/version-control/branch-context.md)
 
@@ -15,6 +16,7 @@
 **Given**
 
 - `main` is the default branch. The user is on `checkout`, which has a saved `Tax rules` tab and a clean worktree.
+- A failed refresh outside propagation awaits a retry on `checkout`. No agent is running.
 
 **When** the user deletes `checkout`
 
@@ -38,18 +40,20 @@
 - The user is asked to confirm discarding the edit.
 - The worktree and the edit remain intact until the user confirms.
 
-### Blocked deletion
+### Check for work before deleting a branch
 
 **Given**
 
-- `main` is the default branch. Propagation is running on `checkout` and an entity refresh is running on `login`.
+- `main` is the default branch. The active branch `checkout` has a clean worktree.
 
 **When** the user tries to delete a branch
 
 **Then**
 
-| Branch | Expected result |
-| --- | --- |
-| `main` | Git still lists `main` as a local branch. |
-| `checkout` | Git still lists `checkout` and propagation continues. |
-| `login` | Git still lists `login` and the refresh continues. |
+| Branch | Work on the branch | Expected result |
+| --- | --- | --- |
+| `main` | None | Git still lists `main` as a local branch. |
+| `checkout` | The Explorer is answering a question. | Git still lists `checkout` and the Explorer continues. |
+| `checkout` | A refresh is running during propagation. | Git still lists `checkout` and the refresh continues in the same iteration. |
+| `checkout` | Propagation awaits a retry with no agent running. | Git still lists `checkout` and the same iteration awaits a retry. |
+| `checkout` | The user canceled propagation and no agent is running. | Git no longer lists `checkout` as a local branch. |

@@ -4,6 +4,10 @@
 
 - [Change propagation](../../product/changes/propagation.md)
 - [Refresh retries](../../product/changes/refresh.md#retries)
+- [Entity freshness](../../product/entities/freshness.md)
+- [Entity and field versions](../../product/entities/versions.md)
+- [Field changes](../../product/entity-types/fields.md#field-changes)
+- [Work in progress](../../product/version-control/branches.md#work-in-progress)
 
 ## Scenarios
 
@@ -32,6 +36,51 @@
 **Then**
 
 - Propagation finishes.
+
+### Recheck a previously fresh dependent
+
+**Given**
+
+- The user started propagation after editing `tax`. The first iteration refreshes `checkout`.
+- `receipt` is valid and fresh. Its only reference to `checkout` is `checkout.rate`, recorded at `v3`.
+- All other dependencies are valid and fresh. No other work is pending.
+
+**When** the first iteration finishes with `checkout` valid and fresh
+
+**Then**
+
+| Result of refreshing `checkout` | Expected result for `receipt` |
+| --- | --- |
+| Only the recorded version of `tax` changes | `receipt` stays fresh. Propagation finishes. |
+| The only content edit changes `checkout.owner` | `receipt` stays fresh. Propagation finishes. |
+| `checkout.rate` advances to `v4` | `receipt` becomes outdated. The next iteration starts automatically and refreshes it. |
+
+### Explain why no entity can run
+
+**Given**
+
+- The current iteration is refreshing `invoice`. A comment asking for a tax example on `checkout` is the only work waiting for a later iteration.
+- The sole blocker is a dependency on `tax`, which is invalid because the required field `tax.region` is unset.
+
+**When** the current iteration finishes with `invoice` fresh
+
+**Then**
+
+- No refresh starts for `checkout`.
+- Propagation remains incomplete.
+- The agent explains that the user must set `tax.region` before `checkout` can refresh.
+
+**When** the user cancels propagation
+
+**Then**
+
+- Propagation stops waiting for `tax.region`.
+
+**When** the user sets `tax.region`
+
+**Then**
+
+- The canceled propagation does not start another iteration.
 
 ### Recover from an independent failure
 

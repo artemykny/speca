@@ -5,6 +5,7 @@
 - [Closure and deletion](../../product/version-control/branches.md#closure-and-deletion)
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Work in progress](../../product/version-control/branches.md#work-in-progress)
+- [Propagation iterations](../../product/changes/propagation.md#iterations)
 - [Worktree removal](../../product/version-control/worktrees.md#removal)
 - [Branch context](../../product/version-control/branch-context.md)
 
@@ -14,7 +15,8 @@
 
 **Given**
 
-- `main` is the default branch. The user is on `checkout` with a clean worktree, `Tax rules` open, and a pending review.
+- `main` is the default branch. The user is on `checkout` with a clean worktree and `Tax rules` open.
+- A refresh outside propagation awaits review on `checkout`. No agent is running.
 
 **When** the user closes `checkout`
 
@@ -34,21 +36,23 @@
 
 - `Tax rules` does not reopen.
 
-### Blocked closure
+### Check for work before closing a branch
 
 **Given**
 
-- `main` is the default branch. Propagation is running on `checkout` and an entity refresh is running on `login`.
+- `main` is the default branch. The active branch `checkout` has a clean worktree.
 
 **When** the user tries to close a branch
 
 **Then**
 
-| Branch | Expected result |
-| --- | --- |
-| `main` | Speca blocks closure of the default branch. |
-| `checkout` | `checkout` stays open and propagation continues. |
-| `login` | `login` stays open and the refresh continues. |
+| Branch | Work on the branch | Expected result |
+| --- | --- | --- |
+| `main` | None | Speca blocks closure of the default branch. |
+| `checkout` | The Planner is drafting a plan. | `checkout` stays active and planning continues. |
+| `checkout` | The Refresher is updating `tax`. | `checkout` stays active and the refresh continues. |
+| `checkout` | Propagation awaits approval with no agent running. | `checkout` stays active and the iteration still awaits approval. |
+| `checkout` | Propagation has finished and no agent is running. | Speca closes `checkout`. |
 
 ### Confirm discarding an edit before switching branches
 

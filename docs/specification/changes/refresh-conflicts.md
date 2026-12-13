@@ -3,6 +3,7 @@
 ## Sources
 
 - [Refresh conflicts](../../product/changes/refresh.md#conflicts)
+- [Refresh approval](../../product/changes/refresh.md#approval)
 - [Agent roles](../../product/agents/roles.md)
 
 ## Scenarios
@@ -11,6 +12,7 @@
 
 **Given**
 
+- The user refreshed `checkout` outside propagation with **Act independently**.
 - The Refresher proposed edits to `cart.md` and `tax.md`. Only `tax.md` changed on disk.
 - The Refresher read a rate of 5% and proposed 6%. The file on disk now contains 7%.
 

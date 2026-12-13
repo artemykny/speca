@@ -34,7 +34,7 @@
 **Then**
 
 - The iteration completes.
-- The worktree stays unchanged.
+- The content of `checkout` and `invoice` stays unchanged.
 
 ### Approve changes separately
 
@@ -76,4 +76,4 @@
 | Validation of the combined edits | Expected result |
 | --- | --- |
 | Both proposals pass | The worktree contains both edits. The iteration completes without separate approvals. |
-| Validation rejects a cycle because each entity would depend on the other | The user can inspect the validation error. The iteration stays open. |
+| Validation rejects a cycle because each entity would depend on the other | Neither edit reaches the worktree. The user can inspect the error. The iteration stays open. |

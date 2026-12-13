@@ -1,0 +1,29 @@
+# Updating an installed entity type package
+
+## Sources
+
+- [Package installation](../../product/entity-types/packages.md#installation)
+- [Package dependencies](../../product/entity-types/packages.md#package-dependencies)
+- [Field changes](../../product/entity-types/fields.md#field-changes)
+- [Removing a type](../../product/entity-types/definition.md#removing-a-type)
+
+## Scenarios
+
+### Update a package with existing instances
+
+**Given**
+
+- The installed `Product` package defines `Feature` and `Spec`. The workspace contains one valid `Feature` named `login`.
+- The only reference to `Spec` is an empty child collection on `Feature`.
+- The same remote repository offers `Calendar`, which defines `DateRange`. The user has yet to install `Calendar`.
+
+**When** the user reinstalls `Product` from the new remote `HEAD`
+
+**Then**
+
+| Changes in the remote package | Expected result |
+| --- | --- |
+| Add `Milestone` with a `schedule` field of type `DateRange` | Speca installs `Calendar`. The user can create a `Milestone` and set `schedule`. |
+| Add the same `Milestone` and remove `Feature` | Speca identifies `login` as the reason it cannot remove `Feature`. The installed `Product` stays unchanged, `Milestone` remains unavailable, and `Calendar` remains uninstalled. |
+| Add a required `owner` field to `Feature` | `login.owner` is unset and `login` is invalid. |
+| Remove `Spec` and the collection together | Speca removes both. `login` keeps its type. |

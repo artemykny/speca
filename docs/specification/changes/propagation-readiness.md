@@ -6,6 +6,7 @@
 - [Entity refresh](../../product/changes/refresh.md)
 - [Entity freshness](../../product/entities/freshness.md)
 - [Default dependencies](../../product/entities/dependencies.md#default-dependencies)
+- [Field changes](../../product/entity-types/fields.md#field-changes)
 
 ## Scenarios
 
@@ -22,6 +23,27 @@
 **Then**
 
 - The user sees only `checkout`, `cart`, `receipt`, and `tax` ready for refresh.
+
+### Repair an entity after its type changes
+
+**Given**
+
+- `checkout` was a valid, fresh `Feature`. Its last completed refresh used the definition at `v2`.
+- Adding a required string content field `owner` advanced the definition to `v3`.
+- All dependencies of `checkout`, including the new definition, are valid and fresh.
+
+**When** the user checks readiness with `checkout.owner` still unset
+
+**Then**
+
+- `checkout` is outdated because the definition changed.
+- Its invalid structure keeps it out of the ready list.
+
+**When** the user sets `checkout.owner` to `Payments`
+
+**Then**
+
+- `checkout` is now ready for refresh against `Feature` at `v3`.
 
 ### Check the whole dependency chain
 

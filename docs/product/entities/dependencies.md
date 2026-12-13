@@ -8,5 +8,5 @@ Users can follow references in either direction and compare the recorded version
 
 Speca adds these dependencies automatically.
 
-- Each child depends on its parent.
+- Each child depends on its parent. Speca omits this reference for a type definition if it would create a [forbidden dependency on the workspace root](validity.md#graph-constraints).
 - Every entity except the definition of `Entity type` depends on its [type definition](../entity-types/definition.md).

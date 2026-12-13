@@ -5,6 +5,7 @@
 - [Merges](../../product/version-control/branches.md#merges)
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Work in progress](../../product/version-control/branches.md#work-in-progress)
+- [Refresh conflicts](../../product/changes/refresh.md#conflicts)
 - [Worktree removal](../../product/version-control/worktrees.md#removal)
 - [Agents and reviews](../../product/version-control/branch-context.md#agents-and-reviews)
 
@@ -14,20 +15,26 @@
 
 **Given**
 
-- Speca is running an entity refresh or propagation on `checkout`.
+- `checkout` is active. No work is in progress on `main`.
 
 **When** the user tries to merge `checkout` and `main` in either direction
 
 **Then**
 
-- The merge cannot start while the operation is running.
-- The operation on `checkout` continues.
+- The merge does not start.
+
+| Work on `checkout` | State after the attempt |
+| --- | --- |
+| The Refresher is updating `tax` outside propagation. | The refresh continues. |
+| The Verify agent is checking a resolution to a refresh conflict. | Verification continues. |
+| Propagation is refreshing `tax`. | Propagation continues. |
+| Propagation awaits conflict resolution with no agent running. | The conflict remains open in the same iteration. |
 
 ### Apply a committed change
 
 **Given**
 
-- `main` is the default branch. The active branch `checkout` has a committed edit to `tax.md` and a pending review.
+- `main` is the default branch. The active branch `checkout` has a committed edit to `tax.md` and a plan awaiting review.
 
 **When** the user merges `checkout` into `main`
 

@@ -52,15 +52,16 @@
 
 | Answer | Scope of proposed edits |
 | --- | --- |
-| Include `tax.ts` | Documentation and `tax.ts` |
-| Keep the original scope | Documentation only |
+| Include `tax.ts` | `cart.md`, `tax.md`, and `tax.ts` |
+| Keep the original scope | `cart.md` and `tax.md` only |
 
 ### Inspect the impact of a deletion
 
 **Given**
 
-- The scope includes `checkout` and `cart.md`. Both `cart.md` and the out-of-scope `tests.md` reference `checkout.legacy`.
-- A third file, `notes.md`, references the whole `checkout` entity.
+- The user selected `checkout`, its child `tax-spec`, and `cart.md`.
+- Both `cart.md` and the out-of-scope `tests.md` reference `checkout.legacy`.
+- `notes.md` references the whole `checkout` entity. `rates.md` references `tax-spec.rate`.
 
 **When** the Planner proposes a deletion
 
@@ -69,4 +70,4 @@
 | Deletion | References listed for removal |
 | --- | --- |
 | The `legacy` field | The references to `checkout.legacy` in `cart.md` and `tests.md` only. |
-| The `checkout` entity | The references to `checkout.legacy` in `cart.md` and `tests.md` and to `checkout` in `notes.md`. |
+| The `checkout` entity | All four references, including the one to `tax-spec.rate` in `rates.md`. |

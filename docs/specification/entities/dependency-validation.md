@@ -7,26 +7,35 @@
 
 ## Scenarios
 
-### Check a proposed reference
+### Add a reference directly
 
 **Given**
 
-- `features` contains `login`. Its content fields are `limitations` and `owner`. Its brief field is `intent`.
+- The workspace root uses `Project`. Its child `features` has a content field `summary` and contains `login`.
+- `login` is a `Feature` with content fields `limitations` and `owner` and a brief field `intent`.
 - `sign-in-tests` depends on `login.limitations`.
-- All entities start valid. Each case adds one reference.
+- `checkout` depends on `tax`.
+- All entities start valid.
 
-**When** Speca validates the entity that gained the reference
+**When** the user tries to add one dependency directly
 
 **Then**
 
+- For each rejected edit, Speca identifies the offending references and leaves the source entity unchanged.
+
 | From | To | Expected result |
 | --- | --- | --- |
-| `sign-in-tests` | `login` | Invalid. The existing field reference overlaps the whole entity. |
-| `login` | `login` | Invalid. Direct cycle. |
-| `login` | `sign-in-tests` | Invalid. Indirect cycle. |
-| `features` | `login` | Invalid. The target is a child. |
-| `features` | `login.limitations` | Invalid. The field belongs to a child. |
-| `sign-in-tests` | `login.intent` | Invalid. A brief field cannot be a dependency. |
-| `sign-in-tests` | Missing entity `billing` | Invalid. The entity does not resolve. |
-| `sign-in-tests` | Missing field `login.region` | Invalid. The field does not resolve. |
-| `sign-in-tests` | Another content field `login.owner` | Valid. The two references select different fields. |
+| `sign-in-tests` | `login` | Rejected. The existing field reference overlaps the whole entity. |
+| `login` | `features.summary` | Rejected. The parent dependency already covers all of `features`. |
+| `login` | `login` | Rejected. Speca shows `login → login`. |
+| `login` | `login.owner` | Rejected. The entity references its own field. |
+| `tax` | `checkout` | Rejected. Speca shows `tax → checkout → tax`. |
+| `login` | `sign-in-tests` | Rejected. The reference back to `login.limitations` closes a cycle. |
+| `features` | `login` | Rejected. The target is a child. |
+| `features` | `login.limitations` | Rejected. The field belongs to a child. |
+| `Feature` definition | Workspace root | Rejected. The definition would depend directly on the root. |
+| `Feature` definition | `features` | Rejected. The definition would depend on the root through `features`. |
+| `sign-in-tests` | `login.intent` | Rejected. A brief field cannot be a dependency. |
+| `sign-in-tests` | Missing entity `billing` | Rejected. The entity does not resolve. |
+| `sign-in-tests` | Missing field `login.region` | Rejected. The field does not resolve. |
+| `sign-in-tests` | Another content field `login.owner` | Accepted. Both field references resolve. |

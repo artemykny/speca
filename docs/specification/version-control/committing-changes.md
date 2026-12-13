@@ -6,21 +6,16 @@
 
 ## Scenarios
 
-### Leave one edit out of a commit
+### Commit a file with later unstaged edits
 
 **Given**
 
-- The user has unstaged edits to `tax.md` and `cart.md`.
-
-**When** the user stages `tax.md` in Speca
-
-**Then**
-
-- Only the edit to `tax.md` is staged.
+- The user staged a 7% rate in `tax.md`, then changed it to 8% and edited `cart.md` without staging either edit.
 
 **When** the user commits the staged changes
 
 **Then**
 
-- The new commit in branch history contains the `tax.md` edit.
-- The `cart.md` edit remains in the worktree.
+- The new commit changes only `tax.md` and sets the rate to 7%.
+- The working copy of `tax.md` still shows 8%.
+- The edit to `cart.md` remains unstaged.

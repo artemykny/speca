@@ -8,26 +8,26 @@
 
 ## Scenarios
 
-### Remove incoming references
+### Delete a subtree and handle incoming references
 
 **Given**
 
-- `features` contains `login`. The user has set `login` to **Ask first**.
-- `release-notes` references `login` and `sign-in-tests` references `login.limitations`.
+- `project` contains `features`, which contains `login`. The user has set `features` to **Ask first**.
+- Outside this subtree, `overview` references `features`, `release-notes` references `login`, and `test-plan` references `login.limitations`.
 
-**When** the user or the parent’s agent asks `features` to delete `login` outside a plan
+**When** the user or the parent’s agent asks `project` to delete `features` outside a plan
 
 **Then**
 
-- Once Speca deletes `login`, `features` no longer lists it as a child.
+- When deletion proceeds, one operation removes both `features` and `login` from the workspace.
 
-| Requester | Parent autonomy | User choice | Expected result |
+| Requester | Autonomy of `project` | User choice | Expected result |
 | --- | --- | --- | --- |
-| Parent’s agent | **Ask first** | No response yet | Speca asks for confirmation. `login` and both references remain. |
-| Parent’s agent | **Ask first** | Confirm with the default handling | Speca deletes `login` and removes both references. |
-| Parent’s agent | **Ask first** | Confirm and keep references | Speca deletes `login`. Both references remain unresolved, leaving their owners invalid. |
-| Parent’s agent | **Act independently** | None | Speca deletes `login` and removes both references without a confirmation prompt. |
-| User | **Act independently** | No response yet | Speca asks for confirmation. `login` and both references remain. |
+| Parent’s agent | **Ask first** | No response yet | Speca asks for confirmation. The subtree and all references remain. |
+| Parent’s agent | **Ask first** | Confirm with the default handling | Speca deletes the subtree and removes all three references. |
+| Parent’s agent | **Ask first** | Confirm and keep references | Speca deletes the subtree. All three references remain unresolved, leaving their owners invalid. |
+| Parent’s agent | **Act independently** | None | Speca deletes the subtree and removes all three references without a confirmation prompt. |
+| User | **Act independently** | No response yet | Speca asks for confirmation. The subtree and all references remain. |
 
 ### Attempt deletion from a dependent
 

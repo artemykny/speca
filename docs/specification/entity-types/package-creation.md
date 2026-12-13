@@ -19,3 +19,14 @@
 
 - `Feature` is available for new entities in this workspace.
 - The local definition can use types from both `Writing` and `Design`.
+
+### Check the minimum package contents
+
+**When** Speca validates a proposed `Product` package
+
+**Then**
+
+| Type definitions | Expected result |
+| --- | --- |
+| None | The package is invalid. |
+| A valid `Feature` definition | The package is valid. |

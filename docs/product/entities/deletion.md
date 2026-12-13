@@ -1,8 +1,8 @@
 # Entity and content field deletion
 
-Only an entity’s parent can delete it.
+Only an entity’s parent can delete it. Speca deletes the entity and all its descendants in one operation.
 
-By default, Speca removes references to the deleted entity and its content fields. When deleting a single content field, Speca removes only references to that field.
+By default, Speca removes references to every deleted entity and its content fields. When deleting a single content field, Speca removes only references to that field.
 
 [Plan approval](../changes/plan.md#approval) confirms the proposed deletions. Outside a plan, Speca asks the user to confirm and lets them keep affected references [unresolved](validity.md#graph-constraints).
 

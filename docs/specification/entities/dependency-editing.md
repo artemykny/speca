@@ -4,6 +4,8 @@
 
 - [Entity dependencies](../../product/entities/dependencies.md)
 - [Default operations](../../product/entities/operations.md#default-operations)
+- [Entity validity](../../product/entities/validity.md)
+- [Entity freshness](../../product/entities/freshness.md)
 
 ## Scenarios
 
@@ -26,6 +28,21 @@
 **Then**
 
 - The list omits the definition itself.
+
+### Trace the root’s type dependency
+
+**Given**
+
+- The workspace root uses `Project`, defined in the `Product` package.
+- The package depends on the workspace root through its parent.
+
+**When** the user follows the root’s dependencies
+
+**Then**
+
+- The root depends on the `Project` definition.
+- The definition has no parent dependency on `Product`.
+- No dependency path from the definition leads back to the root.
 
 ### Change which content a child uses
 
@@ -58,3 +75,17 @@
 **Then**
 
 - The child’s dependency list no longer includes `login`.
+
+### Repair an unresolved reference
+
+**Given**
+
+- `tests` contains `sign-in-tests`, whose last completed refresh used `login.limitations`.
+- The user kept that reference when deleting the field. It is the only reason `sign-in-tests` is invalid.
+
+**When** the agent for `tests` removes the unresolved reference from `sign-in-tests`
+
+**Then**
+
+- `sign-in-tests` is valid again.
+- It is outdated because the last refresh used `login.limitations`.

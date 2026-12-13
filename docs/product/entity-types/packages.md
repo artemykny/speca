@@ -17,6 +17,8 @@ Installing a package makes all its entity types available in the workspace. User
 
 Speca installs the package from the commit at the remote repository’s `HEAD`. Reinstalling the package applies updates.
 
+If any change is blocked, Speca rejects the entire update, including changes to package dependencies, and reports the cause. For a blocked [type removal](definition.md#removing-a-type), Speca identifies the remaining references.
+
 ## Package dependencies
 
 A package depends on another package when one of its types uses a type from that package. Speca automatically installs dependencies with the package.

@@ -1,8 +1,10 @@
 # Change plan
 
-A plan requires a message describing the requested change and a scope identifying the entities to cover.
+Users can plan changes on any branch except the [default branch](../version-control/repositories.md#default-branch). A plan requires a message describing the requested change and a scope identifying the entities to cover.
 
 ## Proposals
+
+Users select each entity in scope individually, even when its [parent](../entities/structure.md#children) is already in scope.
 
 The Markdown plan summarizes the change, proposes edits for each affected file in scope, and identifies dependencies outside the scope that need changes. If the [Planner](../agents/roles.md) recommends adding a dependency to the scope, the user decides whether to include it.
 
@@ -14,7 +16,9 @@ The Planner can return questions alone, a draft with questions, or a plan ready 
 
 Users can compare each file’s original and proposed content and request revisions to the plan or the proposed edits. The Planner incorporates their feedback, answers, and scope changes into the next iteration.
 
-Earlier iterations are read-only. Users can inspect their plans, proposed file content, questions, and submitted responses with attached comments. After completion, the full plan remains available for review in a temporary local archive.
+Earlier iterations are read-only. Users can inspect their plans, proposed file content, questions, and submitted responses with attached comments.
+
+Speca keeps the full plan in a local archive for 30 days after completion. [Merging the branch](../version-control/branches.md#merges) or restarting Speca preserves the archived plan and its expiration date.
 
 ## Comments
 
@@ -24,7 +28,9 @@ Saving a comment attaches it to the next response to the Planner. Detaching it l
 
 ## Approval
 
-Approval requires a ready plan and no unsent feedback. Speca records the following for each entity the plan would change.
+Approval requires a ready plan and no unsent feedback. If the target branch is inactive, the user must [activate it](../version-control/branches.md#activation) before Speca can apply the plan.
+
+Speca records the following for each entity the plan would change.
 
 - The entity’s [version ID](../entities/versions.md).
 - Each brief field and its version ID.
@@ -32,4 +38,4 @@ Approval requires a ready plan and no unsent feedback. Speca records the followi
 - The entities, fields, and references each proposed deletion would remove.
 - Whether a [type proposed for removal](../entity-types/definition.md#removing-a-type) is in use.
 
-At approval, Speca compares every recorded item with the workspace. If they match, Speca applies the plan. Any mismatch starts a new planning iteration without applying any edits.
+Once [affected files are saved](../workspace/configuration.md#direct-edits), Speca compares every recorded item with the target branch’s [worktree](../version-control/worktrees.md). If all items match, Speca applies the approved plan only to that worktree. Any mismatch starts a new planning iteration without applying any edits.

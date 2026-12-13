@@ -1,6 +1,12 @@
 # Branches
 
-A branch in Speca is a Git branch. Speca uses the name the user enters for a new branch and creates its [worktree](worktrees.md). If the name is already in use, the user must choose another before creation.
+A branch in Speca is a Git branch.
+
+## Creation
+
+The user names the new branch. If the name is already in use, the user must choose another.
+
+Speca creates the branch at the latest commit on the selected branch. Uncommitted changes stay in the original [worktree](worktrees.md). Speca [activates](#activation) the new branch, then selects it.
 
 ## Activation
 
@@ -12,7 +18,9 @@ Once the [worktree is ready](worktrees.md#preparation), Speca marks the branch a
 
 ## Work in progress
 
-While an [entity refresh](../changes/refresh.md) or [propagation](../changes/propagation.md) runs on a branch, Speca blocks closure, deletion, and merges into or out of that branch. The running operation continues.
+Speca blocks closure, deletion, and merges into or out of a branch while any [agent](../agents/roles.md) runs there, including the Planner. [Propagation](../changes/propagation.md#iterations) blocks the same operations until it finishes or the user cancels it, even while waiting for approval, conflict resolution, or a retry.
+
+A blocked attempt leaves the work in progress intact. Outside propagation, pending reviews and [refresh retries](../changes/refresh.md#retries) alone do not block these operations.
 
 ## Closure and deletion
 

@@ -4,6 +4,7 @@
 
 - [Planning iterations](../../product/changes/plan.md#iterations)
 - [Plan comments](../../product/changes/plan.md#comments)
+- [Branch merges](../../product/version-control/branches.md#merges)
 
 ## Scenarios
 
@@ -28,14 +29,26 @@
 - The user can continue reviewing and responding to the current proposal.
 - Neither comment from iteration 1 appears.
 
-### Review a completed plan
+### Keep a completed plan until it expires
 
 **Given**
 
-- The user has completed a plan with two iterations.
+- The user completed a plan with two iterations on `checkout` and committed the edits.
 
-**When** the user opens the plan in the temporary local archive
+**When** the user merges `checkout` into `main` one day after completing the plan
 
 **Then**
 
-- Both iterations remain available for review.
+- Both iterations remain available in the local archive.
+
+**When** the user restarts Speca 29 days after completing the plan
+
+**Then**
+
+- The user can still review both iterations.
+
+**When** 30 days have elapsed since the plan was completed
+
+**Then**
+
+- The plan is no longer available in the local archive.

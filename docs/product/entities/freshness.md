@@ -1,9 +1,11 @@
 # Entity freshness
 
-An entity is outdated if any of the following apply.
+New entities stay outdated until their first completed [refresh](../changes/refresh.md#result). For entities imported during workspace setup or package installation, Speca uses their initial brief and dependency versions as the baseline until the first refresh completes.
 
-- Its [brief](brief.md) is out of date.
-- Its current [dependencies](dependencies.md) differ from those used in its last completed [refresh](../changes/refresh.md#result). Speca compares the referenced entities or fields and their version IDs.
+An entity with a baseline is outdated if any of the following apply.
+
+- Its [brief](brief.md) fields or their version IDs differ from the baseline.
+- Its current [dependencies](dependencies.md) differ from the baseline. Speca compares the referenced entities or fields and their version IDs.
 - It has at least one [unaddressed comment](../changes/refresh.md#comments).
 
 Otherwise, the entity is fresh.

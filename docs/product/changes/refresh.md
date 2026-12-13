@@ -25,11 +25,13 @@ The Refresher reports the result with one of two calls.
 | Critical lack of information | Questions needed to resolve the missing information |
 | Generic error | A description of the failure |
 
-When the refresh completes, Speca records the dependency versions the Refresher used. These versions serve as the baseline for [freshness checks](../entities/freshness.md).
+When the refresh completes, Speca records the brief field and dependency versions the Refresher used. These versions serve as the baseline for [freshness checks](../entities/freshness.md).
 
 ## Approval
 
-Speca can block approval if proposed edits fail validation, including when they would violate a [dependency graph constraint](../entities/validity.md#graph-constraints). For [joint approval](propagation.md#approval), Speca validates the combined edits. Once an entity’s edits pass approval, Speca applies them to the branch’s [worktree](../version-control/worktrees.md).
+Outside propagation, Speca automatically approves valid, conflict-free results for **Act independently**. For **Ask first**, the user approves the result even when no edits are needed.
+
+Speca [checks for unsaved edits](../workspace/configuration.md#direct-edits) and can block approval if proposed edits fail validation, including when they would violate a [dependency graph constraint](../entities/validity.md#graph-constraints). For [joint approval](propagation.md#approval), Speca validates the combined edits. Once an entity’s edits pass approval, Speca applies them to the branch’s [worktree](../version-control/worktrees.md).
 
 ## Conflicts
 

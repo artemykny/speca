@@ -6,6 +6,8 @@
 - [Entity freshness](../../product/entities/freshness.md)
 - [Entity type definition](../../product/entity-types/definition.md)
 - [Branch context](../../product/version-control/branch-context.md)
+- [Default entity types](../../product/entity-types/default-types.md)
+- [Worktrees](../../product/version-control/worktrees.md)
 
 ## Scenarios
 
@@ -31,3 +33,19 @@
 **Then**
 
 - The type definition opens in a tab.
+
+### Inspect different revisions of a local type
+
+**Given**
+
+- The active branches `billing` and `checkout` each define `Feature` locally under `entity_types/`.
+- The user added a `reviewer` field to the definition in the `billing` worktree only.
+
+**When** the user inspects the `Feature` definition
+
+**Then**
+
+| Selected branch | Fields shown |
+| --- | --- |
+| `billing` | The definition includes `reviewer`. |
+| `checkout` | The definition omits `reviewer`. |

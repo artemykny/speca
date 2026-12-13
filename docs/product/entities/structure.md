@@ -22,6 +22,8 @@ An entity type can omit content fields entirely.
 
 ## Children
 
-The entity that contains a child is its parent. Moving a child replaces the old parent with the new one in the child’s [default dependencies](dependencies.md#default-dependencies).
+The entity that contains a child is its parent. Moving a child in Speca replaces the old parent with the new one in the child’s [default dependencies](dependencies.md#default-dependencies).
 
-Renaming a child or moving it to another parent preserves its identity and version history. References to the child and its content fields still resolve.
+Renaming a child or moving it to another parent in Speca preserves its identity and version history. References to the child and its content fields still resolve.
+
+When Speca detects a [move or rename outside the app](../version-control/git-operations.md#external-changes), it treats the old entity as deleted and assigns a new ID to its replacement. References to the old entity and its fields remain [unresolved](validity.md#graph-constraints).

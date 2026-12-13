@@ -16,4 +16,4 @@ Types use the shared [entity structure](../entities/structure.md) and [entity AP
 
 ## Removing a type
 
-Speca prevents deletion of a type while it is in use.
+Speca blocks removal if any reference to the type would remain after the change. References include existing instances and uses in field definitions, child collections, named children, and operation signatures.

@@ -2,9 +2,32 @@
 
 ## Sources
 
-- [Branches](../../product/version-control/branches.md)
+- [Branch creation](../../product/version-control/branches.md#creation)
+- [Branch activation](../../product/version-control/branches.md#activation)
 
 ## Scenarios
+
+### Start from the selected branch
+
+**Given**
+
+- The user has selected `billing`, two commits ahead of the default branch `main`. The latest commit on `billing` sets the rate in `tax.md` to 5%.
+- On `billing`, the user staged a rate of 6%, edited it again to 7%, and created an untracked `notes.md`.
+
+**When** the user creates `checkout`
+
+**Then**
+
+- Git lists `checkout` at the same commit as `billing`.
+- While Speca prepares the worktree, `checkout` is inactive and `billing` stays selected.
+
+**When** the `checkout` worktree is ready
+
+**Then**
+
+- `checkout` is active and selected.
+- Its worktree is clean, with the rate at 5% and no `notes.md`.
+- On `billing`, the staged rate is still 6%, the working copy shows 7%, and `notes.md` remains untracked.
 
 ### Name already in use
 
@@ -24,4 +47,3 @@
 **Then**
 
 - Git lists a new branch named `checkout-tax`.
-- `checkout-tax` has its own worktree.

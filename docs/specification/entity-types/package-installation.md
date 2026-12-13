@@ -8,7 +8,7 @@
 
 ## Scenarios
 
-### Install and update from Git
+### Install from Git
 
 **Given**
 
@@ -20,12 +20,6 @@
 
 - The workspace includes both `Feature` and `Spec`.
 - `.speca/` contains the configuration for `Product`.
-
-**When** the user reinstalls `Product` after a new commit at `HEAD` adds `Milestone`
-
-**Then**
-
-- The workspace now includes `Milestone`.
 
 ### Resolve marketplace dependencies
 

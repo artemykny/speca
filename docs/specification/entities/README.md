@@ -8,6 +8,7 @@
 - [Agent autonomy](agent-autonomy.md) — inherited settings and overrides.
 - [Entity operations](entity-operations.md) — type-specific actions and integrations.
 - [Version tracking](version-tracking.md) — entity and field revisions.
+- [Structure validation](structure-validation.md) — field values, named children, and collections.
 - [Dependency editing](dependency-editing.md) — parent, type, and field references.
 - [Dependency validation](dependency-validation.md) — missing references, overlaps, and cycles.
-- [Freshness](freshness.md) — changes since the last refresh.
+- [Freshness](freshness.md) — status after creation, import, and refresh.
