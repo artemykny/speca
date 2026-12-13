@@ -18,6 +18,7 @@ For active branches, `EntityTypeStore` resolves local type definitions in the re
 | --- | --- |
 | `EntityStore` | [Workspace entities](../product/entities/structure.md), their versions, and the graph of references between them |
 | `BufferStore` | The editable text of each open document |
+| `PluginStore` | [Plugin instances](plugin-system.md#instance-lifetime), operation queues, and tool reports for this session |
 | `AgentStore` | Agent sessions, task handles, and progress |
 | `ChangeStore` | Plans, refresh proposals, review decisions, and propagation iterations |
 

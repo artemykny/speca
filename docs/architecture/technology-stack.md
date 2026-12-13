@@ -11,7 +11,9 @@
 | Crate group | May depend on |
 | --- | --- |
 | Views | GPUI, application models, and domain types |
-| Application models | GPUI, domain logic, and infrastructure |
+| Application models | GPUI, domain logic, infrastructure, and the plugin bridge |
+| Plugin bridge | GPUI, the plugin protocol, and runtime libraries |
+| Plugin protocol | GPUI, `embedded_gpui` interfaces, and serialization libraries |
 | Infrastructure | Domain types and libraries for external systems |
 | Domain logic | Plain Rust libraries independent of GPUI and I/O |
 
