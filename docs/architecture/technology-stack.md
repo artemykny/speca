@@ -8,4 +8,4 @@
 | Version control | Locally installed `git` | Speca ships without Git and uses the local executable for [repository operations](../product/version-control/git-operations.md) and [worktree management](../product/version-control/worktrees.md). |
 | Local storage | Embedded database | Speca keeps the database for [local data](../product/workspace/configuration.md#shared-and-local-data) outside the Git repository and all its worktrees. |
 | Agent integration | [`codex app-server`](https://developers.openai.com/codex/app-server/) | Speca starts and [resumes agent sessions](../specification/workspace/session-restoration.md) through the app server. |
-| Entity type plugins | [Rust SDK](plugins/) | Authors implement [custom views and operations](plugins/extension-points.md). |
+| Entity type plugins | [Rust SDK](plugins/) | Authors implement [entity views and operations](plugins/extension-points.md). |

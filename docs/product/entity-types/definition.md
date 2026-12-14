@@ -12,7 +12,7 @@ Types use the shared [entity structure](../entities/structure.md) and [entity AP
 ## Defining a type
 
 - **UI** — Speca derives the entity’s UI and operations from the types the user selects.
-- **SDK** — Authors write plugins to define custom views and operations. Rust is the only supported plugin language.
+- **SDK** — Authors implement entity views and operations in Rust, the only supported plugin language.
 
 ## Removing a type
 

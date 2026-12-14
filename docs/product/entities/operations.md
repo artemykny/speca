@@ -4,7 +4,7 @@ Agents use the Speca entity API to work with workspace entities.
 
 ## Default operations
 
-Every entity supports the following operations.
+Every entity must implement the following operations.
 
 - Inspect its type.
 - Inspect its current version ID.

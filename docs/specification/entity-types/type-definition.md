@@ -36,18 +36,18 @@
 **Given**
 
 - The user defined `Feature` in a local `Product` package through the UI.
-- A package with a Rust plugin defines a `Code directory` with these properties.
+- The `Code` plugin, written in Rust, defines a `Code directory` with these properties.
   - **Brief fields** — `intent`, a text field describing what the code should implement.
   - **Content fields** — none.
   - **Children** — a collection of directory and file entities.
   - **Operations** — a test operation provided by a code integration.
   - **UI presentation** — a file tree and test and build output.
 
-**When** the user adds the package containing the plugin to the workspace
+**When** the user adds `Code` to the workspace
 
 **Then**
 
-- The workspace package list includes both packages.
+- The workspace package list includes `Product` and `Code`.
 - A `Code directory` entity accepts a brief without requiring content fields.
 - The entity shows its files and directories in a tree.
 - The entity displays test and build output.
