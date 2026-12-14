@@ -5,6 +5,7 @@
 - [Closure and deletion](../../product/version-control/branches.md#closure-and-deletion)
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Work in progress](../../product/version-control/branches.md#work-in-progress)
+- [Change plan](../../product/changes/plan.md)
 - [Canceling propagation](../../product/changes/propagation.md#cancellation)
 - [Worktree removal](../../product/version-control/worktrees.md#removal)
 - [Branch context](../../product/version-control/branch-context.md)
@@ -53,7 +54,7 @@
 
 **Given**
 
-- `main` is the default branch. The active branch `checkout` has a clean worktree.
+- `main` is the default branch. `billing` is inactive. The active branch `checkout` has a clean worktree.
 
 **When** the user tries to delete a branch
 
@@ -62,6 +63,7 @@
 | Branch | Work on the branch | Expected result |
 | --- | --- | --- |
 | `main` | None | Git still lists `main` as a local branch. |
+| `billing` | The Planner is drafting a plan. | Git still lists `billing`. The branch stays inactive and the Planner continues. |
 | `checkout` | The Explorer is answering a question. | Git still lists `checkout` and the Explorer continues. |
 | `checkout` | A refresh is running during propagation. | Git still lists `checkout` and the refresh continues in the same iteration. |
 | `checkout` | Propagation awaits a retry with no agent running. | Git still lists `checkout` and the same iteration awaits a retry. |

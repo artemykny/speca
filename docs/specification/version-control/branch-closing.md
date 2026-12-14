@@ -69,11 +69,12 @@
 - `Tax rules` remains saved.
 - The `checkout` worktree still contains the uncommitted edit to `tax.md`.
 
-**When** the user confirms the discard
+**When** the user responds to the discard prompt
 
 **Then**
 
-| Closure | Expected result |
-| --- | --- |
-| Succeeds | Speca switches to `main` before removing the `checkout` worktree and discarding the edit. |
-| Fails | The `checkout` worktree and the edit to `tax.md` remain intact. `Tax rules` remains saved. |
+| Response | Closure | Expected result |
+| --- | --- | --- |
+| Decline | Canceled | `checkout` stays active and selected. Its worktree retains the edit to `tax.md` and `Tax rules` remains saved. |
+| Confirm | Succeeds | Speca switches to `main` before removing the `checkout` worktree and discarding the edit. |
+| Confirm | Fails | The `checkout` worktree and the edit to `tax.md` remain intact. `Tax rules` remains saved. |

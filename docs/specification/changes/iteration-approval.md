@@ -26,7 +26,6 @@
 | Both **Act independently** | Valid, conflict-free edits pending | Speca applies the edits to the worktree and completes the iteration automatically. |
 | Both **Act independently** | All edits applied and conflicts resolved | The iteration completes automatically. |
 | Both **Act independently** | An unresolved file conflict | The iteration stays open. |
-| Only `invoice` uses **Ask first** | Only `checkout` has edits | The `checkout` edits require user approval. |
 | One or both use **Ask first** | No edits | The iteration itself awaits user approval. |
 
 **When** the user approves the pending iteration with no edits
@@ -35,6 +34,33 @@
 
 - The iteration completes.
 - The content of `checkout` and `invoice` stays unchanged.
+
+### Wait for the last refresh before applying edits
+
+**Given**
+
+- An iteration refreshes two entities. `checkout` uses **Act independently** and `invoice` uses **Ask first**.
+- The proposed rate change from 5% to 6% in `checkout` passes validation and has no conflicts.
+
+**When** the refresh of `checkout` succeeds while `invoice` is still refreshing
+
+**Then**
+
+- The proposal remains pending.
+- The rate in the worktree stays at 5%.
+
+**When** the refresh of `invoice` succeeds without edits
+
+**Then**
+
+- The change to `checkout` awaits user approval.
+
+**When** the user approves the change
+
+**Then**
+
+- The rate in the worktree becomes 6%.
+- The iteration completes.
 
 ### Approve changes separately
 

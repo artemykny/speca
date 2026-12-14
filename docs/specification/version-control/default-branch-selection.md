@@ -27,17 +27,26 @@
 | Unset | `release` | `trunk` | The user is asked to choose. |
 | Unset | `release`, `trunk` | Unset | The user is asked to choose. |
 
-### Remember the user's choice
+### Remember a separate default for each repository
 
 **Given**
 
-- The repository has two local branches, `main` and `master`, and no `origin/HEAD`.
-- The user chose `master` when Speca asked for a default branch.
-- The repository's branches and settings have stayed the same.
+- The `billing` and `checkout` repositories each have two local branches, `main` and `master`, and no `origin/HEAD`.
+- The user chose `master` for `billing`.
 
-**When** the user reopens the repository
+**When** the user opens `checkout` for the first time
 
 **Then**
 
-- The default branch is `master`.
+- Speca asks the user to choose a default branch for `checkout`.
+
+**When** the user reopens each repository after choosing `main` for `checkout` and making no other changes
+
+**Then**
+
 - The user sees no prompt to choose again.
+
+| Repository | Default branch |
+| --- | --- |
+| `billing` | `master` |
+| `checkout` | `main` |

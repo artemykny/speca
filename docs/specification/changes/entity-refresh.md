@@ -3,6 +3,7 @@
 ## Sources
 
 - [Entity refresh](../../product/changes/refresh.md)
+- [Entity validity](../../product/entities/validity.md)
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Brief permissions](../../product/entities/brief.md#permissions)
 - [Entity freshness](../../product/entities/freshness.md)
@@ -43,17 +44,18 @@
 
 **Given**
 
-- The brief of `checkout` changed since its last refresh. Its dependencies are valid and fresh.
+- The brief of `checkout` changed since its last refresh. All resolved dependencies are valid and fresh.
 
 **When** the user requests a standalone refresh of `checkout` on the selected branch
 
 **Then**
 
-| Selected branch | Structure of `checkout` | Expected result |
+| Selected branch | State of `checkout` | Expected result |
 | --- | --- | --- |
 | Default | Valid | The Refresher does not start. |
 | Inactive non-default | Valid | The branch remains inactive and the Refresher does not start. |
 | Active | Required field unset | The Refresher does not start. |
+| Active | Valid structure but an unresolved reference to the deleted field `tax.rate` | The Refresher does not start. |
 | Active | Valid | The Refresher starts on the selected branch. |
 
 ### Record the versions used during a refresh

@@ -13,7 +13,8 @@
 
 **Given**
 
-- The installed `Product` package defines `Feature` and `Spec`. The workspace contains one valid `Feature` named `login`.
+- The installed `Product` package defines `Feature`, `Spec`, and `Release`.
+- Only the valid instance `login` and the field `Release.feature` use `Feature`. Nothing references `Release`.
 - The only reference to `Spec` is an empty child collection on `Feature`.
 - The same remote repository offers `Calendar`, which defines `DateRange`. The user has yet to install `Calendar`.
 
@@ -24,7 +25,8 @@
 | Changes in the remote package | Expected result |
 | --- | --- |
 | Add `Milestone` with a `schedule` field of type `DateRange` | Speca installs `Calendar`. The user can create a `Milestone` and set `schedule`. |
-| Add the same `Milestone` and remove `Feature` | Speca identifies `login` as the reason it cannot remove `Feature`. The installed `Product` stays unchanged, `Milestone` remains unavailable, and `Calendar` remains uninstalled. |
+| Add the same `Milestone` and remove both `Feature` and `Release` | Speca reports only `login` as blocking removal of `Feature`. The installed `Product` stays unchanged, `Milestone` remains unavailable, and `Calendar` remains uninstalled. |
+| Remove `Feature` and keep `Release` | Speca rejects the update and identifies both `login` and `Release.feature` as remaining references to `Feature`. |
 | Add a required `owner` field to `Feature` | `login.owner` is unset and `login` is invalid. |
 | Remove `Spec` and the collection together | Speca removes both. `login` keeps its type. |
 
