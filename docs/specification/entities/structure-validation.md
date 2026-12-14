@@ -12,7 +12,8 @@
 
 **Given**
 
-- `Feature` defines a Markdown brief field `intent`, a boolean content field `public`, and a map of numbers `limits` keyed by region.
+- The `Feature` brief defines a Markdown field `intent` and an array of `Region` entities named `markets`.
+- Its content includes a boolean `public` and a map of numbers `limits` keyed by region.
 - Its named child `overview` must be a `Spec`. Its `examples` collection accepts only `Example` entities.
 - The `login` feature has valid dependencies. All parts of the feature except the one under review match the definition.
 
@@ -24,6 +25,8 @@
 | --- | --- |
 | `public` contains the boolean `false` | Valid |
 | The brief contains the number `3` in `intent` | Invalid |
+| `markets` contains two `Region` entities | Valid |
+| `markets` contains a `Region` and a `Spec` | Invalid |
 | `public` contains the string `"false"` | Invalid |
 | `limits` contains `{"US": 5, "GB": "five"}` | Invalid |
 | `overview` is an `Example` | Invalid |

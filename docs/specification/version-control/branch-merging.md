@@ -61,13 +61,31 @@
 **Given**
 
 - The active, non-default branch `checkout` has a committed rate of 6% in `tax.md` and an uncommitted edit to 7%.
+- The rate on `main` is 5%. The branches can merge without conflicts.
 
 **When** the user requests a merge of `checkout` into `main`
 
 **Then**
 
-- The `checkout` worktree keeps the 7% edit until the user confirms discarding it.
-- A successful merge applies the committed rate of 6% to `main`.
+- Speca asks the user to confirm discarding the 7% edit before starting the merge.
+
+**When** the user declines
+
+**Then**
+
+- Speca cancels the merge.
+- The history of `main` is unchanged and its rate is still 5%.
+- `checkout` stays active with the uncommitted 7% edit intact.
+
+**When** the user retries the merge
+
+**Then**
+
+| How the user handles the edit | Expected result |
+| --- | --- |
+| Commit the edit on `checkout` before retrying | `main` includes the new commit and shows 7%. |
+| Remove the edit from `checkout` before retrying | `main` shows 6%. No discard prompt appears. |
+| Confirm the discard when Speca asks again | `main` shows 6%. Speca discards the 7% edit when removing the source worktree. |
 
 ### Merge the default branch into a feature branch
 

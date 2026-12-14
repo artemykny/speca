@@ -7,16 +7,33 @@
 - [Entity freshness](../../product/entities/freshness.md)
 - [Entity and field versions](../../product/entities/versions.md)
 - [Field changes](../../product/entity-types/fields.md#field-changes)
-- [Work in progress](../../product/version-control/branches.md#work-in-progress)
+- [Branch activation](../../product/version-control/branches.md#activation)
 
 ## Scenarios
+
+### Start propagation on the selected branch
+
+**Given**
+
+- A committed change to `tax` left `invoice` ready for refresh on each branch.
+- `main` is the default branch, `checkout` is inactive, and `billing` is active.
+
+**When** the user tries to propagate the change
+
+**Then**
+
+| Selected branch | Expected result |
+| --- | --- |
+| `main` | No propagation starts. |
+| `checkout` | No propagation starts. `checkout` stays inactive. |
+| `billing` | The first iteration refreshes `invoice` on `billing` only. |
 
 ### Refresh in dependency order
 
 **Given**
 
-- A direct edit or an approved plan changed `tax`. Both `checkout` and `invoice` are ready to refresh against it.
-- `receipt` needs an update and depends on the outdated `checkout`.
+- A direct edit or an approved plan changed `tax`. Both `checkout` and `invoice` are ready to refresh against it and use **Ask first**.
+- `receipt` needs an update. Its only blocker is the outdated `checkout`.
 
 **When** the user starts propagation
 
@@ -25,10 +42,18 @@
 - The first iteration includes refreshes for `checkout` and `invoice`.
 - `receipt` waits for `checkout`.
 
-**When** the iteration completes with `receipt` ready
+**When** the user approves the edits to `checkout` while the proposal for `invoice` awaits review
 
 **Then**
 
+- `receipt` is ready but its refresh has not started.
+- The first iteration still awaits approval of `invoice`.
+
+**When** the user approves the edits to `invoice`
+
+**Then**
+
+- The first iteration completes.
 - The next iteration starts automatically with a refresh of `receipt`.
 
 **When** the last iteration leaves every affected entity fresh and all requested comment edits complete
@@ -69,18 +94,6 @@
 - No refresh starts for `checkout`.
 - Propagation remains incomplete.
 - The agent explains that the user must set `tax.region` before `checkout` can refresh.
-
-**When** the user cancels propagation
-
-**Then**
-
-- Propagation stops waiting for `tax.region`.
-
-**When** the user sets `tax.region`
-
-**Then**
-
-- The canceled propagation does not start another iteration.
 
 ### Recover from an independent failure
 

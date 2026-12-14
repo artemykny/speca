@@ -3,8 +3,10 @@
 ## Sources
 
 - [Entity refresh](../../product/changes/refresh.md)
+- [Branch activation](../../product/version-control/branches.md#activation)
 - [Brief permissions](../../product/entities/brief.md#permissions)
 - [Entity freshness](../../product/entities/freshness.md)
+- [Entity and field versions](../../product/entities/versions.md)
 - [Field changes](../../product/entity-types/fields.md#field-changes)
 - [Agent roles](../../product/agents/roles.md)
 
@@ -37,33 +39,45 @@
 - It includes a new child, `tax-tests`.
 - The agent can validate these edits.
 
-### Reject an invalid entity
+### Check whether a refresh can start
 
 **Given**
 
-- `checkout` has an unset field that makes it invalid.
+- The brief of `checkout` changed since its last refresh. Its dependencies are valid and fresh.
 
-**When** the user requests a refresh of `checkout`
+**When** the user requests a standalone refresh of `checkout` on the selected branch
 
 **Then**
 
-- The Refresher does not start on `checkout`.
+| Selected branch | Structure of `checkout` | Expected result |
+| --- | --- | --- |
+| Default | Valid | The Refresher does not start. |
+| Inactive non-default | Valid | The branch remains inactive and the Refresher does not start. |
+| Active | Required field unset | The Refresher does not start. |
+| Active | Valid | The Refresher starts on the selected branch. |
 
-### Dependency advances during refresh
+### Record the versions used during a refresh
 
 **Given**
 
-- While refreshing `checkout`, the Refresher reads `tax-rules` at `v5`. The dependency advances to `v6` before the agent finishes.
-- The brief and all other dependencies stay current. There are no unaddressed comments.
+- The Refresher reads the `intent` brief field of `checkout` at `v2` and its dependencies `tax-rules` at `v5` and `fees.rate` at `v3`.
+- `checkout` has no other reference to `fees` and no outstanding comments.
 
-**When** the refresh completes using `v5`
+**When** the refresh completes without content edits using the versions it read
 
 **Then**
 
-- The dependency list for `checkout` shows `v5` as the recorded version of `tax-rules`.
-- `checkout` is still outdated.
+- The baseline records `intent` at `v2`.
+- The dependency list records `tax-rules` at `v5` and `fees.rate` at `v3`.
 
-**When** the next refresh completes using the current version `v6`
+| Only change between reading and completion | Status of `checkout` |
+| --- | --- |
+| `intent` advances to `v3` | Outdated |
+| `tax-rules` advances to `v6` | Outdated |
+| `fees.rate` advances to `v4` | Outdated |
+| `fees.owner` changes | Fresh |
+
+**When** the next refresh of an outdated `checkout` completes using the current versions
 
 **Then**
 

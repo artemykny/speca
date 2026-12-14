@@ -27,3 +27,20 @@
 | Add the same `Milestone` and remove `Feature` | Speca identifies `login` as the reason it cannot remove `Feature`. The installed `Product` stays unchanged, `Milestone` remains unavailable, and `Calendar` remains uninstalled. |
 | Add a required `owner` field to `Feature` | `login.owner` is unset and `login` is invalid. |
 | Remove `Spec` and the collection together | Speca removes both. `login` keeps its type. |
+
+### Reject an update with an indirect dependency in another repository
+
+**Given**
+
+- The installed `Product` package defines `Feature`. The `login` feature has `owner` set to `Identity`.
+- At the remote repository’s `HEAD`, `Product` renames `Feature.owner` to `team` and adds `Milestone`. This type uses `DateRange` from the `Calendar` package in the same repository.
+- `Calendar` depends on `Dates` from another repository. Neither dependency is installed.
+
+**When** the user reinstalls `Product`
+
+**Then**
+
+- Speca reports that `Calendar` requires `Dates` from another repository.
+- `login.owner` still contains `Identity`.
+- `Milestone` is unavailable.
+- Neither `Calendar` nor `Dates` is installed.

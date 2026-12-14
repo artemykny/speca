@@ -13,7 +13,7 @@
 **Given**
 
 - On `billing`, `features/login` is a `Feature` with ID `f1`, brief field `intent` set to `Sign in`, and content field `owner` set to `Identity`.
-- Its last completed refresh used `auth.policy` at `v2`. The policy has since advanced to `v3`.
+- Its last completed refresh used `auth.policy` at `v2`. Its brief and all dependencies are still current.
 - The user set `login` to **Act independently** and left the comment `Cover expired codes` before committing and pushing the changes.
 
 **When** a user inspects `features/login` at that commit
@@ -23,10 +23,25 @@
 - `features/login` is a `Feature` with ID `f1`.
 - Its brief still says `Sign in`.
 - Its owner is `Identity`.
-- Its reference to `auth.policy` records `v2`, so `login` is outdated.
+- Its reference to `auth.policy` records `v2`.
 
-| User | Branch | Autonomy and comments on `login` |
-| --- | --- | --- |
-| Teammate in a fresh clone | `billing` | Inherited autonomy, no comments |
-| Original user | New branch from that commit | Inherited autonomy, no comments |
-| Original user | Back on `billing` | **Act independently** and `Cover expired codes` |
+| User | Branch | Autonomy and comments on `login` | Freshness |
+| --- | --- | --- | --- |
+| Teammate in a fresh clone | `billing` | Inherited autonomy, no comments | Fresh |
+| Original user | New branch from that commit | Inherited autonomy, no comments | Fresh |
+| Original user | Back on `billing` | **Act independently** and `Cover expired codes` | Outdated |
+
+### Open a shared revision after a brief change
+
+**Given**
+
+- The last completed refresh of `login` used the brief field `intent` at `v1`.
+- The author committed and pushed `intent` at `v2` without refreshing `login` again. All dependencies are current.
+
+**When** a teammate opens that commit in a fresh clone
+
+**Then**
+
+- The current version of `intent` is `v2`.
+- The freshness baseline still records `v1`.
+- The teammate sees `login` as outdated.

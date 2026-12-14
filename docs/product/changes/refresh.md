@@ -35,7 +35,7 @@ Speca [checks for unsaved edits](../workspace/configuration.md#direct-edits) and
 
 ## Conflicts
 
-Before applying edits, Speca compares each affected file on disk with the version the Refresher used. If a file changed, Speca reports the conflict and pauses edits to that file.
+Before applying edits, Speca compares each affected file on disk with the version the Refresher used. If a file changed, Speca reports the conflict and pauses edits to that file alone.
 
 The user can keep the disk version, accept the proposed version, or merge the two manually or with AI assistance. The user can ask the Verify agent to check the merged content.
 

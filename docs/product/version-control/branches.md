@@ -10,7 +10,7 @@ Speca creates the branch at the latest commit on the selected branch. Uncommitte
 
 ## Activation
 
-Users can select an inactive branch and inspect its Git history and [entities](../entities/structure.md) without activating it. Editing entities requires an active branch.
+Users can select an inactive branch and inspect its Git history and [entities](../entities/structure.md). They must activate the branch before editing entities, starting a [refresh](../changes/refresh.md), or [propagating changes](../changes/propagation.md).
 
 The [default branch](repositories.md#default-branch) is always inactive and cannot be activated. After the first commit, users can activate any other branch.
 
@@ -18,7 +18,7 @@ Once the [worktree is ready](worktrees.md#preparation), Speca marks the branch a
 
 ## Work in progress
 
-Speca blocks closure, deletion, and merges into or out of a branch while any [agent](../agents/roles.md) runs there, including the Planner. [Propagation](../changes/propagation.md#iterations) blocks the same operations until it finishes or the user cancels it, even while waiting for approval, conflict resolution, or a retry.
+Speca blocks closure, deletion, and merges into or out of a branch while any [agent](../agents/roles.md) runs there, including the Planner. Propagation blocks the same operations until it finishes or the user [cancels it](../changes/propagation.md#cancellation), even while waiting for approval, conflict resolution, or a retry.
 
 A blocked attempt leaves the work in progress intact. Outside propagation, pending reviews and [refresh retries](../changes/refresh.md#retries) alone do not block these operations.
 
@@ -31,5 +31,7 @@ Speca selects the default branch before closing or deleting the current branch. 
 ## Merges
 
 A merge applies the source branch’s committed changes to the target. The default branch can be the source or the target. If the merge fails, Speca keeps the source worktree.
+
+If the active source branch has uncommitted changes, Speca waits for [confirmation to discard them](worktrees.md#removal) before starting the merge. Declining cancels the merge. The user can commit or remove the changes before retrying, or confirm the discard on the next attempt.
 
 After a successful merge from an active branch, Speca removes that branch’s worktree. The branch becomes inactive only when removal succeeds. Users can then inspect or reactivate it. If removal fails, users can retry removal without repeating the merge.

@@ -59,7 +59,7 @@
 
 **Given**
 
-- The user selected `checkout`, its child `tax-spec`, and `cart.md`.
+- The user selected only `checkout` and `cart.md`. The child `tax-spec` under `checkout` contains `example.md`.
 - Both `cart.md` and the out-of-scope `tests.md` reference `checkout.legacy`.
 - `notes.md` references the whole `checkout` entity. `rates.md` references `tax-spec.rate`.
 
@@ -67,7 +67,9 @@
 
 **Then**
 
-| Deletion | References listed for removal |
-| --- | --- |
-| The `legacy` field | The references to `checkout.legacy` in `cart.md` and `tests.md` only. |
-| The `checkout` entity | All four references, including the one to `tax-spec.rate` in `rates.md`. |
+- The scope still contains only `checkout` and `cart.md`.
+
+| Proposed deletion | Entities listed for deletion | References listed for removal |
+| --- | --- | --- |
+| The `legacy` field | None | Only the references to `checkout.legacy` in `cart.md` and `tests.md`. |
+| The `checkout` entity | `checkout`, `tax-spec`, and `example.md` | All four references, including the one to `tax-spec.rate` in `rates.md`. |

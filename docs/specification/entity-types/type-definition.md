@@ -35,7 +35,7 @@
 
 **Given**
 
-- A workspace contains a package created through the UI.
+- The user defined `Feature` in a local `Product` package through the UI.
 - A package with a Rust plugin defines a `Code directory` with these properties.
   - **Brief fields** — `intent`, a text field describing what the code should implement.
   - **Content fields** — none.
@@ -52,3 +52,21 @@
 - The entity shows its files and directories in a tree.
 - The entity displays test and build output.
 - Its supported operations include the test operation.
+
+**When** the user defines a named child `client` on `Feature` in the UI
+
+**Then**
+
+- The user can choose the plugin’s `Code directory` type for `client`.
+
+### Try to define a plugin in JavaScript
+
+**Given**
+
+- `Code directory` has no `format` operation.
+
+**When** the author tries to define `format` through the SDK using only JavaScript
+
+**Then**
+
+- The list of supported operations on `Code directory` still omits `format`.

@@ -8,6 +8,8 @@ Users select each entity in scope individually, even when its [parent](../entiti
 
 The Markdown plan summarizes the change, proposes edits for each affected file in scope, and identifies dependencies outside the scope that need changes. If the [Planner](../agents/roles.md) recommends adding a dependency to the scope, the user decides whether to include it.
 
+When the Planner proposes deleting an entity, it lists all descendants for deletion without changing the selected scope.
+
 For a proposed [deletion of an entity or content field](../entities/deletion.md) in scope, the plan lists every file containing a dependency reference the deletion would invalidate, including files outside the scope. For each file, it identifies the references Speca will remove when it applies the approved plan.
 
 ## Iterations

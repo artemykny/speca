@@ -53,3 +53,18 @@
 | --- | --- |
 | Plan | The version mismatch starts a new planning iteration. |
 | Refresh | Speca reports a conflict between the saved 8% and the proposed 6%. |
+
+### Approve a plan with an unrelated draft open
+
+**Given**
+
+- A ready plan changes only `tax.md` on an active branch. All approval checks pass.
+- The user has typed `Call the supplier` in `notes.md` without saving. The plan does not depend on this file.
+
+**When** the user approves the plan
+
+**Then**
+
+- The worktree contains the proposed change to `tax.md`.
+- The editor still shows `Call the supplier` in `notes.md`.
+- The copy of `notes.md` on disk is unchanged.

@@ -8,12 +8,13 @@
 
 ## Scenarios
 
-### File changed on disk
+### Apply an edit while another file has a conflict
 
 **Given**
 
 - The user refreshed `checkout` outside propagation with **Act independently**.
-- The Refresher proposed edits to `cart.md` and `tax.md`. Only `tax.md` changed on disk.
+- The Refresher proposed adding a subtotal to `cart.md` and changing the rate in `tax.md`. Both edits passed validation.
+- Only `tax.md` changed on disk.
 - The Refresher read a rate of 5% and proposed 6%. The file on disk now contains 7%.
 
 **When** Speca prepares to apply the proposal
@@ -21,6 +22,7 @@
 **Then**
 
 - The user sees a conflict only for `tax.md`.
+- The worktree copy of `cart.md` already includes the subtotal.
 - The rate on disk stays at 7% until the user resolves the conflict.
 
 **When** the user chooses how to resolve the conflict

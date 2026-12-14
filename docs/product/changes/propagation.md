@@ -22,3 +22,7 @@ Once all refreshes succeed, Speca checks the [agent autonomy](../entities/agent-
 
 - If all entities use **Act independently**, the iteration completes automatically once all [conflicts](refresh.md#conflicts) are resolved and Speca applies any pending edits.
 - If any entity uses **Ask first**, the user can request revisions with feedback or [approve edits](refresh.md#approval) one entity at a time or all at once. The iteration completes once the user approves all changes. If there are no changes, the user approves the iteration itself.
+
+## Cancellation
+
+When the user cancels propagation, Speca stops its running refreshes and starts no further iterations. Edits already applied to the worktree stay in place. Speca keeps only the proposals already awaiting review so the user can approve them individually.

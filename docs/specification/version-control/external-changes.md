@@ -3,6 +3,7 @@
 ## Sources
 
 - [External changes](../../product/version-control/git-operations.md#external-changes)
+- [Branch activation](../../product/version-control/branches.md#activation)
 - [Entity and field versions](../../product/entities/versions.md)
 - [Moves and renames](../../product/entities/structure.md#children)
 - [Graph constraints](../../product/entities/validity.md#graph-constraints)
@@ -26,6 +27,20 @@
 | Commit an edit to `tax.md` while Speca is in the background | Speca regains focus | History includes the new commit. |
 | Remove the worktree of the non-default branch `checkout` | While Speca is running | `checkout` becomes inactive. |
 
+### Reopen after a worktree disappears
+
+**Given**
+
+- `billing` and `checkout` were active when the user closed Speca.
+- While Speca was closed, the user removed only the `checkout` worktree in Git. Both local branches still exist.
+
+**When** the user reopens Speca
+
+**Then**
+
+- `billing` remains active.
+- `checkout` is inactive and its history and entities are still available for inspection.
+
 ### Detect an uncommitted edit in one worktree
 
 **Given**
@@ -45,16 +60,18 @@
 
 **Given**
 
-- `test-plan` references the file `login.md`.
+- `test-plan` references the `login` feature. A separate entity, `checklist`, references `login.limitations`.
 
 **When** Speca detects a commit made outside the app
 
 **Then**
 
 - The original entity is gone.
-- The reference in `test-plan` remains unresolved, leaving `test-plan` invalid.
+- The reference in `test-plan` remains unresolved.
+- The reference in `checklist` remains unresolved even though the replacement has a `limitations` field.
+- Both dependents are invalid.
 
 | Change in the commit | Expected replacement |
 | --- | --- |
-| Move the unchanged file into `archive/` | `archive/login.md` has a new entity ID. |
-| Rename the file to `sign-in.md` and edit its contents | `sign-in.md` has a new entity ID. |
+| Move the unchanged feature into `archive/` | `archive/login` has a new entity ID. |
+| Rename the feature to `sign-in` and edit its contents | `sign-in` has a new entity ID. |

@@ -5,7 +5,7 @@
 - [Closure and deletion](../../product/version-control/branches.md#closure-and-deletion)
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Work in progress](../../product/version-control/branches.md#work-in-progress)
-- [Propagation iterations](../../product/changes/propagation.md#iterations)
+- [Canceling propagation](../../product/changes/propagation.md#cancellation)
 - [Worktree removal](../../product/version-control/worktrees.md#removal)
 - [Branch context](../../product/version-control/branch-context.md)
 
@@ -40,6 +40,15 @@
 - The user is asked to confirm discarding the edit.
 - The worktree and the edit remain intact until the user confirms.
 
+**When** the user responds to the prompt
+
+**Then**
+
+| Response | Expected result |
+| --- | --- |
+| Decline | Git still lists `checkout`. Its worktree retains the edit to `tax.md`. |
+| Confirm | Speca removes the worktree with the edit and deletes the local branch `checkout`. |
+
 ### Check for work before deleting a branch
 
 **Given**
@@ -56,4 +65,4 @@
 | `checkout` | The Explorer is answering a question. | Git still lists `checkout` and the Explorer continues. |
 | `checkout` | A refresh is running during propagation. | Git still lists `checkout` and the refresh continues in the same iteration. |
 | `checkout` | Propagation awaits a retry with no agent running. | Git still lists `checkout` and the same iteration awaits a retry. |
-| `checkout` | The user canceled propagation and no agent is running. | Git no longer lists `checkout` as a local branch. |
+| `checkout` | After cancellation, one proposal awaits individual review and no agent is running. | Git no longer lists `checkout` as a local branch. |

@@ -14,7 +14,7 @@
 - The workspace root uses `Project`. Its child `features` has a content field `summary` and contains `login`.
 - `login` is a `Feature` with content fields `limitations` and `owner` and a brief field `intent`.
 - `sign-in-tests` depends on `login.limitations`.
-- `checkout` depends on `tax`.
+- `receipt` depends on `checkout`, which depends on `tax`.
 - All entities start valid.
 
 **When** the user tries to add one dependency directly
@@ -30,6 +30,7 @@
 | `login` | `login` | Rejected. Speca shows `login → login`. |
 | `login` | `login.owner` | Rejected. The entity references its own field. |
 | `tax` | `checkout` | Rejected. Speca shows `tax → checkout → tax`. |
+| `tax` | `receipt` | Rejected. Speca shows `tax → receipt → checkout → tax`. |
 | `login` | `sign-in-tests` | Rejected. The reference back to `login.limitations` closes a cycle. |
 | `features` | `login` | Rejected. The target is a child. |
 | `features` | `login.limitations` | Rejected. The field belongs to a child. |

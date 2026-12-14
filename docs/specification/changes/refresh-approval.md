@@ -3,6 +3,7 @@
 ## Sources
 
 - [Refresh approval](../../product/changes/refresh.md#approval)
+- [Entity freshness](../../product/entities/freshness.md)
 - [Agent autonomy](../../product/entities/agent-autonomy.md)
 - [Graph constraints](../../product/entities/validity.md#graph-constraints)
 - [Worktrees](../../product/version-control/worktrees.md)
@@ -15,7 +16,8 @@
 
 **Given**
 
-- The user refreshes `checkout` outside propagation. Its rate is 5%.
+- A change to the brief left `checkout` outdated. Its rate is 5%.
+- The user refreshes `checkout` outside propagation. Its brief and dependencies stay current and there are no comments.
 - The result passes validation and the worktree still matches the Refresher’s input.
 
 **When** the Refresher reports success
@@ -24,16 +26,16 @@
 
 | Autonomy of `checkout` | Proposed change | Expected result |
 | --- | --- | --- |
-| **Act independently** | Set the rate to 6% | Speca approves the result and writes 6% to the worktree automatically. |
-| **Act independently** | No edits | The refresh completes automatically. |
-| **Ask first** | Set the rate to 6% | The rate stays at 5% pending user approval. |
-| **Ask first** | No edits | The result awaits user approval. |
+| **Act independently** | Set the rate to 6% | Speca automatically writes 6% to the worktree. `checkout` is fresh. |
+| **Act independently** | No edits | The refresh completes automatically. `checkout` is fresh at 5%. |
+| **Ask first** | Set the rate to 6% | `checkout` remains outdated at 5% pending user approval. |
+| **Ask first** | No edits | `checkout` remains outdated until the user approves the result. |
 
 **When** the user approves a pending result
 
 **Then**
 
-- The refresh completes.
+- The refresh completes and `checkout` becomes fresh.
 
 | Proposed change | Result in the worktree |
 | --- | --- |

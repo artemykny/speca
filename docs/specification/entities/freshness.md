@@ -3,6 +3,8 @@
 ## Sources
 
 - [Entity freshness](../../product/entities/freshness.md)
+- [Refresh results](../../product/changes/refresh.md#result)
+- [Refresh retries](../../product/changes/refresh.md#retries)
 - [Propagation iterations](../../product/changes/propagation.md#iterations)
 
 ## Scenarios
@@ -48,6 +50,27 @@
 | `login.md` | Its brief changed | Outdated |
 | `Feature` definition | None | Fresh |
 | `Feature` definition | A dependency advanced to a new version | Outdated |
+
+### Replace the import baseline after a retry
+
+**Given**
+
+- Workspace setup imported `login.md` with its brief field `intent` at `v1`.
+- Editing `intent` advanced its version to `v2`. All dependencies are current and there are no comments.
+
+**When** the first refresh reads `v2` but fails before completing validation
+
+**Then**
+
+- The baseline still records `v1`.
+- `login.md` remains outdated.
+
+**When** a retry completes against `v2` without any content edits
+
+**Then**
+
+- The baseline records `v2`.
+- `login.md` is fresh.
 
 ### Compare with the last completed refresh
 

@@ -4,6 +4,7 @@
 
 - [Branch creation](../../product/version-control/branches.md#creation)
 - [Branch activation](../../product/version-control/branches.md#activation)
+- [Worktree preparation](../../product/version-control/worktrees.md#preparation)
 
 ## Scenarios
 
@@ -28,6 +29,21 @@
 - `checkout` is active and selected.
 - Its worktree is clean, with the rate at 5% and no `notes.md`.
 - On `billing`, the staged rate is still 6%, the working copy shows 7%, and `notes.md` remains untracked.
+
+### Branch from an inactive selection
+
+**Given**
+
+- The project directory is on the default branch `main`.
+- The user has selected the inactive branch `billing`. Its latest commit adds `invoice.md`, which is absent from `main`.
+
+**When** the user creates `checkout`
+
+**Then**
+
+- Speca selects `checkout` with `invoice.md` in its worktree.
+- `billing` remains inactive.
+- The project directory stays on `main` without `invoice.md`.
 
 ### Name already in use
 

@@ -3,6 +3,7 @@
 ## Sources
 
 - [Plan approval](../../product/changes/plan.md#approval)
+- [Plan proposals](../../product/changes/plan.md#proposals)
 - [Planning iterations](../../product/changes/plan.md#iterations)
 - [Plan comments](../../product/changes/plan.md#comments)
 - [Branch activation](../../product/version-control/branches.md#activation)
@@ -76,18 +77,20 @@
 
 **Then**
 
-| Change to `checkout` since review | Expected result |
+- If approval fails, Speca starts a new planning iteration and applies neither edit.
+
+| Change to `checkout` since review | Approval succeeds for both edits |
 | --- | --- |
-| None | Speca applies both edits. |
-| Its content advances to `v5` | New planning iteration, neither edit applied. |
-| `intent` advances to `v3` | New planning iteration, neither edit applied. |
-| `audience` at `v2` replaces `intent` | New planning iteration, neither edit applied. |
-| The brief gains an `audience` field | New planning iteration, neither edit applied. |
-| The brief loses `intent` | New planning iteration, neither edit applied. |
-| `tax` advances to `v4` | New planning iteration, neither edit applied. |
-| `fees` at `v3` replaces `tax` | New planning iteration, neither edit applied. |
-| The user adds a dependency on `fees` | New planning iteration, neither edit applied. |
-| The user removes the dependency on `tax` | New planning iteration, neither edit applied. |
+| None | Yes |
+| Its content advances to `v5` | No |
+| `intent` advances to `v3` | No |
+| `audience` at `v2` replaces `intent` | No |
+| The brief gains an `audience` field | No |
+| The brief loses `intent` | No |
+| `tax` advances to `v4` | No |
+| `fees` at `v3` replaces `tax` | No |
+| The user adds a dependency on `fees` | No |
+| The user removes the dependency on `tax` | No |
 
 ### Recheck a field outside the plan scope
 
@@ -118,14 +121,17 @@
 
 **Then**
 
+- In every case with a change since review, Speca starts a new planning iteration without applying any edits.
+
 | Proposed deletion | Change since review | Expected result |
 | --- | --- | --- |
-| `checkout` and references to `checkout` and `checkout.legacy` | None | Speca removes the entity and both references without a separate prompt. |
-| `checkout` and its child `tax-spec` | A file outside the scope now references `tax-spec.rate`. | A new iteration starts with no edits applied. Both entities and the new reference remain. |
+| `checkout`, its out-of-scope child `tax-spec`, and references to `checkout` and `checkout.legacy` | None | Speca removes both entities and both references without a separate prompt. |
+| `checkout` and its child `tax-spec` | The user moves `invoice-spec` under `checkout` without changing its content. | Both children remain under `checkout`. |
+| `checkout` and its child `tax-spec` | A file outside the scope now references `tax-spec.rate`. | Both entities and the new reference remain. |
 | `checkout.legacy` and its references | None | Speca removes the field and the listed references without a separate prompt. |
-| `checkout.legacy` and its references | An out-of-scope file, `tests.md`, now references the field. | A new iteration starts with no edits applied. The field and all references remain. |
-| `checkout.legacy` and its references | `tests.md` no longer references the field. | A new iteration starts with no edits applied. The field and remaining references stay intact. |
-| The `legacy` field from the `Feature` type | A new `Feature` now has a `legacy` field. | A new iteration starts with no edits applied. Every instance keeps its field. |
+| `checkout.legacy` and its references | An out-of-scope file, `tests.md`, now references the field. | The field and all references remain. |
+| `checkout.legacy` and its references | `tests.md` no longer references the field. | The field and remaining references stay intact. |
+| The `legacy` field from the `Feature` type | A new `Feature` now has a `legacy` field. | Every instance keeps its field. |
 | The unused `Feature` type | None | Speca removes the type. |
-| The unused `Feature` type | The user creates `login` as a `Feature`. | A new iteration starts with no edits applied. The type and its new instance remain. |
-| The unused `Spec` type | `Feature` now declares an empty collection of `Spec` children. | A new iteration starts with no edits applied. The type and the collection remain. |
+| The unused `Feature` type | The user creates `login` as a `Feature`. | The type and its new instance remain. |
+| The unused `Spec` type | `Feature` now declares an empty collection of `Spec` children. | The type and the collection remain. |
