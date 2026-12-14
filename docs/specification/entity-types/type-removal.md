@@ -3,6 +3,7 @@
 ## Sources
 
 - [Removing a type](../../product/entity-types/definition.md#removing-a-type)
+- [Field types](../../product/entity-types/fields.md#field-types-in-the-ui)
 
 ## Scenarios
 
@@ -31,7 +32,9 @@
 
 | Remaining use in `Feature` | Expected result |
 | --- | --- |
-| A field of type `Spec` | Removal blocked. |
+| A content field of type `Spec` | Removal blocked. |
+| A brief field containing an array of `Spec` entities | Removal blocked. |
+| A content field mapping string keys to `Spec` entities | Removal blocked. |
 | An empty collection of `Spec` children | Removal blocked. |
 | A named child `overview` of type `Spec` | Removal blocked. |
 | An operation accepting a `Spec` argument | Removal blocked. |

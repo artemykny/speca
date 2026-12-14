@@ -8,6 +8,21 @@
 
 ## Scenarios
 
+### Cancel before review starts
+
+**Given**
+
+- An iteration refreshes `checkout` and `invoice`. Both use **Ask first**.
+- The refresh of `checkout` succeeded with a proposal to change the rate from 5% to 6%. The proposal is still unavailable for review because `invoice` is refreshing.
+
+**When** the user cancels propagation
+
+**Then**
+
+- The refresh of `invoice` stops.
+- The rate in `checkout` stays at 5%.
+- Neither entity has a proposal available for approval.
+
 ### Cancel after approving one proposal
 
 **Given**

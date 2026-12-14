@@ -5,6 +5,7 @@
 - [Merges](../../product/version-control/branches.md#merges)
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Work in progress](../../product/version-control/branches.md#work-in-progress)
+- [Change plan](../../product/changes/plan.md)
 - [Refresh conflicts](../../product/changes/refresh.md#conflicts)
 - [Worktree removal](../../product/version-control/worktrees.md#removal)
 - [Agents and reviews](../../product/version-control/branch-context.md#agents-and-reviews)
@@ -15,7 +16,7 @@
 
 **Given**
 
-- `checkout` is active. No work is in progress on `main`.
+- `main` is the default branch and has no work in progress.
 
 **When** the user tries to merge `checkout` and `main` in either direction
 
@@ -23,12 +24,15 @@
 
 - The merge does not start.
 
-| Work on `checkout` | State after the attempt |
-| --- | --- |
-| The Refresher is updating `tax` outside propagation. | The refresh continues. |
-| The Verify agent is checking a resolution to a refresh conflict. | Verification continues. |
-| Propagation is refreshing `tax`. | Propagation continues. |
-| Propagation awaits conflict resolution with no agent running. | The conflict remains open in the same iteration. |
+| Branch status | Work on `checkout` | State after the attempt |
+| --- | --- | --- |
+| Inactive | The Planner is drafting a plan. | Planning continues and the branch stays inactive. |
+| Active | The Refresher is updating `tax` outside propagation. | The refresh continues. |
+| Active | The Verify agent is checking a resolution to a refresh conflict. | Verification continues. |
+| Active | Propagation is refreshing `tax`. | Propagation continues. |
+| Active | Propagation awaits approval of edits with no agent running. | The same edits await approval. |
+| Active | Propagation awaits conflict resolution with no agent running. | The conflict remains open in the same iteration. |
+| Active | Propagation awaits a retry with no agent running. | The same failed refresh is available to retry. |
 
 ### Apply a committed change
 

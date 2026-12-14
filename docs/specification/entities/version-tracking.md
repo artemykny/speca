@@ -38,18 +38,20 @@
 **Given**
 
 - The committed revision of `login` is `v1`.
-- A staged edit to `login.limitations` changed its field version to `f2` and the entity version to `v2`. There are no unstaged edits.
+- A staged edit to `login.limitations` changed its field version to `f2` and the entity version to `v2`.
 
 **When** the user commits the staged edit
 
 **Then**
 
-- The current version of `login` is still `v2`.
-- The version of `login.limitations` is still `f2`.
+| Worktree before the commit | Current versions after the commit |
+| --- | --- |
+| No further edits | `login` stays at `v2` and `login.limitations` at `f2`. |
+| A second, unstaged edit advanced `login.limitations` to `f3` and `login` to `v3` | `login` stays at `v3` and `login.limitations` at `f3`. |
 
 **When** the agent lists the version history of `login`
 
 **Then**
 
-- The history includes `v1` and `v2`.
+- The history includes `v1` and the newly committed `v2`.
 - The revision IDs differ from the Git commit hashes.

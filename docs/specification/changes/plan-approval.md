@@ -9,6 +9,7 @@
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Worktrees](../../product/version-control/worktrees.md)
 - [Entity and content field deletion](../../product/entities/deletion.md)
+- [Moving children](../../product/entities/structure.md#children)
 - [Field changes](../../product/entity-types/fields.md#field-changes)
 - [Removing a type](../../product/entity-types/definition.md#removing-a-type)
 - [Entity dependencies](../../product/entities/dependencies.md)
@@ -128,6 +129,7 @@
 | `checkout`, its out-of-scope child `tax-spec`, and references to `checkout` and `checkout.legacy` | None | Speca removes both entities and both references without a separate prompt. |
 | `checkout` and its out-of-scope child `tax-spec` | The user saves a new rate of 7% in `tax-spec`. | `tax-spec` remains under `checkout` with the saved rate of 7%. |
 | `checkout` and its child `tax-spec` | The user moves `invoice-spec` under `checkout` without changing its content. | Both children remain under `checkout`. |
+| `checkout` and its child `tax-spec` | The user moves `tax-spec` to `archive`. | `checkout` remains in place and `archive` keeps `tax-spec`. |
 | `checkout` and its child `tax-spec` | A file outside the scope now references `tax-spec.rate`. | Both entities and the new reference remain. |
 | `checkout.legacy` and its references | None | Speca removes the field and the listed references without a separate prompt. |
 | `checkout.legacy` and its references | An out-of-scope file, `tests.md`, now references the field. | The field and all references remain. |

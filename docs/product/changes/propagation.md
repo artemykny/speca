@@ -4,7 +4,7 @@ Users can propagate direct edits or changes from an approved plan. Propagation b
 
 ## Eligibility
 
-An entity is eligible for [refresh](refresh.md) when it is [outdated](../entities/freshness.md).
+During propagation, only [outdated](../entities/freshness.md) entities are eligible for [refresh](refresh.md).
 
 An eligible entity is ready for an iteration when it is [valid](../entities/validity.md) and all its direct and indirect dependencies are valid and fresh. Users can see which entities are ready before starting propagation.
 

@@ -19,15 +19,24 @@
 
 **Then**
 
-- When deletion proceeds, one operation removes both `features` and `login` from the workspace.
+- While confirmation is pending, the subtree and all three references remain intact.
 
-| Requester | Autonomy of `project` | User choice | Expected result |
-| --- | --- | --- | --- |
-| Parent’s agent | **Ask first** | No response yet | Speca asks for confirmation. The subtree and all references remain. |
-| Parent’s agent | **Ask first** | Confirm with the default handling | Speca deletes the subtree and removes all three references. |
-| Parent’s agent | **Ask first** | Confirm and keep references | Speca deletes the subtree. All three references remain unresolved, leaving their owners invalid. |
-| Parent’s agent | **Act independently** | None | Speca deletes the subtree and removes all three references without a confirmation prompt. |
-| User | **Act independently** | No response yet | Speca asks for confirmation. The subtree and all references remain. |
+| Requester | Autonomy of `project` | Expected result |
+| --- | --- | --- |
+| Parent’s agent | **Ask first** | Speca waits for confirmation. |
+| Parent’s agent | **Act independently** | Speca deletes `features` and `login` in one operation without prompting. It removes all three references. |
+| User | **Ask first** | Speca waits for confirmation. |
+| User | **Act independently** | Speca waits for confirmation. |
+
+**When** the user responds to a pending confirmation
+
+**Then**
+
+| Response | Expected result |
+| --- | --- |
+| Decline | Both entities remain and all three references still resolve. |
+| Confirm with the default handling | Speca deletes the subtree and removes all three references. |
+| Confirm and keep references | Speca deletes the subtree. All three references remain unresolved, leaving their owners invalid. |
 
 ### Attempt deletion from a dependent
 

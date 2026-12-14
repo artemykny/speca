@@ -3,6 +3,7 @@
 ## Sources
 
 - [Brief permissions](../../product/entities/brief.md#permissions)
+- [Moving children](../../product/entities/structure.md#children)
 - [Field versions](../../product/entities/versions.md)
 - [Default operations](../../product/entities/operations.md#default-operations)
 
@@ -34,6 +35,22 @@
 
 - The intent remains `Cover expired and reused codes`.
 - Its version ID stays the same.
+
+### Edit a brief after a move
+
+**Given**
+
+- The user moved `login` from `features` to `archive` in Speca.
+- The brief field `login.intent` still says `Describe sign-in` at `v2`.
+
+**When** an agent tries to set `login.intent` to `Document the retired flow`
+
+**Then**
+
+| Agent | Result for `login.intent` |
+| --- | --- |
+| Former parent `features` | The field keeps `Describe sign-in` at `v2`. |
+| Current parent `archive` | The field contains `Document the retired flow` with a new version ID. |
 
 ### Update the root brief
 

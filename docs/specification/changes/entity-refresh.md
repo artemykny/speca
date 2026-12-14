@@ -44,19 +44,24 @@
 
 **Given**
 
-- The brief of `checkout` changed since its last refresh. All resolved dependencies are valid and fresh.
+- `checkout` references `tax.rate`. The `tax` entity depends on `regions` and requires a `region` field.
 
 **When** the user requests a standalone refresh of `checkout` on the selected branch
 
 **Then**
 
-| Selected branch | State of `checkout` | Expected result |
-| --- | --- | --- |
-| Default | Valid | The Refresher does not start. |
-| Inactive non-default | Valid | The branch remains inactive and the Refresher does not start. |
-| Active | Required field unset | The Refresher does not start. |
-| Active | Valid structure but an unresolved reference to the deleted field `tax.rate` | The Refresher does not start. |
-| Active | Valid | The Refresher starts on the selected branch. |
+| Selected branch | State of `checkout` | Dependencies | Expected result |
+| --- | --- | --- | --- |
+| Default | Valid and outdated | All valid and fresh | The Refresher does not start. |
+| Inactive non-default | Valid and outdated | All valid and fresh | The branch stays inactive and the Refresher does not start. |
+| Active | Required field unset | All valid and fresh | The Refresher does not start. |
+| Active | Invalid reference | `tax.rate` was deleted | The Refresher does not start. |
+| Active | Valid and outdated | All valid and fresh | The Refresher starts on the selected branch. |
+| Active | Valid and fresh | All valid and fresh | The Refresher starts. |
+| Active | Valid and outdated | `tax` is outdated | The Refresher starts. |
+| Active | Valid and outdated | `tax` is invalid because `tax.region` is unset. `tax.rate` still resolves. | The Refresher starts. |
+| Active | Valid and fresh | `regions` is outdated | The Refresher starts. |
+| Active | Valid and fresh | `regions` is invalid | The Refresher starts. |
 
 ### Record the versions used during a refresh
 

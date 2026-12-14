@@ -4,6 +4,7 @@
 
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Default branch](../../product/version-control/repositories.md#default-branch)
+- [Separate worktrees](../../product/version-control/worktrees.md)
 - [Worktree preparation](../../product/version-control/worktrees.md#preparation)
 - [Branch context](../../product/version-control/branch-context.md)
 
@@ -14,7 +15,8 @@
 **Given**
 
 - The repository has an initial commit. The default branch `trunk` is checked out in the project directory.
-- The inactive branch `main` has a saved `Tax rules` tab. The rate in `tax.md` is 5% on `trunk` and 6% on `main`.
+- The inactive branch `main` has a saved `Tax rules` tab. The committed rate in `tax.md` is 5% on `trunk` and 6% on `main`.
+- In the project directory, the user staged a rate of 7% and created an untracked `notes.md`.
 
 **When** the user selects `main`
 
@@ -28,7 +30,8 @@
 
 **Then**
 
-- `main` has its own worktree.
+- The new `main` worktree is clean with the rate at 6% and no `notes.md`.
+- The project directory stays on `trunk` with 7% staged and `notes.md` untracked.
 - `main` becomes active only when the worktree is ready.
 - The user can now edit `tax.md`.
 - The saved `Tax rules` tab is open.

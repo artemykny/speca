@@ -3,6 +3,7 @@
 ## Sources
 
 - [Entity freshness](../../product/entities/freshness.md)
+- [Entity dependencies](../../product/entities/dependencies.md)
 - [Refresh results](../../product/changes/refresh.md#result)
 - [Refresh retries](../../product/changes/refresh.md#retries)
 - [Propagation iterations](../../product/changes/propagation.md#iterations)
@@ -95,3 +96,19 @@
 | A reference to `login.owner` is added | Outdated |
 | The reference to `auth-policy` is removed | Outdated |
 | The user leaves one unaddressed comment | Outdated |
+
+### Restore a dependency before refreshing
+
+**Given**
+
+- The user removed the reference to `login.limitations` from `sign-in-tests`. The last refresh used that field at `v3`.
+- The brief and other dependencies still match the baseline. There are no comments.
+
+**When** the user adds the reference back before the next refresh
+
+**Then**
+
+| Current version of `login.limitations` | Status of `sign-in-tests` |
+| --- | --- |
+| `v3` | Fresh |
+| `v4` | Outdated |

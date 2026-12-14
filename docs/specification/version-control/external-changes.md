@@ -3,6 +3,7 @@
 ## Sources
 
 - [External changes](../../product/version-control/git-operations.md#external-changes)
+- [Worktrees](../../product/version-control/worktrees.md)
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Entity and field versions](../../product/entities/versions.md)
 - [Moves and renames](../../product/entities/structure.md#children)
@@ -45,7 +46,7 @@
 
 **Given**
 
-- The active branches `billing` and `checkout` each contain `tax.md` at 5%.
+- The active branches `billing` and `checkout` have clean worktrees with `tax.md` at 5%.
 - An external editor saves a rate of 6% in the `billing` worktree while Speca is in the background.
 
 **When** Speca regains focus
@@ -55,6 +56,14 @@
 - On `billing`, `tax.md` shows 6% and has a new entity version ID.
 - The Git history of `billing` is unchanged.
 - On `checkout`, `tax.md` retains its original content and version ID.
+
+**When** the user stages `tax.md` in the `billing` worktree from a terminal while Speca is running
+
+**Then**
+
+- Speca shows the 6% rate as staged on `billing`.
+- `tax.md` keeps the version ID from the edit.
+- The staging area on `checkout` remains empty.
 
 ### Detect a move or rename outside Speca
 

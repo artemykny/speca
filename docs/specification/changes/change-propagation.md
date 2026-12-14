@@ -3,6 +3,7 @@
 ## Sources
 
 - [Change propagation](../../product/changes/propagation.md)
+- [Refresh result](../../product/changes/refresh.md#result)
 - [Refresh retries](../../product/changes/refresh.md#retries)
 - [Entity freshness](../../product/entities/freshness.md)
 - [Entity and field versions](../../product/entities/versions.md)
@@ -80,6 +81,27 @@
 | The only content edit changes `checkout.owner` | `receipt` stays fresh. Propagation finishes. |
 | `checkout.rate` advances to `v4` | `receipt` becomes outdated. The next iteration starts automatically and refreshes it. |
 
+### Refresh the same entity in consecutive iterations
+
+**Given**
+
+- Only `checkout` needs a refresh. In iteration 1, the Refresher reads its dependency `tax.rate` at `v3`.
+- The user saves a new rate at `v4` before the refresh finishes. All dependencies remain valid and fresh.
+
+**When** iteration 1 completes using `v3`
+
+**Then**
+
+- `checkout` is still outdated.
+- Speca automatically starts iteration 2 for `checkout` using `tax.rate` at `v4`.
+
+**When** iteration 2 completes with no further changes or outstanding comments
+
+**Then**
+
+- `checkout` is fresh.
+- Propagation finishes after two iterations.
+
 ### Explain why no entity can run
 
 **Given**
@@ -93,7 +115,7 @@
 
 - No refresh starts for `checkout`.
 - Propagation remains incomplete.
-- The agent explains that the user must set `tax.region` before `checkout` can refresh.
+- The agent explains that the user must set `tax.region` before propagation can refresh `checkout`.
 
 ### Recover from an independent failure
 

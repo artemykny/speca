@@ -3,8 +3,11 @@
 ## Sources
 
 - [Iteration approval](../../product/changes/propagation.md#approval)
+- [Propagation iterations](../../product/changes/propagation.md#iterations)
 - [Agent autonomy](../../product/entities/agent-autonomy.md)
+- [Entity refresh](../../product/changes/refresh.md)
 - [Refresh approval](../../product/changes/refresh.md#approval)
+- [Refresh retries](../../product/changes/refresh.md#retries)
 - [Refresh conflicts](../../product/changes/refresh.md#conflicts)
 - [Graph constraints](../../product/entities/validity.md#graph-constraints)
 
@@ -39,7 +42,7 @@
 
 **Given**
 
-- An iteration refreshes two entities. `checkout` uses **Act independently** and `invoice` uses **Ask first**.
+- An iteration refreshes `checkout` and `invoice`. Both use **Act independently**. Only `invoice` inherits that setting from its parent, `billing`.
 - The proposed rate change from 5% to 6% in `checkout` passes validation and has no conflicts.
 
 **When** the refresh of `checkout` succeeds while `invoice` is still refreshing
@@ -48,6 +51,13 @@
 
 - The proposal remains pending.
 - The rate in the worktree stays at 5%.
+
+**When** the user switches `billing` to **Ask first** while `invoice` is still refreshing
+
+**Then**
+
+- `invoice` inherits **Ask first**.
+- `checkout` still uses **Act independently**.
 
 **When** the refresh of `invoice` succeeds without edits
 
@@ -87,6 +97,28 @@
 
 - The worktree includes the revised `invoice` edits.
 - The iteration completes.
+
+### Recheck a dependency after the first approval
+
+**Given**
+
+- In one iteration, `checkout` and `invoice` both use **Ask first**. Each refresh proposes a change to its own child.
+- The proposal for `checkout` makes `checkout-spec` depend on `invoice-spec`. The proposal for `invoice` adds the reverse reference.
+- Each proposal is valid on its own. The files are unchanged on disk.
+
+**When** the user approves the change to `checkout`
+
+**Then**
+
+- `checkout-spec` now depends on `invoice-spec`.
+
+**When** the user tries to approve the change to `invoice`
+
+**Then**
+
+- Speca blocks the reverse reference because it would create a cycle.
+- The approved reference remains in the worktree.
+- The user can retry the refresh of `invoice` in the same iteration.
 
 ### Approve together
 

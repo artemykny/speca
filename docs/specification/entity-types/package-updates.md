@@ -35,6 +35,7 @@
 **Given**
 
 - The installed `Product` package defines `Feature`. The `login` feature has `owner` set to `Identity`.
+- `team-directory` references `login.owner`.
 - At the remote repository’s `HEAD`, `Product` renames `Feature.owner` to `team` and adds `Milestone`. This type uses `DateRange` from the `Calendar` package in the same repository.
 - `Calendar` depends on `Dates` from another repository. Neither dependency is installed.
 
@@ -43,6 +44,14 @@
 **Then**
 
 - Speca reports that `Calendar` requires `Dates` from another repository.
-- `login.owner` still contains `Identity`.
+- The reference from `team-directory` still resolves to `login.owner` with the value `Identity`.
 - `Milestone` is unavailable.
 - Neither `Calendar` nor `Dates` is installed.
+
+**When** the user retries the update after the author makes `Calendar` use `Dates` from the same repository as `Product`
+
+**Then**
+
+- Speca installs `Calendar` and `Dates`.
+- The user can create a `Milestone`.
+- The same reference now resolves to `login.team` with the value `Identity`.
