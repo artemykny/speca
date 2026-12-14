@@ -32,8 +32,14 @@
 | Questions alone | None | No |
 | Draft with questions | None | No |
 | Ready plan | A request for revisions | No |
-| Ready plan | An attached comment | No |
+| Ready plan | One remaining comment after deleting another | No |
 | Ready plan | None | Yes |
+
+**When** the user deletes the last comment on the ready plan with no other feedback pending
+
+**Then**
+
+- The user can approve the plan without sending a response to the Planner.
 
 ### Activate the target branch before applying a plan
 
@@ -93,6 +99,23 @@
 | The user adds a dependency on `fees` | No |
 | The user removes the dependency on `tax` | No |
 
+### Find the target after a path change
+
+**Given**
+
+- A ready plan changes the owner of `features/login` from `Identity` to `Accounts`.
+- The user changed the path in Speca after review. The feature’s content and brief are unchanged.
+- Both possible parents, `features` and `archive`, are at version `v2`. All other approval checks pass.
+
+**When** the user approves the plan
+
+**Then**
+
+| Path change | Expected result |
+| --- | --- |
+| Rename `login` to `sign-in` | Speca sets the owner of `features/sign-in` to `Accounts`. No entity appears at the old path. |
+| Move `login` to `archive` | Speca starts a new planning iteration because the parent dependency changed. The owner of `archive/login` remains `Identity`. |
+
 ### Recheck a field outside the plan scope
 
 **Given**
@@ -133,8 +156,8 @@
 | `checkout` and its child `tax-spec` | A file outside the scope now references `tax-spec.rate`. | Both entities and the new reference remain. |
 | `checkout.legacy` and its references | None | Speca removes the field and the listed references without a separate prompt. |
 | `checkout.legacy` and its references | An out-of-scope file, `tests.md`, now references the field. | The field and all references remain. |
-| `checkout.legacy` and its references | `tests.md` no longer references the field. | The field and remaining references stay intact. |
 | The `legacy` field from the `Feature` type | A new `Feature` now has a `legacy` field. | Every instance keeps its field. |
+| The `Feature` type and its only remaining use, the instance `login` | None | Speca removes `login` and the type together. |
 | The unused `Feature` type | None | Speca removes the type. |
 | The unused `Feature` type | The user creates `login` as a `Feature`. | The type and its new instance remain. |
 | The unused `Spec` type | `Feature` now declares an empty collection of `Spec` children. | The type and the collection remain. |

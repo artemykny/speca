@@ -28,10 +28,10 @@
 | `sign-in-tests` | `login` | Rejected. The existing field reference overlaps the whole entity. |
 | `login` | `features.summary` | Rejected. The parent dependency already covers all of `features`. |
 | `login` | `login` | Rejected. Speca shows `login → login`. |
-| `login` | `login.owner` | Rejected. The entity references its own field. |
+| `login` | `login.owner` | Rejected. Speca shows the cycle from `login` back to itself through `login.owner`. |
 | `tax` | `checkout` | Rejected. Speca shows `tax → checkout → tax`. |
 | `tax` | `receipt` | Rejected. Speca shows `tax → receipt → checkout → tax`. |
-| `login` | `sign-in-tests` | Rejected. The reference back to `login.limitations` closes a cycle. |
+| `login` | `sign-in-tests` | Rejected. Speca shows `login → sign-in-tests → login` and identifies `login.limitations` as the return reference. |
 | `features` | `login` | Rejected. The target is a child. |
 | `features` | `login.limitations` | Rejected. The field belongs to a child. |
 | `Feature` definition | Workspace root | Rejected. The definition would depend directly on the root. |

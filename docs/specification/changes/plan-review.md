@@ -55,6 +55,20 @@
 | Include `tax.ts` | `cart.md`, `tax.md`, and `tax.ts` |
 | Keep the original scope | `cart.md` and `tax.md` only |
 
+### Narrow the scope of a ready plan
+
+**Given**
+
+- A ready plan proposes showing estimated tax in `cart.md` and updating the calculation in its dependency `tax.ts`.
+
+**When** the user requests a revision that removes `tax.ts` from scope but keeps the estimate in the cart
+
+**Then**
+
+- The next iteration still proposes the edit to `cart.md`.
+- It lists the calculation change as work outside the scope.
+- Only the earlier iteration contains proposed code for `tax.ts`.
+
 ### Inspect the impact of a deletion
 
 **Given**

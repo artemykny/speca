@@ -4,6 +4,7 @@
 
 - [Direct edits](../../product/workspace/configuration.md#direct-edits)
 - [Branch activation](../../product/version-control/branches.md#activation)
+- [Plan proposals](../../product/changes/plan.md#proposals)
 - [Plan approval](../../product/changes/plan.md#approval)
 - [Refresh approval](../../product/changes/refresh.md#approval)
 - [Refresh conflicts](../../product/changes/refresh.md#conflicts)
@@ -53,6 +54,36 @@
 | --- | --- |
 | Plan | The version mismatch starts a new planning iteration. |
 | Refresh | Speca reports a conflict between the saved 8% and the proposed 6%. |
+
+### Save files outside the scope of a deletion
+
+**Given**
+
+- A ready plan on an active branch deletes `checkout.legacy`. It lists references to remove from `guide.md` in scope and from `tests.md` and `notes.md` outside it.
+- The user has removed the references in `tests.md` and `notes.md` without saving either file.
+
+**When** the user approves the plan
+
+**Then**
+
+- Approval pauses with `checkout.legacy` intact.
+- All three files still contain their references on disk.
+- Both removals remain in the editor.
+
+**When** the user saves only `tests.md`
+
+**Then**
+
+- Only `tests.md` has lost its reference on disk.
+- Approval stays paused.
+
+**When** the user saves `notes.md`
+
+**Then**
+
+- Speca starts a new planning iteration because the references listed for removal have changed.
+- The reference in `guide.md` still resolves to `checkout.legacy`.
+- The references remain absent from `tests.md` and `notes.md`.
 
 ### Approve a plan with an unrelated draft open
 

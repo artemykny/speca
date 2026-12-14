@@ -10,4 +10,4 @@ Speca checks an entity’s structure against its [type definition](../entity-typ
 - A parent cannot depend on its children or their content fields.
 - A type definition cannot depend on the workspace root, directly or indirectly.
 
-Speca rejects direct dependency edits that introduce a violation and identifies the offending references. For a cycle, it shows the full path back to the starting entity.
+Speca rejects direct dependency edits that introduce a violation and identifies the offending references. It also blocks [moves](structure.md#children) that would create a dependency cycle. For a cycle, it shows the full path back to the starting entity.

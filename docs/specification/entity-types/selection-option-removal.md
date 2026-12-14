@@ -3,14 +3,15 @@
 ## Sources
 
 - [Selection options](../../product/entity-types/fields.md#selection-options)
+- [Entity validity](../../product/entities/validity.md)
 
 ## Scenarios
 
-### Option in use
+### Remove an option used by one feature
 
 **Given**
 
-- `login.status` is `draft`, one of two options for `Feature.status`.
+- `Feature.status` offers `draft` and `approved`. Both features are valid, with `login` set to `draft` and `checkout` to `approved`.
 
 **When** the user requests removal of `draft`
 
@@ -18,14 +19,24 @@
 
 - The user sees a prompt to confirm removal of `draft`.
 
-**When** the user confirms
+**When** the user responds to the prompt
 
 **Then**
 
-- `draft` is no longer an option for `Feature.status`.
-- `login` is invalid.
+- `checkout` stays valid with status `approved`.
 - `login.status` still displays `draft`.
-- An error explains that the option is unavailable.
+
+| Response | Available options | Result for `login` |
+| --- | --- | --- |
+| Decline | `draft` and `approved` | Valid. |
+| Confirm | Only `approved` | Invalid. An error explains that `draft` is no longer available. |
+
+**When** the user changes `login.status` to `approved` after confirming removal
+
+**Then**
+
+- The error clears.
+- `login` is valid again.
 
 ### Unused option
 

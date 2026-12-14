@@ -4,6 +4,7 @@
 
 - [Children](../../product/entities/structure.md#children)
 - [Default dependencies](../../product/entities/dependencies.md#default-dependencies)
+- [Graph constraints](../../product/entities/validity.md#graph-constraints)
 - [Entity freshness](../../product/entities/freshness.md)
 - [Agent autonomy](../../product/entities/agent-autonomy.md)
 
@@ -32,3 +33,23 @@
 | --- | --- |
 | Inherited **Ask first** | **Act independently** |
 | Explicit **Ask first** | **Ask first** |
+
+### Block a move that would create a dependency cycle
+
+**Given**
+
+- `features` contains `login`, a fresh `Feature`. The destination `archive` accepts `Feature` children.
+- `test-plan` depends on `login.limitations`. All entities are valid.
+
+**When** the user tries to move `login` to `archive`
+
+**Then**
+
+- `login` stays at `features/login` with `features` as its parent dependency.
+- The existing references still resolve.
+- `login` stays fresh.
+
+| Existing dependency of `archive` | Cycle Speca shows |
+| --- | --- |
+| `login` | `login → archive → login` |
+| `test-plan` | `login → archive → test-plan → login` through `login.limitations` |

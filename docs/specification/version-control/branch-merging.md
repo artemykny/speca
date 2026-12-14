@@ -6,6 +6,7 @@
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Work in progress](../../product/version-control/branches.md#work-in-progress)
 - [Change plan](../../product/changes/plan.md)
+- [Propagation iterations](../../product/changes/propagation.md#iterations)
 - [Refresh conflicts](../../product/changes/refresh.md#conflicts)
 - [Worktree removal](../../product/version-control/worktrees.md#removal)
 - [Agents and reviews](../../product/version-control/branch-context.md#agents-and-reviews)
@@ -33,12 +34,14 @@
 | Active | Propagation awaits approval of edits with no agent running. | The same edits await approval. |
 | Active | Propagation awaits conflict resolution with no agent running. | The conflict remains open in the same iteration. |
 | Active | Propagation awaits a retry with no agent running. | The same failed refresh is available to retry. |
+| Active | Propagation cannot continue until the user fills in `tax.region`. No agent is running. | Propagation still awaits the missing value. |
 
 ### Apply a committed change
 
 **Given**
 
 - `main` is the default branch. The active branch `checkout` has a committed edit to `tax.md` and a plan awaiting review.
+- A standalone refresh on `checkout` failed and awaits a retry. No agent is running.
 
 **When** the user merges `checkout` into `main`
 

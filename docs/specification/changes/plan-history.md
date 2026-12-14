@@ -12,14 +12,14 @@
 
 **Given**
 
-- In iteration 1, the user detached one comment and submitted an answer about tax with a second comment attached. Iteration 2 is current.
+- In iteration 1, the user submitted an answer about tax with comments on the plan and the proposed edit to `tax.md`. Iteration 2 is current.
 
 **When** the user opens iteration 1
 
 **Then**
 
-- The user can read its plan, proposed file content, question, and submitted answer with its attachment.
-- The detached comment is still on the plan.
+- The user can read the plan, proposed file content, question, and submitted answer with both comments.
+- Each comment appears on its original selection.
 - The earlier iteration is read-only.
 
 **When** the user returns to iteration 2

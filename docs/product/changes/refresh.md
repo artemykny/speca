@@ -41,6 +41,8 @@ Before applying edits, Speca compares each affected file on disk with the versio
 
 The user can keep the disk version, accept the proposed version, or merge the two manually or with AI assistance. The user can ask the Verify agent to check the merged content.
 
+If the user keeps the disk version and the entity is still outdated, Speca automatically refreshes it again. During propagation, the [iteration rules](propagation.md#iterations) determine when it runs.
+
 ## Retries
 
 After a failed refresh or blocked approval, the user can inspect the error and start a new refresh iteration. Speca retries automatically when it blocks approval for an entity whose [agent autonomy](../entities/agent-autonomy.md) is **Act independently**.

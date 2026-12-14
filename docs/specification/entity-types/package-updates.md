@@ -30,6 +30,28 @@
 | Add a required `owner` field to `Feature` | `login.owner` is unset and `login` is invalid. |
 | Remove `Spec` and the collection together | Speca removes both. `login` keeps its type. |
 
+### Check an operation in a local package
+
+**Given**
+
+- An update to the installed `Product` package removes `Spec` and adds `Milestone`.
+- The only use of `Spec` is the return type of the `generate` operation on `Report` in the local `Publishing` package.
+
+**When** the user reinstalls `Product`
+
+**Then**
+
+- Speca identifies the return type of `Report.generate` as blocking the update.
+- `Spec` stays available.
+- `Milestone` remains unavailable.
+
+**When** the user retries the update after changing the return type to a string
+
+**Then**
+
+- Speca removes `Spec` and makes `Milestone` available.
+- `Report.generate` still returns a string.
+
 ### Reject an update with an indirect dependency in another repository
 
 **Given**

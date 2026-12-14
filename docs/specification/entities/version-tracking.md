@@ -6,6 +6,7 @@
 - [Brief permissions](../../product/entities/brief.md#permissions)
 - [Default operations](../../product/entities/operations.md#default-operations)
 - [Identity and metadata](../../product/entities/structure.md#identity-and-metadata)
+- [Shared and local data](../../product/workspace/configuration.md#shared-and-local-data)
 - [Git operations](../../product/version-control/git-operations.md)
 
 ## Scenarios
@@ -55,3 +56,21 @@
 
 - The history includes `v1` and the newly committed `v2`.
 - The revision IDs differ from the Git commit hashes.
+
+### Recover separate revision histories from the same commits
+
+**Given**
+
+- A teammate opens a fresh clone with three commits.
+- The first commit created `login` at `L1` and `checkout` at `C1`.
+- The second changed both entities’ content, advancing `login` to `L2` and `checkout` to `C2`.
+- The third revised the brief of `login` and changed the tax example in `checkout`, advancing `checkout` to `C3`.
+
+**When** the agent lists an entity’s version history
+
+**Then**
+
+| Entity | Current version | Distinct revision IDs in its history |
+| --- | --- | --- |
+| `login` | `L2` | `L1`, `L2` |
+| `checkout` | `C3` | `C1`, `C2`, `C3` |

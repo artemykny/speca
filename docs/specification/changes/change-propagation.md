@@ -3,6 +3,7 @@
 ## Sources
 
 - [Change propagation](../../product/changes/propagation.md)
+- [Refresh context](../../product/changes/refresh.md#context)
 - [Refresh result](../../product/changes/refresh.md#result)
 - [Refresh retries](../../product/changes/refresh.md#retries)
 - [Entity freshness](../../product/entities/freshness.md)
@@ -81,26 +82,30 @@
 | The only content edit changes `checkout.owner` | `receipt` stays fresh. Propagation finishes. |
 | `checkout.rate` advances to `v4` | `receipt` becomes outdated. The next iteration starts automatically and refreshes it. |
 
-### Refresh the same entity in consecutive iterations
+### Wait for both dependencies when one needs another refresh
 
 **Given**
 
-- Only `checkout` needs a refresh. In iteration 1, the Refresher reads its dependency `tax.rate` at `v3`.
-- The user saves a new rate at `v4` before the refresh finishes. All dependencies remain valid and fresh.
+- Iteration 1 refreshes `checkout` and `invoice`. The only other affected entity, `receipt`, is valid.
+- `receipt` depends on `checkout.total` and `invoice.number`. A comment asks for an example using both values.
+- The Refresher reads `tax.rate` at `v3` for `checkout`. The user saves a new rate at `v4` before the refresh finishes. Only `checkout` depends on the rate.
+- All other dependencies are valid and fresh.
 
-**When** iteration 1 completes using `v3`
+**When** iteration 1 completes with `invoice.number` set to `A17` and `checkout.total` calculated using `v3`
 
 **Then**
 
+- `invoice` is fresh.
 - `checkout` is still outdated.
-- Speca automatically starts iteration 2 for `checkout` using `tax.rate` at `v4`.
+- Speca automatically starts iteration 2 for `checkout` alone, using `tax.rate` at `v4`.
+- `receipt` still waits for `checkout`.
 
-**When** iteration 2 completes with no further changes or outstanding comments
+**When** iteration 2 completes with `checkout` fresh and its total corrected to `106`
 
 **Then**
 
-- `checkout` is fresh.
-- Propagation finishes after two iterations.
+- Iteration 3 starts one refresh of `receipt`.
+- The Refresher receives the comment, the total `106`, and the invoice number `A17`.
 
 ### Explain why no entity can run
 

@@ -26,14 +26,15 @@
 **Given**
 
 - The marketplace offers `Product`, which uses `Writing`. `Writing` in turn uses `Text`.
-- None of the three packages is installed.
+- The workspace has no `Product` or `Writing` package.
 
 **When** the user selects `Product` for installation
 
 **Then**
 
-| Package locations | Expected result |
-| --- | --- |
-| All three in the marketplace repository | `Product`, `Writing`, and `Text` are installed. |
-| `Writing` in another repository | `Product` is not installed. |
-| Only `Text` in another repository | `Product` is not installed. |
+| Package locations | `Text` already installed | Expected result |
+| --- | --- | --- |
+| All three in the marketplace repository | No | `Product`, `Writing`, and `Text` are installed. |
+| `Writing` in another repository | No | `Product` is not installed. |
+| Only `Text` in another repository | No | `Product` is not installed. |
+| Only `Text` in another repository | Yes, from that repository | `Product` is not installed. |

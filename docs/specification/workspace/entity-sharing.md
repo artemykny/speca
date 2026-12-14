@@ -5,6 +5,8 @@
 - [Shared and local data](../../product/workspace/configuration.md#shared-and-local-data)
 - [Agent autonomy](../../product/entities/agent-autonomy.md)
 - [Entity freshness](../../product/entities/freshness.md)
+- [Refresh results](../../product/changes/refresh.md#result)
+- [Entity and field versions](../../product/entities/versions.md)
 
 ## Scenarios
 
@@ -31,11 +33,11 @@
 | Original user | New branch from that commit | Inherited autonomy, no comments | Fresh |
 | Original user | Back on `billing` | **Act independently** and `Cover expired codes` | Outdated |
 
-### Open a shared revision after a brief change
+### Share a refresh that required no content edits
 
 **Given**
 
-- The last completed refresh of `login` used the brief field `intent` at `v1`.
+- The last completed refresh of `login` used the brief field `intent` at `v1`. The entity’s content is at `v5`.
 - The author committed and pushed `intent` at `v2` without refreshing `login` again. All dependencies are current.
 
 **When** a teammate opens that commit in a fresh clone
@@ -45,3 +47,11 @@
 - The current version of `intent` is `v2`.
 - The freshness baseline still records `v1`.
 - The teammate sees `login` as outdated.
+
+**When** the teammate opens the author’s next commit after a refresh against `v2` completed without content edits
+
+**Then**
+
+- The baseline now records `intent` at `v2`.
+- The entity’s version ID is still `v5`.
+- The teammate sees `login` as fresh.

@@ -3,12 +3,13 @@
 ## Sources
 
 - [Iteration approval](../../product/changes/propagation.md#approval)
+- [Propagation eligibility](../../product/changes/propagation.md#eligibility)
 - [Propagation iterations](../../product/changes/propagation.md#iterations)
 - [Agent autonomy](../../product/entities/agent-autonomy.md)
-- [Entity refresh](../../product/changes/refresh.md)
 - [Refresh approval](../../product/changes/refresh.md#approval)
 - [Refresh retries](../../product/changes/refresh.md#retries)
 - [Refresh conflicts](../../product/changes/refresh.md#conflicts)
+- [Entity freshness](../../product/entities/freshness.md)
 - [Graph constraints](../../product/entities/validity.md#graph-constraints)
 
 ## Scenarios
@@ -27,8 +28,6 @@
 | --- | --- | --- |
 | Both **Act independently** | No edits | The iteration completes automatically. |
 | Both **Act independently** | Valid, conflict-free edits pending | Speca applies the edits to the worktree and completes the iteration automatically. |
-| Both **Act independently** | All edits applied and conflicts resolved | The iteration completes automatically. |
-| Both **Act independently** | An unresolved file conflict | The iteration stays open. |
 | One or both use **Ask first** | No edits | The iteration itself awaits user approval. |
 
 **When** the user approves the pending iteration with no edits
@@ -37,6 +36,38 @@
 
 - The iteration completes.
 - The content of `checkout` and `invoice` stays unchanged.
+
+### Resolve the last conflict in an automatic iteration
+
+**Given**
+
+- `checkout` and `invoice` use **Act independently**. Both refreshes succeeded and their edits passed validation.
+- The proposal for `checkout` conflicts with the subtotal in `cart.md`.
+- The Refresher used `tax.rate` at `v3` to propose 6% in `invoice.md`. The file now shows 7% on disk.
+- While the conflict was open, `tax.rate` advanced to `v4`. Only `invoice` depends on `tax.rate`.
+- `receipt` is valid and outdated. Its only blocker is `checkout`.
+- All other dependencies are valid and fresh.
+
+**When** the user accepts the proposed subtotal in `cart.md`
+
+**Then**
+
+- The worktree contains the proposed subtotal.
+- The iteration stays open for the conflict in `invoice.md`.
+- `receipt` waits for the next iteration.
+
+**When** the user keeps the disk version of `invoice.md`
+
+**Then**
+
+- The rate stays at 7%.
+- The iteration completes without a separate approval.
+- `invoice` is still outdated.
+
+| State of `tax` | Next iteration |
+| --- | --- |
+| Valid and fresh | Speca refreshes `receipt` and `invoice` together. |
+| Valid but outdated | `receipt` starts its refresh. `invoice` waits for `tax` to become fresh. |
 
 ### Wait for the last refresh before applying edits
 

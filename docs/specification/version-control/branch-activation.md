@@ -7,6 +7,7 @@
 - [Separate worktrees](../../product/version-control/worktrees.md)
 - [Worktree preparation](../../product/version-control/worktrees.md#preparation)
 - [Branch context](../../product/version-control/branch-context.md)
+- [Git operations](../../product/version-control/git-operations.md)
 
 ## Scenarios
 
@@ -119,7 +120,7 @@
 
 **Given**
 
-- During activation, Speca stashed a staged edit to `tax.md` and an untracked `notes.md`, then created the `checkout` worktree.
+- During activation, Speca created the repository’s only stash with a staged edit to `tax.md` and an untracked `notes.md`. It then created the `checkout` worktree.
 - `checkout` has a saved `Tax rules` tab.
 
 **When** restoring the stash fails
@@ -129,6 +130,12 @@
 - `checkout` stays inactive.
 - The stash still contains the edit to `tax.md` and the untracked `notes.md`.
 
+**When** the user stashes an edit to `cart.md` on another branch in the same repository
+
+**Then**
+
+- The user’s stash is now the newest of the two.
+
 **When** the user retries activation after resolving the problem
 
 **Then**
@@ -136,7 +143,8 @@
 - Speca reuses the `checkout` worktree from the first attempt.
 - The edit to `tax.md` is staged there.
 - `notes.md` is untracked there.
-- Speca removes the temporary stash.
+- Only the user’s stash remains. It still contains the edit to `cart.md`.
+- `cart.md` is unchanged in the `checkout` worktree.
 - `checkout` becomes active with `Tax rules` open.
 
 **When** the user opens `checkout` again

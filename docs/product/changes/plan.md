@@ -26,7 +26,7 @@ Speca keeps the full plan in a local archive for 30 days after completion. [Merg
 
 Users can comment on selected text in the plan or in a file’s original or proposed content. Comments belong to the iteration where the user made them and are visible only there. Users can edit or delete comments in the current iteration.
 
-Saving a comment attaches it to the next response to the Planner. Detaching it leaves the comment on the selection.
+Every saved comment in the current iteration stays attached to the next response to the Planner. Deleting a comment removes it from both the selected text and the response.
 
 ## Approval
 

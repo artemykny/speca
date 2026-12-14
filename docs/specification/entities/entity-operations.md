@@ -8,24 +8,27 @@
 
 ## Scenarios
 
-### Run a check on a child’s code
+### Choose which tests to run
 
 **Given**
 
-- A `Code directory` named `client` contains `login.js`. Its integration exposes a test operation.
-- The test suite for `client` reports each test by name and includes `rejects empty email`.
+- The `auth` Go package contains two tests, `TestEmptyEmail` and `TestExpiredCode`.
+- The integration exposes `test` on both the package and each test. It reports each test it runs by name.
 
-**When** the agent lists the supported operations on `client`
-
-**Then**
-
-- The list includes the test operation alongside the default entity operations.
-
-**When** the agent runs that operation
+**When** the agent lists the supported operations on `auth` and `TestExpiredCode`
 
 **Then**
 
-- The integration’s test output for `client` includes a result for `rejects empty email`.
+- Both lists include `test` alongside the default operations.
+
+**When** the agent runs `test` on the selected entity
+
+**Then**
+
+| Target | Tests in the output |
+| --- | --- |
+| Package `auth` | Both `TestEmptyEmail` and `TestExpiredCode` |
+| Individual test `TestExpiredCode` | Only `TestExpiredCode` |
 
 ### Edit a child’s content
 
