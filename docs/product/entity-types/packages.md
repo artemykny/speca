@@ -2,7 +2,7 @@
 
 An `Entity type package` is an entity containing one or more [type definitions](definition.md). Users create local packages in the workspace repository. Each type is available in that workspace as soon as the user defines it.
 
-The UI and JavaScript SDK use the same format for types and packages. Their packages appear together in the workspace’s entity type package list.
+The UI and SDK use the same format for types and packages. Their packages appear together in the workspace’s entity type package list.
 
 ## Sharing
 

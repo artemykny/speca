@@ -31,19 +31,19 @@
 | A named child `overview` of type `Spec` | The user can add a `Spec` as `overview`. |
 | A `specs` collection of `Spec` children | The user can add a `Spec` child to the collection. |
 
-### Define custom behavior in JavaScript
+### Define custom behavior with a plugin
 
 **Given**
 
 - A workspace contains a package created through the UI.
-- A JavaScript SDK package defines a `Code directory` with these properties.
+- A package with a Rust plugin defines a `Code directory` with these properties.
   - **Brief fields** — `intent`, a text field describing what the code should implement.
   - **Content fields** — none.
   - **Children** — a collection of directory and file entities.
   - **Operations** — a test operation provided by a code integration.
   - **UI presentation** — a file tree and test and build output.
 
-**When** the user adds the SDK package to the workspace
+**When** the user adds the package containing the plugin to the workspace
 
 **Then**
 

@@ -1,20 +1,11 @@
 # Technology stack
 
-[**Rust**](https://doc.rust-lang.org/book/ch07-01-packages-and-crates.html) is the implementation language for the desktop application. The editor, agent integration, and validation code can exchange the same typed edits and errors.
-
-[**Cargo**](https://doc.rust-lang.org/cargo/reference/workspaces.html) builds the executable and library crates in one workspace with a shared lockfile. Separate crates make the direction of dependencies explicit.
-
-[**GPUI**](https://gpui.rs/docs/) renders the views and manages shared application state. Its foreground and background executors let the application run expensive work while the window continues to handle input.
-
-## Crate dependencies
-
-| Crate group | May depend on |
-| --- | --- |
-| Views | GPUI, application models, and domain types |
-| Application models | GPUI, domain logic, infrastructure, and the plugin bridge |
-| Plugin bridge | GPUI, the plugin protocol, and runtime libraries |
-| Plugin protocol | GPUI, `embedded_gpui` interfaces, and serialization libraries |
-| Infrastructure | Domain types and libraries for external systems |
-| Domain logic | Plain Rust libraries independent of GPUI and I/O |
-
-The domain takes data as input and returns decisions or errors. This lets a test exercise the same validation code as the desktop application with an in-memory graph and a set of edits.
+| Role | Choice | Use in Speca |
+| --- | --- | --- |
+| Desktop language | Rust | The [toolchain file](../../apps/speca/rust-toolchain.toml) pins the compiler for all desktop crates. |
+| Build and dependency management | Cargo | One [workspace](../../apps/speca/Cargo.toml) sets the Rust edition and shared dependencies for the app, component library, and Storyboard. |
+| Native UI | GPUI | The app and [Storyboard](../design/README.md#run-the-native-storyboard) render the same [controls](../../apps/speca/crates/components/src/controls.rs). |
+| Version control | Locally installed `git` | Speca ships without Git and uses the local executable for [repository operations](../product/version-control/git-operations.md) and [worktree management](../product/version-control/worktrees.md). |
+| Local storage | Embedded database | Speca keeps the database for [local data](../product/workspace/configuration.md#shared-and-local-data) outside the Git repository and all its worktrees. |
+| Agent integration | [`codex app-server`](https://developers.openai.com/codex/app-server/) | Speca starts and [resumes agent sessions](../specification/workspace/session-restoration.md) through the app server. |
+| Entity type plugins | [Rust SDK](../product/entity-types/definition.md#defining-a-type) | GPUI provides the surface where a plugin renders its view. |
