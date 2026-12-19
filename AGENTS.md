@@ -5,6 +5,11 @@
 - `docs/`: project documentation.
 - `apps/`: all applications.
 
+## Working efficiently
+
+- For small changes, run targeted checks.
+- Avoid repeated visual verification of unchanged behavior.
+
 ## Commit & Pull Request Guidelines
 
 Use short, imperative commit subjects and keep commits focused. Pull requests should describe the purpose and validation, link relevant issues, and include screenshots for visual changes.
