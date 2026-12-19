@@ -266,7 +266,7 @@ fn activity_bar_restores_the_last_story_in_a_section(cx: &mut TestAppContext) {
 
 #[cfg(debug_assertions)]
 #[gpui::test]
-fn sidebar_patterns_share_a_group_separate_from_the_component(cx: &mut TestAppContext) {
+fn sidebar_search_finds_only_the_grouped_patterns(cx: &mut TestAppContext) {
     let (gallery, cx) = cx.add_window_view(Gallery::new);
     cx.run_until_parked();
     click(cx, "section-Patterns");
@@ -294,7 +294,7 @@ fn sidebar_patterns_share_a_group_separate_from_the_component(cx: &mut TestAppCo
     assert!(cx.debug_bounds("story-Agentic chat").is_some());
 
     cx.simulate_keystrokes("ctrl-k s i d e b a r");
-    assert!(cx.debug_bounds("story-Sidebar").is_some());
+    assert!(cx.debug_bounds("story-Sidebar").is_none());
     for (story, _) in stories {
         assert!(cx.debug_bounds(story).is_some(), "{story}");
     }
@@ -307,12 +307,12 @@ fn sidebar_patterns_share_a_group_separate_from_the_component(cx: &mut TestAppCo
     assert!(cx.debug_bounds("story-Plan").is_some());
     cx.simulate_keystrokes("ctrl-k s i d e b a r enter");
     gallery.read_with(cx, |g, _| {
-        assert!(g.story.definition.section == Section::Components);
-        assert_eq!(g.story.definition.name, "Sidebar");
+        assert!(g.story.definition.section == Section::Patterns);
+        assert_eq!(g.story.definition.name, "Workspace");
     });
     assert_eq!(
-        cx.debug_bounds("sidebar-navigation").unwrap().size.width,
-        px(256.)
+        cx.debug_bounds("sidebar-navigation"),
+        cx.debug_bounds("story-stage")
     );
 }
 

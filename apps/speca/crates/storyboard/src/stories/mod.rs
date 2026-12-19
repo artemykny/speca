@@ -52,7 +52,6 @@ mod select;
 mod selection;
 mod separator;
 mod sheet;
-mod sidebar;
 mod skeleton;
 mod slider;
 mod spinner;
@@ -140,7 +139,6 @@ pub static STORIES: &[Story] = &[
     select::STORY,
     separator::STORY,
     sheet::STORY,
-    sidebar::STORY,
     skeleton::STORY,
     slider::STORY,
     spinner::STORY,

@@ -49,7 +49,6 @@ mod scroll_area;
 mod select;
 mod separator;
 mod sheet;
-mod sidebar;
 mod skeleton;
 mod slider;
 mod spinner;
@@ -117,10 +116,6 @@ pub use scroll_area::ScrollArea;
 pub use select::{Picker, Select, SelectOption, SelectStyle};
 pub use separator::{Orientation, Separator};
 pub use sheet::Sheet;
-pub use sidebar::{
-    Sidebar, SidebarCollapse, SidebarGroup, SidebarItem, SidebarItemSize, SidebarSide,
-    SidebarVariant,
-};
 pub use skeleton::Skeleton;
 pub use slider::{Slider, SliderValue};
 pub use spinner::Spinner;
