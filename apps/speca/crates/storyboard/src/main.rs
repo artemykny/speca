@@ -22,6 +22,7 @@ use std::{
 
 struct Gallery {
     story: StoryState,
+    empty_section: Option<Section>,
     theme: Theme,
     grid: bool,
     expanded: bool,
@@ -53,6 +54,7 @@ impl Gallery {
         .detach();
         Self {
             story: StoryState::new(stories::DEFAULT, 0),
+            empty_section: None,
             theme: Theme::from_appearance(window.appearance()),
             grid: false,
             expanded: false,
@@ -127,7 +129,9 @@ impl Render for Gallery {
                 s.child(self.activity_bar(window, cx))
                     .when(self.show_sidebar, |s| s.child(self.sidebar(window, cx)))
             })
-            .child(self.preview(window, cx))
+            .when(self.empty_section.is_none(), |s| {
+                s.child(self.preview(window, cx))
+            })
     }
 }
 

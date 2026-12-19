@@ -230,6 +230,12 @@ fn keyboard_search_prefers_an_exact_match(cx: &mut TestAppContext) {
 }
 
 #[cfg(debug_assertions)]
+fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
+    let target = cx.debug_bounds(selector).expect(selector);
+    cx.simulate_click(target.center(), gpui::Modifiers::none());
+}
+
+#[cfg(debug_assertions)]
 #[gpui::test]
 fn activity_bar_restores_the_last_story_in_a_section(cx: &mut TestAppContext) {
     let (gallery, cx) = cx.add_window_view(Gallery::new);
@@ -240,13 +246,66 @@ fn activity_bar_restores_the_last_story_in_a_section(cx: &mut TestAppContext) {
     for (selector, expected) in [
         ("story-Colors", "Colors"),
         ("section-Patterns", "Agentic chat"),
-        ("section-Screens", "Window layout"),
+        ("story-Window layout", "Window layout"),
         ("section-Components", "Colors"),
+        ("section-Patterns", "Window layout"),
     ] {
-        let target = cx.debug_bounds(selector).expect(selector);
-        cx.simulate_click(target.center(), gpui::Modifiers::none());
+        click(cx, selector);
         gallery.read_with(cx, |g, _| assert_eq!(g.story.definition.name, expected));
     }
+    click(cx, "section-Screens");
+    assert!(cx.debug_bounds("story-Window layout").is_none());
+    assert!(cx.debug_bounds("story-stage").is_none());
+    assert!(cx.debug_bounds("filter-All").is_some());
+    click(cx, "section-Patterns");
+    assert!(cx.debug_bounds("layout-tabs").is_some());
+    click(cx, "section-Screens");
+    cx.simulate_keystrokes("ctrl-k p l a n enter");
+    assert!(cx.debug_bounds("sidebar-Plan").is_some());
+}
+
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn sidebar_patterns_share_a_group_separate_from_the_component(cx: &mut TestAppContext) {
+    let (gallery, cx) = cx.add_window_view(Gallery::new);
+    cx.run_until_parked();
+    click(cx, "section-Patterns");
+    let stories = [
+        ("story-Workspace", "sidebar-Workspace"),
+        ("story-Plan", "sidebar-Plan"),
+        ("story-Changes", "sidebar-Changes"),
+        ("story-Version control", "sidebar-Version control"),
+    ];
+    for (story, panel) in stories {
+        click(cx, story);
+        assert!(cx.debug_bounds(panel).is_some(), "{panel}");
+        assert!(cx.debug_bounds("layout-activity-bar").is_none());
+        assert!(cx.debug_bounds("layout-tabs").is_none());
+    }
+    click(cx, "group-Sidebar");
+    for (story, _) in stories {
+        assert!(cx.debug_bounds(story).is_none());
+    }
+    assert!(cx.debug_bounds("story-Window layout").is_some());
+    assert!(cx.debug_bounds("story-Agentic chat").is_some());
+
+    cx.simulate_keystrokes("ctrl-k s i d e b a r");
+    assert!(cx.debug_bounds("story-Sidebar").is_some());
+    for (story, _) in stories {
+        assert!(cx.debug_bounds(story).is_some(), "{story}");
+    }
+    click(cx, "story-Changes");
+    gallery.read_with(cx, |g, _| {
+        assert!(g.story.definition.section == Section::Patterns);
+        assert_eq!(g.story.definition.group, "Sidebar");
+        assert_eq!(g.story.definition.name, "Changes");
+    });
+    assert!(cx.debug_bounds("story-Plan").is_some());
+    cx.simulate_keystrokes("ctrl-k s i d e b a r enter");
+    gallery.read_with(cx, |g, _| {
+        assert!(g.story.definition.section == Section::Components);
+        assert_eq!(g.story.definition.name, "Sidebar");
+    });
 }
 
 #[cfg(debug_assertions)]
@@ -295,18 +354,17 @@ fn changed_filter_combines_sources_and_previews_across_sections(cx: &mut TestApp
         gallery.changes.sources = ["Colors", "Button", "Window layout"]
             .map(String::from)
             .into();
-        gallery.changes.previews = ["Button", "Trace"].map(String::from).into();
+        gallery.changes.previews = ["Button", "Trace", "Changes"].map(String::from).into();
         gallery
     });
     cx.run_until_parked();
     for (selector, story, visible) in [
         ("filter-Changed", "story-Button", true),
-        ("section-Screens", "story-Window layout", true),
-        ("section-Patterns", "story-Agentic chat", false),
+        ("section-Patterns", "story-Window layout", true),
+        ("story-Changes", "story-Agentic chat", false),
         ("section-Components", "story-Accordion", false),
     ] {
-        let target = cx.debug_bounds(selector).expect(selector);
-        cx.simulate_click(target.center(), gpui::Modifiers::none());
+        click(cx, selector);
         assert_eq!(cx.debug_bounds(story).is_some(), visible, "{story}");
     }
     assert!(cx.debug_bounds("story-Colors").is_some());

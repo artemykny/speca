@@ -295,7 +295,7 @@ mod tests {
         cx.simulate_click(position, Modifiers::none());
         let path = cx.read_from_clipboard().unwrap().text().unwrap();
         assert!(path.starts_with(
-            "Screens / Window layout / Sidebars open / left-split / right-split / documents / tab-1 / Checkout\napps/speca/crates/storyboard/src/stories/window_layout.rs:"
+            "Patterns / Window layout / Sidebars open / left-split / right-split / documents / tab-1 / Checkout\napps/speca/crates/storyboard/src/stories/window_layout.rs:"
         ), "{path}");
         assert!(cx.debug_bounds("Cart").is_some());
     }

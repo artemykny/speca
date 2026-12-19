@@ -1,5 +1,6 @@
 # Design
 
+- [Workspace design plan](plan.md) proposes the order of design work.
 - [Storyboard](../../apps/speca/crates/storyboard/) previews the native interface with sample data.
 - [Mockups](mockups/) illustrate workspace interactions.
 

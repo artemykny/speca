@@ -33,6 +33,10 @@ fn change_color(t: Theme) -> gpui::Hsla {
 }
 
 impl Gallery {
+    fn section(&self) -> Section {
+        self.empty_section.unwrap_or(self.story.definition.section)
+    }
+
     fn first_changed(&self, section: Section) -> Option<&'static Story> {
         STORIES
             .iter()
@@ -40,7 +44,7 @@ impl Gallery {
     }
 
     fn select_section(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
-        if self.story.definition.section == section {
+        if self.section() == section {
             self.show_sidebar = !self.show_sidebar || !self.query.is_empty();
             self.clear_search();
             window.focus(&self.focus, cx);
@@ -55,15 +59,28 @@ impl Gallery {
         } else {
             last
         };
+        self.show_sidebar = true;
         if let Some(story) = target.or_else(|| STORIES.iter().find(|s| s.section == section)) {
-            self.show_sidebar = true;
             self.select(story, window, cx);
+        } else {
+            self.remember_story();
+            self.empty_section = Some(section);
+            self.review = None;
+            self.stop_picking(window, cx);
+            self.clear_search();
+            window.focus(&self.focus, cx);
+            cx.notify();
         }
     }
 
-    fn select(&mut self, story: &'static Story, window: &mut Window, cx: &mut Context<Self>) {
+    fn remember_story(&mut self) {
         let previous = self.story.definition;
         self.last_story.insert(previous.section, previous);
+    }
+
+    fn select(&mut self, story: &'static Story, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_story();
+        self.empty_section = None;
         self.set_story(story, 0, cx);
         self.collapsed.remove(story.group_label());
         self.clear_search();
@@ -72,7 +89,7 @@ impl Gallery {
 
     fn matches_scope(&self, story: &Story) -> bool {
         if self.query.is_empty() {
-            story.section == self.story.definition.section
+            story.section == self.section()
         } else {
             story.matches(&self.query)
         }
@@ -90,7 +107,7 @@ impl Gallery {
 
     // Scrolling and keyboard selection use the same rows as the sidebar.
     fn story_rows(&self) -> Vec<Row> {
-        let section = self.story.definition.section;
+        let section = self.section();
         let searching = !self.query.is_empty();
         let mut rows = Vec::new();
         let mut previous_group = None;
@@ -198,7 +215,7 @@ impl Gallery {
             .children(Section::ALL.map(|section| {
                 let name = section.name();
                 let (total, changed) = self.counts(|story| story.section == section);
-                let active = section == self.story.definition.section;
+                let active = section == self.section();
                 let color = if active {
                     t.primary
                 } else {
@@ -358,7 +375,7 @@ impl Gallery {
                     if changed_only
                         && g.query.is_empty()
                         && g.changes.reason(g.story.definition.name).is_none()
-                        && let Some(story) = g.first_changed(g.story.definition.section)
+                        && let Some(story) = g.first_changed(g.section())
                     {
                         g.select(story, window, cx);
                     } else {
@@ -390,8 +407,9 @@ impl Gallery {
         } else {
             Icon::ChevronRight
         };
+        let id = (ElementId::from("group"), group);
         let heading = if self.query.is_empty() && !self.changed_only {
-            action(group, group, t)
+            action(id, group, t)
                 .aria_expanded(open)
                 .justify_between()
                 .child(group)
@@ -405,9 +423,10 @@ impl Gallery {
                     cx.notify();
                 }))
         } else {
-            div().id(group).flex().items_center().child(group)
+            div().id(id).flex().items_center().child(group)
         };
         heading
+            .debug_selector(move || format!("group-{group}"))
             .mt(px(12.))
             .h(px(30.))
             .px(px(10.))
@@ -418,7 +437,7 @@ impl Gallery {
 
     fn story_link(&self, story: &'static Story, cx: &Context<Self>) -> Stateful<Div> {
         let t = self.theme;
-        let active = story.name == self.story.definition.name;
+        let active = self.empty_section.is_none() && story.name == self.story.definition.name;
         let reason = self.changes.reason(story.name);
         let color = if reason.is_some() {
             change_color(t)
@@ -482,7 +501,7 @@ impl Gallery {
         let t = self.theme;
         let rows = self.story_rows();
         let title = if self.query.is_empty() {
-            self.story.definition.section.name()
+            self.section().name()
         } else {
             "Search results"
         };
@@ -501,7 +520,9 @@ impl Gallery {
                         .text_color(t.muted_foreground)
                         .p_4()
                         .text_size(px(13.))
-                        .child(if !self.changed_only {
+                        .child(if self.empty_section.is_some() && self.query.is_empty() {
+                            "No stories yet"
+                        } else if !self.changed_only {
                             "No matching stories"
                         } else if self.changes.scanning {
                             "Checking for changes…"

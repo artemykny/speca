@@ -33,6 +33,7 @@ mod input_otp;
 mod item;
 mod kbd;
 mod label;
+mod left_sidebar;
 mod marker;
 mod menubar;
 mod message;
@@ -162,4 +163,8 @@ pub static STORIES: &[Story] = &[
     trace::STORY.group("AI components"),
     agentic_chat::STORY,
     window_layout::STORY,
+    left_sidebar::WORKSPACE,
+    left_sidebar::PLAN,
+    left_sidebar::CHANGES,
+    left_sidebar::VERSION_CONTROL,
 ];

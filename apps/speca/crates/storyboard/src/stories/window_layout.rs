@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use super::left_sidebar::{ACTIVITIES, PRODUCT_ENTITIES};
 use crate::{
     Gallery,
     catalog::{Section, Story},
@@ -11,7 +12,7 @@ use gpui::{
 };
 
 pub(super) const STORY: Story = Story::page(
-    Section::Screens,
+    Section::Patterns,
     "Window layout",
     Icon::Grid,
     "Switch views in the activity bar, resize sidebars or open and close tabs.",
@@ -23,23 +24,16 @@ const MIN_LEFT: f32 = 184.;
 const MIN_RIGHT: f32 = 220.;
 const MIN_WORKSPACE: f32 = 320.;
 const ACTIVITY_BAR_WIDTH: f32 = 46.;
-const ACTIVITIES: [(&str, Icon); 4] = [
-    ("Workspace", Icon::Folder),
-    ("Plans", Icon::Pencil),
-    ("Changes", Icon::GitDiff),
-    ("Version control", Icon::Branch),
-];
 const TAB_WIDTH: f32 = 152.;
 const TAB_GAP: f32 = 3.;
-const EXAMPLES: &[&str] = &["Cart", "Checkout", "Orders"];
 const LEFT: &str = "Left sidebar";
 const RIGHT: &str = "Right sidebar";
 
 fn tab_name(id: usize) -> SharedString {
-    if let Some(&name) = EXAMPLES.get(id) {
+    if let Some(&name) = PRODUCT_ENTITIES.get(id) {
         name.into()
     } else {
-        format!("Untitled {}", id - EXAMPLES.len() + 1).into()
+        format!("Untitled {}", id - PRODUCT_ENTITIES.len() + 1).into()
     }
 }
 
@@ -53,10 +47,10 @@ struct Navigation {
 impl Default for Navigation {
     fn default() -> Self {
         Self {
-            tabs: (0..EXAMPLES.len()).collect(),
+            tabs: (0..PRODUCT_ENTITIES.len()).collect(),
             history: vec![0],
             position: 0,
-            next_id: EXAMPLES.len(),
+            next_id: PRODUCT_ENTITIES.len(),
         }
     }
 }
@@ -708,8 +702,8 @@ mod tests {
         click(cx, "tab-Checkout");
         let sidebar = cx.debug_bounds("Workspace").unwrap();
         let right = cx.debug_bounds(RIGHT).unwrap();
-        click(cx, "activity-Plans");
-        assert_eq!(cx.debug_bounds("Plans"), Some(sidebar));
+        click(cx, "activity-Plan");
+        assert_eq!(cx.debug_bounds("Plan"), Some(sidebar));
         cx.simulate_keystrokes("tab enter");
         cx.simulate_event(gpui::KeyUpEvent {
             keystroke: gpui::Keystroke::parse("enter").unwrap(),
@@ -827,8 +821,8 @@ mod tests {
             cx.debug_bounds("story-stage").unwrap().size.width - px(ACTIVITY_BAR_WIDTH)
         );
         click(cx, "toggle-Right sidebar");
-        click(cx, "activity-Plans");
-        assert!(cx.debug_bounds("Plans").is_some());
+        click(cx, "activity-Plan");
+        assert!(cx.debug_bounds("Plan").is_some());
         assert!(cx.debug_bounds("pane-Right sidebar").is_none());
         assert!(cx.debug_bounds("Checkout").is_some());
     }
