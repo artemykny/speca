@@ -31,6 +31,7 @@ pub struct Checkbox {
     label: SharedString,
     label_gap: f32,
     checked: bool,
+    inverted: bool,
     disabled: bool,
     invalid: bool,
     on_click: Option<Rc<Listener<ClickEvent>>>,
@@ -43,6 +44,7 @@ impl Checkbox {
             label: label.into(),
             label_gap: 8.,
             checked,
+            inverted: false,
             disabled: false,
             invalid: false,
             on_click: None,
@@ -51,6 +53,11 @@ impl Checkbox {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    pub fn inverted(mut self, inverted: bool) -> Self {
+        self.inverted = inverted;
         self
     }
 
@@ -81,27 +88,44 @@ impl Checkbox {
             .child(CheckboxRow(self, theme))
     }
 
-    fn row(self, theme: Theme, focus: FocusHandle) -> Div {
-        let listener = self.on_click.filter(|_| !self.disabled);
-        let square = interactive("indicator".into(), Role::CheckBox, theme, self.disabled)
-            .when(!self.disabled, |s| s.track_focus(&focus))
+    /// Render just the indicator when the field already has a visible label.
+    pub fn render_indicator(self, theme: Theme, focus: &FocusHandle) -> Stateful<Div> {
+        self.indicator(self.id.clone(), theme, focus)
+    }
+
+    fn indicator(&self, id: ElementId, theme: Theme, focus: &FocusHandle) -> Stateful<Div> {
+        let listener = self.on_click.clone().filter(|_| !self.disabled);
+        let radius = if self.inverted { 4. } else { 5. };
+        interactive(id, Role::CheckBox, theme, self.disabled)
+            .when(!self.disabled, |s| s.track_focus(focus))
             // The standalone checkbox keeps its contrast when disabled.
             .when(self.disabled, |s| s.opacity(1.))
             .aria_label(self.label.clone())
             .aria_toggled(self.checked.into())
             .justify_center()
             .size(px(16.))
-            .rounded(px(5.))
+            .rounded(px(radius))
             .bg(theme.background)
             .border_1()
-            .border_color(theme.input)
-            .map(|s| indicator_outline(s, theme, self.invalid, 5., 1.))
+            .border_color(if self.inverted {
+                theme.background.blend(theme.input.opacity(0.76))
+            } else {
+                theme.input
+            })
+            .map(|s| indicator_outline(s, theme, self.invalid, radius, 1.))
             .when(self.checked, |s| {
+                if self.inverted {
+                    let ink = theme.foreground.blend(theme.muted_foreground.opacity(0.53));
+                    return s.child(Icon::Check.render(12., ink));
+                }
                 s.bg(theme.primary)
                     .border_color(theme.primary)
                     .child(Icon::Check.render(14., theme.primary_foreground))
             })
-            .when_some(listener.clone(), |s, listener| {
+            .when(self.inverted && !self.disabled && !self.invalid, |s| {
+                s.hover(|s| s.border_color(theme.input))
+            })
+            .when_some(listener, |s, listener| {
                 let area_action = listener.clone();
                 let focus = focus.clone();
                 s.on_click(move |event, window, cx| listener(event, window, cx))
@@ -109,8 +133,12 @@ impl Checkbox {
                         window.focus(&focus, cx);
                         area_action(event, window, cx);
                     }))
-            });
+            })
+    }
 
+    fn row(self, theme: Theme, focus: FocusHandle) -> Div {
+        let square = self.indicator("indicator".into(), theme, &focus);
+        let listener = self.on_click.filter(|_| !self.disabled);
         div()
             .flex()
             .items_center()

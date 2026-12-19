@@ -218,8 +218,9 @@ impl Document {
     }
 }
 
-struct SavedField {
-    value: Value,
+#[derive(Default)]
+struct Changes {
+    fields: HashMap<(Group, Name), Value>,
     revision: u32,
 }
 
@@ -228,7 +229,7 @@ pub struct Inspector {
     pub(super) autonomy: HashMap<Name, usize>,
     pub(super) selected: HashMap<Name, Name>,
     edits: HashMap<(Name, Name), Option<u32>>,
-    fields: HashMap<Name, HashMap<(Group, Name), SavedField>>,
+    changes: HashMap<Name, Changes>,
 }
 
 pub(super) struct Details {
@@ -242,22 +243,35 @@ pub(super) struct Details {
 }
 
 impl Inspector {
-    pub fn saved(&self, name: Name, group: Group, field: Name) -> Option<&Value> {
-        self.fields
-            .get(name)?
-            .get(&(group, field))
-            .map(|saved| &saved.value)
+    pub fn changed(&self, name: Name, group: Group, field: Name) -> Option<&Value> {
+        self.changes.get(name)?.fields.get(&(group, field))
     }
 
-    pub fn save(&mut self, name: Name, group: Group, field: Name, value: Value) {
-        let fields = self.fields.entry(name).or_default();
+    pub fn change(&mut self, name: Name, group: Group, field: Name, value: Value) {
+        let changes = self.changes.entry(name).or_default();
         let key = (group, field);
-        let revision = match fields.get(&key) {
-            Some(saved) if saved.value == value => return,
-            Some(saved) => saved.revision + 1,
-            None => 1,
-        };
-        fields.insert(key, SavedField { value, revision });
+        if changes.fields.get(&key) == Some(&value) {
+            return;
+        }
+        if group == Group::Content {
+            // Keep one working revision until a dependency records it.
+            let version = document(name).version + changes.revision;
+            if changes.revision == 0
+                || self
+                    .edits
+                    .iter()
+                    .any(|(&(_, target), &recorded)| target == name && recorded == Some(version))
+            {
+                changes.revision += 1;
+            }
+        }
+        changes.fields.insert(key, value);
+    }
+
+    pub fn revert(&mut self, name: Name, group: Group, field: Name) {
+        if let Some(changes) = self.changes.get_mut(name) {
+            changes.fields.remove(&(group, field));
+        }
     }
 
     pub fn kind(name: Name) -> Name {
@@ -268,14 +282,14 @@ impl Inspector {
         document(name).child_field
     }
 
-    // Each content edit advances the entity revision once. References keep their recorded IDs.
     fn current(&self, mut doc: Document) -> Document {
-        if let Some(fields) = self.fields.get(doc.name) {
-            for (&(group, _), saved) in fields {
-                if group == Group::Content {
-                    doc.version += saved.revision;
-                }
-            }
+        if let Some(changes) = self.changes.get(doc.name)
+            && changes
+                .fields
+                .keys()
+                .any(|(group, _)| *group == Group::Content)
+        {
+            doc.version += changes.revision;
         }
         doc
     }
@@ -326,11 +340,12 @@ impl Inspector {
         if outdated_reason.is_none() {
             outdated_reason = if changed {
                 Some("Dependencies have changed since the last refresh.".into())
-            } else if self
-                .fields
-                .get(name)
-                .is_some_and(|fields| fields.keys().any(|(group, _)| *group == Group::Brief))
-            {
+            } else if self.changes.get(name).is_some_and(|changes| {
+                changes
+                    .fields
+                    .keys()
+                    .any(|(group, _)| *group == Group::Brief)
+            }) {
                 Some("The brief has changed since the last refresh.".into())
             } else {
                 None
@@ -359,10 +374,12 @@ impl Inspector {
 fn brief_edits_affect_freshness_while_content_changes_the_revision() {
     let mut inspector = Inspector::default();
     assert_eq!(Inspector::kind("Cart"), "Feature");
-    assert_eq!(inspector.saved("Cart", Group::Content, "Summary"), None);
-    inspector.save("Cart", Group::Content, "Summary", "Updated".into());
+    assert_eq!(inspector.changed("Cart", Group::Content, "Summary"), None);
+    inspector.change("Cart", Group::Content, "Summary", "U".into());
+    assert_eq!(inspector.details("Cart", true).document.version, 0x3c13);
+    inspector.change("Cart", Group::Content, "Summary", "Updated".into());
     assert_eq!(
-        inspector.saved("Cart", Group::Content, "Summary"),
+        inspector.changed("Cart", Group::Content, "Summary"),
         Some(&Value::from("Updated"))
     );
     assert_eq!(inspector.details("Cart", true).outdated_reason, None);
@@ -378,7 +395,7 @@ fn brief_edits_affect_freshness_while_content_changes_the_revision() {
     inspector.remove("Checkout", "Cart");
     let cart = inspector.details("Cart", true).document;
     inspector.add("Checkout", cart);
-    inspector.save("Cart", Group::Content, "Summary", "Updated again".into());
+    inspector.change("Cart", Group::Content, "Summary", "Updated again".into());
     assert_eq!(
         inspector
             .details("Checkout", true)
@@ -387,7 +404,10 @@ fn brief_edits_affect_freshness_while_content_changes_the_revision() {
         Some("Cart changed from @3c13 to @3c14.")
     );
 
-    inspector.save(
+    inspector.revert("Cart", Group::Content, "Summary");
+    assert_eq!(inspector.details("Cart", true).document.version, 0x3c12);
+
+    inspector.change(
         "Orders",
         Group::Brief,
         "Intent",
@@ -401,24 +421,24 @@ fn brief_edits_affect_freshness_while_content_changes_the_revision() {
 #[test]
 fn matching_field_names_in_each_group_keep_separate_values_and_revisions() {
     let mut inspector = Inspector::default();
-    inspector.save("Cart", Group::Brief, "Options", Value::Null);
+    inspector.change("Cart", Group::Brief, "Options", Value::Null);
     assert!(inspector.details("Cart", true).outdated_reason.is_some());
     assert_eq!(inspector.details("Cart", true).document.version, 0x3c12);
-    assert_eq!(inspector.saved("Cart", Group::Content, "Options"), None);
+    assert_eq!(inspector.changed("Cart", Group::Content, "Options"), None);
 
     let options = serde_json::json!({"gift": true, "quantities": [1, 2]});
-    inspector.save("Cart", Group::Content, "Options", options.clone());
-    inspector.save("Cart", Group::Content, "Options", options.clone());
+    inspector.change("Cart", Group::Content, "Options", options.clone());
+    inspector.change("Cart", Group::Content, "Options", options.clone());
     assert_eq!(
-        inspector.saved("Cart", Group::Brief, "Options"),
+        inspector.changed("Cart", Group::Brief, "Options"),
         Some(&Value::Null)
     );
     assert_eq!(
-        inspector.saved("Cart", Group::Content, "Options"),
+        inspector.changed("Cart", Group::Content, "Options"),
         Some(&options)
     );
     assert_eq!(inspector.details("Cart", true).document.version, 0x3c13);
-    assert_eq!(inspector.saved("Orders", Group::Content, "Options"), None);
+    assert_eq!(inspector.changed("Orders", Group::Content, "Options"), None);
 }
 
 #[test]

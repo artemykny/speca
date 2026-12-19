@@ -1,43 +1,12 @@
 use super::*;
 use crate::{catalog::StoryState, stories::left_sidebar::click, tests::focus_story};
-use gpui::{Modifiers, TestAppContext, VisualTestContext, point, size};
+use gpui::{TestAppContext, VisualTestContext, size};
 use serde_json::json;
 
-fn start_edit(cx: &mut VisualTestContext, selector: &'static str) {
+fn replace(cx: &mut VisualTestContext, selector: &'static str, text: &str) {
     click(cx, selector);
-    cx.update(|window, cx| window.simulate_next_frame(cx));
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("entity-editor").is_some());
-}
-
-fn save(cx: &mut VisualTestContext) {
-    cx.simulate_keystrokes("tab tab enter");
-    cx.simulate_event(gpui::KeyUpEvent {
-        keystroke: gpui::Keystroke::parse("enter").unwrap(),
-    });
-    assert!(cx.debug_bounds("entity-editor").is_none());
-}
-
-fn click_confirm(cx: &mut VisualTestContext) {
-    let dialog = cx.debug_bounds("dialog-panel").unwrap();
-    cx.simulate_click(
-        point(dialog.right() - px(64.), dialog.bottom() - px(42.)),
-        Modifiers::none(),
-    );
-}
-
-#[track_caller]
-fn confirm(cx: &mut VisualTestContext) {
-    click_confirm(cx);
-    assert!(cx.debug_bounds("dialog-panel").is_none());
-}
-
-fn check(cx: &mut VisualTestContext, selector: &'static str) {
-    let bounds = cx.debug_bounds(selector).expect(selector);
-    cx.simulate_click(
-        point(bounds.left() + px(8.), bounds.center().y),
-        Modifiers::none(),
-    );
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input(text);
 }
 
 #[test]
@@ -236,34 +205,157 @@ fn brief_and_parent_share_the_first_row_above_content(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn editing_body_keeps_fields_and_tables_in_place(cx: &mut TestAppContext) {
+    let (gallery, cx) = focus_story(cx, STORY.name);
+    let root = gallery.read_with(cx, |g, _| g.focus.clone());
+    let bounds = |cx: &mut VisualTestContext| {
+        [
+            "field-Body",
+            "field-Primary action",
+            "field-Status",
+            "field-Step",
+            "field-Requires sign-in",
+            "child-table-Components",
+            "child-table-Design rules",
+        ]
+        .map(|selector| cx.debug_bounds(selector).expect(selector))
+    };
+    for (width, punctuation) in [(1040., "!"), (400., ".")] {
+        cx.simulate_resize(size(px(width), px(1200.)));
+        cx.run_until_parked();
+        let initial = bounds(cx);
+        click(cx, "field-Body");
+        assert_eq!(bounds(cx), initial);
+        for selector in [
+            "dialog-panel",
+            "edit-Body",
+            "edit-Step",
+            "editor-save",
+            "editor-cancel",
+        ] {
+            assert!(cx.debug_bounds(selector).is_none(), "{selector}");
+        }
+        // Change just the last character to avoid reflowing the text.
+        cx.simulate_keystrokes("ctrl-end shift-left");
+        cx.simulate_input(punctuation);
+        assert_eq!(bounds(cx), initial);
+        click(cx, "editor-Step");
+        assert_eq!(bounds(cx), initial);
+        cx.simulate_keystrokes("escape");
+        assert_eq!(bounds(cx), initial);
+        assert!(cx.update(|window, _| root.is_focused(window)));
+        click(cx, "editor-Primary action");
+        assert_eq!(bounds(cx), initial);
+        cx.simulate_click(gpui::point(px(12.), px(12.)), gpui::Modifiers::none());
+        assert_eq!(bounds(cx), initial);
+        assert!(cx.update(|window, _| root.is_focused(window)));
+    }
+}
+
+#[gpui::test]
+fn boolean_field_toggles_once_by_box_label_or_keyboard(cx: &mut TestAppContext) {
+    let (gallery, cx) = focus_story(cx, STORY.name);
+    let state = gallery.update(cx, |g, cx| g.story.state::<Inspector>(cx));
+    let field = "field-Requires sign-in";
+    let checkbox = "editor-Requires sign-in";
+    let row = cx.debug_bounds(field).unwrap();
+    let indicator = cx.debug_bounds(checkbox).unwrap();
+    assert_eq!(indicator.size, size(px(16.), px(16.)));
+    assert_eq!(
+        indicator.left(),
+        cx.debug_bounds("editor-Step").unwrap().left()
+    );
+    let assert_checked = |cx: &mut VisualTestContext, checked: bool| {
+        state.read_with(cx, |model, _| {
+            let (_, value) = sample::fields("Payment form", model)
+                .into_iter()
+                .find(|(field, _)| field.name == "Requires sign-in")
+                .unwrap();
+            assert_eq!(value, Some(Value::Bool(checked)));
+        });
+        assert_eq!(cx.debug_bounds(field), Some(row));
+        assert_eq!(cx.debug_bounds(checkbox), Some(indicator));
+    };
+    click(cx, checkbox);
+    assert_checked(cx, false);
+    cx.simulate_click(
+        gpui::point(row.left() + px(25.), row.center().y),
+        gpui::Modifiers::none(),
+    );
+    assert_checked(cx, true);
+    cx.simulate_keystrokes("space");
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("space").unwrap(),
+    });
+    assert_checked(cx, false);
+}
+
+#[gpui::test]
+fn markdown_changes_take_effect_as_the_user_types(cx: &mut TestAppContext) {
+    let (gallery, cx) = focus_story(cx, STORY.name);
+    let state = gallery.update(cx, |g, cx| g.story.state::<Inspector>(cx));
+    replace(cx, "field-Body", "Review the **total**.");
+    state.read_with(cx, |model, _| {
+        assert_eq!(
+            model.changed("Payment form", Group::Content, "Body"),
+            Some(&json!("Review the **total**."))
+        );
+    });
+    cx.simulate_keystrokes("enter");
+    cx.simulate_input("- Confirm payment.");
+    state.read_with(cx, |model, _| {
+        assert_eq!(
+            model.changed("Payment form", Group::Content, "Body"),
+            Some(&json!("Review the **total**.\n- Confirm payment."))
+        );
+    });
+}
+
+#[gpui::test]
+fn body_changes_survive_tab_switches_and_stay_with_each_entity(cx: &mut TestAppContext) {
+    let (gallery, cx) = focus_story(cx, "Workspace screen");
+    cx.simulate_resize(size(px(1400.), px(900.)));
+    cx.run_until_parked();
+    let state = gallery.update(cx, |g, cx| g.story.state::<Inspector>(cx));
+    replace(cx, "field-Body", "Confirm the amount.");
+    state.read_with(cx, |model, _| {
+        assert_eq!(
+            model.changed("Payment form", Group::Content, "Body"),
+            Some(&json!("Confirm the amount."))
+        );
+        assert_eq!(model.changed("Receipt", Group::Content, "Body"), None);
+    });
+    click(cx, "tab-Receipt");
+    replace(cx, "field-Body", "Show the receipt.");
+    click(cx, "tab-Payment form");
+    click(cx, "field-Body");
+    cx.simulate_keystrokes("ctrl-end");
+    cx.simulate_input(" Then pay.");
+    state.read_with(cx, |model, _| {
+        assert_eq!(
+            model.changed("Payment form", Group::Content, "Body"),
+            Some(&json!("Confirm the amount. Then pay."))
+        );
+        assert_eq!(
+            model.changed("Receipt", Group::Content, "Body"),
+            Some(&json!("Show the receipt."))
+        );
+    });
+}
+
+#[gpui::test]
 fn brief_expansion_and_edits_belong_to_the_entity_until_reset(cx: &mut TestAppContext) {
     let (gallery, cx) = focus_story(cx, STORY.name);
     cx.simulate_resize(size(px(960.), px(1500.)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("field-Body").is_some());
     assert!(cx.debug_bounds("field-Intent").is_none());
-    assert!(cx.debug_bounds("edit-Feature").is_none());
+    assert!(cx.debug_bounds("editor-Feature").is_none());
     click(cx, "entity-parent");
     click(cx, "table-row-Design/Receipt");
     click(cx, "toggle-brief");
     assert!(cx.debug_bounds("field-Body").is_some());
-    start_edit(cx, "edit-Intent");
-    cx.simulate_keystrokes("ctrl-a");
-    cx.simulate_input("Discard this change.");
-    cx.simulate_keystrokes("escape");
-    gallery.update(cx, |g, cx| {
-        assert!(
-            g.story
-                .state::<Inspector>(cx)
-                .read(cx)
-                .saved("Receipt", Group::Brief, "Intent")
-                .is_none()
-        );
-    });
-    start_edit(cx, "edit-Intent");
-    cx.simulate_keystrokes("ctrl-a");
-    cx.simulate_input("Show an itemized receipt.");
-    save(cx);
+    replace(cx, "field-Intent", "Show an itemized receipt.");
     click(cx, "entity-parent");
     assert!(cx.debug_bounds("field-Intent").is_none());
     click(cx, "table-row-Design/Receipt");
@@ -273,7 +365,7 @@ fn brief_expansion_and_edits_belong_to_the_entity_until_reset(cx: &mut TestAppCo
             g.story
                 .state::<Inspector>(cx)
                 .read(cx)
-                .saved("Receipt", Group::Brief, "Intent"),
+                .changed("Receipt", Group::Brief, "Intent"),
             Some(&Value::from("Show an itemized receipt."))
         );
         g.story = StoryState::new(&STORY, 0);
@@ -286,84 +378,100 @@ fn brief_expansion_and_edits_belong_to_the_entity_until_reset(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn repair_unset_and_retired_fields_and_save_typed_values(cx: &mut TestAppContext) {
+fn repair_unset_and_retired_fields_and_update_typed_values(cx: &mut TestAppContext) {
     let (gallery, cx) = focus_story(cx, "Workspace screen");
     cx.simulate_resize(size(px(1400.), px(1020.)));
     cx.run_until_parked();
     click(cx, "tree-item-Design/Cart drawer");
     assert!(cx.debug_bounds("status-Invalid").is_some());
-    start_edit(cx, "edit-Primary action");
-    check(cx, "mark-empty");
-    assert!(cx.debug_bounds("editor-text").is_some());
-    confirm(cx);
+    click(cx, "mark-empty-Primary action");
     assert!(cx.debug_bounds("status-Invalid").is_some());
-    start_edit(cx, "edit-Status");
     assert!(cx.debug_bounds("field-error").is_some());
-    click(cx, "editor-choice");
+    click(cx, "editor-Status");
     click(cx, "picker-option-2");
-    confirm(cx);
     assert!(cx.debug_bounds("status-Fresh").is_some());
+    assert!(cx.debug_bounds("field-error").is_none());
 
-    start_edit(cx, "edit-Step");
+    replace(cx, "editor-Step", "2");
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("bad");
     assert!(cx.debug_bounds("field-error").is_some());
-    click_confirm(cx);
-    assert!(cx.debug_bounds("entity-editor").is_some());
-    click(cx, "editor-text");
+    gallery.update(cx, |g, cx| {
+        assert_eq!(
+            g.story
+                .state::<Inspector>(cx)
+                .read(cx)
+                .changed("Cart drawer", Group::Content, "Step"),
+            Some(&json!(2))
+        );
+    });
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("3.5");
-    confirm(cx);
-    start_edit(cx, "edit-Requires sign-in");
-    check(cx, "editor-boolean");
-    confirm(cx);
+    assert!(cx.debug_bounds("field-error").is_none());
+    click(cx, "editor-Requires sign-in");
     click(cx, "toggle-brief");
-    start_edit(cx, "edit-Feature");
-    click(cx, "editor-choice");
+    click(cx, "editor-Feature");
     click(cx, "picker-option-1");
-    confirm(cx);
     assert!(cx.debug_bounds("status-Outdated").is_some());
     click(cx, "toggle-brief");
-    assert!(cx.debug_bounds("edit-Feature").is_none());
+    assert!(cx.debug_bounds("editor-Feature").is_none());
     assert!(cx.debug_bounds("field-Status").is_some());
     gallery.update(cx, |g, cx| {
         let state = g.story.state::<Inspector>(cx);
         let model = state.read(cx);
-        let content = |field| model.saved("Cart drawer", Group::Content, field);
+        let content = |field| model.changed("Cart drawer", Group::Content, field);
         assert_eq!(content("Primary action"), Some(&Value::Null));
         assert_eq!(content("Status"), Some(&json!("Approved")));
         assert_eq!(content("Step"), Some(&json!(3.5)));
         assert_eq!(content("Requires sign-in"), Some(&json!(true)));
         assert_eq!(
-            model.saved("Cart drawer", Group::Brief, "Feature"),
+            model.changed("Cart drawer", Group::Brief, "Feature"),
             Some(&json!("Checkout"))
         );
     });
 }
 
 #[gpui::test]
-fn marking_a_field_empty_disables_the_input_and_keeps_its_draft(cx: &mut TestAppContext) {
+fn empty_fields_can_be_restored_or_edited_directly(cx: &mut TestAppContext) {
     let (gallery, cx) = focus_story(cx, STORY.name);
     cx.simulate_resize(size(px(960.), px(900.)));
     cx.run_until_parked();
-    start_edit(cx, "edit-Primary action");
-    cx.simulate_keystrokes("ctrl-a");
-    cx.simulate_input("Confirm payment");
-    let initial = cx.debug_bounds("dialog-panel").unwrap();
-    check(cx, "mark-empty");
-    assert_eq!(cx.debug_bounds("dialog-panel"), Some(initial));
-    click(cx, "editor-text");
-    cx.simulate_keystrokes("backspace");
-    check(cx, "mark-empty");
-    confirm(cx);
+    replace(cx, "editor-Primary action", "Confirm payment");
+    let initial = cx.debug_bounds("editor-Primary action").unwrap();
+    click(cx, "mark-empty-Primary action");
+    assert_eq!(cx.debug_bounds("editor-Primary action"), Some(initial));
     gallery.update(cx, |g, cx| {
         assert_eq!(
-            g.story.state::<Inspector>(cx).read(cx).saved(
+            g.story.state::<Inspector>(cx).read(cx).changed(
+                "Payment form",
+                Group::Content,
+                "Primary action"
+            ),
+            Some(&Value::Null)
+        );
+    });
+    click(cx, "mark-empty-Primary action");
+    gallery.update(cx, |g, cx| {
+        assert_eq!(
+            g.story.state::<Inspector>(cx).read(cx).changed(
                 "Payment form",
                 Group::Content,
                 "Primary action"
             ),
             Some(&json!("Confirm payment"))
+        );
+    });
+    click(cx, "mark-empty-Primary action");
+    click(cx, "editor-Primary action");
+    cx.simulate_input("Pay");
+    gallery.update(cx, |g, cx| {
+        assert_eq!(
+            g.story.state::<Inspector>(cx).read(cx).changed(
+                "Payment form",
+                Group::Content,
+                "Primary action"
+            ),
+            Some(&json!("Pay"))
         );
     });
 }
@@ -374,21 +482,30 @@ fn edit_collections_and_visit_each_child_of_a_feature(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(1400.), px(1260.)));
     cx.run_until_parked();
     click(cx, "tree-item-Product/Checkout");
-    start_edit(cx, "edit-Acceptance criteria");
-    click(cx, "editor-add");
-    click(cx, "editor-item-2");
+    click(cx, "editor-add-Acceptance criteria");
+    click(cx, "editor-item-Acceptance criteria-2");
     cx.simulate_input("Remember the delivery method.");
-    confirm(cx);
-    start_edit(cx, "edit-Labels");
-    click(cx, "editor-add");
+    click(cx, "editor-add-Labels");
     click(cx, "editor-key-2");
-    cx.simulate_input("guest");
-    assert!(cx.debug_bounds("field-error").is_some());
-    cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("delivery");
-    click(cx, "editor-item-2");
+    click(cx, "editor-item-Labels-2");
     cx.simulate_input("Delivery");
-    confirm(cx);
+    click(cx, "editor-key-2");
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("guest".into()));
+    cx.simulate_keystrokes("ctrl-a ctrl-v");
+    assert!(cx.debug_bounds("field-error").is_some());
+    gallery.update(cx, |g, cx| {
+        let state = g.story.state::<Inspector>(cx);
+        let labels = state
+            .read(cx)
+            .changed("Checkout", Group::Content, "Labels")
+            .unwrap();
+        assert_eq!(labels["guest"], "Continue as guest");
+        assert_eq!(labels["delivery"], "Delivery");
+    });
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("shipping");
+    assert!(cx.debug_bounds("field-error").is_none());
     for (row, page) in [
         (
             "table-row-Product/Checkout/Guest checkout",
@@ -416,12 +533,12 @@ fn edit_collections_and_visit_each_child_of_a_feature(cx: &mut TestAppContext) {
     gallery.update(cx, |g, cx| {
         let state = g.story.state::<Inspector>(cx);
         let model = state.read(cx);
-        let content = |field| model.saved("Checkout", Group::Content, field).unwrap();
+        let content = |field| model.changed("Checkout", Group::Content, field).unwrap();
         assert_eq!(
             content("Acceptance criteria")[2],
             "Remember the delivery method."
         );
-        assert_eq!(content("Labels")["delivery"], "Delivery");
+        assert_eq!(content("Labels")["shipping"], "Delivery");
         assert_eq!(content("Labels")["guest"], "Continue as guest");
     });
 }
@@ -441,15 +558,12 @@ fn child_sections_show_only_the_brief_until_opened(cx: &mut TestAppContext) {
         cx.debug_bounds("table-cell-Product/Checkout/Delivery options-Body")
             .is_none()
     );
-    assert!(cx.debug_bounds("edit-Intent").is_none());
-    assert!(cx.debug_bounds("edit-Body").is_none());
+    assert!(cx.debug_bounds("field-Intent").is_none());
+    assert!(cx.debug_bounds("field-Body").is_none());
     click(cx, "table-row-Product/Checkout/Delivery options");
     assert!(cx.debug_bounds("field-Body").is_some());
     click(cx, "toggle-brief");
-    start_edit(cx, "edit-Intent");
-    cx.simulate_keystrokes("ctrl-a");
-    cx.simulate_input("Show delivery dates before payment.");
-    save(cx);
+    replace(cx, "field-Intent", "Show delivery dates before payment.");
     click(cx, "entity-parent");
     assert!(cx.debug_bounds("entity-Product/Checkout").is_some());
     assert!(cx.debug_bounds("status-Fresh").is_some());
@@ -457,11 +571,11 @@ fn child_sections_show_only_the_brief_until_opened(cx: &mut TestAppContext) {
         let state = g.story.state::<Inspector>(cx);
         let model = state.read(cx);
         assert_eq!(
-            model.saved("Delivery options", Group::Brief, "Intent"),
+            model.changed("Delivery options", Group::Brief, "Intent"),
             Some(&json!("Show delivery dates before payment."))
         );
         for name in ["Checkout", "Guest checkout", "Payment rules"] {
-            assert_eq!(model.saved(name, Group::Brief, "Intent"), None);
+            assert_eq!(model.changed(name, Group::Brief, "Intent"), None);
         }
     });
 }
@@ -472,10 +586,7 @@ fn workspace_updates_the_inspector_when_navigating_after_edits(cx: &mut TestAppC
     cx.simulate_resize(size(px(1380.), px(1400.)));
     cx.run_until_parked();
     click(cx, "tree-item-Product/Cart");
-    start_edit(cx, "edit-Summary");
-    cx.simulate_keystrokes("ctrl-a");
-    cx.simulate_input("Update the total immediately.");
-    save(cx);
+    replace(cx, "field-Summary", "Update the total immediately.");
     assert!(cx.debug_bounds("status-Fresh").is_some());
     click(cx, "tree-item-Product/Checkout");
     assert!(cx.debug_bounds("status-Outdated").is_some());

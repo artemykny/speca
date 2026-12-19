@@ -5,7 +5,7 @@ mod inputs;
 mod markdown;
 mod sample;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::{
     left_sidebar::{ENTRIES, SelectFile, file_name},
@@ -15,13 +15,11 @@ use crate::{
     Gallery,
     catalog::{Section, Story},
 };
-use components::{
-    Button, ButtonSize, ButtonVariant, Checkbox, Collapsible, Dialog, DialogAction, FieldSet, Icon,
-    Theme, UiText,
-};
+use components::{Button, ButtonSize, ButtonVariant, Collapsible, FieldSet, Icon, Theme, UiText};
 use fields::{Field, Kind};
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px, relative,
+    AnyElement, Context, Div, FocusHandle, FontWeight, Role, Stateful, Window, div, prelude::*, px,
+    relative,
 };
 use inputs::InputValue;
 use serde_json::Value;
@@ -30,7 +28,7 @@ pub(super) const STORY: Story = Story::page(
     Section::Patterns,
     "Entity view",
     Icon::FileText,
-    "Edit content, review child briefs and open a child for details.",
+    "Click a field to edit it in place. Reset restores the sample values.",
     render,
 )
 .cases(&[
@@ -44,27 +42,73 @@ pub(super) const STORY: Story = Story::page(
 #[derive(Default)]
 struct View {
     path: Option<&'static str>,
-    draft: Option<Draft>,
+    drafts: HashMap<DraftKey, Draft>,
     expanded_briefs: HashSet<&'static str>,
     collapsed_tables: HashSet<(&'static str, &'static str)>,
 }
 
+type DraftKey = (&'static str, Group, &'static str);
+
 #[derive(Clone)]
 struct Draft {
+    entity: &'static str,
     field: Field,
     original: Option<Value>,
+    focus: FocusHandle,
+    cursor: Option<usize>,
     value: InputValue,
     empty: bool,
 }
 
 impl Draft {
-    fn new(field: Field, original: Option<Value>) -> Self {
+    fn new(
+        entity: &'static str,
+        field: Field,
+        original: Option<Value>,
+        cx: &mut Context<View>,
+    ) -> Self {
         Self {
+            entity,
             field,
+            focus: cx.focus_handle().tab_index(0).tab_stop(matches!(
+                field.kind,
+                Kind::Text | Kind::Number | Kind::Markdown | Kind::Boolean
+            )),
+            cursor: None,
             value: InputValue::new(field.kind, original.as_ref()),
             empty: field.optional && original.as_ref().is_some_and(Value::is_null),
             original,
         }
+    }
+
+    fn update(
+        g: &mut Gallery,
+        key: DraftKey,
+        cx: &mut Context<Gallery>,
+        apply: impl FnOnce(&mut Self),
+    ) {
+        let change = g.story.state::<View>(cx).update(cx, |view, _| {
+            let draft = view.drafts.get_mut(&key)?;
+            draft.cursor = None;
+            apply(draft);
+            let value = draft.result().ok()?;
+            Some((draft.original.as_ref() == Some(&value), value))
+        });
+        if let Some((original, value)) = change {
+            let (entity, group, name) = key;
+            g.story.state::<Inspector>(cx).update(cx, |model, _| {
+                if original {
+                    model.revert(entity, group, name);
+                } else {
+                    model.change(entity, group, name, value);
+                }
+            });
+        }
+        cx.notify();
+    }
+
+    fn key(&self) -> DraftKey {
+        (self.entity, self.field.group, self.field.name)
     }
 
     fn result(&self) -> Result<Value, String> {
@@ -154,24 +198,6 @@ fn section(label: &'static str, t: Theme) -> Stateful<Div> {
         .gap(px(9.))
 }
 
-fn edit(field: Field, value: Option<Value>, t: Theme, cx: &Context<Gallery>) -> Stateful<Div> {
-    let action = format!("Edit {} {}", field.group.label(), field.name);
-    Button::new("edit", "Edit")
-        .aria_label(action)
-        .icon(Icon::Pencil)
-        .icon_color(t.muted_foreground)
-        .variant(ButtonVariant::Ghost)
-        .size(ButtonSize::IconExtraSmall)
-        .on_click(cx.listener(move |g, _, _, cx| {
-            g.story.state::<View>(cx).update(cx, |view, _| {
-                view.draft = Some(Draft::new(field, value.clone()));
-            });
-            cx.notify();
-        }))
-        .render(t)
-        .debug_selector(move || format!("edit-{}", field.name))
-}
-
 fn brief_toggle(
     path: &'static str,
     expanded: bool,
@@ -201,72 +227,6 @@ fn brief_toggle(
         .ml(px(-6.))
 }
 
-fn editor(
-    name: &'static str,
-    draft: Draft,
-    t: Theme,
-    window: &mut Window,
-    cx: &mut Context<Gallery>,
-) -> AnyElement {
-    let field = draft.field;
-    let label = field.name;
-    let result = draft.result();
-    let disabled = result
-        .as_ref()
-        .map_or(true, |value| draft.original.as_ref() == Some(value));
-    let mut body = column()
-        .gap(px(12.))
-        .child(draft.render_input(t, window, cx));
-    if field.optional {
-        body = body.child(
-            Checkbox::new("mark-empty", "Mark empty", draft.empty)
-                .on_click(cx.listener(|g, _, _, cx| {
-                    g.story.state::<View>(cx).update(cx, |view, _| {
-                        if let Some(draft) = &mut view.draft {
-                            draft.empty = !draft.empty;
-                        }
-                    });
-                    cx.notify();
-                }))
-                .render(t)
-                .debug_selector(|| "mark-empty".into()),
-        );
-    }
-    if let Err(message) = &result {
-        body = body.child(
-            components::Field::error_message(message.clone(), t)
-                .ui_text()
-                .debug_selector(|| "field-error".into()),
-        );
-    }
-    Dialog::new("entity-dialog", format!("Edit {label}"))
-        .description(format!(
-            "{name} · {} · {}",
-            field.group.label(),
-            field.kind.label()
-        ))
-        .body(body)
-        .cancel("Cancel")
-        .confirm("Save")
-        .confirm_disabled(disabled)
-        .on_action(cx.listener(move |g, action: &DialogAction, _, cx| {
-            g.story
-                .state::<View>(cx)
-                .update(cx, |view, _| view.draft = None);
-            if *action == DialogAction::Confirm
-                && !disabled
-                && let Ok(value) = &result
-            {
-                g.story.state::<Inspector>(cx).update(cx, |state, _| {
-                    state.save(name, field.group, field.name, value.clone());
-                });
-                g.story.log(format!("Saved {label} on {name}"));
-            }
-            cx.notify();
-        }))
-        .render(t, window, cx)
-}
-
 pub(super) fn panel(
     g: &Gallery,
     path: &'static str,
@@ -277,7 +237,6 @@ pub(super) fn panel(
     let name = file_name(path);
     let t = g.theme;
     let view = g.story.state::<View>(cx);
-    let draft = view.read(cx).draft.clone();
     let expanded = view.read(cx).expanded_briefs.contains(path);
     let data = g.story.state::<Inspector>(cx);
     let id = ("entity".into(), path);
@@ -319,7 +278,7 @@ pub(super) fn panel(
             doc = doc.child(display::definition(name, t));
         } else {
             doc = doc
-                .children(display::group(Group::Content, &fields, t, cx))
+                .children(display::group(name, Group::Content, &fields, g, window, cx))
                 .children(children::tables(path, open, g, cx));
         }
         let doc = column()
@@ -331,7 +290,7 @@ pub(super) fn panel(
             .child(actions)
             .when(expanded, |s| {
                 s.children(
-                    display::group(Group::Brief, &fields, t, cx)
+                    display::group(name, Group::Brief, &fields, g, window, cx)
                         .map(|brief| brief.pb(px(14.)).border_b_1().border_color(t.border)),
                 )
             })
@@ -351,9 +310,6 @@ pub(super) fn panel(
             .px(relative(0.045))
             .overflow_y_scroll()
             .child(doc)
-            .when_some(draft, |s, draft| {
-                s.child(editor(name, draft, t, window, cx))
-            })
             .into_any_element()
     })
 }

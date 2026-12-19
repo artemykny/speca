@@ -15,6 +15,7 @@ pub(super) const CHECKBOX: Story = Story::component(
     Control::Toggle("Checked", false),
     Control::Toggle("Disabled", false),
     Control::Toggle("Invalid", false),
+    Control::Toggle("Inverted", false),
 ]);
 
 pub(super) const SWITCH: Story = Story::component(
@@ -45,6 +46,7 @@ fn checkbox(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> Any
         "Include dependencies",
         gallery.story.enabled("Checked"),
     )
+    .inverted(gallery.story.enabled("Inverted"))
     .disabled(gallery.story.enabled("Disabled"))
     .invalid(gallery.story.enabled("Invalid"))
     .on_click(cx.listener(toggle))

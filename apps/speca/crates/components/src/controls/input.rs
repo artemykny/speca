@@ -1,9 +1,12 @@
 pub(super) mod editor;
 
+use std::ops::Range;
+
 use gpui::{
     App, Bounds, CursorStyle, Div, ElementId, ElementInputHandler, Entity, FocusHandle,
     HighlightStyle, MouseButton, Pixels, Point, Role, ScrollHandle, SharedString, Stateful,
-    StyledText, UnderlineStyle, Window, canvas, div, fill, point, prelude::*, px, size,
+    StyledText, UnderlineStyle, Window, canvas, combine_highlights, div, fill, point, prelude::*,
+    px, size,
 };
 
 use self::editor::{Editor, Mode};
@@ -11,6 +14,7 @@ use super::Listener;
 use crate::{Theme, UiText};
 
 pub type Input = TextInput<false>;
+type ReplaceListener = dyn Fn(&Range<usize>, &str, &mut Window, &mut App);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum InputSize {
@@ -44,6 +48,10 @@ pub struct TextInput<const MULTILINE: bool> {
     pub(super) invalid: bool,
     pub(super) disabled: bool,
     bordered: bool,
+    cursor_on_sync: Option<usize>,
+    highlights: Vec<(Range<usize>, HighlightStyle)>,
+    font_family_overrides: Vec<(Range<usize>, SharedString)>,
+    on_replace: Option<Box<ReplaceListener>>,
     on_change: Option<Box<Listener<String>>>,
     on_submit: Option<Box<Listener<String>>>,
 }
@@ -109,6 +117,10 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
             invalid: false,
             disabled: false,
             bordered: true,
+            cursor_on_sync: None,
+            highlights: Vec::new(),
+            font_family_overrides: Vec::new(),
+            on_replace: None,
             on_change: None,
             on_submit: None,
         }
@@ -124,6 +136,25 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
         self
     }
 
+    /// Place the caret at a UTF-8 byte offset only when the supplied value differs
+    /// from the editor's text, for example after formatting an edit.
+    pub fn cursor_on_sync(mut self, offset: usize) -> Self {
+        self.cursor_on_sync = Some(offset);
+        self
+    }
+
+    /// Style UTF-8 byte ranges in the value.
+    pub fn highlights(mut self, highlights: Vec<(Range<usize>, HighlightStyle)>) -> Self {
+        self.highlights = highlights;
+        self
+    }
+
+    /// Set fonts for sorted, non-overlapping UTF-8 byte ranges in the value.
+    pub fn font_family_overrides(mut self, overrides: Vec<(Range<usize>, SharedString)>) -> Self {
+        self.font_family_overrides = overrides;
+        self
+    }
+
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -136,6 +167,16 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
 
     pub fn bordered(mut self, bordered: bool) -> Self {
         self.bordered = bordered;
+        self
+    }
+
+    /// Report the replaced UTF-8 byte range in the previous value and the
+    /// inserted text before calling `on_change`.
+    pub fn on_replace(
+        mut self,
+        handler: impl Fn(&Range<usize>, &str, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_replace = Some(Box::new(handler));
         self
     }
 
@@ -163,7 +204,8 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
                 edit.focus = focus;
             }
             edit.mode = mode;
-            edit.sync(&self.value, self.disabled, window);
+            edit.sync(&self.value, self.cursor_on_sync, self.disabled, window);
+            edit.on_replace = self.on_replace.take();
             edit.on_change = self.on_change.take();
             edit.on_submit = self.on_submit.take();
         });
@@ -232,8 +274,8 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
         let value = if empty { self.placeholder } else { self.value };
         // A trailing zero-width space preserves the last empty line and the end caret.
         let text = StyledText::new(format!("{value}\u{200b}"));
-        let text = if let Some(marked) = edit.marked() {
-            text.with_highlights([(
+        let overlay = if let Some(marked) = edit.marked() {
+            Some((
                 marked,
                 HighlightStyle {
                     underline: Some(UnderlineStyle {
@@ -243,18 +285,28 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
                     }),
                     ..Default::default()
                 },
-            )])
+            ))
         } else if focused && !selection.is_empty() {
-            text.with_highlights([(
+            Some((
                 selection.clone(),
                 HighlightStyle {
                     background_color: Some(theme.ring.opacity(0.3)),
                     ..Default::default()
                 },
-            )])
+            ))
         } else {
-            text
+            None
         };
+        let text =
+            if !empty && (!self.highlights.is_empty() || !self.font_family_overrides.is_empty()) {
+                let spans = text_spans(self.highlights, &self.font_family_overrides, overlay);
+                text.with_highlights(spans)
+                    .with_font_family_overrides(self.font_family_overrides)
+            } else if let Some(overlay) = overlay {
+                text.with_highlights([overlay])
+            } else {
+                text
+            };
         let layout = text.layout().clone();
         let scroll = edit.scroll.clone();
 
@@ -345,6 +397,28 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
     }
 }
 
+fn text_spans(
+    highlights: Vec<(Range<usize>, HighlightStyle)>,
+    fonts: &[(Range<usize>, SharedString)],
+    overlay: Option<(Range<usize>, HighlightStyle)>,
+) -> impl Iterator<Item = (Range<usize>, HighlightStyle)> {
+    // GPUI applies font overrides to whole runs. Split at every font and
+    // selection boundary, then apply the selection or IME underline last.
+    let boundaries = fonts
+        .iter()
+        .map(|(range, _)| range.clone())
+        .chain(overlay.as_ref().map(|(range, _)| range.clone()))
+        .map(|range| (range, HighlightStyle::default()));
+    combine_highlights(highlights, boundaries).map(move |(range, mut style)| {
+        if let Some((active, highlight)) = &overlay
+            && active.contains(&range.start)
+        {
+            style = style.highlight(*highlight);
+        }
+        (range, style)
+    })
+}
+
 fn reveal_caret(scroll: ScrollHandle, origin: Point<Pixels>, height: Pixels, window: &Window) {
     let bounds = scroll.bounds();
     let delta = |position: Pixels, start: Pixels, end: Pixels| {
@@ -366,4 +440,33 @@ fn reveal_caret(scroll: ScrollHandle, origin: Point<Pixels>, height: Pixels, win
             window.refresh();
         });
     }
+}
+
+#[test]
+fn selection_crossing_style_and_font_boundaries_keeps_the_text_runs() {
+    let bold = HighlightStyle {
+        font_weight: Some(gpui::FontWeight::BOLD),
+        background_color: Some(gpui::red()),
+        ..Default::default()
+    };
+    let selected = HighlightStyle {
+        background_color: Some(gpui::blue()),
+        ..Default::default()
+    };
+    let spans = text_spans(
+        vec![(1..5, bold)],
+        &[(3..8, "mono".into())],
+        Some((2..6, selected)),
+    )
+    .collect::<Vec<_>>();
+    assert_eq!(
+        spans,
+        vec![
+            (1..2, bold),
+            (2..3, bold.highlight(selected)),
+            (3..5, bold.highlight(selected)),
+            (5..6, selected),
+            (6..8, HighlightStyle::default()),
+        ]
+    );
 }

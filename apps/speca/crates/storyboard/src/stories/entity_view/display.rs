@@ -1,20 +1,23 @@
-use super::{Field, Group, Kind, column, edit, heading, markdown, section};
+use super::{Draft, Field, Group, Kind, View, column, heading, markdown, section};
 use crate::Gallery;
-use components::{FieldSet, Icon, Label, Theme};
-use gpui::{Context, Div, Stateful, div, prelude::*, px, relative};
+use components::{Button, ButtonSize, ButtonVariant, FieldSet, Icon, Label, Theme, Tooltip};
+use gpui::{Context, Div, Stateful, Window, div, prelude::*, px, relative};
 use serde_json::Value;
 
 pub(super) fn group(
+    entity: &'static str,
     group: Group,
     fields: &[(Field, Option<Value>)],
-    t: Theme,
-    cx: &Context<Gallery>,
+    g: &Gallery,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
 ) -> Option<Stateful<Div>> {
     let mut items = fields
         .iter()
         .filter(|(field, _)| field.group == group)
         .peekable();
     items.peek()?;
+    let state = g.story.state::<View>(cx);
     Some(
         FieldSet::group(group.label(), group.label())
             .flex_none()
@@ -22,66 +25,119 @@ pub(super) fn group(
             .children(items.enumerate().map(|(index, (field, value))| {
                 let lead =
                     group == Group::Content && index == 0 && matches!(field.kind, Kind::Markdown);
-                field_row(*field, value.as_ref(), lead, t, cx)
+                let key = (entity, group, field.name);
+                let draft = state.update(cx, |view, cx| {
+                    view.drafts
+                        .entry(key)
+                        .or_insert_with(|| Draft::new(entity, *field, value.clone(), cx))
+                        .clone()
+                });
+                window.with_element_namespace((group.label().into(), field.name), |window| {
+                    let problem = draft
+                        .result()
+                        .err()
+                        .or_else(|| field.problem(value.as_ref()).map(str::to_owned));
+                    field_row(&draft, lead, g.theme, window, cx).when_some(problem, |s, error| {
+                        s.child(
+                            components::Field::error_message(error, g.theme)
+                                .debug_selector(|| "field-error".into()),
+                        )
+                    })
+                })
             })),
     )
 }
 
 fn field_row(
-    field: Field,
-    value: Option<&Value>,
+    draft: &Draft,
     lead: bool,
     t: Theme,
-    cx: &Context<Gallery>,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
 ) -> Stateful<Div> {
+    let field = draft.field;
     let name = field.name;
-    let block = field.kind.is_block();
     let label = Label::new(name).render(t).text_color(t.muted_foreground);
-    let action = edit(field, value.cloned(), t, cx);
-    let content = match value {
-        Some(value) => preview(field.kind, value, t),
-        None => div().text_color(t.destructive).child("Unset"),
-    };
-    let mut row = column()
+    let input = draft.render_input(t, window, cx);
+    let row = column()
         .id(name)
+        .group("property")
         .debug_selector(move || format!("field-{name}"))
-        .gap(px(4.));
+        .gap(px(4.))
+        .on_key_down(|event, window, cx| {
+            if event.keystroke.key == "escape" {
+                window.blur(cx);
+                cx.stop_propagation();
+                window.prevent_default();
+            }
+        })
+        .when(matches!(field.kind, Kind::Array(_) | Kind::Map(_)), |row| {
+            row.track_focus(&draft.focus)
+        })
+        .when(draft.focus.contains_focused(window, cx), |row| {
+            row.on_mouse_down_out(|_, window, cx| window.blur(cx))
+        })
+        .when(matches!(field.kind, Kind::Boolean) && !draft.empty, |row| {
+            let focus = draft.focus.clone();
+            let toggle = draft.toggle(&[], cx);
+            row.cursor_pointer().on_click(move |event, window, cx| {
+                window.focus(&focus, cx);
+                toggle(event, window, cx);
+            })
+        })
+        .when(
+            matches!(field.kind, Kind::Text | Kind::Number | Kind::Markdown),
+            |row| {
+                let focus = draft.focus.clone();
+                row.cursor_text()
+                    .on_click(move |_, window, cx| window.focus(&focus, cx))
+            },
+        );
     if lead {
-        row = row.pb(px(10.)).child(
-            div()
-                .flex()
-                .items_start()
-                .gap(px(8.))
-                .child(content.flex_1().min_w_0())
-                .child(action),
-        );
-    } else if block {
-        row = row
-            .pb(px(7.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(label)
-                    .child(action),
-            )
-            .child(content);
-    } else {
-        row = row.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .min_h(px(Theme::SMALL_CONTROL_HEIGHT))
-                .child(label.w(relative(0.37)).max_w(px(162.)).flex_none())
-                .child(content.flex_1().min_w_0())
-                .child(action),
-        );
+        return row.pb(px(10.)).child(input);
     }
-    row.when_some(field.problem(value), |s, message| {
-        s.child(components::Field::error_message(message, t).line_height(px(17.)))
-    })
+
+    let optional = field.optional.then(|| {
+        let key = draft.key();
+        let (icon, action) = if draft.empty {
+            (Icon::Plus, "Restore value")
+        } else {
+            (Icon::XCircle, "Mark empty")
+        };
+        let trigger = Button::new("mark-empty", action)
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::IconExtraSmall)
+            .icon(icon)
+            .icon_color(t.muted_foreground)
+            .on_click(cx.listener(move |g, _, _, cx| {
+                cx.stop_propagation();
+                Draft::update(g, key, cx, |draft| draft.empty = !draft.empty);
+            }))
+            .render(t)
+            .when(!draft.empty, |s| {
+                s.opacity(0.)
+                    .group_hover("property", |s| s.opacity(1.))
+                    .focus_visible(|s| s.opacity(1.).shadow(vec![t.focus_ring(0.5)]))
+            })
+            .debug_selector(move || format!("mark-empty-{name}"));
+        Tooltip::new("empty-tip", trigger, action).render(t, window, cx)
+    });
+    let line = div()
+        .flex()
+        .gap(px(8.))
+        .items_center()
+        .min_h(px(Theme::SMALL_CONTROL_HEIGHT));
+    if field.kind.is_block() {
+        row.pb(px(7.))
+            .child(line.justify_between().child(label).children(optional))
+            .child(input)
+    } else {
+        row.child(
+            line.child(label.w(relative(0.37)).max_w(px(162.)).flex_none())
+                .child(div().min_w_0().flex_1().child(input))
+                .children(optional),
+        )
+    }
 }
 
 pub(super) fn preview(kind: Kind, value: &Value, t: Theme) -> Div {

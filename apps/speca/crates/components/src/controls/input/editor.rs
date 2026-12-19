@@ -7,6 +7,12 @@ use gpui::{
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::super::Listener;
+use super::ReplaceListener;
+
+struct Replacement {
+    replaced: Option<Range<usize>>,
+    inserted: Range<usize>,
+}
 
 #[derive(Default)]
 struct Buffer {
@@ -79,12 +85,7 @@ impl Buffer {
         }
     }
 
-    fn replace(
-        &mut self,
-        range: Option<Range<usize>>,
-        text: &str,
-        mode: Mode,
-    ) -> (Range<usize>, bool) {
+    fn replace(&mut self, range: Option<Range<usize>>, text: &str, mode: Mode) -> Replacement {
         let range = range
             .map(|r| self.bytes(r))
             .or(self.marked.take())
@@ -100,13 +101,16 @@ impl Buffer {
         };
         // Reject non-digits without deleting a selected slot.
         if !text.is_empty() && replacement.is_empty() {
-            return (self.cursor..self.cursor, false);
+            return Replacement {
+                replaced: None,
+                inserted: self.cursor..self.cursor,
+            };
         }
         let inserted = range.start..range.start + replacement.len();
         // Replacing a digit with itself still advances the selection.
         let changed = self.text[range.clone()] != replacement;
         if changed {
-            self.text.replace_range(range, &replacement);
+            self.text.replace_range(range.clone(), &replacement);
         }
         if let Mode::Digits(limit) = mode {
             // A filled slot is always selected for replacement. Only an empty
@@ -120,7 +124,10 @@ impl Buffer {
         } else {
             self.set_selection(inserted.end..inserted.end);
         }
-        (inserted, changed)
+        Replacement {
+            replaced: changed.then_some(range),
+            inserted,
+        }
     }
 }
 
@@ -140,6 +147,7 @@ pub(crate) struct Editor {
     pub selecting: bool,
     pub reveal_caret: bool,
     pub scroll: ScrollHandle,
+    pub on_replace: Option<Box<ReplaceListener>>,
     pub on_change: Option<Box<Listener<String>>>,
     pub on_submit: Option<Box<Listener<String>>>,
 }
@@ -155,17 +163,19 @@ impl Editor {
             layout: None,
             selecting: false,
             reveal_caret: true,
+            on_replace: None,
             on_change: None,
             on_submit: None,
         }
     }
 
-    pub fn sync(&mut self, value: &str, disabled: bool, window: &Window) {
+    pub fn sync(&mut self, value: &str, cursor: Option<usize>, disabled: bool, window: &Window) {
         if self.buffer.text != value {
+            let cursor = value.floor_char_boundary(cursor.unwrap_or(value.len()));
             self.buffer = Buffer {
                 text: value.to_owned(),
-                cursor: value.len(),
-                anchor: value.len(),
+                cursor,
+                anchor: cursor,
                 marked: None,
             };
             if let Mode::Digits(limit) = self.mode {
@@ -264,10 +274,13 @@ impl Editor {
         cx.notify();
     }
 
-    fn after_replace(&mut self, text_changed: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn after_replace(&mut self, edit: Replacement, window: &mut Window, cx: &mut Context<Self>) {
         self.reveal_caret = true;
-        if text_changed {
+        if let Some(range) = edit.replaced {
             self.layout = None;
+            if let Some(handler) = &self.on_replace {
+                handler(&range, &self.buffer.text[edit.inserted], window, cx);
+            }
             if let Some(handler) = &self.on_change {
                 handler(&self.buffer.text, window, cx);
             }
@@ -422,8 +435,8 @@ impl EntityInputHandler for Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (_, changed) = self.buffer.replace(range, text, self.mode);
-        self.after_replace(changed, window, cx);
+        let edit = self.buffer.replace(range, text, self.mode);
+        self.after_replace(edit, window, cx);
     }
 
     fn replace_and_mark_text_in_range(
@@ -434,15 +447,15 @@ impl EntityInputHandler for Editor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (inserted, changed) = self.buffer.replace(range, text, self.mode);
+        let edit = self.buffer.replace(range, text, self.mode);
         if let Some(selected) = selected {
-            let units = self.buffer.utf16(inserted.clone());
+            let units = self.buffer.utf16(edit.inserted.clone());
             let start = units.start + selected.start.min(units.len());
             let end = units.start + selected.end.min(units.len());
             self.buffer.set_selection(self.buffer.bytes(start..end));
         }
-        self.buffer.marked = (!inserted.is_empty()).then_some(inserted);
-        self.after_replace(changed, window, cx);
+        self.buffer.marked = (!edit.inserted.is_empty()).then(|| edit.inserted.clone());
+        self.after_replace(edit, window, cx);
     }
 
     fn bounds_for_range(
@@ -490,6 +503,24 @@ mod tests {
         assert_eq!(buffer.adjacent(false), 7);
         buffer.replace(Some(1..3), "\r\n", Mode::Single);
         assert_eq!(buffer.text, "✎ e\u{301}");
+    }
+
+    #[test]
+    fn replacements_report_old_and_new_byte_ranges_through_composition() {
+        let mut buffer = Buffer::default();
+        buffer.replace(None, "x🙂y", Mode::Multi);
+        let first = buffer.replace(Some(1..3), "あ", Mode::Multi);
+        assert_eq!(first.replaced, Some(1..5));
+        buffer.marked = Some(first.inserted);
+        let next = buffer.replace(None, "á\r\n", Mode::Multi);
+        assert_eq!(next.replaced, Some(1..4));
+        assert_eq!(&buffer.text[next.inserted.clone()], "á\n");
+        buffer.set_selection(next.inserted);
+        let deletion = buffer.replace(None, "", Mode::Multi);
+        assert_eq!(deletion.replaced, Some(1..4));
+        assert_eq!(deletion.inserted, 1..1);
+        assert_eq!(buffer.text, "xy");
+        assert!(buffer.replace(None, "", Mode::Multi).replaced.is_none());
     }
 
     #[test]

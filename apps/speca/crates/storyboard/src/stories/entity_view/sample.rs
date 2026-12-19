@@ -90,8 +90,8 @@ pub(super) fn fields(name: &'static str, model: &Inspector) -> Vec<(Field, Optio
     schema(Inspector::kind(name))
         .iter()
         .map(|&field| {
-            let saved = model.saved(name, field.group, field.name);
-            let value = saved.or_else(|| source.get(field.group.label())?.get(field.name));
+            let changed = model.changed(name, field.group, field.name);
+            let value = changed.or_else(|| source.get(field.group.label())?.get(field.name));
             (field, value.cloned())
         })
         .collect()
