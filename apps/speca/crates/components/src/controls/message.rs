@@ -1,6 +1,8 @@
-use gpui::{AnyElement, Div, FontWeight, Hsla, div, prelude::*, px};
+use gpui::{
+    AnyElement, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, div, prelude::*, px,
+};
 
-use super::{Bubble, MessageAlign};
+use super::{Bubble, MessageAlign, trace::activity_title};
 use crate::{Theme, UiText};
 
 enum Content {
@@ -35,6 +37,21 @@ impl Message {
 
     pub fn group() -> Div {
         div().flex().flex_col().min_w_0().gap_2()
+    }
+
+    pub fn activity(
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        theme: Theme,
+    ) -> Stateful<Div> {
+        let label = label.into();
+        div()
+            .id(id)
+            .role(Role::Status)
+            .aria_label(label.clone())
+            .ui_text()
+            .text_color(theme.muted_foreground)
+            .child(activity_title(label, true))
     }
 
     pub fn align(mut self, align: MessageAlign) -> Self {

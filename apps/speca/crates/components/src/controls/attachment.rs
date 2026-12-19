@@ -168,78 +168,80 @@ impl Attachment {
         } else {
             Theme::RADIUS_LG
         });
-        let body =
-            div()
-                .flex()
-                .min_w_0()
-                .gap(px(gap))
-                .when_else(
-                    self.vertical,
-                    |s| s.flex_col().w_full(),
-                    |s| s.items_center(),
-                )
-                .when(has_media, |s| {
-                    s.child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(if compact {
-                                Theme::RADIUS_MD
-                            } else {
-                                Theme::RADIUS_LG
-                            }))
-                            .overflow_hidden()
-                            .size(px(if self.vertical {
-                                118. - 2. * padding
-                            } else {
-                                media_size
-                            }))
-                            .bg(if error {
-                                theme.destructive.opacity(0.1)
-                            } else {
-                                theme.muted
-                            })
-                            .child(self.media.unwrap_or_else(|| {
-                                self.icon
-                                    .unwrap_or(Icon::File)
-                                    .render(
-                                        icon_size,
-                                        if error {
-                                            theme.destructive
-                                        } else {
-                                            theme.foreground
-                                        },
-                                    )
-                                    .into_any_element()
-                            })),
-                    )
-                })
-                .child(
+        let body = div()
+            .flex()
+            .min_w_0()
+            .gap(px(gap))
+            .when_else(
+                self.vertical,
+                |s| s.flex_col().w_full(),
+                |s| s.items_center(),
+            )
+            .when(has_media, |s| {
+                s.child(
                     div()
-                        .min_w_0()
-                        .max_w_full()
-                        .when_some(self.title_limit, |s, width| s.max_w(px(width)))
-                        .when(self.vertical, |s| s.px_1())
-                        .child(div().truncate().font_weight(FontWeight::MEDIUM).child(
-                            activity_title(self.title.clone(), busy, theme, theme.foreground),
-                        ))
-                        .when_some(self.description, |s, text| {
-                            s.child(
-                                div()
-                                    .mt(px(2.))
-                                    .truncate()
-                                    .meta_text()
-                                    .text_color(if error {
-                                        theme.destructive.opacity(0.8)
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(if compact {
+                            Theme::RADIUS_MD
+                        } else {
+                            Theme::RADIUS_LG
+                        }))
+                        .overflow_hidden()
+                        .size(px(if self.vertical {
+                            118. - 2. * padding
+                        } else {
+                            media_size
+                        }))
+                        .bg(if error {
+                            theme.destructive.opacity(0.1)
+                        } else {
+                            theme.muted
+                        })
+                        .child(self.media.unwrap_or_else(|| {
+                            self.icon
+                                .unwrap_or(Icon::File)
+                                .render(
+                                    icon_size,
+                                    if error {
+                                        theme.destructive
                                     } else {
-                                        theme.muted_foreground
-                                    })
-                                    .child(text),
-                            )
-                        }),
-                );
+                                        theme.foreground
+                                    },
+                                )
+                                .into_any_element()
+                        })),
+                )
+            })
+            .child(
+                div()
+                    .min_w_0()
+                    .max_w_full()
+                    .when_some(self.title_limit, |s, width| s.max_w(px(width)))
+                    .when(self.vertical, |s| s.px_1())
+                    .child(
+                        div()
+                            .truncate()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(activity_title(self.title.clone(), busy)),
+                    )
+                    .when_some(self.description, |s, text| {
+                        s.child(
+                            div()
+                                .mt(px(2.))
+                                .truncate()
+                                .meta_text()
+                                .text_color(if error {
+                                    theme.destructive.opacity(0.8)
+                                } else {
+                                    theme.muted_foreground
+                                })
+                                .child(text),
+                        )
+                    }),
+            );
         let small = self.size != AttachmentSize::Default;
         div()
             .relative()

@@ -123,7 +123,7 @@ pub(super) fn agent_summary(g: &Gallery, path: &'static str, cx: &mut Context<Ga
     let name = file_name(path);
     let data = g.story.state::<Inspector>(cx);
     let fields = sample::fields(name, data.read(cx));
-    let mut lines = vec![format!("{name} · {}", Inspector::kind(name))];
+    let mut lines = Vec::new();
     for (field, value) in fields {
         if let (Kind::Markdown, Some(Value::String(text))) = (field.kind, value)
             && !text.trim().is_empty()
@@ -132,7 +132,10 @@ pub(super) fn agent_summary(g: &Gallery, path: &'static str, cx: &mut Context<Ga
             lines.push(markdown::Document::new(paragraph, g.theme).text);
         }
     }
-    lines.join("\n")
+    if lines.is_empty() {
+        return format!("{name} has no brief or content to summarize.");
+    }
+    lines.join("\n\n")
 }
 
 pub(super) fn invalid_reason(

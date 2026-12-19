@@ -1,12 +1,12 @@
-use std::{collections::HashMap, time::Duration};
+use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, App, BoxShadow, ClickEvent, ClipboardItem, Div, ElementId, FontWeight, Hsla,
-    ScrollHandle, SharedString, Stateful, StyledText, Task, Window, div, prelude::*, px,
+    AnyElement, App, BoxShadow, ClickEvent, Div, ElementId, FontWeight, Hsla, ScrollHandle,
+    SharedString, Stateful, StyledText, Window, div, prelude::*, px,
 };
 
 use super::Listener;
-use crate::{Button, ButtonSize, ButtonVariant, Icon, Theme};
+use crate::{Button, Theme};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum CodeBlockVariant {
@@ -35,32 +35,7 @@ struct CopyButton {
 
 impl RenderOnce for CopyButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let timer = window.use_state(cx, |_, _| None::<Task<()>>);
-        let copied = timer.read(cx).is_some();
-        Button::new("copy", if copied { "Copied" } else { "Copy" })
-            .variant(ButtonVariant::Ghost)
-            .size(ButtonSize::IconExtraSmall)
-            .icon(if copied {
-                Icon::CheckRegular
-            } else {
-                Icon::Copy
-            })
-            .on_click(move |event, window, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(self.source.to_string()));
-                timer.update(cx, |timer, cx| {
-                    *timer = Some(cx.spawn(async move |timer, cx| {
-                        cx.background_executor().timer(Duration::from_secs(2)).await;
-                        _ = timer.update(cx, |timer, cx| {
-                            *timer = None;
-                            cx.notify();
-                        });
-                    }));
-                    cx.notify();
-                });
-                if let Some(listener) = &self.listener {
-                    listener(event, window, cx);
-                }
-            })
+        Button::copy("copy", "Copy", self.source, window, cx)
             .render(Theme {
                 foreground: self.color,
                 muted: self
@@ -69,6 +44,7 @@ impl RenderOnce for CopyButton {
                     .opacity(if self.theme.dark { 0.1 } else { 0.05 }),
                 ..self.theme
             })
+            .when_some(self.listener, |s, listener| s.on_click(listener))
             .when(self.floating, |s| {
                 s.bg(self.theme.background)
                     .shadow(vec![

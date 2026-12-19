@@ -26,6 +26,7 @@ impl ModelPicker {
         mut self,
         disabled: bool,
         compact: bool,
+        show_effort: bool,
         window: &mut Window,
         cx: &mut App,
     ) -> Stateful<Div> {
@@ -64,17 +65,19 @@ impl ModelPicker {
                 s.flex_shrink_1()
                     .min_w_0()
                     .meta_text()
-                    .px(px(6.))
-                    .gap_1()
-                    .text_color(theme.muted_foreground)
+                    .text_color(theme.foreground.blend(theme.muted_foreground.opacity(0.45)))
+                    .px(px(5.))
+                    .gap(px(6.))
             })
-            .child(div().truncate().child(model))
-            .child(
-                div()
-                    .text_color(theme.muted_foreground)
-                    .when(compact, |s| s.font_weight(FontWeight::NORMAL).flex_none())
-                    .child(effort),
-            )
+            .child(div().min_w_0().truncate().child(model))
+            .when(show_effort, |s| {
+                s.child(
+                    div()
+                        .text_color(theme.muted_foreground)
+                        .when(compact, |s| s.font_weight(FontWeight::NORMAL).flex_none())
+                        .child(effort),
+                )
+            })
             .child(
                 Icon::ChevronDown.render(if compact { 12. } else { 16. }, theme.muted_foreground),
             );
@@ -89,7 +92,11 @@ impl ModelPicker {
             .clone();
         Popover::new("model-picker", trigger, Panel(self, focus.clone()))
             .placement(Placement {
-                align: OverlayAlign::Start,
+                align: if compact {
+                    OverlayAlign::End
+                } else {
+                    OverlayAlign::Start
+                },
                 ..Placement::new(OverlaySide::Top)
             })
             .initial_focus(&focus)

@@ -17,6 +17,7 @@ pub struct InputGroup<const MULTILINE: bool> {
     below: Vec<AnyElement>,
     editor_style: Option<Customize<Stateful<Div>>>,
     block_end_style: Option<Customize<Div>>,
+    bordered: bool,
     radius: f32,
     ring_width: f32,
 }
@@ -32,6 +33,7 @@ impl<const MULTILINE: bool> InputGroup<MULTILINE> {
             below: vec![],
             editor_style: None,
             block_end_style: None,
+            bordered: true,
             radius: Theme::RADIUS_LG,
             ring_width: 3.,
         }
@@ -44,6 +46,11 @@ impl<const MULTILINE: bool> InputGroup<MULTILINE> {
 
     pub fn radius(mut self, radius: f32) -> Self {
         self.radius = radius;
+        self
+    }
+
+    pub fn bordered(mut self, bordered: bool) -> Self {
+        self.bordered = bordered;
         self
     }
 
@@ -124,7 +131,7 @@ impl<const MULTILINE: bool> InputGroup<MULTILINE> {
             .w_full()
             .min_w_0()
             .flex_col()
-            .bg(theme.background)
+            .when(self.bordered, |s| s.bg(theme.background))
             .when(!disabled, |s| {
                 s.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     if !window.default_prevented() {
@@ -165,6 +172,9 @@ impl<const MULTILINE: bool> InputGroup<MULTILINE> {
                         .children(self.below),
                 )
             });
+        if !self.bordered {
+            return wrapper;
+        }
         field_border(
             wrapper,
             theme,

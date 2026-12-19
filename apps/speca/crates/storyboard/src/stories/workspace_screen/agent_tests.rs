@@ -21,7 +21,7 @@ fn assert_text(cx: &mut VisualTestContext, field: &'static str, text: &str) {
 }
 
 #[gpui::test]
-fn popup_fits_the_bottom_of_the_document_and_expands_over_the_workspace(cx: &mut TestAppContext) {
+fn popup_fits_the_document_and_can_resize_over_the_workspace(cx: &mut TestAppContext) {
     let (_, cx) = focus_story(cx, STORY.name);
     for (width, height) in [(1300., 820.), (820., 560.)] {
         cx.simulate_resize(size(px(width), px(height)));
@@ -32,10 +32,10 @@ fn popup_fits_the_bottom_of_the_document_and_expands_over_the_workspace(cx: &mut
         assert!(popup.left() >= page.left() && popup.right() <= page.right());
         assert!(popup.top() > page.top() && popup.bottom() <= page.bottom());
         assert!(page.bottom() - popup.bottom() < px(40.));
+        assert!(cx.debug_bounds("agent-expand").is_none());
         for id in [
             "prompt-editor",
             "prompt-send",
-            "agent-expand",
             "agent-open-tab",
             "agent-minimize",
         ] {
@@ -43,11 +43,12 @@ fn popup_fits_the_bottom_of_the_document_and_expands_over_the_workspace(cx: &mut
             assert!(popup.contains(&control.center()), "{id} outside the popup");
         }
 
-        click(cx, "agent-expand");
-        let wide = cx.debug_bounds("agent-wide").unwrap();
-        assert!(wide.size.width > popup.size.width);
-        assert!(wide.size.width <= px(width) && wide.size.height <= px(height));
-        click(cx, "agent-compact");
+        drag(cx, "agent-resize-right", 160., -120.);
+        let resized = cx.debug_bounds("agent-popup").unwrap();
+        assert_eq!(resized.bottom_left(), popup.bottom_left());
+        assert!(resized.size.width > popup.size.width && resized.size.height > popup.size.height);
+        assert!(resized.size.width <= px(width) && resized.size.height <= px(height));
+        reset_popup(cx);
         assert_eq!(cx.debug_bounds("agent-popup"), Some(popup));
         assert_eq!(cx.debug_bounds("entity-Design/Payment form"), Some(page));
     }
@@ -94,7 +95,7 @@ fn agent_tab_preserves_the_document_and_inspector_through_navigation(cx: &mut Te
 }
 
 #[gpui::test]
-fn draft_can_be_sent_after_minimizing_expanding_and_docking(cx: &mut TestAppContext) {
+fn draft_can_be_sent_after_minimizing_resizing_and_docking(cx: &mut TestAppContext) {
     let cx = workspace(cx, 820., 560.);
     let prompt = "Review the payment form";
     click(cx, "prompt-editor");
@@ -102,7 +103,7 @@ fn draft_can_be_sent_after_minimizing_expanding_and_docking(cx: &mut TestAppCont
     click(cx, "agent-minimize");
     assert!(cx.debug_bounds("prompt-editor").is_none());
     click(cx, "agent-restore");
-    click(cx, "agent-expand");
+    drag(cx, "agent-edge-top", 0., -120.);
     click(cx, "agent-open-tab");
     assert!(cx.debug_bounds("agent-tab").is_some());
     click(cx, "agent-dock");
@@ -139,6 +140,19 @@ fn drag(cx: &mut VisualTestContext, handle: &'static str, dx: f32, dy: f32) {
     cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
     cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+}
+
+fn reset_popup(cx: &mut VisualTestContext) {
+    let position = cx.debug_bounds("agent-resize-left").unwrap().center();
+    cx.simulate_event(gpui::MouseDownEvent {
+        position,
+        button: MouseButton::Left,
+        modifiers: Modifiers::none(),
+        click_count: 2,
+        first_mouse: false,
+    });
+    cx.simulate_mouse_up(position, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
 }
 
@@ -187,7 +201,7 @@ fn moved_popup_restores_from_the_document_corner_with_or_without_the_inspector(
 }
 
 #[gpui::test]
-fn top_corners_keep_the_opposite_corner_fixed_in_both_modes(cx: &mut TestAppContext) {
+fn dragging_either_top_corner_keeps_the_opposite_corner_fixed(cx: &mut TestAppContext) {
     let cx = workspace(cx, 1400., 820.);
     let popup = cx.debug_bounds("agent-popup").unwrap();
     drag(cx, "agent-resize-left", -48., -160.);
@@ -197,33 +211,17 @@ fn top_corners_keep_the_opposite_corner_fixed_in_both_modes(cx: &mut TestAppCont
     assert_eq!(resized.top(), popup.top() - px(160.));
     assert_eq!(resized.bottom(), popup.bottom());
 
-    click(cx, "agent-expand");
-    let wide = cx.debug_bounds("agent-wide").unwrap();
-    drag(cx, "agent-resize-right", -64., 96.);
-    let smaller = cx.debug_bounds("agent-wide").unwrap();
-    assert_eq!(smaller.left(), wide.left());
-    assert_eq!(smaller.right(), wide.right() - px(64.));
-    assert_eq!(smaller.top(), wide.top() + px(96.));
-    assert_eq!(smaller.bottom(), wide.bottom());
-    click(cx, "agent-compact");
-    assert_eq!(cx.debug_bounds("agent-popup"), Some(resized));
-    click(cx, "agent-expand");
-    assert_eq!(cx.debug_bounds("agent-wide"), Some(smaller));
+    drag(cx, "agent-resize-right", -64., 48.);
+    let smaller = cx.debug_bounds("agent-popup").unwrap();
+    assert_eq!(smaller.bottom_left(), resized.bottom_left());
+    assert_eq!(smaller.right(), resized.right() - px(64.));
+    assert_eq!(smaller.top(), resized.top() + px(48.));
     click(cx, "agent-open-tab");
     assert!(cx.debug_bounds("agent-resize-right").is_none());
     click(cx, "agent-dock");
-    assert_eq!(cx.debug_bounds("agent-popup"), Some(resized));
+    assert_eq!(cx.debug_bounds("agent-popup"), Some(smaller));
 
-    let position = cx.debug_bounds("agent-resize-left").unwrap().center();
-    cx.simulate_event(gpui::MouseDownEvent {
-        position,
-        button: MouseButton::Left,
-        modifiers: Modifiers::none(),
-        click_count: 2,
-        first_mouse: false,
-    });
-    cx.simulate_mouse_up(position, MouseButton::Left, Modifiers::none());
-    cx.run_until_parked();
+    reset_popup(cx);
     assert_eq!(cx.debug_bounds("agent-popup"), Some(popup));
 }
 
@@ -257,6 +255,24 @@ fn dragging_an_edge_moves_only_that_edge(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn narrowing_a_reply_keeps_its_top_and_bottom_edges_fixed(cx: &mut TestAppContext) {
+    let cx = workspace(cx, 1400., 820.);
+    click(cx, "prompt-editor");
+    cx.simulate_input("Summarize this screen");
+    cx.simulate_keystrokes("enter");
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(8));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("agent-copy-0").is_some());
+    let initial = cx.debug_bounds("agent-popup").unwrap();
+    drag(cx, "agent-edge-left", 200., 30.);
+    let narrower = cx.debug_bounds("agent-popup").unwrap();
+    assert_eq!(narrower.top(), initial.top());
+    assert_eq!(narrower.bottom_right(), initial.bottom_right());
+    assert_eq!(narrower.left(), initial.left() + px(200.));
+}
+
+#[gpui::test]
 fn dragging_beyond_the_viewport_keeps_the_controls_reachable(cx: &mut TestAppContext) {
     let cx = workspace(cx, 1400., 820.);
     drag(cx, "agent-title-bar", 2000., 2000.);
@@ -281,7 +297,7 @@ fn dragging_beyond_the_viewport_keeps_the_controls_reachable(cx: &mut TestAppCon
     for id in [
         "prompt-send",
         "prompt-editor",
-        "agent-expand",
+        "agent-open-tab",
         "agent-minimize",
     ] {
         assert!(

@@ -1,6 +1,8 @@
+use std::time::Duration;
+
 use gpui::{
-    AnyElement, App, BoxShadow, ClickEvent, Div, ElementId, FontWeight, Hsla, Role, SharedString,
-    Stateful, Window, div, prelude::*, px, relative, transparent_black,
+    AnyElement, App, BoxShadow, ClickEvent, ClipboardItem, Div, ElementId, FontWeight, Hsla, Role,
+    SharedString, Stateful, Task, Window, div, prelude::*, px, relative, transparent_black,
 };
 
 use super::{Listener, button_group::joined, destructive_fill, interactive};
@@ -75,6 +77,41 @@ impl Button {
             disabled: false,
             on_click: None,
         }
+    }
+
+    /// Copies text and briefly shows a checkmark for this button's ID.
+    pub fn copy(
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        source: impl Into<SharedString>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
+        let id = id.into();
+        let source = source.into();
+        let timer = window.use_keyed_state(id.clone(), cx, |_, _| None::<Task<()>>);
+        let (label, icon) = if timer.read(cx).is_some() {
+            ("Copied".into(), Icon::CheckRegular)
+        } else {
+            (label.into(), Icon::Copy)
+        };
+        Self::new(id, label)
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::IconExtraSmall)
+            .icon(icon)
+            .on_click(move |_, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(source.to_string()));
+                timer.update(cx, |timer, cx| {
+                    *timer = Some(cx.spawn(async move |timer, cx| {
+                        cx.background_executor().timer(Duration::from_secs(2)).await;
+                        _ = timer.update(cx, |timer, cx| {
+                            *timer = None;
+                            cx.notify();
+                        });
+                    }));
+                    cx.notify();
+                });
+            })
     }
 
     /// A flat toolbar action. The icon keeps its own size and color independently

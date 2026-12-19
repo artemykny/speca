@@ -35,7 +35,7 @@ fn pane(g: &Gallery, pane: Pane, window: &mut Window, cx: &mut Context<Gallery>)
         Pane::Left { name, path, .. } => {
             left_sidebar::panel(g, name, path, window_layout::open_file, window, cx)
         }
-        Pane::Center(Page::Agent) => workspace::tab(g, cx),
+        Pane::Center(Page::Agent) => workspace::tab(cx),
         Pane::Center(Page::Entity(file)) => entity_view::panel(
             g,
             file,

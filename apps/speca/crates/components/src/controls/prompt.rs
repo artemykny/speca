@@ -1,10 +1,11 @@
+mod commands;
 mod picker;
 
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, ElementId, FocusHandle, SharedString, Stateful, Window, div, prelude::*, px,
-    transparent_black,
+    AnyElement, App, Div, ElementId, FocusHandle, SharedString, Stateful, Window, div, prelude::*,
+    px,
 };
 
 use super::Listener;
@@ -23,12 +24,16 @@ pub enum PromptAction {
 pub struct Prompt {
     id: ElementId,
     value: SharedString,
+    placeholder: Option<SharedString>,
+    commands: Option<commands::Commands>,
     models: Vec<SharedString>,
     model: usize,
     efforts: Vec<SharedString>,
     effort: usize,
+    show_effort: bool,
     busy: bool,
     running: bool,
+    progress: Option<AnyElement>,
     editing: bool,
     compact: bool,
     disabled: bool,
@@ -45,18 +50,27 @@ impl Prompt {
         Self {
             id: id.into(),
             value: value.into(),
+            placeholder: None,
+            commands: None,
             models: models.into_iter().map(Into::into).collect(),
             model: 0,
             efforts: Vec::new(),
             effort: 0,
+            show_effort: true,
             busy: false,
             running: false,
+            progress: None,
             editing: false,
             compact: false,
             disabled: false,
             focus: None,
             action: Rc::new(|_, _, _| {}),
         }
+    }
+
+    pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
     }
 
     pub fn model(mut self, index: usize) -> Self {
@@ -74,6 +88,12 @@ impl Prompt {
         self
     }
 
+    /// Hide the effort label on narrow toolbars. It remains editable in the picker.
+    pub fn show_effort(mut self, show: bool) -> Self {
+        self.show_effort = show;
+        self
+    }
+
     pub fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
         self
@@ -84,12 +104,19 @@ impl Prompt {
         self
     }
 
+    /// Replace the idle send button with progress controls. A draft restores
+    /// the send button alongside them so the user can queue a follow-up.
+    pub fn progress(mut self, controls: impl IntoElement) -> Self {
+        self.progress = Some(controls.into_any_element());
+        self
+    }
+
     pub fn editing(mut self, editing: bool) -> Self {
         self.editing = editing;
         self
     }
 
-    /// Fit a short composer flush against the bottom of a chat panel.
+    /// Blend the composer into the footer of a chat window.
     pub fn compact(mut self, compact: bool) -> Self {
         self.compact = compact;
         self
@@ -113,31 +140,50 @@ impl Prompt {
         self
     }
 
-    pub fn render(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
-        window.with_element_namespace(self.id.clone(), |window| self.composer(theme, window, cx))
+    pub fn render(mut self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        window.with_element_namespace(self.id.clone(), |window| {
+            let focus = self.focus.take().unwrap_or_else(|| {
+                window
+                    .use_keyed_state("prompt-focus", cx, |_, cx| {
+                        cx.focus_handle().tab_index(0).tab_stop(true)
+                    })
+                    .read(cx)
+                    .clone()
+            });
+            if !self.disabled
+                && let Some(commands) = self.commands.take()
+            {
+                return commands.render(self, focus, theme, window, cx);
+            }
+            self.composer(focus, theme, window, cx)
+        })
     }
 
-    fn composer(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
-        let focus = self.focus.unwrap_or_else(|| {
-            window
-                .use_keyed_state("prompt-focus", cx, |_, cx| {
-                    cx.focus_handle().tab_index(0).tab_stop(true)
-                })
-                .read(cx)
-                .clone()
-        });
+    fn composer(
+        self,
+        focus: FocusHandle,
+        theme: Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        let stop = self.action.clone();
         let compact = self.compact;
-        let busy = self.busy || self.running;
+        let has_progress = self.progress.is_some();
+        let busy = self.busy || self.running || has_progress;
         let empty = self.value.trim().is_empty();
         let change = self.action.clone();
         let submit = self.action.clone();
-        let editor = Textarea::new("message", self.value)
-            .placeholder(match (compact, busy) {
+        let placeholder = self.placeholder.unwrap_or_else(|| {
+            match (compact, busy) {
                 (true, false) => "Ask the agent…",
                 (true, true) => "Queue a follow-up…",
                 (false, false) => "Ask about this workspace…",
                 (false, true) => "Add a follow-up to the queue…",
-            })
+            }
+            .into()
+        });
+        let editor = Textarea::new("message", self.value)
+            .placeholder(placeholder)
             .focus_handle(&focus)
             .disabled(self.disabled)
             .on_change(move |text, w, cx| change(&PromptAction::Edit(text.clone()), w, cx))
@@ -147,25 +193,27 @@ impl Prompt {
                 }
             });
         let attach = self.action.clone();
-        let attach = Button::new("attach", "Attach files")
-            .variant(ButtonVariant::Ghost)
-            .size(if compact {
-                ButtonSize::IconSmall
-            } else {
-                ButtonSize::Icon
-            })
-            .icon(if compact { Icon::Plus } else { Icon::Paperclip })
-            .icon_color(theme.muted_foreground)
-            .disabled(self.disabled)
-            .on_click(move |_, w, cx| attach(&PromptAction::Attach, w, cx))
-            .render(Theme {
-                muted: theme.accent,
-                ..theme
-            })
-            .debug_selector(|| "prompt-attach".into())
-            .when(!self.disabled, |button| {
-                Tooltip::new("attach-tip", button, "Attach files").render(theme, window, cx)
-            });
+        let attach = if compact {
+            Button::icon_action(
+                "attach",
+                "Attach files",
+                Icon::Plus.render(18., theme.foreground),
+            )
+            .hover_bg(theme.accent)
+        } else {
+            Button::new("attach", "Attach files")
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::Icon)
+                .icon(Icon::Paperclip)
+                .icon_color(theme.muted_foreground)
+        }
+        .disabled(self.disabled)
+        .on_click(move |_, w, cx| attach(&PromptAction::Attach, w, cx))
+        .render(theme)
+        .debug_selector(|| "prompt-attach".into())
+        .when(!self.disabled, |button| {
+            Tooltip::new("attach-tip", button, "Attach files").render(theme, window, cx)
+        });
         let picker = picker::ModelPicker {
             models: self.models,
             model: self.model,
@@ -174,15 +222,15 @@ impl Prompt {
             action: self.action.clone(),
             theme,
         }
-        .trigger(self.disabled, compact, window, cx);
+        .trigger(self.disabled, compact, self.show_effort, window, cx);
         let options = div()
             .flex()
             .min_w_0()
             .items_center()
-            .when_else(compact, |s| s.gap(px(2.)), |s| s.flex_wrap().gap_1())
+            .gap_1()
+            .when_else(compact, |s| s.flex_1().justify_between(), |s| s.flex_wrap())
             .child(attach)
             .child(picker);
-        let stop = self.action.clone();
         let send = self.action;
         let label = if busy {
             "Queue message"
@@ -194,7 +242,7 @@ impl Prompt {
         let disabled = self.disabled || empty;
         let send = if compact {
             let ink = if disabled {
-                theme.muted_foreground
+                theme.muted_foreground.opacity(0.82)
             } else {
                 theme.primary_foreground
             };
@@ -223,35 +271,28 @@ impl Prompt {
             .items_center()
             .gap_2()
             .when(compact, |s| s.gap_1())
-            .when(self.running, |s| {
-                let button = if compact {
-                    Button::icon_action("stop", "Stop", Icon::Square.render(14., theme.foreground))
-                        .hover_bg(theme.accent)
-                } else {
-                    Button::new("stop", "Stop")
-                        .variant(ButtonVariant::Outline)
-                        .icon(Icon::Square)
-                        .icon_color(theme.muted_foreground)
-                }
-                .disabled(self.disabled)
-                .on_click(move |_, w, cx| stop(&PromptAction::Stop, w, cx))
-                .render(theme)
-                .text_color(theme.muted_foreground)
-                .debug_selector(|| "prompt-stop".into())
-                .when(compact, |s| s.rounded_full().bg(theme.secondary))
-                .when(compact && !self.disabled, |s| {
-                    Tooltip::new("stop-tip", s, "Stop").render(theme, window, cx)
-                });
+            .children(self.progress)
+            .when(self.running && !has_progress, |s| {
+                let button = Button::new("stop", "Stop")
+                    .variant(ButtonVariant::Outline)
+                    .icon(Icon::Square)
+                    .icon_color(theme.muted_foreground)
+                    .disabled(self.disabled)
+                    .on_click(move |_, w, cx| stop(&PromptAction::Stop, w, cx))
+                    .render(theme)
+                    .text_color(theme.muted_foreground)
+                    .debug_selector(|| "prompt-stop".into());
                 s.child(button)
             })
-            .child(send);
+            .when(!has_progress || !empty, |s| s.child(send));
         let group = InputGroup::new(self.id, editor)
             .block_end(
                 div()
                     .flex()
                     .items_center()
                     .w_full()
-                    .when_else(compact, |s| s.gap_1(), |s| s.flex_wrap().gap_2())
+                    .gap_2()
+                    .when(!compact, |s| s.flex_wrap())
                     .justify_between()
                     .child(options)
                     .child(actions),
@@ -259,7 +300,7 @@ impl Prompt {
             .editor_style(move |s| {
                 s.when_else(
                     compact,
-                    |s| s.min_h(px(40.)).max_h(px(100.)).px(px(14.)).py(px(10.)),
+                    |s| s.min_h(px(46.)).max_h(px(106.)).px(px(18.)).py(px(13.)),
                     |s| s.min_h(px(80.)).max_h(px(144.)).px_4().py_3(),
                 )
                 .justify_start()
@@ -267,29 +308,16 @@ impl Prompt {
                 .debug_selector(|| "prompt-editor".into())
             })
             // Every toolbar control handles its own disabled appearance.
-            .block_end_style(move |s| {
-                s.opacity(1.).when_else(
-                    compact,
-                    |s| s.pt_0().pl(px(8.)).pr(px(10.)).pb(px(9.)),
-                    |s| s.px_3().pb_3(),
-                )
-            });
+            .block_end_style(move |s| s.opacity(1.).px_3().pb_3().when(compact, |s| s.pt_0()));
         if compact {
-            return group
-                .radius(0.)
-                .ring_width(0.)
-                .render(theme, window, cx)
-                .bg(transparent_black())
-                .border_0()
-                .border_t_1()
-                .border_color(theme.border);
+            return group.bordered(false).render(theme, window, cx);
         }
         group
-            .radius(Theme::RADIUS_XL)
+            .radius(Theme::RADIUS_2XL)
             .render(theme, window, cx)
-            .bg(theme.muted)
+            .bg(theme.popover)
             .when(self.disabled || !focus.is_focused(window), |s| {
-                s.border_color(transparent_black())
+                s.border_color(theme.border)
             })
     }
 }

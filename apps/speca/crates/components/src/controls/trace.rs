@@ -1,10 +1,8 @@
-use std::time::Duration;
+mod shimmer;
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, Div, ElementId, FontFeatures, HighlightStyle, Hsla,
-    Role, SharedString, StyledText, Window, div, prelude::*, px, white,
+    AnyElement, App, Div, ElementId, FontFeatures, Role, SharedString, Window, div, prelude::*, px,
 };
-use unicode_segmentation::UnicodeSegmentation;
 
 use super::{Listener, interactive};
 use crate::{Icon, Spinner, Theme, UiText};
@@ -18,50 +16,12 @@ pub enum TraceStatus {
     Pending,
 }
 
-pub(super) fn activity_title(
-    title: SharedString,
-    running: bool,
-    theme: Theme,
-    color: Hsla,
-) -> AnyElement {
-    if !running {
-        return title.into_any_element();
+pub(super) fn activity_title(title: SharedString, running: bool) -> AnyElement {
+    if running {
+        shimmer::render(title)
+    } else {
+        title.into_any_element()
     }
-    // Sample the moving highlight per grapheme so multi-codepoint glyphs stay intact.
-    let glyphs: Vec<_> = title
-        .grapheme_indices(true)
-        .map(|(i, glyph)| i..i + glyph.len())
-        .collect();
-    StyledText::new(title)
-        .with_animation(
-            "activity",
-            Animation::new(Duration::from_secs(2))
-                .repeat_synced()
-                .with_max_fps(30.),
-            move |text, progress| {
-                // The web gradient extends 3ch + 40px on either side of the highlight.
-                let spread = 9.;
-                let center = progress * (glyphs.len() as f32 + 2. * spread) - spread;
-                text.with_highlights(glyphs.iter().enumerate().filter_map(|(i, range)| {
-                    let strength = 1. - ((i as f32 + 0.5 - center) / spread).abs();
-                    (strength > 0.).then(|| {
-                        let style = if theme.dark {
-                            HighlightStyle {
-                                color: Some(color.blend(white().opacity(strength))),
-                                ..Default::default()
-                            }
-                        } else {
-                            HighlightStyle {
-                                fade_out: Some(0.8 * strength),
-                                ..Default::default()
-                            }
-                        };
-                        (range.clone(), style)
-                    })
-                }))
-            },
-        )
-        .into_any_element()
 }
 
 pub struct TraceLine {
@@ -146,8 +106,6 @@ impl TraceLine {
             .child(div().min_w_0().truncate().child(activity_title(
                 self.title.clone(),
                 self.status == TraceStatus::Running,
-                theme,
-                fg,
             )))
             .when_some(self.description, |s, text| {
                 s.child(

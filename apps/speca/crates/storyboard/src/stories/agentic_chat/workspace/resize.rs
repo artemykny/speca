@@ -1,11 +1,11 @@
-use super::{Chat, Mode, Workspace};
+use super::{Chat, MIN_TRANSCRIPT_HEIGHT, Mode, Workspace};
 use gpui::{
     Bounds, Context, CursorStyle, DispatchPhase, Div, MouseButton, MouseMoveEvent, MouseUpEvent,
     Pixels, Point, ResizeEdge, Size, Stateful, canvas, div, prelude::*, px, size,
 };
 use std::ops::Range;
 
-const MARGIN: f32 = 12.;
+pub(super) const MARGIN: f32 = 12.;
 
 #[derive(Default, PartialEq)]
 pub(super) struct Area {
@@ -89,6 +89,9 @@ impl Drag {
         }
         if !matches!(edge, Left | Right) && delta.y != px(0.) {
             place.height = Some(end.y - start.y);
+        } else if delta.x != px(0.) && self.start.size.height >= px(MIN_TRANSCRIPT_HEIGHT) {
+            // Rewrapping the transcript must not move either horizontal edge.
+            place.height.get_or_insert(self.start.size.height);
         }
     }
 }
@@ -125,6 +128,26 @@ impl Sizing {
 }
 
 impl Workspace {
+    pub(super) fn width(&self, cx: &gpui::App) -> Pixels {
+        let state = self.sizing.read(cx);
+        let margin = px(MARGIN * 2.);
+        let width = match self.mode {
+            Mode::Tab => return self.area.size.width,
+            Mode::Wide => state.wide.width.unwrap_or(px(840.)),
+            Mode::Popup | Mode::Minimized => {
+                let document = &self.area.document;
+                let available = document.end - document.start - margin;
+                let width = state.popup.width.unwrap_or(available.min(px(492.)));
+                if self.mode == Mode::Minimized {
+                    width.min(available)
+                } else {
+                    width
+                }
+            }
+        };
+        width.min(self.area.size.width - margin).max(px(0.))
+    }
+
     fn handle(
         &self,
         id: &'static str,
@@ -195,19 +218,12 @@ impl Workspace {
             (area.width - margin * 2.).max(px(0.)),
             (area.height - margin * 2.).max(px(0.)),
         );
-        let (center, width) = if wide {
-            (area.width * 0.5, px(840.))
+        let center = if wide {
+            area.width * 0.5
         } else {
-            (
-                (document.start + document.end) * 0.5,
-                (document.end - document.start - margin * 2.).min(px(492.)),
-            )
+            (document.start + document.end) * 0.5
         };
-        let width = placement
-            .width
-            .unwrap_or(width)
-            .max(px(0.))
-            .min(available.width);
+        let width = self.width(cx);
         let x = placement.origin.map_or(center - width * 0.5, |p| p.x);
         let left = (x - margin).clamp(px(0.), available.width - width);
         // Keep the title bar in place until the composer needs room to grow upward.
@@ -224,7 +240,7 @@ impl Workspace {
             .w(width)
             .max_h(available.height)
             .when_some(height, |s, h| {
-                if h < px(220.) && !wide {
+                if h < px(MIN_TRANSCRIPT_HEIGHT) && !wide {
                     s.min_h(h.min(available.height))
                 } else {
                     s.h(h.min(available.height))

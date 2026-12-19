@@ -31,6 +31,7 @@ pub(super) struct Request {
     pub model: usize,
     pub effort: usize,
     // Snapshot the selected entity at send time, even for queued follow-ups.
+    pub entity: Option<&'static str>,
     pub preview_reply: String,
 }
 
@@ -41,6 +42,7 @@ impl Default for Request {
             files: Vec::new(),
             model: 0,
             effort: 1,
+            entity: None,
             preview_reply: String::new(),
         }
     }
@@ -119,9 +121,12 @@ pub(super) enum ReplyState {
 
 pub(super) struct Conversation {
     pub reply: ReplyState,
+    pub archived: bool,
     pub name: String,
     pub runs: Vec<Run>,
     pub queue: VecDeque<Request>,
+    draft_prompt: String,
+    pub draft_files: Vec<File>,
 }
 
 impl Conversation {
@@ -129,8 +134,11 @@ impl Conversation {
         Self {
             name,
             reply: ReplyState::Hidden,
+            archived: false,
             runs: Vec::new(),
             queue: VecDeque::new(),
+            draft_prompt: String::new(),
+            draft_files: Vec::new(),
         }
     }
 
@@ -151,6 +159,12 @@ impl Conversation {
 
     pub(super) fn busy(&self) -> bool {
         self.runs.last().is_some_and(|run| run.phase.running())
+    }
+
+    // The composer owns the active draft. Model and effort stay with the composer.
+    pub(super) fn swap_draft(&mut self, composer: &mut Request) {
+        std::mem::swap(&mut self.draft_prompt, &mut composer.prompt);
+        std::mem::swap(&mut self.draft_files, &mut composer.files);
     }
 
     pub(super) fn send(&mut self, request: Request) {

@@ -308,6 +308,22 @@ impl Inspector {
         }
     }
 
+    pub(in crate::stories) fn dependency_summary(&self, name: Name) -> String {
+        let details = self.details(name, true);
+        let names: Vec<_> = details.depends_on.iter().map(|(doc, _)| doc.name).collect();
+        let mut summary = match names.as_slice() {
+            [] => format!("{name} has no dependencies."),
+            [only] => format!("{name} depends on {only}."),
+            [first, second] => format!("{name} depends on {first} and {second}."),
+            [rest @ .., last] => format!("{name} depends on {}, and {last}.", rest.join(", ")),
+        };
+        if let Some(reason) = details.outdated_reason {
+            summary.push_str("\n\n");
+            summary.push_str(&reason);
+        }
+        summary
+    }
+
     pub(super) fn details(&self, name: Name, outdated: bool) -> Details {
         let active = document(name);
         let reference = |source: Document, target: Document| {
@@ -368,6 +384,28 @@ impl Inspector {
             outdated_reason,
         }
     }
+}
+
+#[test]
+fn dependency_summary_tracks_removed_dependencies_and_their_versions() {
+    let mut inspector = Inspector::default();
+    let name = "Payment form";
+    assert_eq!(
+        inspector.dependency_summary(name),
+        "Payment form depends on Design, Screen, and Checkout.\n\nCheckout changed from @c4e7 to @d982."
+    );
+    inspector.remove(name, "Checkout");
+    assert_eq!(
+        inspector.dependency_summary(name),
+        "Payment form depends on Design and Screen.\n\nDependencies have changed since the last refresh."
+    );
+    inspector.remove(name, "Design");
+    inspector.remove(name, "Screen");
+    assert!(
+        inspector
+            .dependency_summary(name)
+            .starts_with("Payment form has no dependencies.")
+    );
 }
 
 #[test]
