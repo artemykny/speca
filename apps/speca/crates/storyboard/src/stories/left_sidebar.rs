@@ -14,7 +14,7 @@ use gpui::{
 pub(super) const PRODUCT_ENTITIES: &[&str] = &["Cart", "Checkout", "Orders"];
 
 const ROW_PADDING: f32 = 6.;
-const CHILD_PADDING: f32 = ROW_PADDING + 8.;
+pub(super) const CHILD_PADDING: f32 = ROW_PADDING + 8.;
 
 pub(super) const ACTIVITIES: [(&str, Icon); 4] = [
     (WORKSPACE.name, WORKSPACE.icon),
@@ -125,11 +125,11 @@ fn selection_bg(t: Theme) -> Hsla {
         .blend(blue(t).opacity(if t.dark { 0.27 } else { 0.14 }))
 }
 
-fn stack() -> Div {
+pub(super) fn stack() -> Div {
     div().flex().flex_col().flex_none().min_w_0().gap(px(1.))
 }
 
-fn row(
+pub(super) fn row(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     selected: bool,
@@ -164,11 +164,11 @@ fn row(
         .focus_visible(|s| s.shadow(vec![t.focus_ring(1.).spread_radius(px(1.)).inset()]))
 }
 
-fn title(text: impl Into<SharedString>) -> Div {
+pub(super) fn title(text: impl Into<SharedString>) -> Div {
     div().flex_1().min_w_0().truncate().child(text.into())
 }
 
-fn meta(text: impl Into<SharedString>, t: Theme) -> Div {
+pub(super) fn meta(text: impl Into<SharedString>, t: Theme) -> Div {
     div()
         .min_w_0()
         .truncate()
@@ -194,14 +194,29 @@ fn section(
     body: impl IntoElement,
     cx: &Context<Gallery>,
 ) -> Stateful<Div> {
-    let t = g.theme;
     let expanded = g.story.value_or(label, initially_open.into()) != 0;
+    stack()
+        .id(label)
+        .role(Role::Group)
+        .aria_label(label)
+        .child(group_heading(g, label, summary, expanded, cx))
+        .when(expanded, |s| s.child(body))
+}
+
+pub(super) fn group_heading(
+    g: &Gallery,
+    label: &'static str,
+    summary: impl Into<SharedString>,
+    expanded: bool,
+    cx: &Context<Gallery>,
+) -> Stateful<Div> {
+    let t = g.theme;
     let caret = if expanded {
         Icon::ChevronDown
     } else {
         Icon::ChevronRight
     };
-    let heading = row(label, label, false, t)
+    row(label, label, false, t)
         .debug_selector(move || format!("group-{label}"))
         .aria_expanded(expanded)
         .h(px(25.))
@@ -223,17 +238,11 @@ fn section(
                 if expanded { "Collapsed" } else { "Expanded" }
             ));
             cx.notify();
-        }));
-    stack()
-        .id(label)
-        .role(Role::Group)
-        .aria_label(label)
-        .child(heading)
-        .when(expanded, |s| s.child(body))
+        }))
 }
 
 #[cfg(all(test, debug_assertions))]
-fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
+pub(super) fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
     let target = cx.debug_bounds(selector).expect(selector).center();
     cx.simulate_click(target, gpui::Modifiers::none());
 }

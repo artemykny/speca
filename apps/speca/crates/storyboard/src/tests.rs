@@ -275,6 +275,7 @@ fn sidebar_search_finds_only_the_grouped_patterns(cx: &mut TestAppContext) {
         ("story-Plan", "sidebar-Plan"),
         ("story-Changes", "sidebar-Changes"),
         ("story-Version control", "sidebar-Version control"),
+        ("story-Right sidebar", "sidebar-Right sidebar"),
     ];
     for (story, panel) in stories {
         click(cx, story);

@@ -47,6 +47,7 @@ mod prompt;
 mod questionnaire;
 mod radio_group;
 mod resizable;
+mod right_sidebar;
 mod scroll_area;
 mod select;
 mod selection;
@@ -165,4 +166,5 @@ pub static STORIES: &[Story] = &[
     left_sidebar::PLAN,
     left_sidebar::CHANGES,
     left_sidebar::VERSION_CONTROL,
+    right_sidebar::STORY,
 ];

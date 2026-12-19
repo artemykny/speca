@@ -177,7 +177,11 @@ impl MenuItem {
             .relative()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(px(if menu.size == DropdownMenuSize::Small {
+                4.
+            } else {
+                8.
+            }))
             .rounded(px(radius))
             .flex_none()
             .px_2()
@@ -736,6 +740,9 @@ impl Menu {
             })
             .map(|s| match (self.mode, depth) {
                 (Mode::Navigation, _) => s.w(px(192.)),
+                (Mode::Dropdown, 0) if self.size == DropdownMenuSize::Small => {
+                    s.min_w(target.size.width.max(px(128.)))
+                }
                 (Mode::Dropdown, 0) | (Mode::Bar, 0) => {
                     let minimum = if self.mode == Mode::Bar { 144. } else { 128. };
                     s.w(target.size.width.max(px(minimum)))
@@ -886,7 +893,9 @@ impl DropdownMenu {
         let triggers = div()
             .flex()
             .items_center()
-            .when(mode == Mode::Dropdown, |s| s.flex_grow_1())
+            .when(matches!(mode, Mode::Dropdown | Mode::Context), |s| {
+                s.flex_grow_1().min_w_0()
+            })
             .on_children_prepainted(move |bounds, window, _| {
                 let mut geometry = geometry.borrow_mut();
                 if open && geometry.triggers != bounds {

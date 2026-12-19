@@ -152,6 +152,7 @@ impl PopupState {
 pub struct Popover {
     id: ElementId,
     trigger: Stateful<Div>,
+    pub(super) child_focus: bool,
     content: AnyElement,
     placement: Placement,
     title: Option<SharedString>,
@@ -169,6 +170,7 @@ impl Popover {
         Self {
             id: id.into(),
             trigger,
+            child_focus: false,
             content: content.into_any_element(),
             placement: Placement::new(OverlaySide::Bottom),
             title: None,
@@ -216,7 +218,7 @@ impl Popover {
         cx: &mut App,
     ) -> Stateful<Div> {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| PopupState {
-            trigger: cx.focus_handle().tab_index(0).tab_stop(true),
+            trigger: cx.focus_handle().tab_index(0).tab_stop(!self.child_focus),
             popup: cx.focus_handle().tab_index(0).tab_stop(false),
             bounds: Rc::default(),
             open: false,
@@ -225,7 +227,11 @@ impl Popover {
             focus_on_open: Cell::new(false),
             transition: None,
         });
-        let focused = state.read(cx).trigger.is_focused(window);
+        let focused = if self.child_focus {
+            state.read(cx).trigger.contains_focused(window, cx)
+        } else {
+            state.read(cx).trigger.is_focused(window)
+        };
         // A pointer move can precede the click that blurs a keyboard-focused link.
         // Keep tracking its focus until that blur so the preview is dismissed.
         let keyboard_focus =
@@ -273,7 +279,7 @@ impl Popover {
             .trigger
             .track_focus(&data.trigger)
             .when(hover, |s| s.on_hover(hover_listener.clone()))
-            .when(mode == Trigger::Tooltip, |s| {
+            .when(mode == Trigger::Tooltip && !self.child_focus, |s| {
                 let state = state.clone();
                 s.on_click(move |_, _, cx| state.update(cx, PopupState::dismiss))
             })
@@ -310,6 +316,13 @@ impl Popover {
             .id(self.id)
             .flex()
             .child(trigger)
+            // Dismiss before a child menu handles the event and stops propagation.
+            .when(self.child_focus, |s| {
+                let pointer = state.clone();
+                let keyboard = state.clone();
+                s.capture_any_mouse_down(move |_, _, cx| pointer.update(cx, PopupState::dismiss))
+                    .capture_key_down(move |_, _, cx| keyboard.update(cx, PopupState::dismiss))
+            })
             .when(open, |s| {
                 let mut placement = self.placement;
                 let popup = if mode == Trigger::Tooltip {
@@ -392,7 +405,9 @@ impl Popover {
                         let state = state.clone();
                         move |event, window, cx| {
                             if event.keystroke.key == "escape" {
-                                state.read(cx).trigger.clone().focus(window, cx);
+                                if !self.child_focus {
+                                    state.read(cx).trigger.clone().focus(window, cx);
+                                }
                                 state.update(cx, PopupState::dismiss);
                                 cx.stop_propagation();
                             } else if event.keystroke.key == "tab" && !hover {

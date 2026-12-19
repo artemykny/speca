@@ -18,6 +18,12 @@ impl Tooltip {
         Self(self.0.placement(placement))
     }
 
+    /// Show the tooltip when a child has focus, without adding another tab stop.
+    pub fn for_child(mut self) -> Self {
+        self.0.child_focus = true;
+        self
+    }
+
     pub fn render(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         self.0.render_trigger(Trigger::Tooltip, theme, window, cx)
     }
