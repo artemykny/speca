@@ -1,19 +1,23 @@
 mod model;
-mod panels;
-mod run;
+pub(super) mod workspace;
 
 use components::{
-    Attachment, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Card, CardSize, Empty,
-    Icon, Kbd, Marker, MarkerVariant, MessageScrollPosition, MessageScroller, Prompt, PromptAction,
-    Theme, Toast, ToastKind, Toaster, Tooltip, UiText,
+    Attachment, Button, ButtonSize, ButtonVariant, Dialog, Empty, Icon, MessageScroller, Prompt,
+    PromptAction, Theme, Toast, ToastKind, Toaster, Tooltip, UiText,
 };
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, FocusHandle, FontWeight, ScrollHandle, Task, Window,
-    div, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, Div, FocusHandle, ScrollHandle, Task, Window,
+    container_query, div, prelude::*, px,
 };
 
-use self::model::{Action, Conversation, PROMPT, Phase, Request};
-use super::prompt::{EFFORTS, File, MODELS, pick_files};
+use self::{
+    model::{Action, Conversation, Phase, Request},
+    workspace::Mode,
+};
+use super::{
+    entity_view,
+    prompt::{EFFORTS, File, MODELS, pick_files},
+};
 use crate::{
     Gallery,
     catalog::{Section, Story},
@@ -23,93 +27,53 @@ pub(super) const STORY: Story = Story::page(
     Section::Patterns,
     "Agentic chat",
     Icon::Chat,
-    "Try a local review with simulated tools, approvals and streaming responses.",
+    "Drag the title bar to move the popup. Resize from any edge or corner. Replies are simulated for the Payment form.",
     render,
 )
-.cases(&[
-    "Complete",
-    "Approval",
-    "Clarify",
-    "Streaming",
-    "Error",
-    "Empty",
-]);
+.cases(&["Popup", "Working", "Wide", "Tab", "Minimized", "Empty"]);
 
-const SUGGESTIONS: [&str; 3] = [
-    "Review keyboard navigation",
-    "Summarize the proposed change",
-    "Check the mobile layout",
-];
+const SAMPLE_ENTITY: &str = "Design/Payment form";
 
-fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
-    let chat = gallery.story.state::<Chat>(cx);
-    chat.update(cx, |chat, cx| {
-        if chat.history.is_empty() {
-            let phase = [
-                Some(Phase::Complete),
-                Some(Phase::Approval),
-                Some(Phase::Clarification),
-                Some(Phase::Streaming),
-                Some(Phase::Error),
-                None,
-            ][gallery.story.case];
-            chat.history = vec![
-                Conversation::new("Navigation review".into(), phase, PROMPT),
-                Conversation::new(
-                    "Search experience".into(),
-                    Some(Phase::Complete),
-                    "Review search results and suggest clearer empty states.",
-                ),
-                Conversation::new(
-                    "Release checklist".into(),
-                    Some(Phase::Complete),
-                    "Prepare a release checklist for the workspace.",
-                ),
-            ];
-            chat.focus = Some(cx.focus_handle().tab_index(0).tab_stop(true));
-        }
-        if chat.theme.dark != gallery.theme.dark {
-            chat.theme = gallery.theme;
-            cx.notify();
-        }
+fn render(g: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+    g.story.state_with(cx, || match STORY.cases[g.story.case] {
+        "Wide" => Mode::Wide,
+        "Tab" => Mode::Tab,
+        "Minimized" => Mode::Minimized,
+        _ => Mode::Popup,
     });
-    chat.into_any_element()
+    let gallery = cx.entity();
+    container_query(move |size, _, cx| {
+        gallery.update(cx, |g, cx| {
+            let agent = workspace::overlay(g, size, px(0.)..size.width, cx)
+                .unwrap_or_else(|| workspace::tab(g, cx));
+            div().relative().size_full().child(agent)
+        })
+    })
+    .into_any_element()
 }
 
-#[derive(Clone)]
-enum Panel {
-    History,
-    Settings,
-    New,
-    Restore(usize),
-    Source(usize),
-    File(File),
-    Artifact { run: usize, tab: usize },
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-enum ChatWidth {
-    Compact,
-    #[default]
-    Standard,
-    Wide,
-}
-
-impl ChatWidth {
-    fn padding(self) -> f32 {
-        if self == Self::Compact { 16. } else { 32. }
+fn sample(g: &Gallery, cx: &mut Context<Gallery>) -> Conversation {
+    let case = STORY.cases[g.story.case];
+    if case == "Empty" {
+        return Conversation::new("Workspace agent".into());
     }
+    Conversation::sample(
+        Request {
+            prompt: "Summarize the payment form".into(),
+            preview_reply: entity_view::agent_summary(g, SAMPLE_ENTITY, cx),
+            ..Request::default()
+        },
+        case == "Working",
+    )
 }
 
 struct Chat {
-    width: ChatWidth,
+    workspace: Option<workspace::Workspace>,
     theme: Theme,
     history: Vec<Conversation>,
     active: usize,
-    search: String,
     draft: Request,
-    edit: Option<usize>,
-    panel: Option<Panel>,
+    panel: Option<File>,
     focus: Option<FocusHandle>,
     scroll: ScrollHandle,
     clock: Option<Task<()>>,
@@ -119,17 +83,15 @@ struct Chat {
 impl Default for Chat {
     fn default() -> Self {
         Self {
+            workspace: None,
             theme: Theme::light(),
             history: Vec::new(),
             active: 0,
-            search: String::new(),
             draft: Request::default(),
-            edit: None,
             panel: None,
             focus: None,
             scroll: ScrollHandle::new(),
             clock: None,
-            width: ChatWidth::default(),
             toaster: None,
         }
     }
@@ -149,13 +111,6 @@ fn button(label: &'static str) -> Button {
         .variant(ButtonVariant::Outline)
 }
 
-fn icon(label: &'static str, icon: Icon) -> Button {
-    Button::new(label, label)
-        .size(ButtonSize::IconSmall)
-        .variant(ButtonVariant::Ghost)
-        .icon(icon)
-}
-
 fn click(
     cx: &Context<Chat>,
     update: impl Fn(&mut Chat, &mut Window, &mut Context<Chat>) + 'static,
@@ -164,10 +119,6 @@ fn click(
         update(chat, window, cx);
         cx.notify();
     })
-}
-
-fn open(cx: &Context<Chat>, panel: Panel) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    click(cx, move |chat, _, _| chat.panel = Some(panel.clone()))
 }
 
 impl Chat {
@@ -184,7 +135,6 @@ impl Chat {
         self.active = index;
         self.draft.prompt.clear();
         self.draft.files.clear();
-        self.edit = None;
         self.panel = None;
         self.scroll = ScrollHandle::new();
     }
@@ -215,10 +165,13 @@ impl Chat {
             return;
         };
         let delay = run.delay();
+        let start = cx.background_executor().now();
         self.clock = Some(cx.spawn(async move |chat, cx| {
             cx.background_executor().timer(delay).await;
             _ = chat.update(cx, |chat, cx| {
-                chat.apply(Action::Tick);
+                chat.apply(Action::Tick(cx.background_executor().now() - start));
+                // Keep working while another workspace tab is active.
+                chat.schedule_tick(cx);
                 cx.notify();
             });
         }));
@@ -229,46 +182,30 @@ impl Chat {
             return;
         }
         let request = Request {
+            preview_reply: self.workspace.as_ref().unwrap().reply(cx),
             prompt: self.draft.prompt.trim().into(),
-            ..self.draft.clone()
+            files: std::mem::take(&mut self.draft.files),
+            model: self.draft.model,
+            effort: self.draft.effort,
         };
+        if self.conversation().runs.is_empty() {
+            self.conversation_mut().name = request
+                .prompt
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(48)
+                .collect();
+        }
         let queued = self.conversation().busy();
-        let edit = self.edit.take();
-        self.conversation_mut().send(request, edit);
+        self.conversation_mut().send(request);
         self.draft.prompt.clear();
-        self.draft.files.clear();
         if queued {
             self.notice("Follow-up added to the queue", ToastKind::Info, cx);
         } else {
             self.scroll.scroll_to_bottom();
         }
-    }
-
-    fn save(&self, name: &'static str, data: String, cx: &mut Context<Self>) {
-        let directory = std::env::home_dir().unwrap_or_default();
-        let path = cx.prompt_for_new_path(&directory, Some(name));
-        cx.spawn(async move |chat, cx| {
-            let (message, kind) = match path.await {
-                Ok(Ok(Some(path))) => {
-                    let result = cx
-                        .background_executor()
-                        .spawn(async move { std::fs::write(path, data) })
-                        .await;
-                    if result.is_ok() {
-                        ("File saved", ToastKind::Success)
-                    } else {
-                        ("Could not save file", ToastKind::Error)
-                    }
-                }
-                Ok(Ok(None)) => return,
-                _ => ("Could not open the save dialog", ToastKind::Error),
-            };
-            _ = chat.update(cx, |chat, cx| {
-                chat.notice(message, kind, cx);
-                cx.notify();
-            });
-        })
-        .detach();
     }
 
     fn files(
@@ -280,9 +217,10 @@ impl Chat {
         Attachment::group("files")
             .flex_wrap()
             .children(files.iter().enumerate().map(|(index, file)| {
+                let file = file.clone();
                 let mut item = file
                     .chip(index)
-                    .on_open(open(cx, Panel::File(file.clone())));
+                    .on_open(click(cx, move |chat, _, _| chat.panel = Some(file.clone())));
                 if removable {
                     item = item.on_remove(click(cx, move |chat, _, _| {
                         chat.draft.files.remove(index);
@@ -292,168 +230,38 @@ impl Chat {
             }))
     }
 
-    fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let t = self.theme;
-        let export = icon("Export conversation", Icon::DownloadSimple)
-            .on_click(click(cx, |chat, _, cx| {
-                chat.save("conversation.json", chat.conversation().export(), cx)
-            }))
-            .render(t);
-        let settings = icon("Agent settings", Icon::Gear)
-            .on_click(open(cx, Panel::Settings))
-            .render(t)
-            .debug_selector(|| "chat-settings".into());
-        row()
-            .flex_none()
-            .min_h(px(64.))
-            .gap_3()
-            .debug_selector(|| "chat-header".into())
-            .px(px(if self.width == ChatWidth::Compact {
-                16.
-            } else {
-                24.
-            }))
-            .when(self.width != ChatWidth::Wide, |s| {
-                s.child(
-                    icon("Open conversations", Icon::Sidebar)
-                        .on_click(open(cx, Panel::History))
-                        .render(t),
-                )
-            })
-            .child(
-                div()
-                    .min_w_0()
-                    .flex_1()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .truncate()
-                            .child(self.conversation().name.clone()),
-                    )
-                    .child(
-                        div()
-                            .meta_text()
-                            .text_color(t.muted_foreground)
-                            .child("Workspace agent"),
-                    ),
-            )
-            .child(
-                row()
-                    .gap_1()
-                    .child(self.context(window, cx))
-                    .child(
-                        Tooltip::new("export-tip", export, "Export conversation")
-                            .render(t, window, cx),
-                    )
-                    .child(
-                        Tooltip::new("settings-tip", settings, "Agent settings")
-                            .render(t, window, cx),
-                    ),
-            )
-    }
-
-    fn suggestions(&self, empty: bool, cx: &Context<Self>) -> Div {
-        row()
-            .when_else(
-                empty,
-                |s| s.flex_col().gap_4().w_full().max_w(px(384.)).text_left(),
-                |s| s.flex_wrap().pb_2(),
-            )
-            .children(
-                empty
-                    .then_some(PROMPT)
-                    .into_iter()
-                    .chain(SUGGESTIONS)
-                    .map(|text| {
-                        button(text)
-                            .wrap(empty)
-                            .size(if empty {
-                                ButtonSize::Default
-                            } else {
-                                ButtonSize::Small
-                            })
-                            .on_click(click(cx, move |chat, window, cx| {
-                                chat.draft.prompt = text.into();
-                                if let Some(focus) = &chat.focus {
-                                    window.focus(focus, cx);
-                                }
-                            }))
-                            .render(self.theme)
-                            .max_w_full()
-                            .when(empty, |s| {
-                                s.w_full()
-                                    .py_3()
-                                    .justify_between()
-                                    .child(Icon::ArrowUp.render(16., self.theme.foreground))
-                            })
-                    }),
-            )
-    }
-
-    fn messages(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let t = self.theme;
-        let conversation = self.conversation();
-        let mut scroller = MessageScroller::new("chat", &self.scroll)
-            .label("Conversation messages")
-            .initial(MessageScrollPosition::Start)
-            .gap(36.)
-            .padding(32.)
-            .padding_x(self.width.padding())
-            .max_content_width(768.);
-        if conversation.runs.is_empty() {
-            scroller = scroller.center_single_item(true).child(
-                Empty::new("What would you like to change?")
-                    .description(
-                        "Explore the workspace, review an\nidea, or prepare a draft with an agent.",
-                    )
-                    .icon(Icon::Robot)
-                    .content(self.suggestions(true, cx))
-                    .render(t)
-                    .flex_none()
-                    .px_0(),
-            );
-        } else {
-            scroller = scroller.child(
-                Marker::new("Today · Local example")
-                    .variant(MarkerVariant::Separator)
-                    .render(t)
-                    .debug_selector(|| "chat-marker".into()),
-            );
-            for (index, run) in conversation.runs.iter().enumerate() {
-                scroller = scroller.child(self.run(index, run, window, cx));
-            }
-            if conversation
-                .runs
-                .last()
-                .is_some_and(|run| run.phase == Phase::Complete)
-            {
-                scroller = scroller.child(self.suggestions(false, cx));
-            }
-        }
-        scroller.render(t, window, cx).flex_1().into_any_element()
-    }
-
     fn queue(&self, cx: &Context<Self>) -> Div {
         let t = self.theme;
         let conversation = self.conversation();
-        Card::new()
-            .size(CardSize::Small)
-            .title(format!("Queued follow-ups ({})", conversation.queue.len()))
-            .action(
-                button("Send next")
-                    .size(ButtonSize::ExtraSmall)
-                    .variant(ButtonVariant::Ghost)
-                    .disabled(!conversation.can_dequeue())
-                    .on_click(click(cx, |chat, _, _| {
-                        chat.conversation_mut().send_queued();
-                        chat.scroll.scroll_to_bottom();
-                    }))
-                    .render(t),
+        column()
+            .gap_0()
+            .px_3()
+            .py_1()
+            .border_t_1()
+            .border_color(t.border)
+            .meta_text()
+            .child(
+                row()
+                    .justify_between()
+                    .text_color(t.muted_foreground)
+                    .child(format!("Queued ({})", conversation.queue.len()))
+                    .child(
+                        button("Send next")
+                            .size(ButtonSize::ExtraSmall)
+                            .variant(ButtonVariant::Ghost)
+                            .disabled(!conversation.can_dequeue())
+                            .on_click(click(cx, |chat, _, _| {
+                                chat.conversation_mut().send_queued();
+                                chat.scroll.scroll_to_bottom();
+                            }))
+                            .render(t)
+                            .debug_selector(|| "send-queued".into()),
+                    ),
             )
-            .content(
+            .child(
                 div()
                     .id("queue")
-                    .max_h(px(68.))
+                    .max_h(px(52.))
                     .overflow_y_scroll()
                     .children(conversation.queue.iter().enumerate().map(|(i, request)| {
                         row()
@@ -471,7 +279,7 @@ impl Chat {
                                 )
                                 .icon(Icon::Close)
                                 .variant(ButtonVariant::Ghost)
-                                .size(ButtonSize::IconSmall)
+                                .size(ButtonSize::IconExtraSmall)
                                 .on_click(click(cx, move |chat, _, _| {
                                     chat.conversation_mut().queue.remove(i);
                                 }))
@@ -480,28 +288,13 @@ impl Chat {
                             )
                     })),
             )
-            .render(t)
-            .min_w_0()
-            .bg(t.muted.opacity(0.3))
-            .rounded(px(Theme::RADIUS_XL))
-            .border_color(t.border)
-            .p_3()
     }
 
-    fn composer(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let t = self.theme;
-        let busy = self.conversation().busy();
-        let running = self
-            .conversation()
-            .runs
-            .last()
-            .is_some_and(|run| run.phase.running());
-        let prompt = Prompt::new("composer", self.draft.prompt.clone(), MODELS)
+    fn prompt(&self, cx: &Context<Self>) -> Prompt {
+        Prompt::new("composer", self.draft.prompt.clone(), MODELS)
             .model(self.draft.model)
             .effort(EFFORTS, self.draft.effort)
-            .busy(busy)
-            .running(running)
-            .editing(self.edit.is_some())
+            .running(self.conversation().busy())
             .focus_handle(self.focus.as_ref().unwrap())
             .on_action(cx.listener(|chat, action: &PromptAction, _, cx| {
                 match action {
@@ -516,65 +309,7 @@ impl Chat {
                     }),
                 }
                 cx.notify();
-            }));
-        column()
-            .flex_none()
-            .self_center()
-            .w_full()
-            .max_w(px(768.))
-            .px(px(self.width.padding()))
-            .pt_2()
-            .pb_4()
-            .meta_text()
-            .when(!self.conversation().queue.is_empty(), |s| {
-                s.child(self.queue(cx))
-            })
-            .when(self.edit.is_some(), |s| {
-                s.child(
-                    row()
-                        .justify_between()
-                        .text_color(t.muted_foreground)
-                        .child("Editing your message. Sending starts a new run.")
-                        .child(
-                            button("Cancel edit")
-                                .size(ButtonSize::ExtraSmall)
-                                .variant(ButtonVariant::Ghost)
-                                .on_click(click(cx, |chat, _, _| {
-                                    chat.edit = None;
-                                    chat.draft.prompt.clear();
-                                    chat.draft.files.clear();
-                                }))
-                                .render(t)
-                                .text_color(t.muted_foreground),
-                        ),
-                )
-            })
-            .when(!self.draft.files.is_empty(), |s| {
-                s.child(self.files(&self.draft.files, true, cx))
-            })
-            .child(
-                prompt
-                    .render(t, window, cx)
-                    .debug_selector(|| "chat-composer".into()),
-            )
-            .child(
-                row()
-                    .justify_between()
-                    .text_color(t.muted_foreground)
-                    .text_size(px(11.))
-                    .line_height(px(16.5))
-                    .child("Demo only · No connected model or workspace")
-                    .when(self.width != ChatWidth::Compact, |s| {
-                        s.child(
-                            row()
-                                .gap(px(2.5))
-                                .child(Kbd::new("Shift").render(t))
-                                .child("+")
-                                .child(Kbd::new("Enter").render(t))
-                                .child("for a new line"),
-                        )
-                    }),
-            )
+            }))
     }
 }
 
@@ -583,281 +318,102 @@ impl Render for Chat {
         self.schedule_tick(cx);
         let toaster = Toaster::new("chat-notices", window, cx);
         self.toaster = Some(toaster.clone());
-        let current = self.width;
-        let chat = cx.weak_entity();
-        div()
-            .size_full()
-            .debug_selector(|| "chat-shell".into())
-            .on_children_prepainted(move |children, _, cx| {
-                // Use the preview width, which excludes the storyboard navigation.
-                let Some(bounds) = children.first() else {
-                    return;
-                };
-                let width = if bounds.size.width >= px(1024.) {
-                    ChatWidth::Wide
-                } else if bounds.size.width >= px(640.) {
-                    ChatWidth::Standard
-                } else {
-                    ChatWidth::Compact
-                };
-                if current != width {
-                    let chat = chat.clone();
-                    cx.defer(move |cx| {
-                        _ = chat.update(cx, |chat, cx| {
-                            chat.width = width;
-                            cx.notify();
-                        });
-                    });
-                }
-            })
-            .child(
-                div()
-                    .flex()
-                    .size_full()
-                    .bg(self.theme.background)
-                    .text_color(self.theme.foreground)
-                    .when(current == ChatWidth::Wide, |s| {
-                        s.child(self.history(window, cx).w(px(240.)).flex_none())
-                    })
-                    .child(
-                        column()
-                            .flex_1()
-                            .gap_0()
-                            .min_h_0()
-                            .child(self.header(window, cx))
-                            .child(self.messages(window, cx))
-                            .child(self.composer(window, cx)),
-                    ),
-            )
+        self.workspace_view(self.workspace.as_ref().unwrap(), window, cx)
             .child(toaster.render(self.theme, window, cx))
-            .when_some(self.panel.clone(), |s, panel| {
-                s.child(self.panel(panel, window, cx))
+            .when_some(self.panel.as_ref(), |s, file| {
+                s.child(
+                    Dialog::new("metadata", file.name.clone())
+                        .description(format!(
+                            "Local attachment · {} bytes. This preview uses only the file name and size.",
+                            file.size
+                        ))
+                        .on_action(cx.listener(|chat, _, _, cx| {
+                            chat.panel = None;
+                            cx.notify();
+                        }))
+                        .render(self.theme, window, cx),
+                )
             })
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, debug_assertions))]
 mod tests {
     use super::*;
-    use crate::catalog::StoryState;
+    use crate::{catalog::StoryState, stories::left_sidebar::click, tests::focus_story};
     use gpui::{TestAppContext, size};
     use std::time::Duration;
 
-    #[cfg(debug_assertions)]
-    fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
-        let target = cx
-            .debug_bounds(selector)
-            .unwrap_or_else(|| panic!("missing {selector}"));
-        cx.simulate_click(target.center(), gpui::Modifiers::none());
-        cx.executor().advance_clock(Duration::from_millis(250));
-        cx.update(|window, cx| window.simulate_next_frame(cx));
-        cx.run_until_parked();
-    }
-
-    #[cfg(debug_assertions)]
     #[gpui::test]
-    fn chat_matches_the_transcript_and_composer_widths(cx: &mut TestAppContext) {
-        let (gallery, cx) = cx.add_window_view(|window, cx| {
-            let mut gallery = Gallery::new(window, cx);
-            gallery.story = StoryState::new(&STORY, 0);
-            gallery.expanded = true;
-            gallery
-        });
-        let chat = gallery.update(cx, |gallery, cx| gallery.story.state::<Chat>(cx));
-        for width in [820., 1280., 600.] {
-            cx.simulate_resize(size(px(width), px(780.)));
-            cx.run_until_parked();
-            let header = cx.debug_bounds("chat-header").unwrap();
-            let marker = cx.debug_bounds("chat-marker").unwrap();
-            let composer = cx.debug_bounds("chat-composer").unwrap();
-            let viewport = chat.read_with(cx, |chat, _| chat.scroll.bounds());
-            assert_eq!(
-                marker.size.width,
-                if width < 640. {
-                    viewport.size.width - px(32.)
-                } else {
-                    px(704.)
-                }
-            );
-            assert_eq!(header.size.height, px(64.));
-            assert_eq!(composer.size.height, px(132.));
-            assert_eq!(composer.left(), marker.left());
-            assert_eq!(composer.right(), marker.right());
-            assert_eq!(marker.top() - viewport.top(), px(32.));
-            assert_eq!(composer.top() - viewport.bottom(), px(8.));
-            assert_eq!(
-                viewport.left() - cx.debug_bounds("chat-shell").unwrap().left(),
-                if width >= 1024. { px(240.) } else { px(0.) }
-            );
-        }
-    }
-
-    #[cfg(debug_assertions)]
-    #[gpui::test]
-    fn chat_controls_open_panels_and_apply_the_selected_draft(cx: &mut TestAppContext) {
-        let (gallery, cx) = cx.add_window_view(|window, cx| {
-            let mut gallery = Gallery::new(window, cx);
-            gallery.story = StoryState::new(&STORY, 0);
-            gallery.expanded = true;
-            gallery
-        });
-        cx.simulate_resize(size(px(1160.), px(1000.)));
-        let chat = gallery.update(cx, |gallery, cx| gallery.story.state::<Chat>(cx));
-        click(cx, "chat-context");
-        assert_eq!(
-            cx.debug_bounds("popover").unwrap().size,
-            size(px(288.), px(215.))
-        );
-        click(cx, "context-source-0");
-        chat.read_with(cx, |chat, _| {
-            assert!(matches!(chat.panel, Some(Panel::Source(0))))
-        });
-        assert_eq!(
-            cx.debug_bounds("dialog-panel").unwrap().size.width,
-            px(384.)
-        );
-        cx.simulate_keystrokes("escape");
-        click(cx, "chat-settings");
-        assert_eq!(
-            cx.debug_bounds("dialog-panel").unwrap().size.width,
-            px(448.)
-        );
-        click(cx, "clarify");
-        click(cx, "settings-done");
-        chat.update(cx, |chat, cx| {
-            assert!(chat.draft.clarify);
-            assert!(chat.panel.is_none());
-            chat.scroll.scroll_to_bottom();
-            cx.notify();
-        });
-        cx.run_until_parked();
-        for (rating, expected) in [
-            ("Helpful response", Some(true)),
-            ("Unhelpful response", Some(false)),
-            ("Unhelpful response", None),
-        ] {
-            click(cx, rating);
-            chat.read_with(cx, |chat, _| {
-                assert_eq!(chat.conversation().runs[0].feedback, expected);
-            });
-        }
-        click(cx, "review-draft");
-        chat.read_with(cx, |chat, _| {
-            assert!(matches!(chat.panel, Some(Panel::Artifact { .. })))
-        });
-        click(cx, "apply-draft");
-        chat.read_with(cx, |chat, _| assert!(chat.conversation().runs[0].applied));
-    }
-
-    #[gpui::test]
-    fn composer_sends_and_queues_while_waiting_for_approval(cx: &mut TestAppContext) {
-        let (gallery, cx) = cx.add_window_view(|window, cx| {
-            let mut gallery = Gallery::new(window, cx);
-            gallery.story = StoryState::new(&STORY, 5);
-            gallery
-        });
-        cx.simulate_resize(size(px(1160.), px(780.)));
-        let chat = gallery.update(cx, |gallery, cx| gallery.story.state::<Chat>(cx));
-        chat.update_in(cx, |chat, window, cx| {
-            chat.focus.as_ref().unwrap().focus(window, cx);
-        });
-        cx.simulate_input("Review");
-        cx.simulate_keystrokes("shift-enter");
-        cx.simulate_input("navigation");
-        cx.simulate_keystrokes("enter");
-        cx.executor().advance_clock(Duration::from_secs(1));
-        cx.run_until_parked();
-        chat.read_with(cx, |chat, _| {
-            let run = &chat.conversation().runs[0];
-            assert_eq!(run.request.prompt, "Review\nnavigation");
-            assert_eq!(run.phase, Phase::Approval);
-            assert!(chat.scroll.bounds().size.height > px(100.));
-        });
-        cx.simulate_input("Check");
-        cx.simulate_keystrokes("enter");
-        chat.read_with(cx, |chat, _| {
-            assert_eq!(chat.conversation().queue[0].prompt, "Check");
-            assert!(chat.draft.prompt.is_empty());
-        });
-        #[cfg(debug_assertions)]
+    fn cases_use_the_workspace_agent_and_reset_the_conversation(cx: &mut TestAppContext) {
+        let (gallery, cx) = focus_story(cx, STORY.name);
+        cx.simulate_resize(size(px(980.), px(640.)));
+        for (case, selector) in [
+            "agent-popup",
+            "agent-working",
+            "agent-wide",
+            "agent-tab",
+            "agent-restore",
+            "agent-popup",
+        ]
+        .into_iter()
+        .enumerate()
         {
-            click(cx, "remove-queued-0");
-            chat.read_with(cx, |chat, _| assert!(chat.conversation().queue.is_empty()));
+            gallery.update(cx, |g, cx| {
+                g.story = StoryState::new(&STORY, case);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            assert!(cx.debug_bounds(selector).is_some(), "{}", STORY.cases[case]);
         }
+        assert!(cx.debug_bounds("agent-messages").is_none());
+        click(cx, "agent-expand");
+        click(cx, "agent-open-tab");
+        click(cx, "agent-dock");
+        assert!(cx.debug_bounds("agent-popup").is_some());
+        assert!(cx.debug_bounds("agent-messages").is_none());
     }
 
-    #[cfg(debug_assertions)]
     #[gpui::test]
-    fn composer_uses_model_effort_and_plan_approval_settings(cx: &mut TestAppContext) {
-        let (gallery, cx) = cx.add_window_view(|window, cx| {
-            let mut gallery = Gallery::new(window, cx);
-            gallery.story = StoryState::new(&STORY, 5);
-            gallery
-        });
-        cx.simulate_resize(size(px(1160.), px(780.)));
-        let chat = gallery.update(cx, |gallery, cx| gallery.story.state::<Chat>(cx));
-        click(cx, "chat-settings");
-        click(cx, "require-approval");
-        click(cx, "settings-done");
-        click(cx, "prompt-editor");
-        cx.simulate_input("Review navigation");
+    fn composer_keeps_model_effort_and_queued_follow_ups(cx: &mut TestAppContext) {
+        let (gallery, cx) = focus_story(cx, STORY.name);
+        cx.simulate_resize(size(px(1080.), px(780.)));
+        cx.run_until_parked();
+        let chat = gallery.update(cx, |g, cx| g.story.state::<Chat>(cx));
+        click(cx, "agent-expand");
         click(cx, "prompt-model");
-        let menu = cx.debug_bounds("popover").unwrap();
-        let trigger = cx.debug_bounds("prompt-model").unwrap();
-        assert_eq!(menu.bottom() + px(4.), trigger.top());
         click(cx, "choose-model");
         click(cx, "prompt-model-1");
         click(cx, "effort-low");
         cx.simulate_keystrokes("escape");
-        assert!(cx.debug_bounds("popover").is_none());
-        click(cx, "prompt-send");
-        cx.executor().advance_clock(Duration::from_secs(1));
+        click(cx, "prompt-editor");
+        cx.simulate_input("Review");
+        cx.simulate_keystrokes("shift-enter");
+        cx.simulate_input("billing");
+        cx.simulate_keystrokes("enter");
+        click(cx, "prompt-editor");
+        cx.simulate_input("What happens on failure?");
+        cx.simulate_keystrokes("enter");
+        chat.read_with(cx, |chat, _| {
+            let conversation = chat.conversation();
+            let request = &conversation.runs[1].request;
+            assert_eq!(request.prompt, "Review\nbilling");
+            assert_eq!(MODELS[request.model], "GPT-5.4 mini");
+            assert_eq!(EFFORTS[request.effort], "Low");
+            assert_eq!(conversation.queue[0].prompt, "What happens on failure?");
+            assert!(chat.draft.prompt.is_empty());
+        });
+        cx.executor().advance_clock(Duration::from_secs(8));
         cx.run_until_parked();
+        click(cx, "send-queued");
         chat.read_with(cx, |chat, _| {
-            let run = &chat.conversation().runs[0];
-            assert_eq!(run.request.prompt, "Review navigation");
-            assert!(!run.request.require_approval);
-            assert_eq!(MODELS[run.request.model], "GPT-5.4 mini");
-            assert_eq!(EFFORTS[run.request.effort], "Low");
-            assert_eq!(run.phase, Phase::Tools);
-        });
-        click(cx, "prompt-stop");
-        chat.read_with(cx, |chat, _| {
-            assert_eq!(chat.conversation().runs[0].phase, Phase::Stopped);
-        });
-    }
-
-    #[cfg(debug_assertions)]
-    #[gpui::test]
-    fn approving_runs_tools_and_streams_the_draft(cx: &mut TestAppContext) {
-        let (gallery, cx) = cx.add_window_view(|window, cx| {
-            let mut gallery = Gallery::new(window, cx);
-            gallery.story = StoryState::new(&STORY, 1);
-            gallery
-        });
-        cx.simulate_resize(size(px(1160.), px(780.)));
-        let chat = gallery.update(cx, |gallery, cx| gallery.story.state::<Chat>(cx));
-        chat.update(cx, |chat, cx| {
-            chat.scroll.scroll_to_bottom();
-            cx.notify();
-        });
-        cx.run_until_parked();
-        let before = chat.read_with(cx, |chat, _| chat.scroll.offset());
-        let approve = cx.debug_bounds("approve-plan").unwrap();
-        cx.simulate_click(approve.center(), gpui::Modifiers::none());
-        chat.read_with(cx, |chat, _| {
-            assert_eq!(chat.conversation().runs[0].phase, Phase::Tools);
-            assert_eq!(chat.scroll.offset(), before);
-        });
-        for _ in 0..24 {
-            cx.executor().advance_clock(Duration::from_secs(1));
-            cx.run_until_parked();
-        }
-        chat.read_with(cx, |chat, _| {
-            let run = &chat.conversation().runs[0];
-            assert_eq!(run.phase, Phase::Complete);
-            assert_eq!(run.step, model::TOOLS.len());
-            assert!(run.output().contains(PROMPT));
+            let conversation = chat.conversation();
+            assert_eq!(
+                conversation.runs[2].request.prompt,
+                "What happens on failure?"
+            );
+            assert!(conversation.queue.is_empty());
+            assert!(conversation.busy());
         });
     }
 }

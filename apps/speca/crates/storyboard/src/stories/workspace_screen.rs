@@ -1,6 +1,7 @@
 use super::{
+    agentic_chat::workspace,
     entity_view, left_sidebar, right_sidebar,
-    window_layout::{self, Pane},
+    window_layout::{self, Page, Pane},
 };
 use crate::{
     Gallery,
@@ -13,7 +14,7 @@ pub(super) const STORY: Story = Story::page(
     Section::Screens,
     "Workspace screen",
     Icon::Sidebar,
-    "Switch sidebars, edit entities and inspect dependencies.",
+    "Edit entities and ask the workspace agent in a popup or tab. Responses are simulated.",
     render,
 );
 
@@ -23,6 +24,7 @@ fn render(g: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement 
         &["Design/Payment form", "Product/Checkout", "Design/Receipt"],
         Some(272.),
         pane,
+        Some(workspace::overlay),
         cx,
     )
 }
@@ -32,7 +34,16 @@ fn pane(g: &Gallery, pane: Pane, window: &mut Window, cx: &mut Context<Gallery>)
         Pane::Left { name, path, .. } => {
             left_sidebar::panel(g, name, path, window_layout::open_file, window, cx)
         }
-        Pane::Entity(file) => entity_view::panel(g, file, window_layout::open_file, window, cx),
+        Pane::Center(Page::Agent) => workspace::tab(g, cx),
+        Pane::Center(Page::Entity(file)) => entity_view::panel(
+            g,
+            file,
+            window_layout::open_file,
+            workspace::mode(g, cx).inset(g, cx),
+            window,
+            cx,
+        ),
+        Pane::Center(Page::Placeholder(content)) => content,
         Pane::Right(path) => match path {
             Some(path) => right_sidebar::panel(g, path, window, cx),
             None => div().size_full().bg(g.theme.sidebar).into_any_element(),
@@ -128,3 +139,6 @@ mod tests {
         assert_eq!(cx.debug_bounds("sidebar-Workspace"), Some(bounds));
     }
 }
+
+#[cfg(all(test, debug_assertions))]
+mod agent_tests;

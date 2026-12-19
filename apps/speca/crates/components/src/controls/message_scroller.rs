@@ -17,6 +17,7 @@ pub struct MessageScroller {
     items: Vec<AnyElement>,
     initial: MessageScrollPosition,
     follow: bool,
+    show_jump_buttons: bool,
     gap: f32,
     padding_x: f32,
     padding_y: f32,
@@ -39,6 +40,7 @@ impl MessageScroller {
             items: Vec::new(),
             initial: MessageScrollPosition::End,
             follow: false,
+            show_jump_buttons: true,
             gap: 32.,
             padding_x: 0.,
             padding_y: 0.,
@@ -59,6 +61,11 @@ impl MessageScroller {
 
     pub fn follow(mut self, follow: bool) -> Self {
         self.follow = follow;
+        self
+    }
+
+    pub fn show_jump_buttons(mut self, show: bool) -> Self {
+        self.show_jump_buttons = show;
         self
     }
 
@@ -158,7 +165,9 @@ impl MessageScroller {
             .size_full()
             .min_h_0()
             .min_w_0()
-            .when(!at_start, |s| s.child(jump(false)))
-            .when(!at_end, |s| s.child(jump(true)))
+            .when(self.show_jump_buttons, |s| {
+                s.when(!at_start, |s| s.child(jump(false)))
+                    .when(!at_end, |s| s.child(jump(true)))
+            })
     }
 }

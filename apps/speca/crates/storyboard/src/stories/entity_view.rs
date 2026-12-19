@@ -119,6 +119,22 @@ impl Draft {
     }
 }
 
+pub(super) fn agent_summary(g: &Gallery, path: &'static str, cx: &mut Context<Gallery>) -> String {
+    let name = file_name(path);
+    let data = g.story.state::<Inspector>(cx);
+    let fields = sample::fields(name, data.read(cx));
+    let mut lines = vec![format!("{name} · {}", Inspector::kind(name))];
+    for (field, value) in fields {
+        if let (Kind::Markdown, Some(Value::String(text))) = (field.kind, value)
+            && !text.trim().is_empty()
+        {
+            let paragraph = text.trim().split("\n\n").next().unwrap_or_default();
+            lines.push(markdown::Document::new(paragraph, g.theme).text);
+        }
+    }
+    lines.join("\n")
+}
+
 pub(super) fn invalid_reason(
     g: &Gallery,
     name: &'static str,
@@ -160,6 +176,7 @@ fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyEle
             g.story.log(format!("Opened {path}"));
             cx.notify();
         },
+        0.,
         window,
         cx,
     )
@@ -231,6 +248,7 @@ pub(super) fn panel(
     g: &Gallery,
     path: &'static str,
     open: SelectFile,
+    bottom_inset: f32,
     window: &mut Window,
     cx: &mut Context<Gallery>,
 ) -> AnyElement {
@@ -285,7 +303,7 @@ pub(super) fn panel(
             .w_full()
             .max_w(px(840.))
             .pt(px(14.))
-            .pb(px(36.))
+            .pb(px(36. + bottom_inset))
             .gap(px(14.))
             .child(actions)
             .when(expanded, |s| {

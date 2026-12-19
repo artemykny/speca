@@ -7,7 +7,7 @@ use components::{
     Button, Empty, Icon, OverlaySide, Placement, Resizable, Tabs, Theme, Tooltip, UiText,
 };
 use gpui::{
-    AnyElement, Context, Div, Role, SharedString, Stateful, Transformation, Window,
+    AnyElement, Context, Div, Pixels, Role, SharedString, Size, Stateful, Transformation, Window,
     container_query, div, prelude::*, px, radians, rgb,
 };
 
@@ -27,10 +27,11 @@ const ACTIVITY_BAR_WIDTH: f32 = 36.;
 const LEFT: &str = "Left sidebar";
 const RIGHT: &str = "Right sidebar";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
     File(&'static str),
     Untitled(usize),
+    Agent,
 }
 
 impl Tab {
@@ -38,6 +39,7 @@ impl Tab {
         match self {
             Self::File(path) => file_name(path).into(),
             Self::Untitled(id) => format!("Untitled {id}").into(),
+            Self::Agent => "Agent".into(),
         }
     }
 }
@@ -63,6 +65,21 @@ impl Navigation {
         self.history.get(self.position).copied()
     }
 
+    fn path(&self) -> Option<&'static str> {
+        match self.current()? {
+            Tab::File(path) => Some(path),
+            Tab::Untitled(_) => None,
+            // The agent keeps the workspace selection and inspector in context.
+            Tab::Agent => self.history[..self.position]
+                .iter()
+                .rev()
+                .find_map(|tab| match tab {
+                    Tab::File(path) => Some(*path),
+                    _ => None,
+                }),
+        }
+    }
+
     fn visit(&mut self, tab: Tab) {
         if !self.tabs.contains(&tab) {
             self.tabs.push(tab);
@@ -81,7 +98,11 @@ impl Navigation {
 
     fn close(&mut self, index: usize) {
         let id = self.tabs.remove(index);
+        // Removing the agent from history restores the prior document, or
+        // the next visit when the agent was the first entry.
+        let restore_visit = id == Tab::Agent && self.history.len() > 1;
         if self.current() == Some(id)
+            && !restore_visit
             && let Some(&next) = self.tabs.get(index).or_else(|| self.tabs.last())
         {
             self.visit(next);
@@ -105,6 +126,30 @@ fn navigate(g: &Gallery, cx: &mut Context<Gallery>, change: impl FnOnce(&mut Nav
         .state::<Navigation>(cx)
         .update(cx, |nav, _| change(nav));
     cx.notify();
+}
+
+pub(super) fn active_path(g: &Gallery, cx: &mut Context<Gallery>) -> Option<&'static str> {
+    g.story.state::<Navigation>(cx).read(cx).path()
+}
+
+pub(super) fn agent_is_tab(g: &Gallery, cx: &mut Context<Gallery>) -> bool {
+    g.story
+        .state::<Navigation>(cx)
+        .read(cx)
+        .tabs
+        .contains(&Tab::Agent)
+}
+
+pub(super) fn open_agent(g: &mut Gallery, cx: &mut Context<Gallery>) {
+    navigate(g, cx, |nav| nav.visit(Tab::Agent));
+}
+
+pub(super) fn dock_agent(g: &mut Gallery, cx: &mut Context<Gallery>) {
+    navigate(g, cx, |nav| {
+        if let Some(index) = nav.tabs.iter().position(|tab| *tab == Tab::Agent) {
+            nav.close(index);
+        }
+    });
 }
 
 pub(super) fn open_file(g: &mut Gallery, path: &'static str, cx: &mut Context<Gallery>) {
@@ -303,6 +348,7 @@ fn tab_strip(
                 let documents = tabs.iter().map(|&id| {
                     let icon = match id {
                         Tab::File(path) if path.ends_with('/') => Icon::Folder,
+                        Tab::Agent => Icon::Chat,
                         _ => Icon::FileText,
                     };
                     (id.name(), icon)
@@ -369,9 +415,23 @@ pub(super) enum Pane {
         icon: Icon,
         path: Option<&'static str>,
     },
-    Entity(&'static str),
+    Center(Page),
     Right(Option<&'static str>),
 }
+
+pub(super) enum Page {
+    Entity(&'static str),
+    Placeholder(AnyElement),
+    Agent,
+}
+
+// Position floating windows relative to the document, above all three panes.
+type RenderOverlay = fn(
+    &Gallery,
+    Size<Pixels>,
+    std::ops::Range<Pixels>,
+    &mut Context<Gallery>,
+) -> Option<AnyElement>;
 
 type RenderPane = fn(&Gallery, Pane, &mut Window, &mut Context<Gallery>) -> AnyElement;
 
@@ -386,7 +446,13 @@ fn render(g: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement 
                 Pane::Left { name, icon, .. } => {
                     region(name.into(), icon.render(24., t.muted_foreground), t)
                 }
-                Pane::Entity(path) => region(
+                Pane::Center(Page::Placeholder(placeholder)) => return placeholder,
+                Pane::Center(Page::Agent) => region(
+                    Tab::Agent.name(),
+                    Icon::Chat.render(24., t.muted_foreground),
+                    t,
+                ),
+                Pane::Center(Page::Entity(path)) => region(
                     file_name(path).into(),
                     Icon::FileText.render(24., t.muted_foreground),
                     t,
@@ -395,6 +461,7 @@ fn render(g: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement 
             }
             .into_any_element()
         },
+        None,
         cx,
     )
 }
@@ -404,13 +471,17 @@ pub(super) fn render_with(
     paths: &[&'static str],
     left_width: Option<f32>,
     render_pane: RenderPane,
+    overlay: Option<RenderOverlay>,
     cx: &mut Context<Gallery>,
 ) -> AnyElement {
     g.story.state_with(cx, || Navigation::new(paths));
     let gallery = cx.entity();
     container_query(move |size, window, cx| {
         gallery.update(cx, |g, cx| {
-            layout(g, size.width.into(), left_width, render_pane, window, cx)
+            let (body, document) =
+                layout(g, size.width.into(), left_width, render_pane, window, cx);
+            body.relative()
+                .children(overlay.and_then(|render| render(g, size, document, cx)))
         })
     })
     .into_any_element()
@@ -423,7 +494,7 @@ fn layout(
     render_pane: RenderPane,
     window: &mut Window,
     cx: &mut Context<Gallery>,
-) -> Div {
+) -> (Div, std::ops::Range<Pixels>) {
     let t = g.theme;
     let compact = width < MIN_LEFT + MIN_WORKSPACE + MIN_RIGHT;
     let initial = usize::from(g.story.case == 0);
@@ -464,21 +535,22 @@ fn layout(
         cx,
     );
     let mut title = header(t).gap(px(6.));
-    let path = match current {
-        Some(Tab::File(path)) => Some(path),
-        _ => None,
+    let path = pages.path();
+    let page = match current {
+        Some(Tab::File(path)) => Page::Entity(path),
+        Some(Tab::Agent) => Page::Agent,
+        Some(Tab::Untitled(_)) | None => Page::Placeholder(
+            region(
+                current
+                    .map(Tab::name)
+                    .unwrap_or_else(|| "No open tabs".into()),
+                Icon::FileText.render(24., t.muted_foreground),
+                t,
+            )
+            .into_any_element(),
+        ),
     };
-    let document = match path {
-        Some(file) => render_pane(g, Pane::Entity(file), window, cx),
-        None => region(
-            current
-                .map(Tab::name)
-                .unwrap_or_else(|| "No open tabs".into()),
-            Icon::FileText.render(24., t.muted_foreground),
-            t,
-        )
-        .into_any_element(),
-    };
+    let document = render_pane(g, Pane::Center(page), window, cx);
     // Keep the bar under the window controls whichever pane holds them.
     let activity = left_open.then(|| g.story.value("activity"));
     let with_bar = div()
@@ -545,11 +617,15 @@ fn layout(
             .size_full()
             .into_any_element();
     }
-    column()
-        .bg(t.background)
-        .text_color(t.foreground)
-        .ui_text()
-        .child(body)
+    let start = if left_open { left } else { ACTIVITY_BAR_WIDTH };
+    (
+        column()
+            .bg(t.background)
+            .text_color(t.foreground)
+            .ui_text()
+            .child(body),
+        px(start)..px(width - right),
+    )
 }
 
 #[cfg(all(test, debug_assertions))]
@@ -560,6 +636,41 @@ mod tests {
     fn click(cx: &mut VisualTestContext, label: &'static str) {
         let target = cx.debug_bounds(label).unwrap().center();
         cx.simulate_click(target, Modifiers::none());
+    }
+
+    #[test]
+    fn closing_agent_restores_the_previous_tab_and_preserves_forward_history() {
+        let mut nav = Navigation::new(&["Cart", "Checkout", "Orders"]);
+        let files = nav.tabs.clone();
+        nav.visit(Tab::File("Checkout"));
+        nav.visit(Tab::Agent);
+        nav.visit(Tab::Agent);
+        assert_eq!(nav.tabs.len(), files.len() + 1);
+        assert_eq!(nav.history.len(), 3);
+        assert_eq!(nav.path(), Some("Checkout"));
+        nav.visit(Tab::File("Orders"));
+        nav.position -= 1;
+        assert_eq!(nav.current(), Some(Tab::Agent));
+        nav.close(files.len());
+        assert_eq!(nav.tabs, files);
+        assert_eq!(nav.current(), Some(Tab::File("Checkout")));
+        assert_eq!(nav.history, files);
+        nav.position += 1;
+        assert_eq!(nav.path(), Some("Orders"));
+    }
+
+    #[test]
+    fn agent_works_without_a_selected_file() {
+        let mut nav = Navigation::default();
+        nav.visit(Tab::Agent);
+        assert_eq!(nav.path(), None);
+        nav.close(0);
+        assert_eq!(nav.current(), None);
+        nav.add();
+        nav.visit(Tab::Agent);
+        nav.close(1);
+        assert_eq!(nav.current(), Some(Tab::Untitled(1)));
+        assert_eq!(nav.path(), None);
     }
 
     #[cfg(target_os = "macos")]

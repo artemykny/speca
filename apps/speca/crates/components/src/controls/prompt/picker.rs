@@ -22,7 +22,13 @@ pub(super) struct ModelPicker {
 }
 
 impl ModelPicker {
-    pub fn trigger(mut self, disabled: bool, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    pub fn trigger(
+        mut self,
+        disabled: bool,
+        compact: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
         let disabled = disabled || self.models.is_empty();
         self.model = self.model.min(self.models.len().saturating_sub(1));
         self.effort = self.effort.min(self.efforts.len().saturating_sub(1));
@@ -35,6 +41,7 @@ impl ModelPicker {
                 .disabled(disabled)
                 .on_select(move |i, w, cx| (self.action)(&PromptAction::SelectModel(*i), w, cx))
                 .render(theme, window, cx)
+                .when(compact, |s| s.min_w_0().px_1().meta_text())
                 .aria_label("Model")
                 .debug_selector(|| "prompt-model".into());
         }
@@ -53,9 +60,24 @@ impl ModelPicker {
             .ui_text()
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.foreground)
+            .when(compact, |s| {
+                s.flex_shrink_1()
+                    .min_w_0()
+                    .meta_text()
+                    .px(px(6.))
+                    .gap_1()
+                    .text_color(theme.muted_foreground)
+            })
             .child(div().truncate().child(model))
-            .child(div().text_color(theme.muted_foreground).child(effort))
-            .child(Icon::ChevronDown.render(16., theme.muted_foreground));
+            .child(
+                div()
+                    .text_color(theme.muted_foreground)
+                    .when(compact, |s| s.font_weight(FontWeight::NORMAL).flex_none())
+                    .child(effort),
+            )
+            .child(
+                Icon::ChevronDown.render(if compact { 12. } else { 16. }, theme.muted_foreground),
+            );
         if disabled {
             return trigger;
         }
@@ -80,6 +102,7 @@ impl ModelPicker {
                 window,
                 cx,
             )
+            .when(compact, |s| s.min_w_0())
     }
 
     fn settings(
