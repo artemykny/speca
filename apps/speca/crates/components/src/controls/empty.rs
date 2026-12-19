@@ -7,6 +7,7 @@ pub struct Empty {
     icon: Option<Icon>,
     media: Option<AnyElement>,
     content: Vec<AnyElement>,
+    compact: bool,
 }
 
 impl Empty {
@@ -17,6 +18,7 @@ impl Empty {
             icon: None,
             media: None,
             content: vec![],
+            compact: false,
         }
     }
 
@@ -40,6 +42,11 @@ impl Empty {
         self
     }
 
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
+    }
+
     pub fn render(self, theme: Theme) -> Div {
         div()
             .flex()
@@ -47,10 +54,9 @@ impl Empty {
             .items_center()
             .justify_center()
             .text_center()
-            .gap_3()
+            .when_else(self.compact, |s| s.gap(px(10.)), |s| s.gap_3().p(px(24.)))
             .min_w_0()
             .w_full()
-            .p(px(24.))
             .ui_text()
             .text_color(theme.foreground)
             .when_some(self.icon, |s, i| {
@@ -63,15 +69,23 @@ impl Empty {
                     .flex_col()
                     .max_w(px(384.))
                     .items_center()
-                    .gap_1()
+                    .when_else(self.compact, |s| s.gap(px(4.)), |s| s.gap_1())
                     .child(
                         div()
-                            .heading_text()
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .when_else(
+                                self.compact,
+                                |s| s.font_weight(FontWeight::MEDIUM),
+                                |s| s.heading_text().font_weight(FontWeight::SEMIBOLD),
+                            )
                             .child(self.title),
                     )
                     .when_some(self.description, |s, d| {
-                        s.child(div().text_color(theme.muted_foreground).child(d))
+                        s.child(
+                            div()
+                                .when(self.compact, |s| s.text_size(px(12.)))
+                                .text_color(theme.muted_foreground)
+                                .child(d),
+                        )
                     }),
             )
             .when(!self.content.is_empty(), |s| {

@@ -69,7 +69,7 @@ mod tests {
             viewport.right(),
             cx.debug_bounds("right-sidebar").unwrap().left()
         );
-        click(cx, "file-Product/Cart");
+        click(cx, "tree-item-Product/Cart");
         assert!(cx.debug_bounds("tab-Cart").is_some());
         assert_eq!(cx.debug_bounds("entity-Product/Cart"), Some(viewport));
         assert!(cx.debug_bounds("status-Fresh").is_some());
@@ -79,13 +79,13 @@ mod tests {
         click(cx, "Forward");
         click(cx, "tab-Receipt");
         assert!(cx.debug_bounds("relation-Order emails").is_some());
-        click(cx, "file-Product/Cart");
+        click(cx, "tree-item-Product/Cart");
         click(cx, "close-Cart");
         assert!(cx.debug_bounds("tab-Cart").is_none());
         click(cx, "new-tab");
         assert!(cx.debug_bounds("right-sidebar").is_none());
         assert_eq!(cx.debug_bounds("Untitled 1"), Some(viewport));
-        click(cx, "file-Design/Payment form");
+        click(cx, "tree-item-Design/Payment form");
         assert!(cx.debug_bounds("tab-Untitled 1").is_none());
         assert!(cx.debug_bounds("status-Outdated").is_some());
     }
@@ -101,7 +101,7 @@ mod tests {
             cx.debug_bounds("layout-activity-bar").unwrap().right()
         );
         let right = cx.debug_bounds("right-sidebar").unwrap();
-        click(cx, "file-Product/");
+        click(cx, "tree-item-Product/");
         click(cx, "group-Depends on");
         for (activity, panel, item) in [
             ("activity-Plan", "sidebar-Plan", "select-Save a cart"),
@@ -120,7 +120,7 @@ mod tests {
             assert!(cx.debug_bounds("relation-Checkout").is_none());
         }
         click(cx, "activity-Workspace");
-        assert!(cx.debug_bounds("file-Product/Cart").is_none());
+        assert!(cx.debug_bounds("tree-item-Product/Cart").is_none());
         click(cx, "toggle-Left sidebar");
         assert!(cx.debug_bounds("sidebar-Workspace").is_none());
         assert_eq!(cx.debug_bounds("right-sidebar"), Some(right));

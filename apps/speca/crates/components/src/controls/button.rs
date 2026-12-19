@@ -1,6 +1,6 @@
 use gpui::{
-    App, BoxShadow, ClickEvent, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful,
-    Window, div, prelude::*, px, relative, transparent_black,
+    AnyElement, App, BoxShadow, ClickEvent, Div, ElementId, FontWeight, Hsla, Role, SharedString,
+    Stateful, Window, div, prelude::*, px, relative, transparent_black,
 };
 
 use super::{Listener, button_group::joined, destructive_fill, interactive};
@@ -37,14 +37,20 @@ impl ButtonSize {
     }
 }
 
+enum ButtonIcon {
+    Glyph(Icon),
+    Action(AnyElement),
+}
+
 pub struct Button {
     id: ElementId,
     label: SharedString,
     aria_label: Option<SharedString>,
     variant: ButtonVariant,
     size: ButtonSize,
-    icon: Option<Icon>,
+    icon: Option<ButtonIcon>,
     icon_color: Option<Hsla>,
+    hover_bg: Option<Hsla>,
     expanded: Option<bool>,
     popup: bool,
     wrap: bool,
@@ -62,11 +68,27 @@ impl Button {
             size: ButtonSize::Default,
             icon: None,
             icon_color: None,
+            hover_bg: None,
             expanded: None,
             popup: false,
             wrap: false,
             disabled: false,
             on_click: None,
+        }
+    }
+
+    /// A flat toolbar action. The icon keeps its own size and color independently
+    /// of the hit target, which can be resized on the rendered button.
+    pub fn icon_action(
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        icon: impl IntoElement,
+    ) -> Self {
+        Self {
+            icon: Some(ButtonIcon::Action(icon.into_any_element())),
+            ..Self::new(id, label)
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::IconSmall)
         }
     }
 
@@ -86,7 +108,7 @@ impl Button {
     }
 
     pub fn icon(mut self, icon: Icon) -> Self {
-        self.icon = Some(icon);
+        self.icon = Some(ButtonIcon::Glyph(icon));
         self
     }
 
@@ -97,6 +119,11 @@ impl Button {
 
     pub fn icon_color(mut self, color: Hsla) -> Self {
         self.icon_color = Some(color);
+        self
+    }
+
+    pub fn hover_bg(mut self, color: Hsla) -> Self {
+        self.hover_bg = Some(color);
         self
     }
 
@@ -144,6 +171,8 @@ impl Button {
             ButtonSize::ExtraSmall | ButtonSize::IconExtraSmall
         );
         let icon_only = self.size.is_icon() && self.icon.is_some();
+        let flat = self.variant == ButtonVariant::Ghost
+            && matches!(self.icon, Some(ButtonIcon::Action(_)));
         let clear = transparent_black();
         let (bg, fg, hover) = match self.variant {
             ButtonVariant::Default => (
@@ -187,29 +216,35 @@ impl Button {
         let outline = self.variant == ButtonVariant::Outline;
         // Contract only the painted surface. Changing the button's dimensions
         // during a press would move adjacent controls and the hit target.
-        let surface = div()
-            .id("surface")
-            .absolute()
-            .inset_0()
-            .rounded(px(Theme::RADIUS_LG))
-            .bg(if self.disabled && filled {
-                bg.opacity(0.5)
-            } else {
-                bg
-            })
-            .when(outline, |s| {
-                s.m(px(-1.)).border_1().border_color(theme.border)
-            })
-            .when_some(group, |s, (orientation, first, last)| {
-                joined(s, orientation, first, last).when(outline && !first, |s| match orientation {
-                    Orientation::Horizontal => s.ml_0(),
-                    Orientation::Vertical => s.mt_0(),
+        let surface = || {
+            div()
+                .id("surface")
+                .absolute()
+                .inset_0()
+                .rounded(px(Theme::RADIUS_LG))
+                .bg(if self.disabled && filled {
+                    bg.opacity(0.5)
+                } else {
+                    bg
                 })
-            })
-            .when(!self.disabled, |s| s.group_hover("button", |s| s.bg(hover)))
-            .when(!self.disabled && !self.popup, |s| {
-                s.group_active("button", |s| s.inset(relative(0.01)))
-            });
+                .when(outline, |s| {
+                    s.m(px(-1.)).border_1().border_color(theme.border)
+                })
+                .when_some(group, |s, (orientation, first, last)| {
+                    joined(s, orientation, first, last).when(outline && !first, |s| {
+                        match orientation {
+                            Orientation::Horizontal => s.ml_0(),
+                            Orientation::Vertical => s.mt_0(),
+                        }
+                    })
+                })
+                .when(!self.disabled, |s| {
+                    s.group_hover("button", |s| s.bg(self.hover_bg.unwrap_or(hover)))
+                })
+                .when(!self.disabled && !self.popup, |s| {
+                    s.group_active("button", |s| s.inset(relative(0.01)))
+                })
+        };
         interactive(self.id, Role::Button, theme, self.disabled)
             .group("button")
             .relative()
@@ -252,11 +287,16 @@ impl Button {
             )
             .when(self.disabled && filled, |s| s.opacity(1.))
             .when(outline || self.variant == ButtonVariant::Ghost, |s| {
-                s.bg(clear)
+                s.bg(if flat { bg } else { clear })
             })
-            .when(self.variant != ButtonVariant::Link, |s| s.child(surface))
+            .when(!flat && self.variant != ButtonVariant::Link, |s| {
+                s.child(surface())
+            })
             .when(!self.disabled, |s| {
                 s.focus_visible(|s| {
+                    if flat {
+                        return s.shadow(vec![theme.focus_ring(0.5)]);
+                    }
                     if group.is_some() && outline {
                         // Neighbouring controls would cover an outer ring.
                         return s.shadow(vec![theme.focus_ring(1.).inset()]);
@@ -273,19 +313,21 @@ impl Button {
                     }
                 })
                 .hover(|s| match self.variant {
+                    ButtonVariant::Ghost if flat => s.bg(self.hover_bg.unwrap_or(theme.secondary)),
                     ButtonVariant::Link if self.wrap => s.underline(),
                     ButtonVariant::Outline | ButtonVariant::Ghost => s.text_color(theme.foreground),
                     _ => s,
                 })
                 .when_some(self.on_click, |s, listener| s.on_click(listener))
             })
-            .when_some(self.icon, |s, icon| {
-                s.child(
+            .when_some(self.icon, |s, icon| match icon {
+                ButtonIcon::Action(element) => s.child(element),
+                ButtonIcon::Glyph(icon) => s.child(
                     icon.render(if xs { 12. } else { 16. }, self.icon_color.unwrap_or(fg))
                         .when(!self.disabled && self.icon_color.is_some(), |s| {
                             s.group_hover("button", |s| s.text_color(fg))
                         }),
-                )
+                ),
             })
             .when(!icon_only, |s| {
                 if self.wrap {

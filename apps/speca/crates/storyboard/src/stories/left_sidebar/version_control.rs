@@ -1,11 +1,11 @@
 use std::collections::HashSet;
 
-use super::{CHILD_PADDING, Gallery, lines, meta, row, section, stack, title};
+use super::{CHILD_PADDING, Gallery, meta, section, stack};
 use components::{
-    Button, ButtonGroup, ButtonSize, DropdownMenu, DropdownMenuSize, Icon, Input, InputSize,
-    MenuItem, OverlayAlign, OverlaySide, Placement, Tooltip,
+    Button, ButtonGroup, ButtonSize, Collapsible, DropdownMenu, DropdownMenuSize, Field, Icon,
+    Input, InputSize, Item, MenuItem, OverlayAlign, OverlaySide, Placement, Theme, Tooltip,
 };
-use gpui::{Context, Div, FontWeight, KeyDownEvent, Role, Window, div, prelude::*, px};
+use gpui::{Context, Div, FontWeight, KeyDownEvent, Window, div, prelude::*, px};
 
 #[derive(Clone, Copy)]
 struct Change {
@@ -192,7 +192,9 @@ fn composer(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Div 
             button.flex_1().debug_selector(|| "commit".into())
         })
         .button_with(trigger, |button| {
-            let trigger = button.h(px(28.)).debug_selector(|| "commit-options".into());
+            let trigger = button
+                .h(px(Theme::SMALL_CONTROL_HEIGHT))
+                .debug_selector(|| "commit-options".into());
             DropdownMenu::new(
                 "commit-menu",
                 trigger,
@@ -216,7 +218,7 @@ fn composer(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Div 
         .gap_2()
         .child(input)
         .when(invalid, |s| {
-            s.child(meta("Enter a commit message.", t).text_color(t.destructive))
+            s.child(Field::error_message("Enter a commit message.", t))
         })
         .child(actions)
 }
@@ -240,43 +242,39 @@ fn stage_button(
     } else {
         format!("{verb} all changes")
     };
-    let action = div()
-        .id(verb)
-        .role(Role::Button)
-        .aria_label(format!("{verb} {name}"))
-        .flex()
-        .items_center()
-        .cursor_pointer()
-        .rounded(px(4.))
-        .debug_selector(move || format!("{}-{name}", verb.to_lowercase()))
-        .size(px(21.))
-        .p_0()
-        .justify_center()
-        .hover(|s| s.bg(t.border))
-        .child(icon.render(15., t.muted_foreground))
-        .when(path.is_some(), |s| {
-            s.opacity(0.).group_hover("file-row", |s| s.opacity(1.))
-        })
-        .focus_visible(|s| s.opacity(1.).bg(t.border))
-        .on_click(cx.listener(move |g, _, _, cx| {
-            g.story.state::<Repository>(cx).update(cx, |repo, _| {
-                for file in &mut repo.changes {
-                    if path.is_none_or(|p| p == file.path) {
-                        file.staged = !staged;
-                    }
+    let action = Button::icon_action(
+        verb,
+        format!("{verb} {name}"),
+        icon.render(15., t.muted_foreground),
+    )
+    .hover_bg(t.border)
+    .on_click(cx.listener(move |g, _, _, cx| {
+        g.story.state::<Repository>(cx).update(cx, |repo, _| {
+            for file in &mut repo.changes {
+                if path.is_none_or(|p| p == file.path) {
+                    file.staged = !staged;
                 }
-                // Reveal the destination without expanding unrelated folders.
-                repo.collapsed.retain(|&(group, item)| {
-                    group == staged
-                        || path.is_some_and(|path| {
-                            item != "Staged Changes" && item != "Changes" && !path.starts_with(item)
-                        })
-                });
+            }
+            // Reveal the destination without expanding unrelated folders.
+            repo.collapsed.retain(|&(group, item)| {
+                group == staged
+                    || path.is_some_and(|path| {
+                        item != "Staged Changes" && item != "Changes" && !path.starts_with(item)
+                    })
             });
-            g.story.set("missing-message", 0);
-            g.story.log(format!("{verb} {name}"));
-            cx.notify();
-        }));
+        });
+        g.story.set("missing-message", 0);
+        g.story.log(format!("{verb} {name}"));
+        cx.notify();
+    }))
+    .render(t)
+    .debug_selector(move || format!("{}-{name}", verb.to_lowercase()))
+    .size(px(21.))
+    .rounded(px(4.))
+    .when(path.is_some(), |s| {
+        s.opacity(0.).group_hover("file-row", |s| s.opacity(1.))
+    })
+    .focus_visible(|s| s.opacity(1.).bg(t.border));
     Tooltip::new((gpui::ElementId::from(verb), name), action, label).render(t, window, cx)
 }
 
@@ -322,15 +320,14 @@ fn tree(g: &Gallery, staged: bool, window: &mut Window, cx: &mut Context<Gallery
         } else {
             ("U", "Untracked", t.chart[2])
         };
-        let trigger = row("file", path, selected, t)
+        let trigger = Item::compact(name, icon, tint)
+            .render_selectable("file", selected, t)
+            .aria_label(path)
             .debug_selector(move || format!("file-{name}"))
             .aria_description(description)
-            .h(px(22.))
             .flex_1()
             .pl(px(CHILD_PADDING + 18.))
             .pr_0()
-            .child(icon.render(15., tint))
-            .child(title(name))
             .on_click(cx.listener(move |g, _, _, cx| {
                 g.story
                     .state::<Repository>(cx)
@@ -375,30 +372,23 @@ fn disclosure(
         .read(cx)
         .collapsed
         .contains(&key);
-    let caret = if expanded {
-        Icon::ChevronDown
-    } else {
-        Icon::ChevronRight
-    };
-    let trigger = row(name, name, false, t)
-        .aria_expanded(expanded)
+    let trigger = Collapsible::new(name, name, expanded)
+        .on_change(cx.listener(move |g, open: &bool, _, cx| {
+            g.story.state::<Repository>(cx).update(cx, |repo, _| {
+                if *open {
+                    repo.collapsed.remove(&key);
+                } else {
+                    repo.collapsed.insert(key);
+                }
+            });
+            cx.notify();
+        }))
+        .render_compact_trigger(t)
         .debug_selector(move || format!("{}-{name}", if staged { "staged" } else { "unstaged" }))
         .h(px(if root { 25. } else { 22. }))
         .flex_1()
         .when(!root, |s| s.pl(px(CHILD_PADDING)))
-        .child(caret.render(14., t.muted_foreground))
-        .when(root, |s| s.font_weight(FontWeight::MEDIUM))
-        .child(title(name))
-        .on_click(cx.listener(move |g, _, _, cx| {
-            g.story.state::<Repository>(cx).update(cx, |repo, _| {
-                if expanded {
-                    repo.collapsed.insert(key);
-                } else {
-                    repo.collapsed.remove(&key);
-                }
-            });
-            cx.notify();
-        }));
+        .when(root, |s| s.font_weight(FontWeight::MEDIUM));
     div()
         .flex()
         .items_center()
@@ -445,13 +435,11 @@ pub(super) fn content(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery
                 if count == 1 { "file" } else { "files" }
             )
         };
-        row(("commit", id), entry.subject.clone(), selected, t)
+        Item::compact(entry.subject.clone(), Icon::Clock, color)
+            .description(details)
+            .render_selectable(("commit", id), selected, t)
             .pl(px(CHILD_PADDING))
             .debug_selector(|| format!("history-{}", entry.subject))
-            .aria_description(details.clone())
-            .h(px(40.))
-            .child(Icon::Clock.render(15., color))
-            .child(lines(entry.subject.clone(), details, t))
             .on_click(cx.listener(move |g, _, _, cx| {
                 let subject = g.story.state::<Repository>(cx).update(cx, |repo, _| {
                     repo.selected = Some(Selection::Commit(id));

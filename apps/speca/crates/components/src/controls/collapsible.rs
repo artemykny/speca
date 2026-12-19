@@ -1,4 +1,4 @@
-use super::{Listener, interactive};
+use super::{Listener, interactive, interactive_row};
 use crate::{Button, Icon, Theme, UiText};
 use gpui::{
     AnyElement, App, Div, ElementId, FontWeight, Role, SharedString, Stateful, Window, div,
@@ -14,6 +14,14 @@ const INSET: f32 = 6.;
 const CHEVRON: f32 = 14.;
 const GAP: f32 = 6.;
 
+fn chevron(expanded: bool) -> Icon {
+    if expanded {
+        Icon::ChevronDown
+    } else {
+        Icon::ChevronRight
+    }
+}
+
 pub(super) fn disclosure(
     id: ElementId,
     label: SharedString,
@@ -21,11 +29,6 @@ pub(super) fn disclosure(
     disabled: bool,
     t: Theme,
 ) -> Stateful<Div> {
-    let chevron = if expanded {
-        Icon::ChevronDown
-    } else {
-        Icon::ChevronRight
-    };
     interactive(id, Role::Button, t, disabled)
         .aria_label(label.clone())
         .aria_expanded(expanded)
@@ -44,7 +47,7 @@ pub(super) fn disclosure(
                 .active(|s| s.bg(t.secondary))
                 .focus_visible(|s| s.border_color(t.ring).shadow(vec![]))
         })
-        .child(chevron.render(CHEVRON, t.muted_foreground))
+        .child(chevron(expanded).render(CHEVRON, t.muted_foreground))
         .child(div().min_w_0().flex_1().child(label))
 }
 
@@ -94,29 +97,50 @@ impl Collapsible {
         self
     }
 
-    pub fn render(self, t: Theme) -> Div {
+    /// Render a compact disclosure on its own when a section has its own
+    /// layout, such as a heading with a separate action next to it.
+    pub fn render_compact_trigger(self, t: Theme) -> Stateful<Div> {
+        self.render_trigger(true, t)
+    }
+
+    fn render_trigger(self, compact: bool, t: Theme) -> Stateful<Div> {
         let expanded = self.expanded;
-        let (button, content) = match self.trigger {
-            Trigger::Disclosure(id, label) => (
-                disclosure(id, label, expanded, false, t)
-                    .when_some(self.on_change, |s, handler| {
-                        s.on_click(move |_, w, cx| handler(&!expanded, w, cx))
-                    }),
-                self.content
-                    .map(|body| disclosure_body(body, t).into_any_element()),
-            ),
+        let button = match self.trigger {
+            Trigger::Disclosure(id, label) if compact => {
+                interactive_row(div().id(id), label.clone(), false, t)
+                    .aria_expanded(expanded)
+                    .flex()
+                    .items_center()
+                    .h(px(26.))
+                    .px(px(INSET))
+                    .gap(px(GAP))
+                    .child(chevron(expanded).render(CHEVRON, t.muted_foreground))
+                    .child(div().min_w_0().truncate().child(label))
+            }
+            Trigger::Disclosure(id, label) => disclosure(id, label, expanded, false, t),
             Trigger::Custom(mut trigger) => {
                 if let Some(handler) = self.on_change {
                     trigger = trigger.on_click(move |_, w, cx| handler(&!expanded, w, cx));
                 }
-                (trigger.expanded(expanded).render(t), self.content)
+                return trigger.expanded(expanded).render(t);
             }
         };
+        button.when_some(self.on_change, |s, handler| {
+            s.on_click(move |_, w, cx| handler(&!expanded, w, cx))
+        })
+    }
+
+    pub fn render(mut self, t: Theme) -> Div {
+        let expanded = self.expanded;
+        let content = self.content.take().map(|body| match self.trigger {
+            Trigger::Disclosure(..) => disclosure_body(body, t).into_any_element(),
+            Trigger::Custom(_) => body,
+        });
         div()
             .flex()
             .flex_col()
             .gap(px(3.))
-            .child(button)
+            .child(self.render_trigger(false, t))
             .when(expanded, |s| s.children(content))
     }
 }

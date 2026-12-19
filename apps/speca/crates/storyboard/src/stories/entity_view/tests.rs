@@ -290,7 +290,7 @@ fn repair_unset_and_retired_fields_and_save_typed_values(cx: &mut TestAppContext
     let (gallery, cx) = focus_story(cx, "Workspace screen");
     cx.simulate_resize(size(px(1400.), px(1020.)));
     cx.run_until_parked();
-    click(cx, "file-Design/Cart drawer");
+    click(cx, "tree-item-Design/Cart drawer");
     assert!(cx.debug_bounds("status-Invalid").is_some());
     start_edit(cx, "edit-Primary action");
     check(cx, "mark-empty");
@@ -373,7 +373,7 @@ fn edit_collections_and_visit_each_child_of_a_feature(cx: &mut TestAppContext) {
     let (gallery, cx) = focus_story(cx, "Workspace screen");
     cx.simulate_resize(size(px(1400.), px(1260.)));
     cx.run_until_parked();
-    click(cx, "file-Product/Checkout");
+    click(cx, "tree-item-Product/Checkout");
     start_edit(cx, "edit-Acceptance criteria");
     click(cx, "editor-add");
     click(cx, "editor-item-2");
@@ -431,7 +431,7 @@ fn child_sections_show_only_the_brief_until_opened(cx: &mut TestAppContext) {
     let (gallery, cx) = focus_story(cx, "Workspace screen");
     cx.simulate_resize(size(px(1380.), px(1060.)));
     cx.run_until_parked();
-    click(cx, "file-Product/Checkout");
+    click(cx, "tree-item-Product/Checkout");
     let summary = cx.debug_bounds("field-Summary").unwrap();
     let child = cx
         .debug_bounds("table-cell-Product/Checkout/Delivery options-Intent")
@@ -471,13 +471,13 @@ fn workspace_updates_the_inspector_when_navigating_after_edits(cx: &mut TestAppC
     let (_, cx) = focus_story(cx, "Workspace screen");
     cx.simulate_resize(size(px(1380.), px(1400.)));
     cx.run_until_parked();
-    click(cx, "file-Product/Cart");
+    click(cx, "tree-item-Product/Cart");
     start_edit(cx, "edit-Summary");
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("Update the total immediately.");
     save(cx);
     assert!(cx.debug_bounds("status-Fresh").is_some());
-    click(cx, "file-Product/Checkout");
+    click(cx, "tree-item-Product/Checkout");
     assert!(cx.debug_bounds("status-Outdated").is_some());
     click(cx, "Back");
     assert!(cx.debug_bounds("entity-Product/Cart").is_some());

@@ -1,13 +1,13 @@
 mod model;
 
-use super::left_sidebar::{CHILD_PADDING, file_name, group_heading, meta, row, stack, title};
+use super::left_sidebar::{CHILD_PADDING, file_name, group_heading, meta, stack};
 use crate::{
     Gallery,
     catalog::{Section, Story},
 };
 use components::{
-    Button, ButtonSize, ButtonVariant, ContextMenu, DropdownMenu, DropdownMenuSize, Icon, MenuItem,
-    OverlayAlign, OverlaySide, Placement, Theme, Tooltip,
+    Button, ButtonSize, ButtonVariant, ContextMenu, DropdownMenu, DropdownMenuSize, Icon, Item,
+    MenuItem, OverlayAlign, OverlaySide, Placement, Theme, Tooltip, UiText,
 };
 use gpui::{
     AnyElement, Context, Div, FontWeight, Hsla, Role, Stateful, Window, div, prelude::*, px,
@@ -89,7 +89,11 @@ fn identity(
                 .gap(px(6.))
                 .child(symbol.render(16., tint))
                 .child(
-                    title(doc.name)
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(doc.name)
                         .text_size(px(14.))
                         .font_weight(FontWeight::MEDIUM),
                 )
@@ -172,16 +176,16 @@ fn relation(
         "Entity type" => format!("Type definition · {name}@{version:04x}"),
         _ => format!("Uses @{version:04x} · Current @{:04x}", related.version),
     };
-    let trigger = row(name, name, selected == Some(name), t)
+    let mut item = Item::compact(name, icon, tint);
+    if stale {
+        item = item.action(Icon::Warning.render(14., t.chart[4]));
+    }
+    let trigger = item
+        .action(meta(format!("@{version:04x}"), t))
+        .render_selectable(name, selected == Some(name), t)
         .debug_selector(move || format!("relation-{name}"))
         .aria_description(detail.clone())
-        .w_full()
-        .h(px(22.))
         .pl(px(CHILD_PADDING))
-        .child(icon.render(15., tint))
-        .child(title(name))
-        .when(stale, |s| s.child(Icon::Warning.render(14., t.chart[4])))
-        .child(meta(format!("@{version:04x}"), t).flex_none())
         .on_click(cx.listener(move |g, _, _, cx| {
             g.story.state::<Inspector>(cx).update(cx, |state, _| {
                 state.selected.insert(source, name);
@@ -220,18 +224,19 @@ fn autonomy(
     cx: &mut Context<Gallery>,
 ) -> Div {
     let t = g.theme;
-    let trigger = row("policy", "Agent autonomy", false, t)
+    let trigger = Button::new("policy", POLICIES[selected])
+        .aria_label("Agent autonomy")
+        .variant(ButtonVariant::Ghost)
+        .size(ButtonSize::ExtraSmall)
+        .popup_trigger()
+        .render(t)
         .flex_shrink_1()
+        .min_w_0()
+        .h(px(26.))
+        .px(px(5.))
+        .font_weight(FontWeight::NORMAL)
         .aria_value(POLICIES[selected])
         .debug_selector(|| "agent-autonomy".into())
-        .gap(px(4.))
-        .child(
-            div()
-                .min_w_0()
-                .truncate()
-                .text_size(px(12.))
-                .child(POLICIES[selected]),
-        )
         .child(Icon::ChevronDown.render(13., t.muted_foreground));
     let items = POLICIES.iter().enumerate().map(|(i, &policy)| {
         let item = MenuItem::new(i, policy);
@@ -358,8 +363,7 @@ pub(super) fn panel(
             .flex_col()
             .bg(t.sidebar)
             .text_color(t.foreground)
-            .text_size(px(13.))
-            .line_height(px(18.))
+            .compact_text()
             .child(identity(
                 g,
                 data.document,

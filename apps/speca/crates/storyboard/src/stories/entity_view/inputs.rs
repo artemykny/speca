@@ -1,6 +1,6 @@
 use super::{Draft, Gallery, Kind, View};
 use components::{
-    Button, ButtonSize, ButtonVariant, Checkbox, Icon, Input, Select, Textarea, Theme,
+    Button, ButtonSize, ButtonVariant, Checkbox, FieldSet, Icon, Input, Select, Textarea, Theme,
 };
 use gpui::{AnyElement, App, Context, Window, div, prelude::*, px, relative};
 use serde_json::{Map, Value};
@@ -157,7 +157,7 @@ impl InputValue {
             }
             (Self::Rows(rows), Kind::Array(inner) | Kind::Map(inner)) => {
                 let map = matches!(kind, Kind::Map(_));
-                let mut list = div().flex().flex_col().gap(px(10.));
+                let mut list = FieldSet::group("items", label).gap(px(10.));
                 for (i, (key, item)) in rows.iter().enumerate() {
                     let id = ("item", i);
                     let row = window.with_element_namespace(id, |window| {

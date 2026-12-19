@@ -7,16 +7,14 @@ use crate::{
     Gallery,
     catalog::{Section, Story},
 };
-use components::{Icon, Theme, Tooltip};
+use components::{Collapsible, Icon, Item, Theme, Tooltip, UiText};
 use gpui::{
-    AnyElement, Context, Div, ElementId, FontWeight, Role, SharedString, Stateful, Window, div,
-    prelude::*, px,
+    AnyElement, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, prelude::*, px,
 };
 
 pub(super) const PRODUCT_ENTITIES: &[&str] = &["Cart", "Checkout", "Orders"];
 
-const ROW_PADDING: f32 = 6.;
-pub(super) const CHILD_PADDING: f32 = ROW_PADDING + 8.;
+pub(super) const CHILD_PADDING: f32 = 14.;
 
 pub(super) const ACTIVITIES: [(&str, Icon); 4] = [
     (WORKSPACE.name, WORKSPACE.icon),
@@ -115,8 +113,7 @@ pub(super) fn panel(
             _ => unreachable!(),
         };
         panel
-            .text_size(px(13.))
-            .line_height(px(18.))
+            .compact_text()
             .overflow_y_scroll()
             .px(px(6.))
             .py(px(5.))
@@ -133,59 +130,13 @@ pub(super) fn stack() -> Div {
     div().flex().flex_col().flex_none().min_w_0().gap(px(1.))
 }
 
-pub(super) fn row(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    selected: bool,
-    t: Theme,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(label.into())
-        .tab_index(0)
-        .cursor_pointer()
-        .flex()
-        .flex_none()
-        .items_center()
-        .min_w_0()
-        .h(px(26.))
-        .px(px(ROW_PADDING))
-        .gap(px(6.))
-        .rounded(px(Theme::RADIUS_SM))
-        .when_else(
-            selected,
-            |s| {
-                s.aria_selected(true)
-                    .bg(t.sidebar.blend(t.selection_fill()))
-                    .text_color(t.selection_text())
-            },
-            |s| s.hover(|s| s.bg(t.secondary.opacity(0.75))),
-        )
-        .active(|s| s.bg(t.pressed_fill()))
-        .focus_visible(|s| s.shadow(vec![t.focus_ring(1.).spread_radius(px(1.)).inset()]))
-}
-
-pub(super) fn title(text: impl Into<SharedString>) -> Div {
-    div().flex_1().min_w_0().truncate().child(text.into())
-}
-
 pub(super) fn meta(text: impl Into<SharedString>, t: Theme) -> Div {
     div()
         .min_w_0()
         .truncate()
-        .text_size(px(11.5))
-        .line_height(px(15.))
+        .compact_meta_text()
         .text_color(t.muted_foreground)
         .child(text.into())
-}
-
-fn lines(label: impl Into<SharedString>, detail: impl Into<SharedString>, t: Theme) -> Div {
-    div()
-        .flex_1()
-        .min_w_0()
-        .child(div().truncate().child(label.into()))
-        .child(meta(detail, t))
 }
 
 fn section(
@@ -213,34 +164,29 @@ pub(super) fn group_heading(
     cx: &Context<Gallery>,
 ) -> Stateful<Div> {
     let t = g.theme;
-    let caret = if expanded {
-        Icon::ChevronDown
-    } else {
-        Icon::ChevronRight
-    };
-    row(label, label, false, t)
-        .debug_selector(move || format!("group-{label}"))
-        .aria_expanded(expanded)
-        .h(px(25.))
-        .gap(px(4.))
-        .text_size(px(12.))
-        .text_color(t.muted_foreground)
-        .child(caret.render(14., t.muted_foreground))
-        .child(
-            div()
-                .flex_none()
-                .font_weight(FontWeight::MEDIUM)
-                .child(label),
-        )
-        .child(meta(summary, t).flex_1().text_right().text_size(px(11.)))
-        .on_click(cx.listener(move |g, _, _, cx| {
-            g.story.set(label, (!expanded).into());
+    Collapsible::new(label, label, expanded)
+        .on_change(cx.listener(move |g, open: &bool, _, cx| {
+            g.story.set(label, (*open).into());
             g.story.log(format!(
                 "{} {label}",
-                if expanded { "Collapsed" } else { "Expanded" }
+                if *open { "Expanded" } else { "Collapsed" }
             ));
             cx.notify();
         }))
+        .render_compact_trigger(t)
+        .debug_selector(move || format!("group-{label}"))
+        .h(px(25.))
+        .gap(px(4.))
+        .text_size(px(12.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(t.muted_foreground)
+        .child(
+            meta(summary, t)
+                .flex_1()
+                .text_right()
+                .text_size(px(11.))
+                .font_weight(FontWeight::NORMAL),
+        )
 }
 
 #[cfg(all(test, debug_assertions))]
@@ -252,11 +198,14 @@ pub(super) fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
 fn plans(g: &Gallery, selected: Option<&str>, cx: &Context<Gallery>) -> Div {
     let t = g.theme;
     let item = |name: &'static str, detail, icon: Icon, color| {
-        choice(name, detail, selected, t, cx)
-            .pl(px(CHILD_PADDING))
-            .h(px(40.))
-            .child(icon.render(15., color))
-            .child(lines(name, detail, t))
+        choice(
+            name,
+            Item::compact(name, icon, color).description(detail),
+            selected,
+            t,
+            cx,
+        )
+        .pl(px(CHILD_PADDING))
     };
     let active = stack()
         .child(item(
@@ -281,19 +230,25 @@ fn plans(g: &Gallery, selected: Option<&str>, cx: &Context<Gallery>) -> Div {
         [("Cart totals", "Dec 18"), ("Email receipts", "Dec 16")]
             .into_iter()
             .map(|(name, date)| {
-                choice(name, date, selected, t, cx)
+                let item = Item::compact(name, Icon::CheckCircle, t.chart[2]).action(meta(date, t));
+                choice(name, item, selected, t, cx)
                     .pl(px(CHILD_PADDING))
-                    .child(Icon::CheckCircle.render(15., t.chart[2]))
-                    .child(title(name))
-                    .child(meta(date, t).flex_none())
+                    .h(px(26.))
+                    .aria_description(date)
             }),
     );
     stack()
         .gap(px(8.))
         .child(
-            choice("New plan", "Start a plan", selected, t, cx)
-                .child(Icon::Plus.render(15., t.blue()))
-                .child(title("New plan")),
+            choice(
+                "New plan",
+                Item::compact("New plan", Icon::Plus, t.blue()),
+                selected,
+                t,
+                cx,
+            )
+            .h(px(26.))
+            .aria_description("Start a plan"),
         )
         .child(section(g, "Needs input", "2", true, active, cx))
         .child(section(g, "Drafts", "1", true, draft, cx))
@@ -309,13 +264,10 @@ fn changes(
     let t = g.theme;
     let mut file =
         |name: &'static str, status: &'static str, detail: &'static str, icon: Icon, color| {
-            let trigger = choice(name, detail, selected, t, cx)
-                .w_full()
-                .pl(px(CHILD_PADDING))
-                .h(px(22.))
-                .child(icon.render(15., color))
-                .child(title(name))
-                .child(meta(status, t).flex_none());
+            let item = Item::compact(name, icon, color).action(meta(status, t));
+            let trigger = choice(name, item, selected, t, cx)
+                .aria_description(detail)
+                .pl(px(CHILD_PADDING));
             Tooltip::new(name, trigger, detail).render(t, window, cx)
         };
     let completed = file(
@@ -371,14 +323,13 @@ fn changes(
 
 fn choice(
     name: &'static str,
-    detail: &'static str,
+    item: Item,
     selected: Option<&str>,
     t: Theme,
     cx: &Context<Gallery>,
 ) -> Stateful<Div> {
-    row(name, name, selected == Some(name), t)
+    item.render_selectable(name, selected == Some(name), t)
         .debug_selector(move || format!("select-{name}"))
-        .aria_description(detail)
         .on_click(cx.listener(move |g, _, _, cx| select(g, name, cx)))
 }
 

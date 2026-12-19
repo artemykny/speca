@@ -44,6 +44,16 @@ impl Field {
         self
     }
 
+    pub fn error_message(message: impl IntoElement, theme: Theme) -> Stateful<Div> {
+        div()
+            .id("errors")
+            .role(Role::Alert)
+            .meta_text()
+            .font_weight(FontWeight::NORMAL)
+            .text_color(theme.destructive)
+            .child(message)
+    }
+
     pub fn render(self, theme: Theme) -> Stateful<Div> {
         let invalid = !self.errors.is_empty();
         let multiple = self.errors.len() > 1;
@@ -62,11 +72,8 @@ impl Field {
                 s.child(div().text_color(theme.muted_foreground).child(text))
             })
             .when(invalid, |s| {
-                s.child(
+                let messages =
                     div()
-                        .id("errors")
-                        .role(Role::Alert)
-                        .text_color(theme.destructive)
                         .flex()
                         .flex_col()
                         .gap_1()
@@ -76,8 +83,8 @@ impl Field {
                             } else {
                                 message.to_string()
                             })
-                        })),
-                )
+                        }));
+                s.child(Self::error_message(messages, theme))
             });
         let base = div().id(self.id).role(Role::Group).w_full().flex();
         if self.horizontal {
@@ -113,6 +120,18 @@ impl FieldSet {
         }
     }
 
+    /// Group related fields when the surrounding view already provides a heading.
+    pub fn group(id: impl Into<ElementId>, name: impl Into<SharedString>) -> Stateful<Div> {
+        div()
+            .id(id)
+            .role(Role::Group)
+            .aria_label(name.into())
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .gap_4()
+    }
+
     pub fn field(mut self, field: impl IntoElement) -> Self {
         self.fields.push(field.into_any_element());
         self
@@ -146,8 +165,8 @@ impl FieldSet {
                 div()
                     .heading_text()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.legend),
+                    .child(self.legend.clone()),
             )
-            .child(div().flex().flex_col().gap_4().children(self.fields))
+            .child(Self::group(self.legend.clone(), self.legend).children(self.fields))
     }
 }

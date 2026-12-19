@@ -65,6 +65,7 @@ mod toggle;
 mod toggle_group;
 mod tooltip;
 mod trace;
+mod tree;
 mod window_layout;
 mod workspace_screen;
 
@@ -144,6 +145,7 @@ pub static STORIES: &[Story] = &[
     toggle::STORY,
     toggle_group::STORY,
     tooltip::STORY,
+    tree::STORY,
     attachment::STORY.group("AI components"),
     bubble::STORY.group("AI components"),
     code_block::STORY.group("AI components"),

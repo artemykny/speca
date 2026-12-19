@@ -61,6 +61,7 @@ mod toggle;
 mod toggle_group;
 mod tooltip;
 mod trace;
+mod tree;
 
 pub use accordion::{Accordion, AccordionItem};
 pub use alert::{Alert, AlertVariant};
@@ -128,6 +129,7 @@ pub use toggle::{Toggle, ToggleSize, ToggleVariant};
 pub use toggle_group::ToggleGroup;
 pub use tooltip::Tooltip;
 pub use trace::{Trace, TraceLine, TraceStatus};
+pub use tree::{Tree, TreeItem};
 
 use gpui::{
     App, CursorStyle, Div, ElementId, Hsla, Role, Stateful, Window, canvas, div, outline,
@@ -149,6 +151,34 @@ fn interactive(id: ElementId, role: Role, theme: Theme, disabled: bool) -> State
         s.border_color(theme.ring)
             .shadow(vec![theme.focus_ring(0.3)])
     })
+}
+
+// A compact row needs its keyboard focus ring inside the hit area, including
+// when it touches the edge of a scroll container.
+fn interactive_row(
+    row: Stateful<Div>,
+    label: gpui::SharedString,
+    selected: bool,
+    t: Theme,
+) -> Stateful<Div> {
+    row.role(Role::Button)
+        .aria_label(label)
+        .tab_index(0)
+        .cursor_pointer()
+        .min_w_0()
+        .flex_none()
+        .rounded(px(Theme::RADIUS_SM))
+        .when_else(
+            selected,
+            |s| {
+                s.aria_selected(true)
+                    .bg(t.sidebar.blend(t.selection_fill()))
+                    .text_color(t.selection_text())
+            },
+            |s| s.hover(|s| s.bg(t.secondary.opacity(0.75))),
+        )
+        .active(|s| s.bg(t.pressed_fill()))
+        .focus_visible(|s| s.shadow(vec![t.focus_ring(1.).spread_radius(px(1.)).inset()]))
 }
 
 // These indicators have no text. Use their current color for the outline so

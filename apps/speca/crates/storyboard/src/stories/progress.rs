@@ -11,27 +11,27 @@ pub(super) const STORY: Story = Story::component(
     "Show how much of a task is complete.",
     render,
 )
-.controls(&[Control::Choice(
-    "Progress",
-    &["0%", "25%", "50%", "75%", "100%"],
-    1,
-)]);
+.controls(&[
+    Control::Choice("Progress", &["0%", "25%", "50%", "75%", "100%"], 1),
+    Control::Toggle("File count", false),
+]);
 
 fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     let t = gallery.theme;
 
     let value = gallery.story.value("Progress") * 25;
+    let progress = Progress::new("review", value as f32).label("Files reviewed");
+    let progress = if gallery.story.enabled("File count") {
+        progress.value_text(format!("{} of 4", value / 25))
+    } else {
+        progress.show_value(true)
+    };
     div()
         .w(px(384.).min(window.viewport_size().width * 0.85))
         .flex()
         .flex_col()
         .gap_4()
-        .child(
-            Progress::new("review", value as f32)
-                .label("Files reviewed")
-                .show_value(true)
-                .render(t),
-        )
+        .child(progress.render(t))
         .child(
             Button::new(
                 "next",

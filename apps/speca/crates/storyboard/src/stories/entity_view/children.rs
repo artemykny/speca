@@ -1,10 +1,12 @@
 use super::super::right_sidebar::kind_icon;
 use super::{
     ENTRIES, Field, Gallery, Group, Inspector, Kind, SelectFile, View, column, display, file_name,
-    heading, markdown, parent, sample,
+    markdown, parent, sample,
 };
-use components::{Badge, BadgeVariant, Icon, Table, TableColumn, TableRow, Theme, UiText};
-use gpui::{Context, Div, FontWeight, Role, Stateful, div, prelude::*, px};
+use components::{
+    Badge, BadgeVariant, Collapsible, Icon, Table, TableColumn, TableRow, Theme, UiText,
+};
+use gpui::{Context, Div, FontWeight, Stateful, div, prelude::*, px};
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -70,42 +72,30 @@ pub(super) fn tables(
             continue;
         }
         let expanded = !view.read(cx).collapsed_tables.contains(&key);
-        let arrow = if expanded {
-            Icon::ChevronDown
-        } else {
-            Icon::ChevronRight
-        };
-        let toggle = div()
-            .id("heading")
-            .flex()
-            .items_center()
-            .gap(px(7.))
-            .min_h(px(26.))
-            .role(Role::Button)
-            .aria_expanded(expanded)
-            .aria_label(title)
-            .tab_index(0)
-            .debug_selector(move || format!("toggle-table-{title}"))
-            .cursor_pointer()
-            .rounded(px(Theme::RADIUS_SM))
-            .focus_visible(|s| s.shadow(vec![t.focus_ring(0.6)]))
-            .hover(|s| s.bg(t.muted))
-            .child(arrow.render(14., t.muted_foreground))
-            .child(heading(title))
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(t.muted_foreground)
-                    .child(paths.len().to_string()),
-            )
-            .on_click(cx.listener(move |g, _, _, cx| {
+        let toggle = Collapsible::new("heading", title, expanded)
+            .on_change(cx.listener(move |g, open: &bool, _, cx| {
                 g.story.state::<View>(cx).update(cx, |view, _| {
-                    if !view.collapsed_tables.remove(&key) {
+                    if *open {
+                        view.collapsed_tables.remove(&key);
+                    } else {
                         view.collapsed_tables.insert(key);
                     }
                 });
                 cx.notify();
-            }));
+            }))
+            .render_compact_trigger(t)
+            .debug_selector(move || format!("toggle-table-{title}"))
+            .px_0()
+            .gap(px(7.))
+            .heading_text()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::NORMAL)
+                    .text_color(t.muted_foreground)
+                    .child(paths.len().to_string()),
+            );
         sections.push(
             column()
                 .id(title)

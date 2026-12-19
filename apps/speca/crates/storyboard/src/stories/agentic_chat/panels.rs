@@ -1,6 +1,7 @@
 use components::{
-    AlertDialog, Badge, BadgeVariant, Button, ButtonVariant, Checkbox, Dialog, DialogAction, Icon,
-    Input, OverlaySide, Popover, Progress, Sheet, Switch, Table, TableRow, Tabs, ToastKind, UiText,
+    AlertDialog, Badge, BadgeVariant, Button, ButtonVariant, Checkbox, Dialog, DialogAction,
+    FieldSet, Icon, Input, Label, OverlaySide, Popover, Progress, Sheet, Switch, Table, TableRow,
+    Tabs, ToastKind, UiText,
 };
 use gpui::{AnyElement, Context, Div, FontWeight, Window, div, prelude::*, px};
 
@@ -165,26 +166,11 @@ impl Chat {
                     .child("Conversation context"),
             )
             .child(
-                column()
-                    .child(
-                        row()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child("Estimated tokens"),
-                            )
-                            .child(
-                                div()
-                                    .text_color(t.muted_foreground)
-                                    .child(format!("{} / 8,000", format_count(tokens as u64))),
-                            ),
-                    )
-                    .child(
-                        Progress::new("context", tokens as f32 / 80.)
-                            .render(t)
-                            .aria_label("Estimated tokens"),
-                    ),
+                Progress::new("context", tokens as f32 / 80.)
+                    .label("Estimated tokens")
+                    .value_text(format!("{} / 8,000", format_count(tokens as u64)))
+                    .render(t)
+                    .gap_3(),
             )
             .child(column().gap_2().children(SOURCES.iter().enumerate().map(
                 |(i, &(name, _, _))| {
@@ -203,8 +189,9 @@ impl Chat {
 
     fn settings(&self, cx: &Context<Self>) -> Div {
         let t = self.theme;
-        let tools = column()
-            .child("Available tools")
+        let tools = FieldSet::group("tools", "Available tools")
+            .gap_3()
+            .child(Label::new("Available tools").render(t))
             .children(TOOLS.iter().enumerate().map(|(i, &(name, _, _))| {
                 Checkbox::new(i, name, self.draft.tools[i])
                     .label_gap(12.)
@@ -212,19 +199,20 @@ impl Chat {
                     .render(t)
             }));
         let option = |id: &'static str, label: &'static str, value: bool, toggle: fn(&mut Self)| {
+            let action = || click(cx, move |chat, _, _| toggle(chat));
             row()
                 .gap_3()
                 .child(
-                    div()
+                    Label::new(label)
+                        .render(t)
                         .id(label)
                         .flex_1()
                         .cursor_pointer()
-                        .on_click(click(cx, move |chat, _, _| toggle(chat)))
-                        .child(label),
+                        .on_click(action()),
                 )
                 .child(
                     Switch::new(id, value)
-                        .on_click(click(cx, move |chat, _, _| toggle(chat)))
+                        .on_click(action())
                         .render(t)
                         .debug_selector(move || id.into())
                         .aria_label(label),

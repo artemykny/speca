@@ -8,7 +8,7 @@ mod sample;
 use std::collections::HashSet;
 
 use super::{
-    left_sidebar::{self, ENTRIES, SelectFile, file_name},
+    left_sidebar::{ENTRIES, SelectFile, file_name},
     right_sidebar::{Group, Inspector},
 };
 use crate::{
@@ -16,7 +16,8 @@ use crate::{
     catalog::{Section, Story},
 };
 use components::{
-    Button, ButtonSize, ButtonVariant, Checkbox, Dialog, DialogAction, Icon, Theme, UiText,
+    Button, ButtonSize, ButtonVariant, Checkbox, Collapsible, Dialog, DialogAction, FieldSet, Icon,
+    Theme, UiText,
 };
 use fields::{Field, Kind};
 use gpui::{
@@ -145,10 +146,8 @@ fn heading(label: &'static str) -> Div {
 }
 
 fn section(label: &'static str, t: Theme) -> Stateful<Div> {
-    column()
-        .id(label)
-        .role(Role::Group)
-        .aria_label(label)
+    FieldSet::group(label, label)
+        .flex_none()
         .border_t_1()
         .border_color(t.border.opacity(0.75))
         .pt(px(18.))
@@ -179,14 +178,19 @@ fn brief_toggle(
     t: Theme,
     cx: &Context<Gallery>,
 ) -> Stateful<Div> {
-    let icon = if expanded {
-        Icon::ChevronDown
-    } else {
-        Icon::ChevronRight
-    };
-    left_sidebar::row("brief", "Brief", false, t)
+    Collapsible::new("brief", "Brief", expanded)
+        .on_change(cx.listener(move |g, open: &bool, _, cx| {
+            g.story.state::<View>(cx).update(cx, |view, _| {
+                if *open {
+                    view.expanded_briefs.insert(path);
+                } else {
+                    view.expanded_briefs.remove(path);
+                }
+            });
+            cx.notify();
+        }))
+        .render_compact_trigger(t)
         .debug_selector(|| "toggle-brief".into())
-        .aria_expanded(expanded)
         .text_size(px(13.))
         .text_color(if expanded {
             t.foreground
@@ -195,16 +199,6 @@ fn brief_toggle(
         })
         .gap(px(4.))
         .ml(px(-6.))
-        .child(icon.render(13., t.muted_foreground))
-        .child("Brief")
-        .on_click(cx.listener(move |g, _, _, cx| {
-            g.story.state::<View>(cx).update(cx, |view, _| {
-                if !view.expanded_briefs.remove(path) {
-                    view.expanded_briefs.insert(path);
-                }
-            });
-            cx.notify();
-        }))
 }
 
 fn editor(
@@ -240,11 +234,9 @@ fn editor(
     }
     if let Err(message) = &result {
         body = body.child(
-            div()
-                .debug_selector(|| "field-error".into())
-                .text_size(px(13.))
-                .text_color(t.destructive)
-                .child(message.clone()),
+            components::Field::error_message(message.clone(), t)
+                .ui_text()
+                .debug_selector(|| "field-error".into()),
         );
     }
     Dialog::new("entity-dialog", format!("Edit {label}"))
@@ -304,15 +296,22 @@ pub(super) fn panel(
                     file_name(parent)
                 };
                 s.child(
-                    left_sidebar::row("parent", format!("Open parent {label}"), false, t)
+                    Button::new("parent", label)
+                        .aria_label(format!("Open parent {label}"))
+                        .icon(Icon::ArrowUp)
+                        .icon_color(t.muted_foreground)
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::ExtraSmall)
+                        .on_click(cx.listener(move |g, _, _, cx| open(g, parent, cx)))
+                        .render(t)
                         .debug_selector(|| "entity-parent".into())
                         .ml_auto()
                         .mr(px(-6.))
-                        .text_color(t.muted_foreground)
-                        .text_size(px(12.))
-                        .child(Icon::ArrowUp.render(13., t.muted_foreground))
-                        .child(div().truncate().child(label))
-                        .on_click(cx.listener(move |g, _, _, cx| open(g, parent, cx))),
+                        .h(px(26.))
+                        .px(px(5.))
+                        .gap(px(6.))
+                        .font_weight(FontWeight::NORMAL)
+                        .text_color(t.muted_foreground),
                 )
             });
         let mut doc = column().gap(px(20.));

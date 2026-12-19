@@ -8,7 +8,7 @@ pub struct Progress {
     id: ElementId,
     value: f32,
     label: Option<SharedString>,
-    show_value: bool,
+    value_text: Option<SharedString>,
 }
 
 impl Progress {
@@ -17,7 +17,7 @@ impl Progress {
             id: id.into(),
             value: percent.clamp(0., 100.),
             label: None,
-            show_value: false,
+            value_text: None,
         }
     }
 
@@ -27,7 +27,12 @@ impl Progress {
     }
 
     pub fn show_value(mut self, visible: bool) -> Self {
-        self.show_value = visible;
+        self.value_text = visible.then(|| format!("{:.0}%", self.value).into());
+        self
+    }
+
+    pub fn value_text(mut self, text: impl Into<SharedString>) -> Self {
+        self.value_text = Some(text.into());
         self
     }
 
@@ -39,11 +44,12 @@ impl Progress {
             .aria_min_numeric_value(0.)
             .aria_max_numeric_value(100.)
             .when_some(self.label.clone(), |s, l| s.aria_label(l))
+            .when_some(self.value_text.clone(), |s, text| s.aria_value(text))
             .flex()
             .flex_col()
             .gap(px(6.))
             .w_full()
-            .when(self.show_value || self.label.is_some(), |s| {
+            .when(self.value_text.is_some() || self.label.is_some(), |s| {
                 s.child(
                     div()
                         .flex()
@@ -52,13 +58,13 @@ impl Progress {
                         .ui_text()
                         .text_color(t.foreground)
                         .child(div().font_weight(FontWeight::MEDIUM).children(self.label))
-                        .when(self.show_value, |s| {
+                        .when_some(self.value_text, |s, text| {
                             s.child(
                                 div()
                                     .meta_text()
                                     .font_features(FontFeatures(vec![("tnum".into(), 1)].into()))
                                     .text_color(t.muted_foreground)
-                                    .child(format!("{:.0}%", self.value)),
+                                    .child(text),
                             )
                         }),
                 )

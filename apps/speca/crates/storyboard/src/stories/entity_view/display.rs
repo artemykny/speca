@@ -1,7 +1,7 @@
 use super::{Field, Group, Kind, column, edit, heading, markdown, section};
 use crate::Gallery;
-use components::{Icon, Theme};
-use gpui::{Context, Div, FontWeight, Stateful, div, prelude::*, px, relative};
+use components::{FieldSet, Icon, Label, Theme};
+use gpui::{Context, Div, Stateful, div, prelude::*, px, relative};
 use serde_json::Value;
 
 pub(super) fn group(
@@ -16,10 +16,8 @@ pub(super) fn group(
         .peekable();
     items.peek()?;
     Some(
-        column()
-            .id(group.label())
-            .role(gpui::Role::Group)
-            .aria_label(group.label())
+        FieldSet::group(group.label(), group.label())
+            .flex_none()
             .gap(px(5.))
             .children(items.enumerate().map(|(index, (field, value))| {
                 let lead =
@@ -38,12 +36,7 @@ fn field_row(
 ) -> Stateful<Div> {
     let name = field.name;
     let block = field.kind.is_block();
-    let label = div()
-        .text_size(px(13.))
-        .line_height(px(19.))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(t.muted_foreground)
-        .child(name);
+    let label = Label::new(name).render(t).text_color(t.muted_foreground);
     let action = edit(field, value.cloned(), t, cx);
     let content = match value {
         Some(value) => preview(field.kind, value, t),
@@ -80,20 +73,14 @@ fn field_row(
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .min_h(px(28.))
+                .min_h(px(Theme::SMALL_CONTROL_HEIGHT))
                 .child(label.w(relative(0.37)).max_w(px(162.)).flex_none())
                 .child(content.flex_1().min_w_0())
                 .child(action),
         );
     }
     row.when_some(field.problem(value), |s, message| {
-        s.child(
-            div()
-                .text_size(px(12.))
-                .line_height(px(17.))
-                .text_color(t.destructive)
-                .child(message),
-        )
+        s.child(components::Field::error_message(message, t).line_height(px(17.)))
     })
 }
 
@@ -182,7 +169,7 @@ pub(super) fn definition(name: &str, t: Theme) -> Div {
                                 .items_center()
                                 .flex_wrap()
                                 .gap(px(8.))
-                                .child(div().font_weight(FontWeight::MEDIUM).child(field.name))
+                                .child(Label::new(field.name).render(t))
                                 .child(
                                     div()
                                         .text_color(t.muted_foreground)
@@ -224,7 +211,7 @@ pub(super) fn definition(name: &str, t: Theme) -> Div {
                     .flex_wrap()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().font_weight(FontWeight::MEDIUM).child(field.name))
+                    .child(Label::new(field.name).render(t))
                     .child(
                         div()
                             .text_color(t.muted_foreground)

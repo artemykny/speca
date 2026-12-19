@@ -2,8 +2,8 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Icon, Tabs, TabsVariant, UiText};
-use gpui::{AnyElement, Context, Window, div, prelude::*, px};
+use components::{Empty, Icon, Tabs, TabsVariant, Theme, UiText};
+use gpui::{AnyElement, Context, Window, container_query, div, prelude::*, px};
 
 const LABELS: &[&str] = &["Overview", "Files", "History"];
 
@@ -13,12 +13,16 @@ pub(super) const STORY: Story = Story::component(
     "Switch between related views in the same space.",
     render,
 )
+.cases(&["Playground", "Documents"])
 .controls(&[
     Control::Choice("Variant", &["Default", "Line"], 0),
     Control::Choice("Selected tab", LABELS, 0),
 ]);
 
 fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+    if gallery.story.case == 1 {
+        return documents(gallery, cx);
+    }
     let selected = gallery.story.value("Selected tab");
     let variant = [TabsVariant::Default, TabsVariant::Line][gallery.story.value("Variant")];
     let content = [
@@ -45,6 +49,77 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
         )
         .child(div().px(px(10.)).ui_text().child(content[selected]))
         .into_any_element()
+}
+
+fn documents(gallery: &Gallery, cx: &mut Context<Gallery>) -> AnyElement {
+    let theme = gallery.theme;
+    let files = gallery
+        .story
+        .state_with(cx, || vec!["Cart", "Checkout", "Orders"]);
+    let open = files.read(cx).clone();
+    if open.is_empty() {
+        return Empty::new("No open tabs")
+            .compact(true)
+            .render(theme)
+            .into_any_element();
+    }
+    let selected = gallery.story.value("Selected tab");
+    let active_files = files.clone();
+    let close = cx.listener(move |g, index: &usize, _, cx| {
+        let name = files.update(cx, |files, _| files.remove(*index));
+        let last = files.read(cx).len().saturating_sub(1);
+        let next = if *index < selected {
+            selected - 1
+        } else {
+            selected.min(last)
+        };
+        g.story.set("Selected tab", next);
+        g.story.log(format!("Closed {name}"));
+        cx.notify();
+    });
+    let entries = open.into_iter().map(|name| (name.into(), Icon::FileText));
+    let select = cx.listener(move |g, index: &usize, _, cx| {
+        g.story.set("Selected tab", *index);
+        g.story
+            .log(format!("Selected {}", active_files.read(cx)[*index]));
+        cx.notify();
+    });
+    container_query(move |size, _, _| {
+        Tabs::documents("documents", entries, selected, size.width.into(), close)
+            .on_select(select)
+            .render(theme)
+            .aria_label("Open tabs")
+    })
+    .w_full()
+    .max_w(px(462.))
+    .h(px(Theme::SMALL_CONTROL_HEIGHT))
+    .into_any_element()
+}
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn closing_documents_keeps_the_active_tab_until_the_last_close(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, STORY.name);
+    cx.simulate_resize(gpui::size(px(1160.), px(780.)));
+    gallery.update(cx, |g, cx| {
+        g.story = crate::catalog::StoryState::new(&STORY, 1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for (target, selected) in [
+        ("tab-Orders", 2),
+        ("close-Cart", 1),
+        ("close-Orders", 0),
+        ("close-Checkout", 0),
+    ] {
+        let center = cx.debug_bounds(target).unwrap().center();
+        cx.simulate_click(center, gpui::Modifiers::none());
+        assert_eq!(
+            gallery.read_with(cx, |g, _| g.story.value("Selected tab")),
+            selected
+        );
+    }
+    assert!(cx.debug_bounds("tab-Checkout").is_none());
 }
 
 #[cfg(all(test, debug_assertions))]

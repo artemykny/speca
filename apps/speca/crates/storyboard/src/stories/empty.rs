@@ -11,7 +11,10 @@ pub(super) const STORY: Story = Story::component(
     "Offer a next step when a collection is empty.",
     render,
 )
-.controls(&[Control::Toggle("Created", false)]);
+.controls(&[
+    Control::Toggle("Created", false),
+    Control::Toggle("Compact", false),
+]);
 
 fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     let t = gallery.theme;
@@ -31,6 +34,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
             .into_any_element();
     }
     Empty::new("No changes yet")
+        .compact(gallery.story.enabled("Compact"))
         .description("Create a draft to start editing.")
         .icon(Icon::Folder)
         .content(

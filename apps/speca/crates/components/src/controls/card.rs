@@ -54,10 +54,26 @@ impl Card {
     }
 
     pub fn render(self, t: Theme) -> Div {
+        let compact = matches!(self.size, CardSize::Small);
         let (padding, gap) = match self.size {
             CardSize::Default => (16., 12.),
             CardSize::Small => (10., 8.),
         };
+        let title = self.title.map(|title| {
+            div()
+                .when_else(
+                    compact,
+                    |s| s.font_weight(FontWeight::MEDIUM),
+                    |s| s.heading_text().font_weight(FontWeight::SEMIBOLD),
+                )
+                .child(title)
+        });
+        let description = self.description.map(|description| {
+            div()
+                .when(compact, |s| s.meta_text())
+                .text_color(t.muted_foreground)
+                .child(description)
+        });
         div()
             .flex()
             .flex_col()
@@ -71,12 +87,16 @@ impl Card {
             .ui_text()
             .text_color(t.foreground)
             .when(
-                self.title.is_some() || self.description.is_some() || self.action.is_some(),
+                title.is_some() || description.is_some() || self.action.is_some(),
                 |s| {
                     s.child(
                         div()
                             .flex()
-                            .items_start()
+                            .when_else(
+                                compact && description.is_none(),
+                                |s| s.items_center(),
+                                |s| s.items_start(),
+                            )
                             .gap(px(6.))
                             .child(
                                 div()
@@ -85,17 +105,8 @@ impl Card {
                                     .min_w_0()
                                     .flex_col()
                                     .gap(px(2.))
-                                    .when_some(self.title, |s, title| {
-                                        s.child(
-                                            div()
-                                                .heading_text()
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .child(title),
-                                        )
-                                    })
-                                    .when_some(self.description, |s, d| {
-                                        s.child(div().text_color(t.muted_foreground).child(d))
-                                    }),
+                                    .children(title)
+                                    .children(description),
                             )
                             .children(self.action),
                     )

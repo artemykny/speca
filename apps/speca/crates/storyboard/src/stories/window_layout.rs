@@ -1,16 +1,14 @@
-use std::rc::Rc;
-
 use super::left_sidebar::{ACTIVITIES, PRODUCT_ENTITIES, file_name};
 use crate::{
     Gallery,
     catalog::{Section, Story},
 };
 use components::{
-    DropdownMenu, Icon, MenuItem, OverlaySide, Placement, Resizable, Theme, Tooltip, UiText,
+    Button, Empty, Icon, OverlaySide, Placement, Resizable, Tabs, Theme, Tooltip, UiText,
 };
 use gpui::{
-    AnyElement, Context, Div, FontWeight, KeyDownEvent, Role, SharedString, Stateful,
-    Transformation, Window, container_query, div, prelude::*, px, radians, rgb,
+    AnyElement, Context, Div, Role, SharedString, Stateful, Transformation, Window,
+    container_query, div, prelude::*, px, radians, rgb,
 };
 
 pub(super) const STORY: Story = Story::page(
@@ -26,8 +24,6 @@ const MIN_LEFT: f32 = 184.;
 const MIN_RIGHT: f32 = 220.;
 const MIN_WORKSPACE: f32 = 320.;
 const ACTIVITY_BAR_WIDTH: f32 = 36.;
-const TAB_WIDTH: f32 = 152.;
-const TAB_GAP: f32 = 3.;
 const LEFT: &str = "Left sidebar";
 const RIGHT: &str = "Right sidebar";
 
@@ -139,28 +135,6 @@ fn header(t: Theme) -> Div {
         .border_color(t.border.opacity(0.6))
 }
 
-fn button(label: impl Into<SharedString>, t: Theme) -> Stateful<Div> {
-    let label = label.into();
-    div()
-        .id(label.clone())
-        .role(Role::Button)
-        .aria_label(label)
-        .tab_index(0)
-        .cursor_pointer()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .gap(px(7.))
-        .h(px(Theme::SMALL_CONTROL_HEIGHT))
-        .rounded(px(Theme::RADIUS_LG))
-        .focus_visible(|s| s.shadow(vec![t.focus_ring(0.5)]))
-}
-
-fn action(label: &'static str, t: Theme) -> Stateful<Div> {
-    button(label, t).hover(|s| s.bg(t.secondary))
-}
-
 fn set_panel(g: &mut Gallery, label: &'static str, open: bool, compact: bool) {
     g.story.set(label, open.into());
     if compact {
@@ -200,17 +174,17 @@ fn activity_bar(
                     } else {
                         t.muted_foreground
                     };
-                    let item = action(name, t)
-                        .debug_selector(move || format!("activity-{name}"))
-                        .aria_expanded(active)
-                        .size(px(26.))
-                        .when(active, |s| s.bg(t.accent))
-                        .child(icon.render(16., color))
+                    let item = Button::icon_action(name, name, icon.render(16., color))
                         .on_click(cx.listener(move |g, _, _, cx| {
                             g.story.set("activity", index);
                             set_panel(g, LEFT, !active, compact);
                             cx.notify();
-                        }));
+                        }))
+                        .render(t)
+                        .debug_selector(move || format!("activity-{name}"))
+                        .aria_expanded(active)
+                        .size(px(26.))
+                        .when(active, |s| s.bg(t.accent));
                     Tooltip::new(name, item, name)
                         .placement(Placement::new(OverlaySide::Right))
                         .render(t, window, cx)
@@ -226,15 +200,14 @@ fn panel_toggle(
     window: &mut Window,
     cx: &mut Context<Gallery>,
 ) -> Stateful<Div> {
-    let button = action(label, t)
-        .debug_selector(move || format!("toggle-{label}"))
-        .aria_expanded(open)
-        .w(px(28.))
-        .child(panel_icon(label, 16., t))
+    let button = Button::icon_action(label, label, panel_icon(label, 16., t))
         .on_click(cx.listener(move |g, _, _, cx| {
             set_panel(g, label, !open, compact);
             cx.notify();
-        }));
+        }))
+        .render(t)
+        .debug_selector(move || format!("toggle-{label}"))
+        .aria_expanded(open);
     let verb = if open { "Hide" } else { "Show" };
     let panel = label.to_lowercase();
     Tooltip::new(label, button, format!("{verb} {panel}"))
@@ -282,25 +255,17 @@ fn window_controls(
                 (nav.position + 1 < nav.history.len()).then_some(nav.position + 1),
             ),
         ] {
-            let arrow = icon.render(14., t.muted_foreground);
+            let arrow = Button::icon_action(name, name, icon.render(14., t.muted_foreground))
+                .disabled(destination.is_none());
             controls = controls.child(if let Some(index) = destination {
-                action(name, t)
-                    .debug_selector(move || name.into())
-                    .w(px(28.))
-                    .child(arrow)
+                arrow
                     .on_click(cx.listener(move |g, _, _, cx| {
                         navigate(g, cx, |nav| nav.position = index);
                     }))
-                    .into_any_element()
+                    .render(t)
+                    .debug_selector(move || name.into())
             } else {
-                div()
-                    .flex()
-                    .size(px(28.))
-                    .items_center()
-                    .justify_center()
-                    .opacity(0.35)
-                    .child(arrow)
-                    .into_any_element()
+                arrow.render(t).opacity(0.35)
             });
         }
     }
@@ -312,130 +277,54 @@ fn tab_strip(
     current: Option<Tab>,
     available: f32,
     t: Theme,
-    window: &mut Window,
-    cx: &mut Context<Gallery>,
+    cx: &Context<Gallery>,
 ) -> Div {
-    const MIN_TAB: f32 = 108.;
     const ADD_SPACE: f32 = 36.;
-    let total = (MIN_TAB + TAB_GAP) * tabs.len() as f32;
-    let compact = tabs.len() > 1 && available < total + ADD_SPACE;
-    let count = if compact {
-        1.
-    } else {
-        tabs.len().max(1) as f32
-    };
-    // Give the tab picker room for its chevron and gap.
-    let max_width = if compact { TAB_WIDTH + 19. } else { TAB_WIDTH };
-    let width = ((available - ADD_SPACE) / count - TAB_GAP)
-        .floor()
-        .min(max_width);
-    let handles: Rc<[_]> = tabs
-        .iter()
-        .map(|&id| {
-            window
-                .use_keyed_state(format!("layout-tab-focus-{}", id.name()), cx, |_, cx| {
-                    cx.focus_handle().tab_index(0)
-                })
-                .read(cx)
-                .clone()
-        })
-        .collect();
-    let mut list = div()
-        .id("documents")
-        .role(Role::TabList)
-        .aria_label("Open tabs")
-        .flex()
-        .items_center()
-        .gap(px(TAB_GAP));
-    for (index, &id) in tabs.iter().enumerate() {
-        let active = Some(id) == current;
-        if compact && !active {
-            continue;
-        }
-        let name = id.name();
-        let color = if active {
-            t.foreground
-        } else {
-            t.muted_foreground
-        };
-        let icon = match id {
-            Tab::File(path) if path.ends_with('/') => Icon::Folder,
-            _ => Icon::FileText,
-        };
-        let trigger = button(name.clone(), t)
-            .w(px(width - 24.))
-            .pl(px(7.))
-            .justify_start()
-            .text_color(color)
-            .child(icon.render(15., color))
-            .child(div().min_w_0().flex_1().truncate().child(name.clone()));
-        let select =
-            if compact {
-                let menu = tabs
-                    .iter()
-                    .enumerate()
-                    .map(|(i, tab)| MenuItem::new(i, tab.name()));
-                let trigger = trigger.child(Icon::ChevronDown.render(12., color));
-                DropdownMenu::new("open-tabs", trigger, menu)
-                    .on_select(cx.listener(|g, i: &usize, _, cx| {
-                        navigate(g, cx, |nav| nav.visit(nav.tabs[*i]))
-                    }))
-                    .render(t, window, cx)
-            } else {
-                let handles = handles.clone();
-                trigger
-                    .role(Role::Tab)
-                    .aria_selected(active)
-                    .track_focus(&handles[index].clone().tab_stop(active))
-                    .on_click(cx.listener(move |g, _, _, cx| navigate(g, cx, |nav| nav.visit(id))))
-                    .on_key_down(cx.listener(move |g, event: &KeyDownEvent, window, cx| {
-                        let next = match event.keystroke.key.as_str() {
-                            "left" if index > 0 => index - 1,
-                            "right" if index + 1 < handles.len() => index + 1,
-                            _ => return,
-                        };
-                        handles[next].focus(window, cx);
-                        navigate(g, cx, |nav| nav.visit(nav.tabs[next]));
-                        cx.stop_propagation();
-                    }))
-            };
-        let close = button(format!("Close {name}"), t)
-            .size(px(20.))
-            .rounded(px(5.))
-            .debug_selector(move || format!("close-{}", id.name()))
-            .hover(|s| s.bg(t.foreground.opacity(0.1)))
-            .child(Icon::Close.render(12., t.muted_foreground))
-            .on_click(cx.listener(move |g, _, _, cx| navigate(g, cx, |nav| nav.close(index))));
-        list = list.child(
-            div()
-                .id(("tab", index))
-                .debug_selector(move || format!("tab-{name}"))
-                .flex()
-                .items_center()
-                .flex_none()
-                .gap(px(2.))
-                .w(px(width))
-                .rounded(px(Theme::RADIUS_LG))
-                .when(active, |s| s.bg(t.secondary))
-                .hover(|s| s.bg(t.secondary))
-                .child(select)
-                .child(close),
-        );
-    }
-    let add = action("New tab", t)
-        .debug_selector(|| "new-tab".into())
-        .size(px(28.))
-        .rounded_full()
-        .child(Icon::Plus.render(16., t.muted_foreground))
-        .on_click(cx.listener(|g, _, _, cx| navigate(g, cx, Navigation::add)));
+    const GAP: f32 = 3.;
+    let add = Button::icon_action(
+        "new-tab",
+        "New tab",
+        Icon::Plus.render(16., t.muted_foreground),
+    )
+    .on_click(cx.listener(|g, _, _, cx| navigate(g, cx, Navigation::add)))
+    .render(t)
+    .debug_selector(|| "new-tab".into())
+    .rounded_full();
     div()
         .flex()
         .h_full()
         .items_center()
         .min_w_0()
-        .gap(px(TAB_GAP))
+        .gap(px(GAP))
         .debug_selector(|| "layout-tabs".into())
-        .when(!tabs.is_empty(), |s| s.child(list))
+        .when_some(
+            tabs.iter().position(|&id| Some(id) == current),
+            |s, selected| {
+                let documents = tabs.iter().map(|&id| {
+                    let icon = match id {
+                        Tab::File(path) if path.ends_with('/') => Icon::Folder,
+                        _ => Icon::FileText,
+                    };
+                    (id.name(), icon)
+                });
+                s.child(
+                    Tabs::documents(
+                        "documents",
+                        documents,
+                        selected,
+                        available - ADD_SPACE - GAP,
+                        cx.listener(|g, index: &usize, _, cx| {
+                            navigate(g, cx, |nav| nav.close(*index))
+                        }),
+                    )
+                    .on_select(cx.listener(|g, index: &usize, _, cx| {
+                        navigate(g, cx, |nav| nav.visit(nav.tabs[*index]))
+                    }))
+                    .render(t)
+                    .aria_label("Open tabs"),
+                )
+            },
+        )
         .child(add)
 }
 
@@ -449,27 +338,18 @@ fn panel_icon(label: &str, size: f32, t: Theme) -> gpui::Svg {
 
 fn region(label: SharedString, icon: gpui::Svg, t: Theme) -> impl IntoElement {
     container_query(move |size, _, _| {
-        column()
+        Empty::new(label.clone())
+            .compact(true)
+            .media(icon)
+            .description(format!(
+                "{:.0} × {:.0}",
+                f32::from(size.width),
+                f32::from(size.height)
+            ))
+            .render(t)
+            .size_full()
             .id(label.clone())
-            .debug_selector({
-                let label = label.clone();
-                move || label.to_string()
-            })
-            .items_center()
-            .justify_center()
-            .gap(px(4.))
-            .child(icon.mb(px(6.)))
-            .child(div().font_weight(FontWeight::MEDIUM).child(label))
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .text_color(t.muted_foreground)
-                    .child(format!(
-                        "{:.0} × {:.0}",
-                        f32::from(size.width),
-                        f32::from(size.height)
-                    )),
-            )
+            .debug_selector(move || label.to_string())
     })
     .flex_1()
     .min_h_0()
@@ -619,9 +499,9 @@ fn layout(
     };
     let gallery = cx.entity();
     title = title.child(
-        container_query(move |size, window, cx| {
+        container_query(move |size, _, cx| {
             gallery.update(cx, |_, cx| {
-                tab_strip(&tabs, current, size.width.into(), t, window, cx)
+                tab_strip(&tabs, current, size.width.into(), t, cx)
             })
         })
         .flex_1()
@@ -710,11 +590,16 @@ mod tests {
         cx.run_until_parked();
         let stage = cx.debug_bounds("story-stage").unwrap();
         for tab in ["tab-Cart", "tab-Checkout", "tab-Orders"] {
-            assert_eq!(
-                cx.debug_bounds(tab).unwrap().size,
-                size(px(TAB_WIDTH), px(28.))
-            );
+            assert_eq!(cx.debug_bounds(tab).unwrap().size, size(px(152.), px(28.)));
         }
+        assert_eq!(
+            cx.debug_bounds("close-Cart").unwrap().size,
+            size(px(20.), px(20.))
+        );
+        assert_eq!(
+            cx.debug_bounds("activity-Workspace").unwrap().size,
+            size(px(26.), px(26.))
+        );
         assert_eq!(
             cx.debug_bounds("new-tab").unwrap().size,
             size(px(28.), px(28.))
@@ -845,7 +730,9 @@ mod tests {
         cx.run_until_parked();
 
         click(cx, "tab-Cart");
-        cx.simulate_keystrokes("right right");
+        cx.simulate_keystrokes("left");
+        assert!(cx.debug_bounds("Cart").is_some());
+        cx.simulate_keystrokes("right right right");
         assert!(cx.debug_bounds("Orders").is_some());
         cx.simulate_keystrokes("left");
         click(cx, "close-Cart");

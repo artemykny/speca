@@ -3,9 +3,9 @@ mod panels;
 mod run;
 
 use components::{
-    Attachment, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Empty, Icon, Kbd, Marker,
-    MarkerVariant, MessageScrollPosition, MessageScroller, Prompt, PromptAction, Theme, Toast,
-    ToastKind, Toaster, Tooltip, UiText,
+    Attachment, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Card, CardSize, Empty,
+    Icon, Kbd, Marker, MarkerVariant, MessageScrollPosition, MessageScroller, Prompt, PromptAction,
+    Theme, Toast, ToastKind, Toaster, Tooltip, UiText,
 };
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, FocusHandle, FontWeight, ScrollHandle, Task, Window,
@@ -436,31 +436,21 @@ impl Chat {
     fn queue(&self, cx: &Context<Self>) -> Div {
         let t = self.theme;
         let conversation = self.conversation();
-        column()
-            .gap_2()
-            .bg(t.muted.opacity(0.3))
-            .rounded(px(Theme::RADIUS_XL))
-            .border_1()
-            .border_color(t.border)
-            .p_3()
-            .child(
-                row()
-                    .font_weight(FontWeight::MEDIUM)
-                    .justify_between()
-                    .child(format!("Queued follow-ups ({})", conversation.queue.len()))
-                    .child(
-                        button("Send next")
-                            .size(ButtonSize::ExtraSmall)
-                            .variant(ButtonVariant::Ghost)
-                            .disabled(!conversation.can_dequeue())
-                            .on_click(click(cx, |chat, _, _| {
-                                chat.conversation_mut().send_queued();
-                                chat.scroll.scroll_to_bottom();
-                            }))
-                            .render(t),
-                    ),
+        Card::new()
+            .size(CardSize::Small)
+            .title(format!("Queued follow-ups ({})", conversation.queue.len()))
+            .action(
+                button("Send next")
+                    .size(ButtonSize::ExtraSmall)
+                    .variant(ButtonVariant::Ghost)
+                    .disabled(!conversation.can_dequeue())
+                    .on_click(click(cx, |chat, _, _| {
+                        chat.conversation_mut().send_queued();
+                        chat.scroll.scroll_to_bottom();
+                    }))
+                    .render(t),
             )
-            .child(
+            .content(
                 div()
                     .id("queue")
                     .max_h(px(68.))
@@ -485,10 +475,17 @@ impl Chat {
                                 .on_click(click(cx, move |chat, _, _| {
                                     chat.conversation_mut().queue.remove(i);
                                 }))
-                                .render(t),
+                                .render(t)
+                                .debug_selector(move || format!("remove-queued-{i}")),
                             )
                     })),
             )
+            .render(t)
+            .min_w_0()
+            .bg(t.muted.opacity(0.3))
+            .rounded(px(Theme::RADIUS_XL))
+            .border_color(t.border)
+            .p_3()
     }
 
     fn composer(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -734,6 +731,16 @@ mod tests {
             cx.notify();
         });
         cx.run_until_parked();
+        for (rating, expected) in [
+            ("Helpful response", Some(true)),
+            ("Unhelpful response", Some(false)),
+            ("Unhelpful response", None),
+        ] {
+            click(cx, rating);
+            chat.read_with(cx, |chat, _| {
+                assert_eq!(chat.conversation().runs[0].feedback, expected);
+            });
+        }
         click(cx, "review-draft");
         chat.read_with(cx, |chat, _| {
             assert!(matches!(chat.panel, Some(Panel::Artifact { .. })))
@@ -772,6 +779,11 @@ mod tests {
             assert_eq!(chat.conversation().queue[0].prompt, "Check");
             assert!(chat.draft.prompt.is_empty());
         });
+        #[cfg(debug_assertions)]
+        {
+            click(cx, "remove-queued-0");
+            chat.read_with(cx, |chat, _| assert!(chat.conversation().queue.is_empty()));
+        }
     }
 
     #[cfg(debug_assertions)]

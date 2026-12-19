@@ -1,8 +1,8 @@
 use components::{
-    Accordion, AccordionItem, Alert, AlertVariant, Avatar, Bubble, BubbleVariant, CodeBlock,
-    CodeLineVariant, HoverCard, Message, MessageAlign, Progress, Questionnaire,
-    QuestionnaireChoice, QuestionnaireItem, QuestionnaireState, Skeleton, Spinner, ToastKind,
-    Tooltip, Trace, TraceLine, TraceStatus, UiText,
+    Accordion, AccordionItem, Alert, AlertVariant, Avatar, Bubble, BubbleVariant, Card, CardSize,
+    CodeBlock, CodeLineVariant, HoverCard, Item, ItemMedia, Message, MessageAlign, Progress,
+    Questionnaire, QuestionnaireChoice, QuestionnaireItem, QuestionnaireState, Skeleton, Spinner,
+    ToastKind, Toggle, ToggleSize, Tooltip, Trace, TraceLine, TraceStatus, UiText,
 };
 use gpui::{ClipboardItem, prelude::*};
 
@@ -235,34 +235,11 @@ impl Chat {
             } else {
                 "Inspect the selected context and prepare a draft. All actions stay inside this demo."
             };
-            let mut approval = column()
-                .gap_4()
-                .p_4()
-                .rounded(px(Theme::RADIUS_XL))
-                .bg(if run.phase == Phase::Approval {
-                    t.primary.opacity(0.05)
-                } else {
-                    t.muted.opacity(0.65)
-                })
-                .child(
-                    row()
-                        .items_start()
-                        .flex_wrap()
-                        .justify_between()
-                        .child(
-                            column()
-                                .gap_1()
-                                .child(div().font_weight(FontWeight::MEDIUM).child(title))
-                                .child(
-                                    div()
-                                        .text_color(t.muted_foreground)
-                                        .text_size(px(12.))
-                                        .line_height(px(19.5))
-                                        .child(description),
-                                ),
-                        )
-                        .child(Badge::new(state).variant(BadgeVariant::Outline).render(t)),
-                );
+            let mut approval = Card::new()
+                .size(CardSize::Small)
+                .title(title)
+                .description(description)
+                .action(Badge::new(state).variant(BadgeVariant::Outline).render(t));
             if run.phase == Phase::Approval {
                 let approve = button("Approve plan")
                     .variant(ButtonVariant::Default)
@@ -274,9 +251,21 @@ impl Chat {
                 let decline = button("Decline")
                     .on_click(click(cx, |chat, _, _| chat.apply(Action::Decline)))
                     .render(t);
-                approval = approval.child(row().child(approve).child(decline));
+                approval = approval.footer(row().child(approve).child(decline));
             }
-            answer = answer.child(approval);
+            answer = answer.child(
+                approval
+                    .render(t)
+                    .border_0()
+                    .gap_4()
+                    .p_4()
+                    .rounded(px(Theme::RADIUS_XL))
+                    .bg(if run.phase == Phase::Approval {
+                        t.primary.opacity(0.05)
+                    } else {
+                        t.muted.opacity(0.65)
+                    }),
+            );
         }
         if matches!(
             run.phase,
@@ -390,19 +379,10 @@ impl Chat {
                 .meta_text()
                 .child(div().font_weight(FontWeight::MEDIUM).child("Input"))
                 .child(
-                    div()
-                        .id(("tool-input", id))
-                        .overflow_x_scroll()
-                        .whitespace_nowrap()
-                        .font_family(if cfg!(target_os = "macos") {
-                            "Menlo"
-                        } else {
-                            "monospace"
-                        })
-                        .p_3()
-                        .rounded_lg()
-                        .bg(t.muted)
-                        .child(input),
+                    CodeBlock::new(("tool-input", id), input)
+                        .small(true)
+                        .copy_button(false)
+                        .render(t),
                 )
                 .child(div().font_weight(FontWeight::MEDIUM).child("Output"))
                 .child(result);
@@ -463,43 +443,33 @@ impl Chat {
                 HoverCard::new(("excerpt", index * SOURCES.len() + i), trigger, body)
                     .render(t, window, cx)
             }));
-        let artifact = column()
-            .gap_0()
-            .border_1()
-            .border_color(t.border)
-            .rounded(px(Theme::RADIUS_XL))
-            .overflow_hidden()
-            .child(
-                row()
-                    .gap_3()
-                    .p_4()
-                    .bg(t.muted.opacity(0.3))
-                    .child(Icon::GitDiff.render(20., t.primary))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child("Navigation change"),
-                            )
-                            .child(
-                                div()
-                                    .meta_text()
-                                    .text_color(t.muted_foreground)
-                                    .child("Proposed artifact · 2 highlighted lines"),
-                            ),
-                    )
-                    .child(
+        let artifact = Card::new()
+            .content(
+                Item::new("Navigation change")
+                    .description("Proposed artifact · 2 highlighted lines")
+                    .media(ItemMedia::Custom(
+                        Icon::GitDiff.render(20., t.primary).into_any_element(),
+                    ))
+                    .action(
                         button("Review")
                             .on_click(open(cx, Panel::Artifact { run: index, tab: 0 }))
                             .render(t)
                             .debug_selector(|| "review-draft".into())
                             .child(Icon::ArrowSquareOut.render(16., t.foreground)),
-                    ),
+                    )
+                    .render(t)
+                    .border_0()
+                    .rounded_none()
+                    .p_4()
+                    .bg(t.muted.opacity(0.3)),
             )
-            .child(div().p_3().child(code(true, t)));
+            .content(div().p_3().child(code(true, t)))
+            .render(t)
+            .gap_0()
+            .p_0()
+            .min_w_0()
+            .border_color(t.border)
+            .rounded(px(Theme::RADIUS_XL));
         let actions = row()
             .gap_1()
             .child(
@@ -525,23 +495,15 @@ impl Chat {
                 .into_iter()
                 .map(|(label, image, positive)| {
                     let selected = run.feedback == Some(positive);
-                    icon(label, image)
-                        .icon_color(if selected {
-                            t.foreground
-                        } else {
-                            t.muted_foreground
-                        })
-                        .variant(if selected {
-                            ButtonVariant::Secondary
-                        } else {
-                            ButtonVariant::Ghost
-                        })
+                    Toggle::new(label, label, selected)
+                        .size(ToggleSize::Small)
+                        .icon(image)
                         .on_click(click(cx, move |chat, _, _| {
                             chat.conversation_mut().runs[index].feedback =
                                 (!selected).then_some(positive)
                         }))
                         .render(t)
-                        .aria_toggled(selected.into())
+                        .debug_selector(move || label.into())
                         .map(|trigger| {
                             Tooltip::new((label, index), trigger, label).render(t, window, cx)
                         })

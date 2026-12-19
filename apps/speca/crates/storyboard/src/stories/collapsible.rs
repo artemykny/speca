@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Collapsible, Icon};
+use components::{Collapsible, Icon, Item};
 use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -24,13 +24,9 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
                 .flex_col()
                 .text_color(t.foreground)
                 .children(["navigation.md", "search.md", "settings.md"].map(|file| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .h(px(22.))
-                        .gap(px(6.))
-                        .child(Icon::FileText.render(14., t.muted_foreground))
-                        .child(file)
+                    Item::compact(file, Icon::FileText, t.muted_foreground)
+                        .render(t)
+                        .px_0()
                 })),
         )
         .on_change(cx.listener(|gallery, expanded: &bool, _, cx| {

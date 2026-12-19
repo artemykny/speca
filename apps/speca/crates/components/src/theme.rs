@@ -49,6 +49,14 @@ pub trait UiText: Styled {
         self.text_size(px(12.)).line_height(px(16.))
     }
 
+    fn compact_text(self) -> Self {
+        self.text_size(px(13.)).line_height(px(18.))
+    }
+
+    fn compact_meta_text(self) -> Self {
+        self.text_size(px(11.5)).line_height(px(15.))
+    }
+
     fn heading_text(self) -> Self {
         self.text_size(px(16.)).line_height(px(24.))
     }
