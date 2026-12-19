@@ -12,6 +12,12 @@ use super::{
 };
 use crate::{Icon, OverlayAlign, OverlaySide, Placement, Theme};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DropdownMenuSize {
+    Default,
+    Small,
+}
+
 enum Kind {
     Action(usize),
     Submenu(Vec<MenuItem>),
@@ -114,10 +120,10 @@ impl MenuItem {
         }
     }
 
-    fn row(&self, index: usize, selected: bool, mode: Mode, theme: Theme) -> Stateful<Div> {
+    fn row(&self, index: usize, selected: bool, menu: &Menu, theme: Theme) -> Stateful<Div> {
         let row = div().id(index);
-        let navigation = mode == Mode::Navigation;
-        let menubar = mode == Mode::Bar;
+        let navigation = menu.mode == Mode::Navigation;
+        let menubar = menu.mode == Mode::Bar;
         match self.kind {
             Kind::Separator => {
                 return row
@@ -161,6 +167,10 @@ impl MenuItem {
         } else {
             theme.accent
         };
+        let (padding, min_height, radius) = match menu.size {
+            DropdownMenuSize::Small => (3., 24., Theme::RADIUS_LG),
+            DropdownMenuSize::Default => (if navigation { 8. } else { 6. }, 28., Theme::RADIUS_XL),
+        };
         row.role(role)
             .aria_label(self.title.clone())
             .aria_selected(selected)
@@ -168,11 +178,11 @@ impl MenuItem {
             .flex()
             .items_center()
             .gap_2()
-            .rounded(px(Theme::RADIUS_XL))
+            .rounded(px(radius))
             .flex_none()
             .px_2()
-            .py(px(if navigation { 8. } else { 6. }))
-            .min_h(px(28.))
+            .py(px(padding))
+            .min_h(px(min_height))
             .when(self.inset, |s| s.pl(px(28.)))
             .text_color(color)
             .when_else(
@@ -338,6 +348,7 @@ impl MenuState {
 
 struct Menu {
     mode: Mode,
+    size: DropdownMenuSize,
     placement: Placement,
     roots: Vec<MenuItem>,
     listener: Option<Rc<Listener<usize>>>,
@@ -739,6 +750,11 @@ impl Menu {
             } else {
                 Theme::RADIUS_2XL
             }))
+            .when(self.size == DropdownMenuSize::Small, |s| {
+                s.text_size(px(13.))
+                    .line_height(px(18.))
+                    .rounded(px(Theme::RADIUS_XL))
+            })
             .flex()
             .flex_col()
             .max_h(max_height.max(px(0.)))
@@ -746,7 +762,7 @@ impl Menu {
             .overflow_y_scroll()
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .children(items.iter().enumerate().map(|(index, item)| {
-                item.row(index, active == Some(index), self.mode, theme)
+                item.row(index, active == Some(index), self, theme)
                     .debug_selector(move || format!("menu-{depth}-row-{index}"))
                     .when(item.selectable(), |s| {
                         let menu = self.clone();
@@ -785,6 +801,7 @@ impl Menu {
 
 pub struct DropdownMenu {
     id: ElementId,
+    size: DropdownMenuSize,
     trigger: Option<Stateful<Div>>,
     items: Vec<MenuItem>,
     on_select: Option<Rc<Listener<usize>>>,
@@ -805,6 +822,7 @@ impl DropdownMenu {
     pub(super) fn bar(id: impl Into<ElementId>, items: impl IntoIterator<Item = MenuItem>) -> Self {
         Self {
             id: id.into(),
+            size: DropdownMenuSize::Default,
             trigger: None,
             items: items.into_iter().collect(),
             on_select: None,
@@ -813,6 +831,11 @@ impl DropdownMenu {
                 ..Placement::new(OverlaySide::Bottom)
             },
         }
+    }
+
+    pub fn size(mut self, size: DropdownMenuSize) -> Self {
+        self.size = size;
+        self
     }
 
     pub fn on_select(mut self, listener: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
@@ -851,6 +874,7 @@ impl DropdownMenu {
         });
         let menu = Rc::new(Menu {
             mode,
+            size: self.size,
             placement: self.placement,
             state,
             roots: self.items,

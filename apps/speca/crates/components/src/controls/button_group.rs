@@ -18,20 +18,22 @@ pub(super) fn joined(
     }
 }
 
-enum Entry {
-    Action(Button),
+type WrapButton<'a> = Box<dyn FnOnce(Stateful<Div>) -> Stateful<Div> + 'a>;
+
+enum Entry<'a> {
+    Action(Button, WrapButton<'a>),
     Text(SharedString),
     Control(Stateful<Div>),
     Separator,
 }
 
-pub struct ButtonGroup {
+pub struct ButtonGroup<'a> {
     id: ElementId,
     orientation: Orientation,
-    entries: Vec<Entry>,
+    entries: Vec<Entry<'a>>,
 }
 
-impl ButtonGroup {
+impl<'a> ButtonGroup<'a> {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
@@ -45,8 +47,17 @@ impl ButtonGroup {
         self
     }
 
-    pub fn button(mut self, button: Button) -> Self {
-        self.entries.push(Entry::Action(button));
+    pub fn button(self, button: Button) -> Self {
+        self.button_with(button, std::convert::identity)
+    }
+
+    /// Apply group styling to the button before wrapping it in a menu or other control.
+    pub fn button_with(
+        mut self,
+        button: Button,
+        wrap: impl FnOnce(Stateful<Div>) -> Stateful<Div> + 'a,
+    ) -> Self {
+        self.entries.push(Entry::Action(button, Box::new(wrap)));
         self
     }
 
@@ -74,9 +85,14 @@ impl ButtonGroup {
             .flex()
             .when(vertical, |s| s.flex_col())
             .children(self.entries.into_iter().enumerate().map(|(i, entry)| {
+                let first = i == 0;
+                let last = i + 1 == len;
+                let join = |control| joined(control, self.orientation, first, last);
                 let control = match entry {
-                    Entry::Action(button) => {
-                        button.render_in_group(t, Some((self.orientation, i == 0, i + 1 == len)))
+                    Entry::Action(button, wrap) => {
+                        let button =
+                            button.render_in_group(t, Some((self.orientation, first, last)));
+                        return wrap(join(button)).into_any_element();
                     }
                     Entry::Control(control) => control,
                     Entry::Text(label) => div()
@@ -103,7 +119,7 @@ impl ButtonGroup {
                             .into_any_element();
                     }
                 };
-                joined(control, self.orientation, i == 0, i + 1 == len).into_any_element()
+                join(control).into_any_element()
             }))
     }
 }

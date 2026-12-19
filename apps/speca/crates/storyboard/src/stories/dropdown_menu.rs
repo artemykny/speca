@@ -1,4 +1,4 @@
-use components::{Button, ButtonVariant, DropdownMenu, Icon, MenuItem, Theme};
+use components::{Button, ButtonVariant, DropdownMenu, DropdownMenuSize, Icon, MenuItem, Theme};
 use gpui::{AnyElement, Context, Role, Window, div, prelude::*};
 
 use crate::{
@@ -12,7 +12,10 @@ pub(super) const STORY: Story = Story::component(
     "Choose an action or change a notification preference.",
     render,
 )
-.controls(&[Control::Toggle("Watching", false)])
+.controls(&[
+    Control::Choice("Size", &["Default", "Small"], 0),
+    Control::Toggle("Watching", false),
+])
 .cases(&["Actions", "Submenus"]);
 
 pub(super) fn with_status(
@@ -71,6 +74,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         items.push(MenuItem::new(0, "Watch updates").checked(watching));
     }
     let menu = DropdownMenu::new("actions", trigger, items)
+        .size([DropdownMenuSize::Default, DropdownMenuSize::Small][gallery.story.value("Size")])
         .on_select(cx.listener(move |gallery, index: &usize, _, cx| {
             if *index == 0 {
                 gallery.story.set("Watching", usize::from(!watching));

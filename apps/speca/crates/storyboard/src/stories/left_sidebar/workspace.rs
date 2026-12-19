@@ -313,7 +313,7 @@ fn arrows_navigate_visible_rows_and_enter_selects_a_file(cx: &mut gpui::TestAppC
     });
     gallery.update(cx, |g, cx| {
         assert_eq!(
-            g.story.state::<super::Selection>(cx).read(cx)[0],
+            *g.story.state::<super::Selection>(cx).read(cx),
             Some("Product/Checkout")
         );
     });

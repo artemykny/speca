@@ -1,15 +1,20 @@
+mod version_control;
 mod workspace;
 
 use crate::{
     Gallery,
     catalog::{Section, Story},
 };
-use components::{DropdownMenu, Icon, MenuItem, Theme};
-use gpui::{AnyElement, Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px};
+use components::{Icon, Theme, Tooltip};
+use gpui::{
+    AnyElement, Context, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Window,
+    div, prelude::*, px,
+};
 
 pub(super) const PRODUCT_ENTITIES: &[&str] = &["Cart", "Checkout", "Orders"];
 
-const BRANCHES: [&str; 2] = ["guest-checkout", "main"];
+const ROW_PADDING: f32 = 6.;
+const CHILD_PADDING: f32 = ROW_PADDING + 8.;
 
 pub(super) const ACTIVITIES: [(&str, Icon); 4] = [
     (WORKSPACE.name, WORKSPACE.icon),
@@ -35,7 +40,7 @@ pub(super) const PLAN: Story = Story::page(
     Section::Patterns,
     "Plan",
     Icon::Pencil,
-    "Check which plans need input and browse the archive.",
+    "Find plans that need input, drafts and archived requests.",
     render,
 )
 .group("Sidebar");
@@ -44,7 +49,7 @@ pub(super) const CHANGES: Story = Story::page(
     Section::Patterns,
     "Changes",
     Icon::GitDiff,
-    "See what needs review and which dependencies block other changes.",
+    "Follow each propagation iteration and see what is waiting to refresh.",
     render,
 )
 .group("Sidebar");
@@ -53,72 +58,23 @@ pub(super) const VERSION_CONTROL: Story = Story::page(
     Section::Patterns,
     "Version control",
     Icon::Branch,
-    "Switch branches and inspect their recent commits.",
+    "Stage files, commit changes and browse commit history.",
     render,
 )
 .group("Sidebar");
 
-type Selection = [Option<&'static str>; BRANCHES.len()];
+type Selection = Option<&'static str>;
 
 fn select(g: &mut Gallery, item: &'static str, cx: &mut Context<Gallery>) {
     g.story.state::<Selection>(cx).update(cx, |selection, _| {
-        selection[g.story.value("branch")] = Some(item);
+        *selection = Some(item);
     });
     g.story.log(format!("Selected {item}"));
     cx.notify();
 }
 
-fn switch_branch(g: &mut Gallery, branch: &usize, _: &mut Window, cx: &mut Context<Gallery>) {
-    g.story.set("branch", *branch);
-    g.story.log(format!("Switched to {}", BRANCHES[*branch]));
-    cx.notify();
-}
-
-fn project(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Stateful<Div> {
-    let t = g.theme;
-    let current = g.story.value("branch");
-    let trigger = button("branch-picker", t)
-        .debug_selector(|| "branch-picker".into())
-        .aria_label(format!("Switch branch, currently {}", BRANCHES[current]))
-        .p(px(8.))
-        .child(Icon::Box.render(18., t.muted_foreground))
-        .child(
-            div()
-                .min_w_0()
-                .flex_1()
-                .child(
-                    div()
-                        .truncate()
-                        .font_weight(FontWeight::MEDIUM)
-                        .child("Storefront"),
-                )
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(12.))
-                        .text_color(t.muted_foreground)
-                        .child(BRANCHES[current]),
-                ),
-        )
-        .child(Icon::ChevronDown.render(12., t.muted_foreground));
-    let branches = BRANCHES
-        .into_iter()
-        .enumerate()
-        .map(|(i, name)| MenuItem::new(i, name).radio(current == i));
-    DropdownMenu::new("branches", trigger, branches)
-        .on_select(cx.listener(switch_branch))
-        .render(t, window, cx)
-}
-
 fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     let name = g.story.definition.name;
-    let branch = g.story.value("branch");
-    let selected = g.story.state::<Selection>(cx).read(cx)[branch].or(match name {
-        "Workspace" => Some("Product/Cart"),
-        "Plan" if branch == 0 => Some("Guest checkout"),
-        "Changes" if branch == 0 => Some("Payment form"),
-        _ => None,
-    });
     let t = g.theme;
     let panel = div()
         .id(name)
@@ -130,17 +86,28 @@ fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyEle
         .flex_col()
         .bg(t.sidebar)
         .text_color(t.foreground);
+    let selected = *g.story.state::<Selection>(cx).read(cx);
     let panel = if name == WORKSPACE.name {
-        panel.child(workspace::tree(g, selected, window, cx))
+        panel.child(workspace::tree(
+            g,
+            selected.or(Some("Product/Cart")),
+            window,
+            cx,
+        ))
     } else {
+        let body = match name {
+            "Plan" => plans(g, selected.or(Some("Guest checkout")), cx),
+            "Changes" => changes(g, selected.or(Some("Payment form")), window, cx),
+            "Version control" => version_control::content(g, window, cx),
+            _ => unreachable!(),
+        };
         panel
             .text_size(px(13.))
-            .line_height(px(19.))
-            .px_2()
-            .pb_2()
-            .gap_2()
-            .child(lists(g, name, selected, cx))
-            .child(project(g, window, cx))
+            .line_height(px(18.))
+            .overflow_y_scroll()
+            .px(px(6.))
+            .py(px(5.))
+            .child(body)
     };
     div()
         .size_full()
@@ -149,201 +116,313 @@ fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyEle
         .into_any_element()
 }
 
-fn button(label: &'static str, t: Theme) -> Stateful<Div> {
+fn blue(t: Theme) -> Hsla {
+    if t.dark { t.chart[1] } else { t.ring }
+}
+
+fn selection_bg(t: Theme) -> Hsla {
+    t.sidebar
+        .blend(blue(t).opacity(if t.dark { 0.27 } else { 0.14 }))
+}
+
+fn stack() -> Div {
+    div().flex().flex_col().flex_none().min_w_0().gap(px(1.))
+}
+
+fn row(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    selected: bool,
+    t: Theme,
+) -> Stateful<Div> {
+    let accent = blue(t);
     div()
-        .id(label)
+        .id(id)
         .role(Role::Button)
-        .aria_label(label)
+        .aria_label(label.into())
         .tab_index(0)
         .cursor_pointer()
         .flex()
         .flex_none()
         .items_center()
-        .gap_2()
-        .rounded(px(Theme::RADIUS_MD))
-        .hover(|s| s.bg(t.accent))
-        .focus_visible(|s| s.shadow(vec![t.focus_ring(0.5)]))
+        .min_w_0()
+        .h(px(26.))
+        .px(px(ROW_PADDING))
+        .gap(px(6.))
+        .rounded(px(Theme::RADIUS_SM))
+        .when_else(
+            selected,
+            |s| {
+                s.aria_selected(true).bg(selection_bg(t)).text_color(
+                    t.foreground
+                        .blend(accent.opacity(if t.dark { 0.25 } else { 0.55 })),
+                )
+            },
+            |s| s.hover(|s| s.bg(t.secondary.opacity(0.75))),
+        )
+        .active(|s| s.bg(accent.opacity(if t.dark { 0.32 } else { 0.19 })))
+        .focus_visible(|s| s.shadow(vec![t.focus_ring(1.).spread_radius(px(1.)).inset()]))
 }
 
-fn lists(g: &Gallery, name: &str, selected: Option<&str>, cx: &Context<Gallery>) -> Stateful<Div> {
-    let t = g.theme;
-    let branch = g.story.value("branch");
-    let group = |label, icon: Icon, rows: &[(&'static str, &'static str)]| {
-        let items = rows.iter().map(|&(name, detail)| {
-            button(name, t)
-                .debug_selector(move || format!("open-{name}"))
-                .aria_description(detail)
-                .aria_selected(selected == Some(name))
-                .px_2()
-                .h(px(48.))
-                .when(selected == Some(name), |s| s.bg(t.accent))
-                .child(icon.render(16., t.muted_foreground))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(div().truncate().font_weight(FontWeight::MEDIUM).child(name))
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(12.))
-                                .line_height(px(16.))
-                                .text_color(t.muted_foreground)
-                                .child(detail),
-                        ),
-                )
-                .on_click(cx.listener(move |g, _, _, cx| select(g, name, cx)))
-        });
-        section(g, label, items, cx)
-    };
-    let list = div()
-        .id("groups")
+fn title(text: impl Into<SharedString>) -> Div {
+    div().flex_1().min_w_0().truncate().child(text.into())
+}
+
+fn meta(text: impl Into<SharedString>, t: Theme) -> Div {
+    div()
+        .min_w_0()
+        .truncate()
+        .text_size(px(11.5))
+        .line_height(px(15.))
+        .text_color(t.muted_foreground)
+        .child(text.into())
+}
+
+fn lines(label: impl Into<SharedString>, detail: impl Into<SharedString>, t: Theme) -> Div {
+    div()
         .flex_1()
-        .min_h_0()
-        .overflow_y_scroll()
-        .flex()
-        .flex_col()
-        .gap_3()
-        .py_2();
-    match name {
-        "Plan" => list
-            .when(branch == 0, |s| {
-                s.child(group(
-                    "In progress",
-                    Icon::Pencil,
-                    &[
-                        ("Guest checkout", "Ready for review"),
-                        ("Save a cart", "2 open questions"),
-                    ],
-                ))
-            })
-            .child(group(
-                "Archived",
-                Icon::CheckCircle,
-                &[
-                    ("Email receipts", "Approved yesterday"),
-                    ("Cart totals", "Approved 3 days ago"),
-                ],
-            )),
-        "Changes" if branch == 0 => list
-            .child(group(
-                "Ready for review",
-                Icon::GitDiff,
-                &[
-                    ("Payment form", "Guest payment fields"),
-                    ("Cart drawer", "Checkout as a guest"),
-                ],
-            ))
-            .child(group(
-                "Waiting",
-                Icon::Clock,
-                &[
-                    ("Receipt", "Needs Payment form"),
-                    ("Order emails", "Needs Receipt"),
-                ],
-            )),
-        "Changes" => list.child(empty("No changes to review on main.", t)),
-        "Version control" => {
-            let commits = [
-                ("Allow guest orders", "85fc1db · Checkout"),
-                ("Show cart totals", "62de570 · Cart"),
-                ("Add receipts", "0b15ef3 · Orders"),
-            ];
-            let branches = BRANCHES.into_iter().enumerate().map(|(i, name)| {
-                let active = branch == i;
-                button(name, t)
-                    .debug_selector(move || format!("branch-{name}"))
-                    .aria_selected(active)
-                    .px_2()
-                    .h(px(34.))
-                    .child(Icon::Branch.render(16., t.muted_foreground))
-                    .child(div().flex_1().min_w_0().truncate().child(name))
-                    .when(active, |s| {
-                        s.bg(t.accent).child(Icon::Check.render(14., t.foreground))
-                    })
-                    .on_click(cx.listener(move |g, _, w, cx| switch_branch(g, &i, w, cx)))
-            });
-            list.child(section(g, "Branches", branches, cx))
-                .child(group("History", Icon::Clock, &commits[branch..]))
-        }
-        _ => unreachable!(),
-    }
+        .min_w_0()
+        .child(div().truncate().child(label.into()))
+        .child(meta(detail, t))
 }
 
 fn section(
     g: &Gallery,
     label: &'static str,
-    items: impl ExactSizeIterator<Item = Stateful<Div>>,
+    summary: impl Into<SharedString>,
+    initially_open: bool,
+    body: impl IntoElement,
     cx: &Context<Gallery>,
 ) -> Stateful<Div> {
     let t = g.theme;
-    let expanded = g.story.value_or(label, 1) != 0;
+    let expanded = g.story.value_or(label, initially_open.into()) != 0;
     let caret = if expanded {
         Icon::ChevronDown
     } else {
         Icon::ChevronRight
     };
-    let heading = button(label, t)
+    let heading = row(label, label, false, t)
         .debug_selector(move || format!("group-{label}"))
         .aria_expanded(expanded)
-        .px_2()
-        .h(px(28.))
+        .h(px(25.))
+        .gap(px(4.))
         .text_size(px(12.))
-        .font_weight(FontWeight::MEDIUM)
         .text_color(t.muted_foreground)
-        .child(caret.render(12., t.muted_foreground))
-        .child(div().min_w_0().flex_1().truncate().child(label))
-        .child(items.len().to_string())
+        .child(caret.render(14., t.muted_foreground))
+        .child(
+            div()
+                .flex_none()
+                .font_weight(FontWeight::MEDIUM)
+                .child(label),
+        )
+        .child(meta(summary, t).flex_1().text_right().text_size(px(11.)))
         .on_click(cx.listener(move |g, _, _, cx| {
             g.story.set(label, (!expanded).into());
+            g.story.log(format!(
+                "{} {label}",
+                if expanded { "Collapsed" } else { "Expanded" }
+            ));
             cx.notify();
         }));
-    div()
+    stack()
         .id(label)
         .role(Role::Group)
         .aria_label(label)
-        .flex()
-        .flex_col()
-        .flex_none()
-        .gap(px(2.))
         .child(heading)
-        .when(expanded, |s| s.children(items))
+        .when(expanded, |s| s.child(body))
 }
 
-fn empty(message: &'static str, t: Theme) -> Stateful<Div> {
-    div()
-        .id("empty")
-        .role(Role::Status)
-        .debug_selector(|| "sidebar-empty".into())
-        .px_2()
-        .py_2()
-        .text_color(t.muted_foreground)
-        .child(message)
+#[cfg(all(test, debug_assertions))]
+fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
+    let target = cx.debug_bounds(selector).expect(selector).center();
+    cx.simulate_click(target, gpui::Modifiers::none());
+}
+
+fn plans(g: &Gallery, selected: Option<&str>, cx: &Context<Gallery>) -> Div {
+    let t = g.theme;
+    let item = |name: &'static str, detail, icon: Icon, color| {
+        choice(name, detail, selected, t, cx)
+            .pl(px(CHILD_PADDING))
+            .h(px(40.))
+            .child(icon.render(15., color))
+            .child(lines(name, detail, t))
+    };
+    let active = stack()
+        .child(item(
+            "Save a cart",
+            "2 open questions",
+            Icon::ChatCircle,
+            t.chart[4],
+        ))
+        .child(item(
+            "Guest checkout",
+            "Ready for review",
+            Icon::FileText,
+            blue(t),
+        ));
+    let draft = item(
+        "Delivery estimates",
+        "Cart and Checkout",
+        Icon::Pencil,
+        t.muted_foreground,
+    );
+    let archived = stack().children(
+        [("Cart totals", "Dec 18"), ("Email receipts", "Dec 16")]
+            .into_iter()
+            .map(|(name, date)| {
+                choice(name, date, selected, t, cx)
+                    .pl(px(CHILD_PADDING))
+                    .child(Icon::CheckCircle.render(15., t.chart[2]))
+                    .child(title(name))
+                    .child(meta(date, t).flex_none())
+            }),
+    );
+    stack()
+        .gap(px(8.))
+        .child(
+            choice("New plan", "Start a plan", selected, t, cx)
+                .child(Icon::Plus.render(15., blue(t)))
+                .child(title("New plan")),
+        )
+        .child(section(g, "Needs input", "2", true, active, cx))
+        .child(section(g, "Drafts", "1", true, draft, cx))
+        .child(section(g, "Archived", "2", true, archived, cx))
+}
+
+fn changes(
+    g: &Gallery,
+    selected: Option<&str>,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
+) -> Div {
+    let t = g.theme;
+    let mut file =
+        |name: &'static str, status: &'static str, detail: &'static str, icon: Icon, color| {
+            let trigger = choice(name, detail, selected, t, cx)
+                .w_full()
+                .pl(px(CHILD_PADDING))
+                .h(px(22.))
+                .child(icon.render(15., color))
+                .child(title(name))
+                .child(meta(status, t).flex_none());
+            Tooltip::new(name, trigger, detail).render(t, window, cx)
+        };
+    let completed = file(
+        "Checkout",
+        "Updated",
+        "Guest orders approved",
+        Icon::CheckCircle,
+        t.chart[2],
+    );
+    let current = stack()
+        .child(file(
+            "Payment form",
+            "Updated",
+            "Guest payment fields",
+            Icon::GitDiff,
+            blue(t),
+        ))
+        .child(file(
+            "Cart drawer",
+            "Updated",
+            "Guest checkout link",
+            Icon::GitDiff,
+            blue(t),
+        ));
+    let waiting = stack()
+        .child(file(
+            "Receipt",
+            "← Payment form",
+            "Waiting for Payment form",
+            Icon::Clock,
+            t.chart[4],
+        ))
+        .child(file(
+            "Order emails",
+            "← Receipt",
+            "Waiting for Receipt",
+            Icon::Clock,
+            t.chart[4],
+        ));
+    stack()
+        .gap(px(8.))
+        .child(section(g, "Iteration 1", "Complete", false, completed, cx))
+        .child(section(
+            g,
+            "Iteration 2",
+            "Awaiting approval",
+            true,
+            current,
+            cx,
+        ))
+        .child(section(g, "Waiting to refresh", "2", true, waiting, cx))
+}
+
+fn choice(
+    name: &'static str,
+    detail: &'static str,
+    selected: Option<&str>,
+    t: Theme,
+    cx: &Context<Gallery>,
+) -> Stateful<Div> {
+    row(name, name, selected == Some(name), t)
+        .debug_selector(move || format!("select-{name}"))
+        .aria_description(detail)
+        .on_click(cx.listener(move |g, _, _, cx| select(g, name, cx)))
 }
 
 #[cfg(all(test, debug_assertions))]
 #[gpui::test]
-fn branch_selection_filters_history_and_restores_the_selected_commit(
-    cx: &mut gpui::TestAppContext,
-) {
-    let (gallery, cx) = crate::tests::focus_story(cx, VERSION_CONTROL.name);
-    let click = |cx: &mut gpui::VisualTestContext, selector: &'static str| {
-        let bounds = cx.debug_bounds(selector).expect(selector);
-        cx.simulate_click(bounds.center(), gpui::Modifiers::none());
-    };
-    click(cx, "open-Allow guest orders");
-    click(cx, "branch-main");
-    assert!(cx.debug_bounds("open-Allow guest orders").is_none());
-    click(cx, "open-Add receipts");
-    click(cx, "branch-picker");
-    cx.simulate_keystrokes("home enter");
-    assert!(cx.debug_bounds("open-Allow guest orders").is_some());
-    gallery.update(cx, |g, cx| {
-        assert_eq!(
-            *g.story.state::<Selection>(cx).read(cx),
-            [Some("Allow guest orders"), Some("Add receipts")]
-        );
-    });
-    click(cx, "group-History");
-    assert!(cx.debug_bounds("open-Add receipts").is_none());
+fn changes_show_current_and_waiting_files_in_one_line(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = crate::tests::focus_story(cx, CHANGES.name);
+    assert!(cx.debug_bounds("select-Checkout").is_none());
+    for selector in [
+        "select-Payment form",
+        "select-Cart drawer",
+        "select-Receipt",
+        "select-Order emails",
+    ] {
+        assert_eq!(cx.debug_bounds(selector).unwrap().size.height, px(22.));
+    }
+    let receipt = cx.debug_bounds("select-Receipt").unwrap();
+    cx.simulate_mouse_move(receipt.center(), None, gpui::Modifiers::none());
+    assert!(cx.debug_bounds("tooltip").is_some());
+    click(cx, "select-Receipt");
+    assert_eq!(cx.debug_bounds("select-Receipt"), Some(receipt));
+    click(cx, "group-Iteration 1");
+    assert_eq!(
+        cx.debug_bounds("select-Checkout").unwrap().size.height,
+        px(22.)
+    );
+    click(cx, "group-Iteration 2");
+    assert!(cx.debug_bounds("select-Payment form").is_none());
+    assert!(cx.debug_bounds("select-Receipt").is_some());
+}
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn entries_select_without_expanding_or_showing_a_branch_picker(cx: &mut gpui::TestAppContext) {
+    for (story, first, second, name) in [
+        (
+            "Plan",
+            "select-Save a cart",
+            "select-Guest checkout",
+            "Save a cart",
+        ),
+        (
+            "Changes",
+            "select-Payment form",
+            "select-Cart drawer",
+            "Payment form",
+        ),
+    ] {
+        let (gallery, cx) = crate::tests::focus_story(cx, story);
+        let before = cx.debug_bounds(second).unwrap();
+        click(cx, first);
+        assert_eq!(cx.debug_bounds(second), Some(before));
+        assert!(cx.debug_bounds("branch-picker").is_none());
+        gallery.update(cx, |g, cx| {
+            assert_eq!(*g.story.state::<Selection>(cx).read(cx), Some(name));
+        });
+    }
 }

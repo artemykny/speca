@@ -12,9 +12,16 @@ use crate::Theme;
 
 pub type Input = TextInput<false>;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum InputSize {
+    Default,
+    Small,
+}
+
 /// A controlled editor. Supply the updated value on the next render after `on_change`.
 pub struct TextInput<const MULTILINE: bool> {
     id: ElementId,
+    size: InputSize,
     pub(super) value: SharedString,
     placeholder: SharedString,
     pub(super) focus: Option<FocusHandle>,
@@ -68,10 +75,18 @@ pub(super) fn field_border(
     )
 }
 
+impl Input {
+    pub fn size(mut self, size: InputSize) -> Self {
+        self.size = size;
+        self
+    }
+}
+
 impl<const MULTILINE: bool> TextInput<MULTILINE> {
     pub fn new(id: impl Into<ElementId>, value: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
+            size: InputSize::Default,
             value: value.into(),
             placeholder: "".into(),
             focus: None,
@@ -174,11 +189,16 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
         let focused = !self.disabled && edit.focus.is_focused(window);
         let selection = edit.selection();
         let cursor = edit.cursor();
+        let (height, padding) = match self.size {
+            InputSize::Default => (36., 10.),
+            InputSize::Small => (28., 8.),
+        };
         let mut frame = self
             .frame(&state, cx)
-            .when(window.viewport_size().width < px(768.), |s| {
-                s.text_size(px(16.)).line_height(px(24.))
-            })
+            .when(
+                self.size == InputSize::Default && window.viewport_size().width < px(768.),
+                |s| s.text_size(px(16.)).line_height(px(24.)),
+            )
             .w_full()
             .min_w_0()
             .flex()
@@ -186,11 +206,11 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
             .when_else(
                 MULTILINE,
                 |s| s.min_h(px(64.)).py_2(),
-                |s| s.h(px(36.)).justify_center(),
+                |s| s.h(px(height)).justify_center(),
             )
             .when(self.bordered, |s| {
                 input_border(
-                    s.bg(theme.background).px(px(10.)),
+                    s.bg(theme.background).px(px(padding)),
                     theme,
                     self.invalid,
                     focused,

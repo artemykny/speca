@@ -2,16 +2,19 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Icon, Input, TextInput};
+use components::{Icon, Input, InputSize, TextInput};
 use gpui::{AnyElement, Context, FocusHandle, Window, div, prelude::*, px};
 
-pub(super) const STATES: &[Control] = &[
-    Control::Toggle("Disabled", false),
-    Control::Toggle("Invalid", false),
-];
+const DISABLED: Control = Control::Toggle("Disabled", false);
+const INVALID: Control = Control::Toggle("Invalid", false);
+pub(super) const STATES: &[Control] = &[DISABLED, INVALID];
 
 pub(super) const STORY: Story =
-    Story::component("Input", Icon::Type, "Enter a single line of text.", render).controls(STATES);
+    Story::component("Input", Icon::Type, "Enter a single line of text.", render).controls(&[
+        Control::Choice("Size", &["Default", "Small"], 0),
+        DISABLED,
+        INVALID,
+    ]);
 
 pub(super) fn focus(window: &mut Window, cx: &mut Context<Gallery>) -> FocusHandle {
     window
@@ -77,14 +80,35 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .w(px(288.))
         .child(
             input
+                .size([InputSize::Default, InputSize::Small][gallery.story.value("Size")])
                 .on_submit(cx.listener(|gallery, value: &String, _, cx| {
                     gallery.story.log(format!("Submitted “{value}”"));
                     cx.notify();
                 }))
                 .render(gallery.theme, window, cx)
+                .debug_selector(|| "description-input".into())
                 .aria_label("Change description"),
         )
         .into_any_element()
+}
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn small_input_keeps_the_current_value(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, "Input");
+    let initial = cx.debug_bounds("description-input").unwrap();
+    assert_eq!(initial.size.height, px(36.));
+    cx.simulate_input("Review");
+    gallery.update(cx, |g, cx| {
+        g.story.set("Size", 1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let small = cx.debug_bounds("description-input").unwrap();
+    assert_eq!(small.size.height, px(28.));
+    assert_eq!(small.size.width, initial.size.width);
+    cx.simulate_input(" changes");
+    gallery.update(cx, |g, cx| assert_eq!(value(g, cx), "Review changes"));
 }
 
 #[cfg(test)]
