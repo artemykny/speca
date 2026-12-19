@@ -24,6 +24,7 @@ mod direction;
 mod drawer;
 mod dropdown_menu;
 mod empty;
+mod entity_view;
 mod field;
 mod foundations;
 mod hover_card;
@@ -163,6 +164,7 @@ pub static STORIES: &[Story] = &[
     trace::STORY.group("AI components"),
     agentic_chat::STORY,
     window_layout::STORY,
+    entity_view::STORY,
     left_sidebar::WORKSPACE,
     left_sidebar::PLAN,
     left_sidebar::CHANGES,

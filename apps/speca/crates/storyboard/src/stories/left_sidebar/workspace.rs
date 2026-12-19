@@ -12,7 +12,7 @@ const INDENT: f32 = 8.;
 const CARET_SIZE: f32 = 15.;
 const ROW_LEFT: f32 = 8.;
 
-const ENTRIES: &[&str] = &[
+pub(in crate::stories) const ENTRIES: &[&str] = &[
     "Product/",
     "Product/Cart",
     "Product/Checkout",
@@ -30,8 +30,22 @@ const ENTRIES: &[&str] = &[
     "brief.md",
 ];
 
-fn file_name(path: &'static str) -> &'static str {
+pub(in crate::stories) fn file_name(path: &'static str) -> &'static str {
     path.trim_end_matches('/').rsplit('/').next().unwrap()
+}
+
+pub(in crate::stories) fn file_icon(path: &str, t: Theme) -> (Icon, gpui::Hsla) {
+    if path.ends_with('/') {
+        (Icon::Folder, t.chart[1])
+    } else if path.starts_with("Product/") {
+        (Icon::Box, t.chart[2])
+    } else if path.starts_with("Design/") {
+        (Icon::Layers, t.chart[3])
+    } else if path.starts_with("Entity types/") {
+        (Icon::Type, t.chart[2])
+    } else {
+        (Icon::FileText, t.muted_foreground)
+    }
 }
 
 struct Explorer {
@@ -193,13 +207,7 @@ impl Row {
         let depth = path.trim_end_matches('/').matches('/').count();
         let left = ROW_LEFT + depth as f32 * INDENT;
         let blue = if t.dark { t.chart[1] } else { t.ring };
-        let (icon, icon_color) = match expanded {
-            Some(_) => (Icon::Folder, t.chart[1]),
-            None if path.starts_with("Product/") => (Icon::Box, t.chart[2]),
-            None if path.starts_with("Design/") => (Icon::Layers, t.chart[3]),
-            None if path.starts_with("Entity types/") => (Icon::Type, t.chart[2]),
-            None => (Icon::FileText, t.muted_foreground),
-        };
+        let (icon, icon_color) = file_icon(path, t);
         let label_color = if active {
             t.foreground
                 .blend(blue.opacity(if t.dark { 0.25 } else { 0.55 }))

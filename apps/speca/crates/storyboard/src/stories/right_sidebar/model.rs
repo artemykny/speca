@@ -8,16 +8,11 @@ type Name = &'static str;
 pub(super) struct Document {
     pub name: Name,
     pub kind: Name,
-    pub version: &'static str,
+    pub version: u32,
     dependencies: &'static [Name],
 }
 
-const fn doc(
-    name: Name,
-    kind: Name,
-    version: &'static str,
-    dependencies: &'static [Name],
-) -> Document {
+const fn doc(name: Name, kind: Name, version: u32, dependencies: &'static [Name]) -> Document {
     Document {
         name,
         kind,
@@ -28,55 +23,66 @@ const fn doc(
 
 // These examples have unique names, including the parent folders and type definitions.
 const DOCUMENTS: &[Document] = &[
-    doc("Product", "Folder", "172e", &[]),
-    doc("Design", "Folder", "23a1", &[]),
-    doc("Emails", "Folder", "3e51", &[]),
-    doc("Entity type", "Entity type", "48fa", &[]),
-    doc("Feature", "Entity type", "f921", &["Entity type"]),
-    doc("Screen", "Entity type", "e750", &["Entity type"]),
-    doc("Brief", "Entity type", "78e0", &["Entity type"]),
-    doc("brief.md", "Brief", "0e49", &["Brief"]),
-    doc("Cart", "Feature", "3c12", &["Product", "Feature"]),
+    doc("Product", "Folder", 0x172e, &[]),
+    doc("Design", "Folder", 0x23a1, &[]),
+    doc("Emails", "Folder", 0x3e51, &["Product"]),
+    doc("Entity types", "Folder", 0xac8b, &[]),
+    doc("Entity type", "Entity type", 0x48fa, &[]),
+    doc(
+        "Feature",
+        "Entity type",
+        0xf921,
+        &["Entity types", "Entity type"],
+    ),
+    doc(
+        "Screen",
+        "Entity type",
+        0xe750,
+        &["Entity types", "Entity type"],
+    ),
+    doc("Brief", "Entity type", 0x78e0, &["Entity type"]),
+    doc("brief.md", "Brief", 0x0e49, &["Brief"]),
+    doc("Cart", "Feature", 0x3c12, &["Product", "Feature"]),
     doc(
         "Checkout",
         "Feature",
-        "d982",
+        0xd982,
         &["Product", "Feature", "Cart"],
     ),
     doc(
         "Orders",
         "Feature",
-        "07bf",
+        0x07bf,
         &["Product", "Feature", "Checkout"],
     ),
     doc(
         "Cart drawer",
         "Screen",
-        "ef22",
+        0xef22,
         &["Design", "Screen", "Cart"],
     ),
     doc(
         "Payment form",
         "Screen",
-        "8b16",
+        0x8b16,
         &["Design", "Screen", "Checkout"],
     ),
     doc(
         "Receipt",
         "Screen",
-        "a35f",
+        0xa35f,
         &["Design", "Screen", "Payment form"],
     ),
     doc(
         "Order emails",
         "Feature",
-        "911e",
+        0x911e,
         &["Emails", "Feature", "Receipt"],
     ),
     doc(
         "Refunds",
         "Feature",
-        "64ad",
+        0x64ad,
         &["Emails", "Feature", "Orders"],
     ),
 ];
@@ -106,9 +112,9 @@ impl Document {
             .copied()
     }
 
-    fn initial_version(self, target: Document, outdated: bool) -> Option<&'static str> {
+    fn initial_version(self, target: Document, outdated: bool) -> Option<u32> {
         if outdated && self.name == "Payment form" && target.name == "Checkout" {
-            return Some("c4e7");
+            return Some(0xc4e7);
         }
         self.dependencies
             .contains(&target.name)
@@ -117,29 +123,80 @@ impl Document {
 }
 
 #[derive(Default)]
-pub(super) struct Inspector {
-    pub autonomy: HashMap<Name, usize>,
-    pub selected: HashMap<Name, Name>,
-    edits: HashMap<(Name, Name), Option<&'static str>>,
+struct SavedField {
+    text: String,
+    revision: u32,
+}
+
+#[derive(Default)]
+pub struct Inspector {
+    pub(super) autonomy: HashMap<Name, usize>,
+    pub(super) selected: HashMap<Name, Name>,
+    edits: HashMap<(Name, Name), Option<u32>>,
+    fields: HashMap<Name, HashMap<Name, SavedField>>,
+    comments: HashMap<Name, Vec<String>>,
 }
 
 pub(super) struct Details {
     pub document: Document,
     pub autonomy: usize,
     pub selected: Option<Name>,
-    pub depends_on: Vec<(Document, &'static str)>,
-    pub used_by: Vec<(Document, &'static str)>,
+    pub depends_on: Vec<(Document, u32)>,
+    pub used_by: Vec<(Document, u32)>,
     pub available: Vec<Document>,
     pub outdated_reason: Option<String>,
 }
 
 impl Inspector {
-    pub fn add(&mut self, source: Name, target: Document) {
+    pub fn text(&self, name: Name, field: Name, original: &'static str) -> &str {
+        self.fields
+            .get(name)
+            .and_then(|fields| fields.get(field))
+            .map_or(original, |saved| &saved.text)
+    }
+
+    pub fn save(&mut self, name: Name, field: Name, text: String) {
+        let fields = self.fields.entry(name).or_default();
+        let saved = fields.entry(field).or_default();
+        saved.text = text;
+        saved.revision += 1;
+    }
+
+    pub fn comment(&mut self, name: Name, text: String) {
+        self.comments.entry(name).or_default().push(text);
+    }
+
+    pub fn comments(&self, name: Name) -> &[String] {
+        self.comments.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn kind(name: Name) -> Name {
+        document(name).kind
+    }
+
+    pub fn summary(&self, name: Name) -> (Name, Option<String>) {
+        let data = self.details(name, true);
+        (data.document.kind, data.outdated_reason)
+    }
+
+    // Each content edit advances the entity revision once. References keep their recorded IDs.
+    fn current(&self, mut doc: Document) -> Document {
+        if let Some(fields) = self.fields.get(doc.name) {
+            for (&field, saved) in fields {
+                if field != "Intent" {
+                    doc.version += saved.revision;
+                }
+            }
+        }
+        doc
+    }
+
+    pub(super) fn add(&mut self, source: Name, target: Document) {
         self.edits
             .insert((source, target.name), Some(target.version));
     }
 
-    pub fn remove(&mut self, source: Name, target: Name) {
+    pub(super) fn remove(&mut self, source: Name, target: Name) {
         self.edits.insert((source, target), None);
         for (from, to) in [(source, target), (target, source)] {
             if self.selected.get(from) == Some(&to) {
@@ -148,7 +205,7 @@ impl Inspector {
         }
     }
 
-    pub fn details(&self, name: Name, outdated: bool) -> Details {
+    pub(super) fn details(&self, name: Name, outdated: bool) -> Details {
         let active = document(name);
         let reference = |source: Document, target: Document| {
             self.edits
@@ -164,11 +221,12 @@ impl Inspector {
         for target in active.candidates().map(document) {
             let recorded = reference(active, target);
             changed |= recorded != active.initial_version(target, outdated);
+            let target = self.current(target);
             if let Some(version) = recorded {
                 depends_on.push((target, version));
                 if version != target.version {
                     outdated_reason = Some(format!(
-                        "{} changed from @{version} to @{}.",
+                        "{} changed from @{version:04x} to @{:04x}.",
                         target.name, target.version
                     ));
                 }
@@ -176,16 +234,30 @@ impl Inspector {
                 available.push(target);
             }
         }
-        if changed && outdated_reason.is_none() {
-            outdated_reason = Some("Dependencies have changed since the last refresh.".into());
+        if outdated_reason.is_none() {
+            outdated_reason = if changed {
+                Some("Dependencies have changed since the last refresh.".into())
+            } else if self
+                .fields
+                .get(name)
+                .is_some_and(|fields| fields.contains_key("Intent"))
+            {
+                Some("The brief has changed since the last refresh.".into())
+            } else if !self.comments(name).is_empty() {
+                Some("Some comments are still unaddressed.".into())
+            } else {
+                None
+            };
         }
         // Derive reverse references from the same edits when switching tabs.
         let used_by = DOCUMENTS
             .iter()
-            .filter_map(|&source| Some((source, reference(source, active)?)))
+            .filter_map(|&source| {
+                reference(source, active).map(|version| (self.current(source), version))
+            })
             .collect();
         Details {
-            document: active,
+            document: self.current(active),
             selected: self.selected.get(name).copied(),
             autonomy: self.autonomy.get(name).copied().unwrap_or_default(),
             depends_on,
@@ -194,6 +266,41 @@ impl Inspector {
             outdated_reason,
         }
     }
+}
+
+#[test]
+fn brief_and_comments_affect_freshness_while_content_changes_the_revision() {
+    let mut inspector = Inspector::default();
+    assert_eq!(inspector.summary("Cart"), ("Feature", None));
+    assert_eq!(inspector.text("Cart", "Summary", "Original"), "Original");
+    inspector.save("Cart", "Summary", "Updated".into());
+    assert_eq!(inspector.text("Cart", "Summary", "Original"), "Updated");
+    assert_eq!(inspector.summary("Cart").1, None);
+    assert_eq!(inspector.details("Cart", true).document.version, 0x3c13);
+    assert_eq!(
+        inspector.summary("Checkout").1.as_deref(),
+        Some("Cart changed from @3c12 to @3c13.")
+    );
+    assert_eq!(inspector.summary("Orders").1, None);
+    inspector.remove("Checkout", "Cart");
+    let cart = inspector.details("Cart", true).document;
+    inspector.add("Checkout", cart);
+    inspector.save("Cart", "Summary", "Updated again".into());
+    assert_eq!(
+        inspector.summary("Checkout").1.as_deref(),
+        Some("Cart changed from @3c13 to @3c14.")
+    );
+
+    inspector.save("Orders", "Intent", "Include guest orders.".into());
+    assert!(inspector.summary("Orders").1.is_some());
+    assert_eq!(inspector.details("Orders", true).document.version, 0x07bf);
+    assert_eq!(inspector.summary("Refunds").1, None);
+
+    inspector.comment("Receipt", "Show the total.".into());
+    assert_eq!(inspector.comments("Receipt"), ["Show the total."]);
+    assert!(inspector.summary("Receipt").1.is_some());
+    assert_eq!(inspector.details("Receipt", true).document.version, 0xa35f);
+    assert_eq!(inspector.summary("Order emails").1, None);
 }
 
 #[test]
@@ -207,7 +314,7 @@ fn edits_follow_their_document_and_update_reverse_references() {
             .find(|(doc, _)| doc.name == "Payment form")
             .map(|(_, version)| version)
     };
-    assert_eq!(payment_version(&inspector), Some("c4e7"));
+    assert_eq!(payment_version(&inspector), Some(0xc4e7));
     inspector.autonomy.insert("Payment form", 2);
     inspector.selected.insert("Checkout", "Payment form");
     inspector.remove("Payment form", "Checkout");
@@ -217,6 +324,6 @@ fn edits_follow_their_document_and_update_reverse_references() {
     assert_eq!(checkout.autonomy, 0);
     assert!(checkout.used_by.iter().any(|(doc, _)| doc.name == "Orders"));
     inspector.add("Payment form", checkout.document);
-    assert_eq!(payment_version(&inspector), Some("d982"));
+    assert_eq!(payment_version(&inspector), Some(0xd982));
     assert_eq!(inspector.details("Payment form", true).autonomy, 2);
 }

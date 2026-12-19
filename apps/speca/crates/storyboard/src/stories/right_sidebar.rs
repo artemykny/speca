@@ -1,6 +1,6 @@
 mod model;
 
-use super::left_sidebar::{CHILD_PADDING, group_heading, meta, row, stack, title};
+use super::left_sidebar::{CHILD_PADDING, file_name, group_heading, meta, row, stack, title};
 use crate::{
     Gallery,
     catalog::{Section, Story},
@@ -13,7 +13,8 @@ use gpui::{
     AnyElement, Context, Div, FontWeight, Hsla, Role, Stateful, Window, div, prelude::*, px,
 };
 
-use model::{Details, Document, Inspector};
+pub(super) use model::Inspector;
+use model::{Details, Document};
 
 pub(super) const STORY: Story = Story::page(
     Section::Patterns,
@@ -89,7 +90,7 @@ fn identity(
                         .text_size(px(14.))
                         .font_weight(FontWeight::MEDIUM),
                 )
-                .child(meta(format!("@{}", doc.version), t)),
+                .child(meta(format!("@{:04x}", doc.version), t)),
         )
         .child(
             div()
@@ -148,7 +149,7 @@ fn relation(
     g: &Gallery,
     source: &'static str,
     selected: Option<&'static str>,
-    (related, recorded): (Document, &'static str),
+    (related, recorded): (Document, u32),
     dependency: bool,
     window: &mut Window,
     cx: &mut Context<Gallery>,
@@ -163,10 +164,10 @@ fn relation(
     };
     let stale = dependency && version != related.version;
     let detail = match related.kind {
-        _ if !dependency => format!("{name} uses {source}@{recorded}"),
-        "Folder" => format!("Parent · {name}@{version}"),
-        "Entity type" => format!("Type definition · {name}@{version}"),
-        _ => format!("Uses @{version} · Current @{}", related.version),
+        _ if !dependency => format!("{name} uses {source}@{recorded:04x}"),
+        "Folder" => format!("Parent · {name}@{version:04x}"),
+        "Entity type" => format!("Type definition · {name}@{version:04x}"),
+        _ => format!("Uses @{version:04x} · Current @{:04x}", related.version),
     };
     let trigger = row(name, name, selected == Some(name), t)
         .debug_selector(move || format!("relation-{name}"))
@@ -177,7 +178,7 @@ fn relation(
         .child(icon.render(15., tint))
         .child(title(name))
         .when(stale, |s| s.child(Icon::Warning.render(14., t.chart[4])))
-        .child(meta(format!("@{version}"), t).flex_none())
+        .child(meta(format!("@{version:04x}"), t).flex_none())
         .on_click(cx.listener(move |g, _, _, cx| {
             g.story.state::<Inspector>(cx).update(cx, |state, _| {
                 state.selected.insert(source, name);
@@ -323,7 +324,7 @@ pub(super) fn panel(
     cx: &mut Context<Gallery>,
 ) -> AnyElement {
     let t = g.theme;
-    let name = path.rsplit('/').next().unwrap();
+    let name = file_name(path);
     let standalone = g.story.definition.name == STORY.name;
     let mut data = g
         .story

@@ -1,6 +1,8 @@
 mod version_control;
 mod workspace;
 
+pub(super) use workspace::{ENTRIES, file_icon, file_name};
+
 use crate::{
     Gallery,
     catalog::{Section, Story},
@@ -64,7 +66,7 @@ pub(super) const VERSION_CONTROL: Story = Story::page(
 .group("Sidebar");
 
 type Selections = [Option<&'static str>; ACTIVITIES.len()];
-type SelectFile = fn(&mut Gallery, &'static str, &mut Context<Gallery>);
+pub(super) type SelectFile = fn(&mut Gallery, &'static str, &mut Context<Gallery>);
 
 fn selection(g: &Gallery, cx: &mut Context<Gallery>) -> Option<&'static str> {
     g.story.state::<Selections>(cx).read(cx)[g.story.value("activity")]

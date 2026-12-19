@@ -1,5 +1,5 @@
 use super::{
-    left_sidebar, right_sidebar,
+    entity_view, left_sidebar, right_sidebar,
     window_layout::{self, Pane},
 };
 use crate::{
@@ -13,7 +13,7 @@ pub(super) const STORY: Story = Story::page(
     Section::Screens,
     "Workspace screen",
     Icon::Sidebar,
-    "Switch sidebars, navigate files and inspect dependencies.",
+    "Switch sidebars, edit entities and inspect dependencies.",
     render,
 );
 
@@ -27,18 +27,13 @@ fn render(g: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement 
     )
 }
 
-fn pane(
-    g: &Gallery,
-    pane: Pane,
-    path: Option<&'static str>,
-    window: &mut Window,
-    cx: &mut Context<Gallery>,
-) -> AnyElement {
+fn pane(g: &Gallery, pane: Pane, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     let panel = match pane {
-        Pane::Left(name, _) => {
+        Pane::Left { name, path, .. } => {
             left_sidebar::panel(g, name, path, window_layout::open_file, window, cx)
         }
-        Pane::Right => match path {
+        Pane::Entity(file) => entity_view::panel(g, file, window_layout::open_file, window, cx),
+        Pane::Right(path) => match path {
             Some(path) => right_sidebar::panel(g, path, window, cx),
             None => div().size_full().bg(g.theme.sidebar).into_any_element(),
         },
@@ -65,18 +60,18 @@ mod tests {
         cx.run_until_parked();
         assert!(cx.debug_bounds("status-Outdated").is_some());
         assert!(cx.debug_bounds("relation-Checkout").is_some());
-        let placeholder = cx.debug_bounds("Payment form").unwrap();
+        let viewport = cx.debug_bounds("entity-Design/Payment form").unwrap();
         assert_eq!(
-            placeholder.left(),
+            viewport.left(),
             cx.debug_bounds("sidebar-Workspace").unwrap().right()
         );
         assert_eq!(
-            placeholder.right(),
+            viewport.right(),
             cx.debug_bounds("right-sidebar").unwrap().left()
         );
         click(cx, "file-Product/Cart");
         assert!(cx.debug_bounds("tab-Cart").is_some());
-        assert_eq!(cx.debug_bounds("Cart"), Some(placeholder));
+        assert_eq!(cx.debug_bounds("entity-Product/Cart"), Some(viewport));
         assert!(cx.debug_bounds("status-Fresh").is_some());
         assert!(cx.debug_bounds("relation-Cart drawer").is_some());
         click(cx, "Back");
@@ -89,7 +84,7 @@ mod tests {
         assert!(cx.debug_bounds("tab-Cart").is_none());
         click(cx, "new-tab");
         assert!(cx.debug_bounds("right-sidebar").is_none());
-        assert_eq!(cx.debug_bounds("Untitled 1"), Some(placeholder));
+        assert_eq!(cx.debug_bounds("Untitled 1"), Some(viewport));
         click(cx, "file-Design/Payment form");
         assert!(cx.debug_bounds("tab-Untitled 1").is_none());
         assert!(cx.debug_bounds("status-Outdated").is_some());

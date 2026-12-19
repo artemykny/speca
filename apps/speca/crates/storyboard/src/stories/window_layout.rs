@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use super::left_sidebar::{ACTIVITIES, PRODUCT_ENTITIES};
+use super::left_sidebar::{ACTIVITIES, PRODUCT_ENTITIES, file_name};
 use crate::{
     Gallery,
     catalog::{Section, Story},
@@ -38,7 +38,7 @@ enum Tab {
 impl Tab {
     fn name(self) -> SharedString {
         match self {
-            Self::File(path) => path.rsplit('/').next().unwrap().into(),
+            Self::File(path) => file_name(path).into(),
             Self::Untitled(id) => format!("Untitled {id}").into(),
         }
     }
@@ -356,12 +356,16 @@ fn tab_strip(
         } else {
             t.muted_foreground
         };
+        let icon = match id {
+            Tab::File(path) if path.ends_with('/') => Icon::Folder,
+            _ => Icon::FileText,
+        };
         let trigger = button(name.clone(), t)
             .w(px(width - 24.))
             .pl(px(7.))
             .justify_start()
             .text_color(color)
-            .child(Icon::FileText.render(15., color))
+            .child(icon.render(15., color))
             .child(div().min_w_0().flex_1().truncate().child(name.clone()));
         let select =
             if compact {
@@ -478,25 +482,34 @@ fn sidebar(label: &'static str, header: Div, content: impl IntoElement) -> Div {
 }
 
 pub(super) enum Pane {
-    Left(&'static str, Icon),
-    Right,
+    Left {
+        name: &'static str,
+        icon: Icon,
+        path: Option<&'static str>,
+    },
+    Entity(&'static str),
+    Right(Option<&'static str>),
 }
 
-type RenderPane =
-    fn(&Gallery, Pane, Option<&'static str>, &mut Window, &mut Context<Gallery>) -> AnyElement;
+type RenderPane = fn(&Gallery, Pane, &mut Window, &mut Context<Gallery>) -> AnyElement;
 
 fn render(g: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     render_with(
         g,
         PRODUCT_ENTITIES,
         None,
-        |g, pane, _, _, _| {
+        |g, pane, _, _| {
             let t = g.theme;
             match pane {
-                Pane::Left(name, icon) => {
+                Pane::Left { name, icon, .. } => {
                     region(name.into(), icon.render(24., t.muted_foreground), t)
                 }
-                Pane::Right => region(RIGHT.into(), panel_icon(RIGHT, 24., t), t),
+                Pane::Entity(path) => region(
+                    file_name(path).into(),
+                    Icon::FileText.render(24., t.muted_foreground),
+                    t,
+                ),
+                Pane::Right(_) => region(RIGHT.into(), panel_icon(RIGHT, 24., t), t),
             }
             .into_any_element()
         },
@@ -569,16 +582,20 @@ fn layout(
         cx,
     );
     let mut title = header(t).gap(px(6.));
-    let document = region(
-        current
-            .map(Tab::name)
-            .unwrap_or_else(|| "No open tabs".into()),
-        Icon::FileText.render(24., t.muted_foreground),
-        t,
-    );
     let path = match current {
         Some(Tab::File(path)) => Some(path),
         _ => None,
+    };
+    let document = match path {
+        Some(file) => render_pane(g, Pane::Entity(file), window, cx),
+        None => region(
+            current
+                .map(Tab::name)
+                .unwrap_or_else(|| "No open tabs".into()),
+            Icon::FileText.render(24., t.muted_foreground),
+            t,
+        )
+        .into_any_element(),
     };
     // Keep the bar under the window controls whichever pane holds them.
     let activity = left_open.then(|| g.story.value("activity"));
@@ -589,10 +606,10 @@ fn layout(
         .child(activity_bar(activity, compact, t, window, cx));
     let (left_panel, document) = if let Some(index) = activity {
         let (name, icon) = ACTIVITIES[index];
-        let panel = with_bar.child(render_pane(g, Pane::Left(name, icon), path, window, cx));
+        let panel = with_bar.child(render_pane(g, Pane::Left { name, icon, path }, window, cx));
         (
             Some(sidebar(LEFT, header(t).child(controls), panel)),
-            document.into_any_element(),
+            document,
         )
     } else {
         title = title.child(controls);
@@ -612,7 +629,7 @@ fn layout(
         Some(sidebar(
             RIGHT,
             header(t).justify_end().child(right_toggle),
-            render_pane(g, Pane::Right, path, window, cx),
+            render_pane(g, Pane::Right(path), window, cx),
         ))
     } else {
         title = title.child(right_toggle);
