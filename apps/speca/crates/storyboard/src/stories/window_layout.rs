@@ -14,7 +14,7 @@ pub(super) const STORY: Story = Story::page(
     Section::Screens,
     "Window layout",
     Icon::Grid,
-    "Toggle either sidebar, drag a divider or open and close tabs.",
+    "Switch views in the activity bar, resize sidebars or open and close tabs.",
     render,
 )
 .cases(&["Sidebars open", "Sidebars closed"]);
@@ -22,6 +22,13 @@ pub(super) const STORY: Story = Story::page(
 const MIN_LEFT: f32 = 184.;
 const MIN_RIGHT: f32 = 220.;
 const MIN_WORKSPACE: f32 = 320.;
+const ACTIVITY_BAR_WIDTH: f32 = 46.;
+const ACTIVITIES: [(&str, Icon); 4] = [
+    ("Workspace", Icon::Folder),
+    ("Plans", Icon::Pencil),
+    ("Changes", Icon::GitDiff),
+    ("Version control", Icon::Branch),
+];
 const TAB_WIDTH: f32 = 152.;
 const TAB_GAP: f32 = 3.;
 const EXAMPLES: &[&str] = &["Cart", "Checkout", "Orders"];
@@ -137,6 +144,63 @@ fn action(label: &'static str, t: Theme) -> Stateful<Div> {
     button(label, t).hover(|s| s.bg(t.secondary))
 }
 
+fn set_panel(g: &mut Gallery, label: &'static str, open: bool, compact: bool) {
+    g.story.set(label, open.into());
+    if compact {
+        g.story.set(if label == RIGHT { LEFT } else { RIGHT }, 0);
+    }
+}
+
+fn activity_bar(
+    selected: Option<usize>,
+    compact: bool,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
+) -> impl IntoElement {
+    div()
+        .id("activity-bar")
+        .debug_selector(|| "layout-activity-bar".into())
+        .role(Role::Navigation)
+        .aria_label("Activity bar")
+        .flex()
+        .flex_col()
+        .flex_none()
+        .items_center()
+        .w(px(ACTIVITY_BAR_WIDTH))
+        .pt(px(7.))
+        .gap(px(5.))
+        .border_r_1()
+        .border_color(t.border.opacity(0.6))
+        .children(
+            ACTIVITIES
+                .into_iter()
+                .enumerate()
+                .map(|(index, (name, icon))| {
+                    let active = selected == Some(index);
+                    let color = if active {
+                        t.foreground
+                    } else {
+                        t.muted_foreground
+                    };
+                    let item = action(name, t)
+                        .debug_selector(move || format!("activity-{name}"))
+                        .aria_expanded(active)
+                        .size(px(32.))
+                        .when(active, |s| s.bg(t.accent))
+                        .child(icon.render(18., color))
+                        .on_click(cx.listener(move |g, _, _, cx| {
+                            g.story.set("activity", index);
+                            set_panel(g, LEFT, !active, compact);
+                            cx.notify();
+                        }));
+                    Tooltip::new(name, item, name)
+                        .placement(Placement::new(OverlaySide::Right))
+                        .render(t, window, cx)
+                }),
+        )
+}
+
 fn panel_toggle(
     label: &'static str,
     open: bool,
@@ -151,10 +215,7 @@ fn panel_toggle(
         .w(px(28.))
         .child(panel_icon(label, 16., t))
         .on_click(cx.listener(move |g, _, _, cx| {
-            g.story.set(label, (!open).into());
-            if compact {
-                g.story.set(if label == RIGHT { LEFT } else { RIGHT }, 0);
-            }
+            set_panel(g, label, !open, compact);
             cx.notify();
         }));
     let verb = if open { "Hide" } else { "Show" };
@@ -370,12 +431,8 @@ fn panel_icon(label: &str, size: f32, t: Theme) -> gpui::Svg {
         })
 }
 
-fn region(label: impl Into<SharedString>, t: Theme) -> impl IntoElement {
+fn region(label: impl Into<SharedString>, icon: gpui::Svg, t: Theme) -> impl IntoElement {
     let label = label.into();
-    let icon = match label.as_ref() {
-        LEFT | RIGHT => panel_icon(&label, 24., t),
-        _ => Icon::FileText.render(24., t.muted_foreground),
-    };
     container_query(move |size, _, _| {
         column()
             .id(label.clone())
@@ -401,17 +458,14 @@ fn region(label: impl Into<SharedString>, t: Theme) -> impl IntoElement {
     })
     .flex_1()
     .min_h_0()
+    .min_w_0()
 }
 
-fn sidebar(label: &'static str, controls: impl IntoElement, t: Theme) -> Div {
+fn sidebar(label: &'static str, header: Div, content: impl IntoElement) -> Div {
     column()
         .debug_selector(move || format!("pane-{label}"))
-        .child(
-            header()
-                .when(label == RIGHT, |s| s.justify_end())
-                .child(controls),
-        )
-        .child(region(label, t))
+        .child(header)
+        .child(content)
 }
 
 fn render(_: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
@@ -462,16 +516,37 @@ fn layout(g: &Gallery, width: f32, window: &mut Window, cx: &mut Context<Gallery
         t,
         cx,
     );
-    let mut title = header()
-        .gap(px(6.))
-        .pt(px(1.))
-        .border_b_1()
-        .border_color(t.border.opacity(0.6));
-    let left_panel = if left_open {
-        Some(sidebar(LEFT, controls, t))
+    let toolbar = || {
+        header()
+            .pt(px(1.))
+            .border_b_1()
+            .border_color(t.border.opacity(0.6))
+    };
+    let mut title = toolbar().gap(px(6.));
+    let document = region(
+        current
+            .map(tab_name)
+            .unwrap_or_else(|| "No open tabs".into()),
+        Icon::FileText.render(24., t.muted_foreground),
+        t,
+    );
+    // Keep the bar under the window controls whichever pane holds them.
+    let activity = left_open.then(|| g.story.value("activity"));
+    let with_bar = div()
+        .flex()
+        .flex_1()
+        .min_h_0()
+        .child(activity_bar(activity, compact, t, window, cx));
+    let (left_panel, document) = if let Some(index) = activity {
+        let (name, icon) = ACTIVITIES[index];
+        let panel = with_bar.child(region(name, icon.render(24., t.muted_foreground), t));
+        (
+            Some(sidebar(LEFT, toolbar().child(controls), panel)),
+            document.into_any_element(),
+        )
     } else {
         title = title.child(controls);
-        None
+        (None, with_bar.child(document).into_any_element())
     };
     let gallery = cx.entity();
     title = title.child(
@@ -484,20 +559,16 @@ fn layout(g: &Gallery, width: f32, window: &mut Window, cx: &mut Context<Gallery
         .min_w_0(),
     );
     let right_panel = if right_open {
-        Some(sidebar(RIGHT, right_toggle, t))
+        Some(sidebar(
+            RIGHT,
+            header().justify_end().child(right_toggle),
+            region(RIGHT, panel_icon(RIGHT, 24., t), t),
+        ))
     } else {
         title = title.child(right_toggle);
         None
     };
-    let mut body = column()
-        .child(title)
-        .child(region(
-            current
-                .map(tab_name)
-                .unwrap_or_else(|| "No open tabs".into()),
-            t,
-        ))
-        .into_any_element();
+    let mut body = column().child(title).child(document).into_any_element();
     let rule = Theme {
         border: t.border.opacity(0.6),
         ..t
@@ -573,27 +644,34 @@ mod tests {
         for tab in ["tab-Cart", "tab-Checkout", "tab-Orders"] {
             assert_eq!(cx.debug_bounds(tab).unwrap().size.width, px(TAB_WIDTH));
         }
-        for name in [LEFT, "Cart", RIGHT] {
+        let bar = cx.debug_bounds("layout-activity-bar").unwrap();
+        assert_eq!(bar.left(), stage.left());
+        assert_eq!(bar.size.width, px(ACTIVITY_BAR_WIDTH));
+        assert_eq!(bar.right(), cx.debug_bounds("Workspace").unwrap().left());
+        for name in ["layout-activity-bar", "Workspace", "Cart", RIGHT] {
             let placeholder = cx.debug_bounds(name).unwrap();
             assert_eq!(placeholder.top(), stage.top() + px(46.));
             assert_eq!(placeholder.bottom(), stage.bottom());
         }
-        for (toggle, panel, other, delta) in [
+        for (toggle, panel, content, other, delta) in [
             (
                 "toggle-Left sidebar",
                 "pane-Left sidebar",
+                "Workspace",
                 "pane-Right sidebar",
                 48.,
             ),
             (
                 "toggle-Right sidebar",
                 "pane-Right sidebar",
+                RIGHT,
                 "pane-Left sidebar",
                 -48.,
             ),
         ] {
             let fixed = cx.debug_bounds(other).unwrap();
             let initial = cx.debug_bounds(panel).unwrap();
+            let content_width = cx.debug_bounds(content).unwrap().size.width;
             assert_eq!(initial.top(), stage.top());
             assert_eq!(initial.bottom(), stage.bottom());
             let center = cx.debug_bounds("Cart").unwrap();
@@ -611,14 +689,43 @@ mod tests {
             assert_eq!(resized.size.width, initial.size.width + px(48.));
             click(cx, toggle);
             assert!(cx.debug_bounds(panel).is_none());
+            assert_eq!(cx.debug_bounds("layout-activity-bar"), Some(bar));
             assert_eq!(cx.debug_bounds(other), Some(fixed));
             assert_eq!(
                 cx.debug_bounds("Cart").unwrap().size.width,
-                center.size.width + initial.size.width
+                center.size.width + content_width
             );
             click(cx, toggle);
             assert_eq!(cx.debug_bounds(panel), Some(resized));
         }
+    }
+
+    #[gpui::test]
+    fn activity_bar_switches_and_restores_views_without_navigating(cx: &mut TestAppContext) {
+        let (_, cx) = crate::tests::focus_story(cx, STORY.name);
+        cx.simulate_resize(size(px(1160.), px(780.)));
+        cx.run_until_parked();
+        click(cx, "tab-Checkout");
+        let sidebar = cx.debug_bounds("Workspace").unwrap();
+        let right = cx.debug_bounds(RIGHT).unwrap();
+        click(cx, "activity-Plans");
+        assert_eq!(cx.debug_bounds("Plans"), Some(sidebar));
+        cx.simulate_keystrokes("tab enter");
+        cx.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("enter").unwrap(),
+        });
+        assert_eq!(cx.debug_bounds("Changes"), Some(sidebar));
+        click(cx, "activity-Changes");
+        assert!(cx.debug_bounds("pane-Left sidebar").is_none());
+        click(cx, "toggle-Left sidebar");
+        assert_eq!(cx.debug_bounds("Changes"), Some(sidebar));
+        click(cx, "toggle-Left sidebar");
+        click(cx, "activity-Version control");
+        assert_eq!(cx.debug_bounds("Version control"), Some(sidebar));
+        assert_eq!(cx.debug_bounds(RIGHT), Some(right));
+        assert!(cx.debug_bounds("Checkout").is_some());
+        click(cx, "Back");
+        assert!(cx.debug_bounds("Cart").is_some());
     }
 
     #[gpui::test]
@@ -640,9 +747,14 @@ mod tests {
             cx.debug_bounds("new-tab").unwrap().right()
                 <= cx.debug_bounds("toggle-Right sidebar").unwrap().left()
         );
+        let document = cx.debug_bounds("Checkout").unwrap();
         assert_eq!(
-            cx.debug_bounds("Checkout").unwrap().size.width,
-            cx.debug_bounds("story-stage").unwrap().size.width
+            document.left(),
+            cx.debug_bounds("layout-activity-bar").unwrap().right()
+        );
+        assert_eq!(
+            document.right(),
+            cx.debug_bounds("story-stage").unwrap().right()
         );
         click(cx, "new-tab");
         assert!(cx.debug_bounds("Untitled 1").is_some());
@@ -712,7 +824,12 @@ mod tests {
         click(cx, "toggle-Right sidebar");
         assert_eq!(
             cx.debug_bounds("Checkout").unwrap().size.width,
-            cx.debug_bounds("story-stage").unwrap().size.width
+            cx.debug_bounds("story-stage").unwrap().size.width - px(ACTIVITY_BAR_WIDTH)
         );
+        click(cx, "toggle-Right sidebar");
+        click(cx, "activity-Plans");
+        assert!(cx.debug_bounds("Plans").is_some());
+        assert!(cx.debug_bounds("pane-Right sidebar").is_none());
+        assert!(cx.debug_bounds("Checkout").is_some());
     }
 }
