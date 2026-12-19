@@ -8,13 +8,17 @@ mod stories;
 #[cfg(test)]
 mod tests;
 
-use catalog::StoryState;
+use catalog::{Section, Story, StoryState};
 use components::Theme;
 use gpui::{
     App, Bounds, Context, FocusHandle, KeyDownEvent, QuitMode, ScrollHandle, TaskExt,
     TitlebarOptions, Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
 };
-use std::{cell::Cell, collections::HashSet, rc::Rc};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+    rc::Rc,
+};
 
 struct Gallery {
     story: StoryState,
@@ -23,10 +27,13 @@ struct Gallery {
     expanded: bool,
     show_sidebar: bool,
     show_actions: bool,
+    last_story: HashMap<Section, &'static Story>,
     collapsed: HashSet<&'static str>,
     focus: FocusHandle,
     search: FocusHandle,
     query: String,
+    changed_only: bool,
+    changes: review::Changes,
     story_list: ScrollHandle,
     stage_bounds: Rc<Cell<Bounds<gpui::Pixels>>>,
     review: Option<review::Review>,
@@ -51,10 +58,13 @@ impl Gallery {
             expanded: false,
             show_sidebar: true,
             show_actions: false,
+            last_story: HashMap::new(),
             collapsed: HashSet::new(),
             focus,
             search: cx.focus_handle().tab_index(0).tab_stop(true),
             query: String::new(),
+            changed_only: false,
+            changes: review::Changes::default(),
             story_list: ScrollHandle::new(),
             stage_bounds: Rc::default(),
             review: None,
@@ -74,14 +84,14 @@ impl Gallery {
                 self.stop_picking(window, cx);
                 self.expanded = false;
                 self.show_sidebar = true;
-                self.query.clear();
+                self.clear_search();
                 window.focus(&self.search, cx);
             }
             "escape" if self.picking || self.picked.is_some() => self.stop_picking(window, cx),
             "escape" if self.review.is_some() => self.review = None,
             "escape" => {
                 self.expanded = false;
-                self.query.clear();
+                self.clear_search();
                 window.focus(&self.focus, cx);
             }
             _ if self.search.is_focused(window) => self.search_key(key, window, cx),
@@ -95,6 +105,7 @@ impl Gallery {
 
 impl Render for Gallery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_selection(window, cx);
         div()
             .id("storyboard")
             .track_focus(&self.focus)
@@ -113,8 +124,9 @@ impl Render for Gallery {
             .text_color(self.theme.foreground)
             .text_size(px(14.))
             .line_height(px(20.))
-            .when(self.show_sidebar && !self.expanded, |s| {
-                s.child(self.sidebar(window, cx))
+            .when(!self.expanded, |s| {
+                s.child(self.activity_bar(window, cx))
+                    .when(self.show_sidebar, |s| s.child(self.sidebar(window, cx)))
             })
             .child(self.preview(window, cx))
     }
@@ -135,8 +147,14 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 ..Default::default()
             };
-            cx.open_window(options, |window, cx| cx.new(|cx| Gallery::new(window, cx)))
-                .detach_and_log_err(cx);
+            cx.open_window(options, |window, cx| {
+                cx.new(|cx| {
+                    let gallery = Gallery::new(window, cx);
+                    cx.on_next_frame(window, Gallery::scan_changes);
+                    gallery
+                })
+            })
+            .detach_and_log_err(cx);
             cx.activate(true);
         });
 }

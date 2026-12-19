@@ -1,10 +1,25 @@
 use crate::{
     Gallery,
-    catalog::{Control, StoryState},
+    catalog::{Control, Story, StoryState},
     sidebar::action,
+    stories::STORIES,
 };
 use components::{Icon, Switch, Tabs, Theme};
-use gpui::{Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
+use gpui::{Context, Div, FontWeight, Pixels, Size, Stateful, Window, div, prelude::*, px, size};
+
+const PREVIEW_BAR: Pixels = px(45.);
+const INSPECTOR_MARGIN: Pixels = px(16.);
+const INSPECTOR_HEADER: Pixels = px(43.);
+
+fn has_preview_bar(story: &Story) -> bool {
+    !story.full || !story.cases.is_empty()
+}
+
+fn inspector_height(story: &Story, case: usize, window: &Window) -> Option<Pixels> {
+    let rows = if case == 0 { story.controls.len() } else { 0 };
+    (!story.full && (story.interactive || rows > 0))
+        .then(|| px(rows.max(2) as f32 * 52.).min(window.viewport_size().height * 0.32))
+}
 
 fn row() -> Div {
     div().flex().flex_none().items_center()
@@ -21,10 +36,10 @@ pub(super) fn tool(name: &'static str, icon: Icon, theme: Theme, selected: bool)
         .justify_center()
         .when(selected, |s| s.bg(theme.accent))
         .child(icon.render(17., color))
-        .tooltip(move |_, cx| cx.new(|_| Tooltip(name, theme)).into())
+        .tooltip(move |_, cx| cx.new(|_| Tooltip(name.into(), theme)).into())
 }
 
-struct Tooltip(&'static str, Theme);
+pub(super) struct Tooltip(pub gpui::SharedString, pub Theme);
 
 impl Render for Tooltip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -35,7 +50,8 @@ impl Render for Tooltip {
             .bg(self.1.foreground)
             .text_color(self.1.background)
             .text_size(px(12.))
-            .child(self.0)
+            .max_w(px(320.))
+            .child(self.0.clone())
     }
 }
 
@@ -149,7 +165,7 @@ impl Gallery {
         let t = self.theme;
         let definition = self.story.definition;
         row()
-            .h(px(45.))
+            .h(PREVIEW_BAR)
             .px_4()
             .gap_5()
             .border_b_1()
@@ -235,9 +251,7 @@ impl Gallery {
             .rounded(px(11.))
             .border_color(t.border)
             .overflow_hidden()
-            .when(!story.full || !story.cases.is_empty(), |s| {
-                s.child(self.preview_bar(cx))
-            })
+            .when(has_preview_bar(story), |s| s.child(self.preview_bar(cx)))
             .child(content)
     }
 
@@ -293,7 +307,7 @@ impl Gallery {
             )
     }
 
-    fn inspector(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn inspector(&self, height: Pixels, window: &Window, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let actions = &self.story.actions;
         let controls = if self.story.case == 0 {
@@ -303,10 +317,8 @@ impl Gallery {
         };
         let interactive = self.story.definition.interactive;
         let log = interactive && (self.show_actions || controls.is_empty());
-        let height = (controls.len().max(2) as f32 * 52.)
-            .min(f32::from(window.viewport_size().height) * 0.32);
         let header = row()
-            .h(px(43.))
+            .h(INSPECTOR_HEADER)
             .gap_6()
             .border_b_1()
             .border_color(t.border)
@@ -368,9 +380,10 @@ impl Gallery {
             });
         let body = div()
             .id(if log { "actions" } else { "controls" })
-            .h(px(height))
+            .h(height)
             .overflow_y_scroll();
-        div().flex_none().mt(px(16.)).child(header).child(if log {
+        let inspector = div().flex_none().mt(INSPECTOR_MARGIN).child(header);
+        inspector.child(if log {
             body.text_size(px(13.))
                 .when(actions.is_empty(), |s| {
                     s.child(
@@ -401,6 +414,55 @@ impl Gallery {
                     .map(|control| self.control(width, control, cx)),
             )
         })
+    }
+
+    // The first painted stage already accounts for all fixed spacing and navigation.
+    // Only the wrapped heading, case bar and inspector vary across stories.
+    pub(crate) fn stage_sizes(&self, window: &Window) -> Vec<(StoryState, Size<Pixels>)> {
+        let stage = self.stage_bounds.get().size;
+        let text_height = |text: &'static str, font_size, line_height, weight| {
+            let mut run = window.text_style().to_run(text.len());
+            run.font.weight = weight;
+            window
+                .text_system()
+                .shape_text(
+                    text.into(),
+                    px(font_size),
+                    &[run],
+                    Some(stage.width + window.pixel_snap(px(1.)) * 2.),
+                    None,
+                )
+                .unwrap_or_default()
+                .iter()
+                .map(|line| line.size(window.pixel_snap(px(line_height))).height)
+                .sum::<Pixels>()
+        };
+        let overhead = |story: &Story, case| {
+            let mut height = if has_preview_bar(story) {
+                window.pixel_snap(PREVIEW_BAR)
+            } else {
+                px(0.)
+            };
+            if !self.expanded {
+                height += text_height(story.name, 24., 32., FontWeight::SEMIBOLD);
+                height += text_height(story.description, 14., 20., FontWeight::NORMAL);
+                if let Some(body) = inspector_height(story, case, window) {
+                    height += window.pixel_snap(INSPECTOR_MARGIN)
+                        + window.pixel_snap(INSPECTOR_HEADER)
+                        + window.pixel_snap(body);
+                }
+            }
+            height
+        };
+        let available = stage.height + overhead(self.story.definition, self.story.case);
+        let mut sizes = Vec::new();
+        for story in STORIES {
+            for case in 0..story.cases.len().max(1) {
+                let height = window.pixel_snap(available - overhead(story, case));
+                sizes.push((StoryState::new(story, case), size(stage.width, height)));
+            }
+        }
+        sizes
     }
 
     pub fn preview(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -446,13 +508,40 @@ impl Gallery {
                     .py(px(inset.min(26.)))
                     .when(!self.expanded, |s| s.child(heading))
                     .child(self.canvas(window, cx))
-                    .when(
-                        !self.expanded
-                            && !story.full
-                            && (story.interactive
-                                || (self.story.case == 0 && !story.controls.is_empty())),
-                        |s| s.child(self.inspector(window, cx)),
+                    .when_some(
+                        inspector_height(story, self.story.case, window).filter(|_| !self.expanded),
+                        |s, height| s.child(self.inspector(height, window, cx)),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn startup_stage_sizes_match_rendered_cases(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = cx.add_window_view(Gallery::new);
+    for (width, height, scale) in [(1160., 780., 2.), (820., 600., 1.), (901., 651., 1.25)] {
+        cx.simulate_resize(size(px(width), px(height)));
+        cx.simulate_scale_factor_change(scale);
+        cx.run_until_parked();
+        let sizes = cx.update(|window, cx| gallery.read(cx).stage_sizes(window));
+        let mut sizes = sizes.into_iter().map(|(_, size)| size);
+        for story in STORIES {
+            for case in 0..story.cases.len().max(1) {
+                gallery.update(cx, |g, cx| {
+                    g.story = StoryState::new(story, case);
+                    cx.notify();
+                });
+                cx.run_until_parked();
+                let actual = gallery.read_with(cx, |g, _| g.stage_bounds.get().size);
+                assert_eq!(
+                    sizes.next(),
+                    Some(actual),
+                    "{} case {case} at {width}",
+                    story.name
+                );
+            }
+        }
+        assert!(sizes.next().is_none());
     }
 }

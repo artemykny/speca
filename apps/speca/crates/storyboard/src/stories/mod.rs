@@ -65,7 +65,7 @@ mod tooltip;
 mod trace;
 mod workspace;
 
-use crate::catalog::Story;
+use crate::catalog::{Section, Story};
 use components::Icon;
 
 const VARIANT_NAMES: &[&str] = &[
@@ -81,19 +81,21 @@ pub static DEFAULT: &Story = &button::STORY;
 
 pub static STORIES: &[Story] = &[
     Story::page(
-        "Foundations",
+        Section::Components,
         "Colors",
         Icon::Colors,
         "Select a swatch to copy its hex value.",
         foundations::colors,
-    ),
+    )
+    .group("Foundations"),
     Story::page(
-        "Foundations",
+        Section::Components,
         "Typography",
         Icon::Type,
         "Text styles for headings, interface labels and reading.",
         foundations::typography,
-    ),
+    )
+    .group("Foundations"),
     accordion::STORY,
     alert::STORY,
     alert_dialog::STORY,
@@ -160,7 +162,7 @@ pub static STORIES: &[Story] = &[
     trace::STORY.group("AI components"),
     agentic_chat::STORY,
     Story::page(
-        "Screens",
+        Section::Screens,
         "Workspace",
         Icon::PanelLeft,
         "Browse Shiftbook entities and follow their dependencies.",

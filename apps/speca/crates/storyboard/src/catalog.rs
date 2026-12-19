@@ -7,7 +7,36 @@ use std::collections::{HashMap, VecDeque};
 
 type RenderStory = fn(&Gallery, &mut Window, &mut Context<Gallery>) -> AnyElement;
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Section {
+    Components,
+    Patterns,
+    Screens,
+}
+
+impl Section {
+    pub const ALL: [Self; 3] = [Self::Components, Self::Patterns, Self::Screens];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Components => "Components",
+            Self::Patterns => "Patterns",
+            Self::Screens => "Screens",
+        }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            Self::Components => Icon::Box,
+            Self::Patterns => Icon::Grid,
+            Self::Screens => Icon::Sidebar,
+        }
+    }
+}
+
 pub struct Story {
+    pub source_file: &'static str,
+    pub section: Section,
     pub group: &'static str,
     pub name: &'static str,
     pub icon: Icon,
@@ -20,6 +49,7 @@ pub struct Story {
 }
 
 impl Story {
+    #[track_caller]
     pub const fn component(
         name: &'static str,
         icon: Icon,
@@ -27,7 +57,9 @@ impl Story {
         render: RenderStory,
     ) -> Self {
         Self {
-            group: "Components",
+            source_file: std::panic::Location::caller().file(),
+            section: Section::Components,
+            group: Section::Components.name(),
             name,
             icon,
             description,
@@ -39,15 +71,17 @@ impl Story {
         }
     }
 
+    #[track_caller]
     pub const fn page(
-        group: &'static str,
+        section: Section,
         name: &'static str,
         icon: Icon,
         description: &'static str,
         render: RenderStory,
     ) -> Self {
         Self {
-            group,
+            section,
+            group: section.name(),
             full: true,
             ..Self::component(name, icon, description, render)
         }
@@ -73,9 +107,19 @@ impl Story {
         self
     }
 
+    pub fn group_label(&self) -> &'static str {
+        if self.group == Section::Components.name() {
+            "Basic components"
+        } else {
+            self.group
+        }
+    }
+
     pub fn matches(&self, query: &str) -> bool {
         let query = query.trim().replace(['-', '_'], " ").to_lowercase();
-        self.name.to_lowercase().contains(&query) || self.group.to_lowercase().contains(&query)
+        [self.name, self.group_label(), self.section.name()]
+            .iter()
+            .any(|label| label.to_lowercase().contains(&query))
     }
 }
 
@@ -201,6 +245,7 @@ mod tests {
     #[test]
     fn search_finds_names_and_groups() {
         assert!(DEFAULT.matches("  bUTTon "));
+        assert!(DEFAULT.matches("basic components"));
         assert!(DEFAULT.matches("components"));
         assert!(!DEFAULT.matches("workSpace"));
         assert!(STORIES.iter().all(|story| story.matches("")));

@@ -17,6 +17,7 @@ impl Review {
             .occlude()
             .overflow_hidden();
         let images = match &self.images {
+            None if !self.rendering => return overlay,
             None => return overlay.bg(t.background.opacity(0.45)),
             Some(Err(error)) => {
                 return overlay

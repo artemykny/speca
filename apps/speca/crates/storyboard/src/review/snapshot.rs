@@ -1,9 +1,18 @@
-use crate::{Gallery, catalog::Control};
+use crate::{
+    Gallery,
+    catalog::{Control, StoryState},
+};
 use anyhow::{Context, Result, ensure};
 use gpui::{Bounds, Pixels, RenderImage, Size, Window};
 use image::{Frame, RgbaImage};
 use serde_json::{Value, json};
-use std::{fs, path::Path, process::Command, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::Path,
+    process::Command,
+    sync::Arc,
+};
 use tempfile::TempDir;
 
 // Only watch files that can affect the rendered stories. In particular,
@@ -43,7 +52,7 @@ pub(super) fn revision() -> (String, u64) {
     (head, hash.finish())
 }
 
-fn workspace() -> &'static Path {
+pub(super) fn workspace() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
@@ -61,10 +70,33 @@ pub(super) struct Settings {
 
 impl Settings {
     pub fn new(gallery: &Gallery, window: &Window) -> Self {
-        let size = gallery.stage_bounds.get().size;
+        Self::for_story(
+            gallery,
+            window,
+            &gallery.story,
+            gallery.stage_bounds.get().size,
+        )
+    }
+
+    pub fn startup(gallery: &Gallery, window: &Window) -> Vec<Self> {
+        let mut requests = vec![Self::new(gallery, window)];
+        for (story, size) in gallery.stage_sizes(window) {
+            let settings = Self::for_story(gallery, window, &story, size);
+            if settings != requests[0] {
+                requests.push(settings);
+            }
+        }
+        requests
+    }
+
+    fn for_story(
+        gallery: &Gallery,
+        window: &Window,
+        story: &StoryState,
+        size: Size<Pixels>,
+    ) -> Self {
         let viewport = window.viewport_size();
         let scale = window.scale_factor();
-        let story = &gallery.story;
         let mut controls = json!({});
         let mut values = story.values.clone();
         for control in story.definition.controls {
@@ -95,44 +127,10 @@ impl Settings {
         }
     }
 
-    fn render(&self, root: &Path, output: &Path, before: bool) -> Result<Option<Arc<RenderImage>>> {
-        let binary = Path::new(env!("CARGO"));
-        let mut cargo = Command::new(binary);
-        // A macOS app opened from Finder may not inherit the shell's Rust PATH.
-        let rustc = binary.with_file_name(format!("rustc{}", std::env::consts::EXE_SUFFIX));
-        if rustc.is_file() {
-            cargo.env("RUSTC", rustc);
-        }
-        cargo
-            .current_dir(root)
-            .args([
-                "run",
-                "--quiet",
-                "--offline",
-                "--locked",
-                "-p",
-                "storyboard",
-            ])
-            .arg("--target-dir")
-            .arg(workspace().join("target"));
-        if before {
-            // Share registry dependencies but give the committed local crates
-            // separate Cargo fingerprints from the working tree.
-            cargo.args([
-                "--config",
-                "profile.dev.package.components.debug=0",
-                "--config",
-                "profile.dev.package.storyboard.debug=0",
-                "--features",
-                "gpui_platform/test-support",
-                "--example",
-                "before",
-            ]);
-        } else {
-            cargo.args(["--example", "snapshot"]);
-        }
-        run(cargo.arg("--").arg(self.params.to_string()).arg(output))?;
-        let pixels = fs::read(output)?;
+    fn render(&self, root: &Path, before: bool) -> Result<Option<Arc<RenderImage>>> {
+        let output = tempfile::NamedTempFile::new()?;
+        render_snapshot(root, output.path(), before, &self.params)?;
+        let pixels = fs::read(output.path())?;
         if pixels.is_empty() {
             return Ok(None);
         }
@@ -145,25 +143,35 @@ impl Settings {
             self.scale,
         ))))
     }
+}
 
-    pub fn compare(&self, baseline: &mut Baseline) -> Result<Comparison> {
-        let root = baseline.source.path();
+// A missing Before can mean either a new case or an unfinished render.
+#[derive(Default)]
+pub(super) struct Frames {
+    before: Option<Option<Arc<RenderImage>>>,
+    after: Option<Arc<RenderImage>>,
+}
+
+impl Frames {
+    pub fn complete(&self) -> bool {
+        self.before.is_some() && self.after.is_some()
+    }
+
+    pub fn finish(self, settings: &Settings, baseline: &Baseline) -> Result<Comparison> {
         let commit = baseline.head[..7].to_owned();
-        // A working-tree edit cannot change the matching committed frame.
-        let before = match &baseline.frame {
-            Some((settings, frame)) if settings == self => frame.clone(),
-            _ => {
-                let frame = self
-                    .render(root, &root.join("before.rgba"), true)
-                    .with_context(|| format!("Cannot render Before at {commit}"))?;
-                baseline.frame = Some((self.clone(), frame.clone()));
-                frame
-            }
+        let before = match self.before {
+            Some(frame) => frame,
+            None => settings
+                .render(baseline.source.path(), true)
+                .with_context(|| format!("Cannot render Before at {commit}"))?,
         };
-        let after = self
-            .render(workspace(), &root.join("after.rgba"), false)
-            .context("Cannot render After from the working tree")?
-            .context("This story or case no longer exists in the working tree.")?;
+        let after = match self.after {
+            Some(frame) => frame,
+            None => settings
+                .render(workspace(), false)
+                .context("Cannot render After from the working tree")?
+                .context("This story or case no longer exists in the working tree.")?,
+        };
         let identical = before
             .as_ref()
             .is_some_and(|image| image.as_bytes(0) == after.as_bytes(0));
@@ -176,22 +184,165 @@ impl Settings {
     }
 }
 
-// Reuse the exported sources while browsing components at the same commit.
+// Run one process per revision for a catalog scan, or one for a single preview.
+fn render_snapshot(root: &Path, output: &Path, before: bool, params: &Value) -> Result<()> {
+    let binary = Path::new(env!("CARGO"));
+    let mut cargo = Command::new(binary);
+    // A macOS app opened from Finder may not inherit the shell's Rust PATH.
+    let rustc = binary.with_file_name(format!("rustc{}", std::env::consts::EXE_SUFFIX));
+    if rustc.is_file() {
+        cargo.env("RUSTC", rustc);
+    }
+    cargo
+        .current_dir(root)
+        .args([
+            "run",
+            "--quiet",
+            "--offline",
+            "--locked",
+            "-p",
+            "storyboard",
+        ])
+        .arg("--target-dir")
+        .arg(workspace().join("target"));
+    if before {
+        // Share registry dependencies but give the committed local crates
+        // separate Cargo fingerprints from the working tree.
+        cargo.args([
+            "--config",
+            "profile.dev.package.components.debug=0",
+            "--config",
+            "profile.dev.package.storyboard.debug=0",
+            "--features",
+            "gpui_platform/test-support",
+            "--example",
+            "before",
+        ]);
+    } else {
+        cargo.args(["--example", "snapshot"]);
+    }
+    run(cargo.arg("--").arg(params.to_string()).arg(output))?;
+    Ok(())
+}
+
+pub(super) fn changed_previews(baseline: &Baseline) -> Result<HashSet<String>> {
+    let dir = baseline.source.path();
+    let catalog = |root: &Path, before: bool| -> Result<HashMap<String, u64>> {
+        let path = dir.join(if before { "before.json" } else { "after.json" });
+        render_snapshot(root, &path, before, &json!({"catalog": true}))?;
+        Ok(serde_json::from_slice(&fs::read(path)?)?)
+    };
+    let before = catalog(dir, true).context("Cannot render committed previews")?;
+    let after = catalog(workspace(), false).context("Cannot render working tree previews")?;
+    Ok(after
+        .into_iter()
+        .filter_map(|(name, hash)| (before.get(&name) != Some(&hash)).then_some(name))
+        .collect())
+}
+
+// A single export lives as long as the gallery or any renderer using it.
+// Keep compressed stages in its temporary directory, not every full window in RAM.
 pub(super) struct Baseline {
-    head: String,
+    pub head: String,
+    modified: u64,
     source: TempDir,
-    frame: Option<(Settings, Option<Arc<RenderImage>>)>,
+    requests: Vec<Settings>,
 }
 
 impl Baseline {
-    pub fn get(current: &mut Option<Self>, head: String) -> Result<&mut Self> {
-        if current.as_ref().is_none_or(|source| source.head != head) {
-            *current = Some(Self::open(head)?);
+    pub fn preload(&self, settings: Settings) -> Option<super::Selection> {
+        let frames = self.frames(&settings, self.modified, false, None);
+        if !frames.complete() {
+            return None;
         }
-        Ok(current.as_mut().unwrap())
+        Some(super::Selection {
+            images: frames.finish(&settings, self).ok()?,
+            settings,
+            head: self.head.clone(),
+            modified: self.modified,
+        })
     }
 
-    fn open(head: String) -> Result<Self> {
+    pub fn frames(
+        &self,
+        settings: &Settings,
+        modified: u64,
+        refresh: bool,
+        previous: Option<(u64, Comparison)>,
+    ) -> Frames {
+        if let Some((revision, images)) = previous {
+            return Frames {
+                before: Some(images.before),
+                after: (!refresh && revision == modified).then_some(images.after),
+            };
+        }
+        let Some(index) = self.requests.iter().position(|request| request == settings) else {
+            return Frames::default();
+        };
+        Frames {
+            before: self.read(index, true),
+            after: if !refresh && self.modified == modified {
+                self.read(index, false).flatten()
+            } else {
+                None
+            },
+        }
+    }
+
+    pub fn warm(&self, before: bool) -> Result<()> {
+        let dir = self.source.path();
+        let frames = dir.join(if before { "before" } else { "after" });
+        fs::create_dir(&frames)?;
+        let requests = frames.join("requests.json");
+        let params = self
+            .requests
+            .iter()
+            .map(|settings| &settings.params)
+            .collect::<Vec<_>>();
+        fs::write(&requests, serde_json::to_vec(&params)?)?;
+        let root = if before { dir } else { workspace() };
+        render_snapshot(root, &frames, before, &json!({"batch": requests}))
+    }
+
+    fn bytes(&self, index: usize, before: bool) -> std::io::Result<Vec<u8>> {
+        fs::read(
+            self.source
+                .path()
+                .join(if before { "before" } else { "after" })
+                .join(format!("{index}.qoi")),
+        )
+    }
+
+    // The full-size frames also catch differences specific to the current viewport.
+    pub fn native_changes(&self) -> Result<HashSet<String>> {
+        let mut names = HashSet::new();
+        for (index, settings) in self.requests.iter().enumerate() {
+            if self.bytes(index, true)? != self.bytes(index, false)? {
+                names.insert(settings.params["story"].as_str().unwrap().to_owned());
+            }
+        }
+        Ok(names)
+    }
+
+    // An empty file marks a story or case that did not exist at HEAD.
+    // Missing or unreadable cache files fall back to a normal one-shot render.
+    fn read(&self, index: usize, before: bool) -> Option<Option<Arc<RenderImage>>> {
+        let bytes = self.bytes(index, before).ok()?;
+        if bytes.is_empty() {
+            return Some(None);
+        }
+        let frame = image::load_from_memory_with_format(&bytes, image::ImageFormat::Qoi)
+            .ok()?
+            .into_rgba8();
+        let settings = &self.requests[index];
+        let size = settings.size.to_device_pixels(settings.scale);
+        if frame.dimensions() != (size.width.0 as u32, size.height.0 as u32) {
+            return None;
+        }
+        Some(Some(to_render_image(frame)))
+    }
+
+    pub fn open(head: String, modified: u64, requests: Vec<Settings>) -> Result<Self> {
         ensure!(head.len() >= 7, "Cannot find the current Git commit.");
         let temp = tempfile::tempdir()?;
         let root = temp.path();
@@ -220,7 +371,8 @@ impl Baseline {
         Ok(Self {
             head,
             source: temp,
-            frame: None,
+            modified,
+            requests,
         })
     }
 }
@@ -233,7 +385,7 @@ pub(super) struct Comparison {
     pub after: Arc<RenderImage>,
 }
 
-fn run(command: &mut Command) -> Result<String> {
+pub(super) fn run(command: &mut Command) -> Result<String> {
     let output = command
         .output()
         .with_context(|| format!("Cannot start {}", command.get_program().to_string_lossy()))?;
@@ -278,6 +430,107 @@ mod tests {
             to_render_image(selected).as_bytes(0).unwrap()[..4],
             [24, 12, 6, 255]
         );
+    }
+
+    #[test]
+    fn cached_pairs_require_matching_settings_and_revision() {
+        let settings = Settings {
+            size: size(px(2.), px(3.)),
+            scale: 2.,
+            viewport: size(px(8.), px(6.)),
+            params: json!({"story": "Button", "dark": false}),
+        };
+        let baseline = Baseline {
+            head: "1234567890".into(),
+            source: tempfile::tempdir().unwrap(),
+            modified: 13,
+            requests: vec![settings.clone()],
+        };
+        let path = baseline.source.path();
+        for (dir, red) in [("before", 4), ("after", 12)] {
+            fs::create_dir(path.join(dir)).unwrap();
+            RgbaImage::from_pixel(4, 6, image::Rgba([red, 3, 5, 255]))
+                .save(path.join(dir).join("0.qoi"))
+                .unwrap();
+        }
+        let cached = baseline.preload(settings.clone()).unwrap();
+        assert_eq!(cached.images.commit, "1234567");
+        assert!(!cached.images.identical);
+        assert_eq!(
+            &cached.images.after.as_bytes(0).unwrap()[..4],
+            &[5, 3, 12, 255]
+        );
+        for (modified, refresh) in [(14, false), (13, true)] {
+            let partial = baseline.frames(&settings, modified, refresh, None);
+            assert!(partial.before.unwrap().is_some());
+            assert!(partial.after.is_none());
+        }
+        let mut other = settings.clone();
+        other.params["dark"] = json!(true);
+        assert!(baseline.preload(other).is_none());
+        let mut other = settings.clone();
+        other.viewport.width = px(10.);
+        assert!(baseline.preload(other).is_none());
+        fs::write(path.join("before/0.qoi"), []).unwrap();
+        assert!(
+            baseline
+                .preload(settings.clone())
+                .unwrap()
+                .images
+                .before
+                .is_none()
+        );
+        fs::write(path.join("after/0.qoi"), b"unfinished").unwrap();
+        assert!(baseline.preload(settings).is_none());
+    }
+
+    #[gpui::test]
+    #[ignore = "renders both catalogs and needs a GPU"]
+    fn startup_prepares_every_case_for_compare(cx: &mut TestAppContext) {
+        let (gallery, cx) = cx.add_window_view(Gallery::new);
+        cx.simulate_resize(size(px(1160.), px(780.)));
+        cx.simulate_scale_factor_change(2.);
+        cx.run_until_parked();
+        cx.update(|window, cx| gallery.update(cx, |g, cx| g.scan_changes(window, cx)));
+        cx.run_until_parked();
+        let initial = gallery.read_with(cx, |g, _| {
+            assert!(!g.changes.scanning);
+            assert_eq!(g.changes.error, None);
+            let source = g.changes.baseline.as_ref().unwrap();
+            assert_eq!(
+                source.requests.len(),
+                crate::stories::STORIES
+                    .iter()
+                    .map(|story| story.cases.len().max(1))
+                    .sum::<usize>()
+            );
+            for i in 0..source.requests.len() {
+                assert!(source.bytes(i, true).is_ok());
+                assert!(!source.bytes(i, false).unwrap().is_empty());
+            }
+            g.changes.selected.as_ref().unwrap().images.clone()
+        });
+        let compare = cx.debug_bounds("Compare").unwrap();
+        let start = std::time::Instant::now();
+        cx.simulate_click(compare.center(), Modifiers::none());
+        cx.run_until_parked();
+        eprintln!("First comparison after startup: {:?}", start.elapsed());
+        gallery.read_with(cx, |g, _| {
+            let images = g
+                .review
+                .as_ref()
+                .unwrap()
+                .images
+                .as_ref()
+                .unwrap()
+                .as_ref()
+                .unwrap();
+            assert_eq!(images.after.id, initial.after.id);
+            assert_eq!(
+                images.before.as_ref().unwrap().id,
+                initial.before.unwrap().id
+            );
+        });
     }
 
     #[gpui::test]
@@ -331,8 +584,7 @@ mod tests {
         gallery.read_with(cx, |g, _| {
             assert!(g.review.as_ref().unwrap().images.is_none())
         });
-        cx.executor()
-            .advance_clock(std::time::Duration::from_secs(1));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
         cx.run_until_parked();
         gallery.read_with(cx, |g, _| {
             assert_eq!(g.story.definition.name, "Button");

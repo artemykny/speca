@@ -14,10 +14,13 @@ use gpui::{
 
 use self::model::{Action, Conversation, PROMPT, Phase, Request};
 use super::prompt::{EFFORTS, File, MODELS, pick_files};
-use crate::{Gallery, catalog::Story};
+use crate::{
+    Gallery,
+    catalog::{Section, Story},
+};
 
 pub(super) const STORY: Story = Story::page(
-    "Patterns",
+    Section::Patterns,
     "Agentic chat",
     Icon::Chat,
     "Try a local review with simulated tools, approvals and streaming responses.",

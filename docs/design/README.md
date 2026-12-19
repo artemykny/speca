@@ -1,6 +1,6 @@
 # Design
 
-- [Storyboard](../../apps/speca/crates/storyboard/) previews GPUI components and screens with sample data.
+- [Storyboard](../../apps/speca/crates/storyboard/) previews the native interface with sample data.
 - [Mockups](mockups/) illustrate workspace interactions.
 
 ## Run the native storyboard
@@ -12,13 +12,19 @@ cd apps/speca
 cargo run -p storyboard
 ```
 
-Press `Cmd+K` on macOS or `Ctrl+K` elsewhere to find a story. Press Enter to open the first match. Use **Controls** to change the preview and **Actions** to inspect events.
+Use the left activity bar to browse **Components**, **Patterns** (combinations of components), or **Screens**. Select the active icon again to hide or show the story list.
+
+Press `Cmd+K` on macOS or `Ctrl+K` elsewhere to search all sections. Enter opens an exact name match or the first result. Use **Controls** to change the preview and **Actions** to inspect events.
 
 ## Review a design
 
+At startup, Storyboard checks each story against Git `HEAD`. Blue entries have edits in their story or control module, or a visual difference in at least one case. The scan checks both themes at 820 × 560 with default controls. It also prepares comparisons for every case at the current window size, display scale and theme, starting with the visible preview.
+
+Choose **Changed** to filter the list. Hover over an entry to see what changed. Use **Refresh changes** after editing files or switching commits.
+
 Choose **Select** and hover over the preview. Scroll to highlight a parent. Click to copy the component path and Rust source location, then paste them into your message to the agent.
 
-Choose **Compare** on any story. Drag the divider between **Before** (Git `HEAD`) and **After** (your working tree), or choose either view. Storyboard refreshes the comparison when source files change. Both views use the same case, theme and controls. Text input and focus reset in the snapshots.
+Choose **Compare** on any story. Drag the divider between **Before** (the committed version) and **After** (your working tree), or choose either view. Storyboard reuses matching snapshots and renders fresh ones when files or preview settings change. Text input and focus reset in the snapshots.
 
 Press Esc to exit either tool.
 
