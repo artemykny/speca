@@ -28,11 +28,12 @@ pub(super) const STORY: Story = Story::page(
 
 const POLICIES: [&str; 3] = ["Inherit · Ask first", "Ask first", "Act independently"];
 
-fn document_icon(doc: Document, t: Theme) -> (Icon, Hsla) {
-    match doc.kind {
+pub(super) fn kind_icon(kind: &str, t: Theme) -> (Icon, Hsla) {
+    match kind {
         "Folder" => (Icon::Folder, t.muted_foreground),
         "Entity type" => (Icon::Tag, t.chart[3]),
-        "Screen" => (Icon::Layers, t.chart[3]),
+        "Screen" | "Component" => (Icon::Layers, t.chart[3]),
+        "Design rule" => (Icon::CheckCircle, t.chart[3]),
         "Brief" | "Specification" => (Icon::FileText, t.muted_foreground),
         _ => (Icon::Box, t.chart[2]),
     }
@@ -75,7 +76,7 @@ fn identity(
         .focus_visible(|s| s.shadow(vec![t.focus_ring(1.)]))
         .child(icon.render(13., tint))
         .child(meta(status, t));
-    let (symbol, tint) = document_icon(doc, t);
+    let (symbol, tint) = kind_icon(doc.kind, t);
     stack()
         .px(px(12.))
         .pt(px(12.))
@@ -128,7 +129,7 @@ fn add_dependency(
     let items = available
         .iter()
         .enumerate()
-        .map(|(index, &doc)| MenuItem::new(index, doc.name).icon(document_icon(doc, t).0));
+        .map(|(index, &doc)| MenuItem::new(index, doc.name).icon(kind_icon(doc.kind, t).0));
     DropdownMenu::new("available-dependencies", trigger, items)
         .size(DropdownMenuSize::Small)
         .placement(Placement {
@@ -158,7 +159,7 @@ fn relation(
 ) -> Stateful<Div> {
     let t = g.theme;
     let name = related.name;
-    let (icon, tint) = document_icon(related, t);
+    let (icon, tint) = kind_icon(related.kind, t);
     let version = if dependency {
         recorded
     } else {

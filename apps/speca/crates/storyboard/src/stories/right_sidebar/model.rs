@@ -50,6 +50,18 @@ const DOCUMENTS: &[Document] = &[
         0xe750,
         &["Entity types", "Entity type"],
     ),
+    doc(
+        "Component",
+        "Entity type",
+        0x1af4,
+        &["Entity types", "Entity type"],
+    ),
+    doc(
+        "Design rule",
+        "Entity type",
+        0x7d35,
+        &["Entity types", "Entity type"],
+    ),
     doc("Brief", "Entity type", 0x78e0, &["Entity type"]),
     doc("brief.md", "Brief", 0x0e49, &["Brief"]),
     doc("Cart", "Feature", 0x3c12, &["Product", "Feature"]),
@@ -113,30 +125,37 @@ const DOCUMENTS: &[Document] = &[
     ),
     doc(
         "Card selector",
-        "Specification",
+        "Component",
         0x758f,
-        &["Payment form", "Specification"],
+        &["Payment form", "Component"],
     )
     .in_field("Components"),
     doc(
         "Billing address",
-        "Specification",
+        "Component",
         0x3441,
-        &["Payment form", "Specification"],
+        &["Payment form", "Component"],
+    )
+    .in_field("Components"),
+    doc(
+        "Order total",
+        "Component",
+        0x5fd2,
+        &["Payment form", "Component"],
     )
     .in_field("Components"),
     doc(
         "Inline errors",
-        "Specification",
+        "Design rule",
         0x9ca5,
-        &["Payment form", "Specification"],
+        &["Payment form", "Design rule"],
     )
     .in_field("Design rules"),
     doc(
         "Payment progress",
-        "Specification",
+        "Design rule",
         0x734c,
-        &["Payment form", "Specification"],
+        &["Payment form", "Design rule"],
     )
     .in_field("Design rules"),
     doc(

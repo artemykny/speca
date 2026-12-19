@@ -16,7 +16,6 @@ use crate::{
     catalog::{Section, Story},
 };
 use components::{Button, ButtonSize, ButtonVariant, Checkbox, Dialog, DialogAction, Icon, Theme};
-use display::Fields;
 use fields::{Field, Kind};
 use gpui::{
     AnyElement, Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px, relative,
@@ -44,6 +43,7 @@ struct View {
     path: Option<&'static str>,
     draft: Option<Draft>,
     expanded_briefs: HashSet<&'static str>,
+    collapsed_tables: HashSet<(&'static str, &'static str)>,
 }
 
 #[derive(Clone)]
@@ -320,19 +320,19 @@ pub(super) fn panel(
             doc = doc.child(display::definition(name, t));
         } else {
             doc = doc
-                .children(display::group(Fields::Content, &fields, t, cx))
-                .children(children::tables(path, data.read(cx), open, t, cx));
+                .children(display::group(Group::Content, &fields, t, cx))
+                .children(children::tables(path, open, g, cx));
         }
         let doc = column()
             .w_full()
-            .max_w(px(620.))
+            .max_w(px(840.))
             .pt(px(14.))
             .pb(px(36.))
             .gap(px(14.))
             .child(actions)
             .when(expanded, |s| {
                 s.children(
-                    display::group(Fields::Brief, &fields, t, cx)
+                    display::group(Group::Brief, &fields, t, cx)
                         .map(|brief| brief.pb(px(14.)).border_b_1().border_color(t.border)),
                 )
             })
@@ -350,7 +350,7 @@ pub(super) fn panel(
             .text_color(t.foreground)
             .text_size(px(13.))
             .line_height(px(19.))
-            .px(relative(0.07))
+            .px(relative(0.045))
             .overflow_y_scroll()
             .child(doc)
             .when_some(draft, |s, draft| {

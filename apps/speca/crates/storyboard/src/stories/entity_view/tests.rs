@@ -71,9 +71,9 @@ fn each_workspace_entry_has_a_view_and_a_unique_name() {
 }
 
 #[gpui::test]
-fn same_type_children_use_separate_tables_with_aligned_columns(cx: &mut TestAppContext) {
+fn each_brief_field_has_an_aligned_column(cx: &mut TestAppContext) {
     let (_, cx) = focus_story(cx, STORY.name);
-    for width in [940., 400.] {
+    for width in [1040., 400.] {
         cx.simulate_resize(size(px(width), px(1200.)));
         cx.run_until_parked();
         let components = cx.debug_bounds("child-table-Components").unwrap();
@@ -99,21 +99,34 @@ fn same_type_children_use_separate_tables_with_aligned_columns(cx: &mut TestAppC
         let name = cx
             .debug_bounds("child-name-Design/Payment form/Card selector")
             .unwrap();
-        let brief = cx
-            .debug_bounds("child-brief-Design/Payment form/Card selector")
+        let intent = cx
+            .debug_bounds("child-field-Design/Payment form/Card selector-Intent")
             .unwrap();
-        let other = cx
-            .debug_bounds("child-brief-Design/Payment form/Inline errors")
+        let feature = cx
+            .debug_bounds("child-field-Design/Payment form/Card selector-Feature")
             .unwrap();
-        assert_eq!(name.right(), brief.left());
-        assert_eq!(brief.left(), other.left());
-        assert!(brief.right() <= components.right());
+        let priority = cx
+            .debug_bounds("child-field-Design/Payment form/Inline errors-Priority")
+            .unwrap();
+        assert_eq!(name.right(), feature.left());
+        assert_eq!(feature.right(), intent.left());
+        assert_eq!(feature.left(), priority.left());
+        assert_eq!(
+            feature.left(),
+            cx.debug_bounds("child-column-Components-Feature")
+                .unwrap()
+                .left()
+        );
+        assert!(intent.right() <= components.right());
+        if width > 900. {
+            assert_eq!(components.size.width, px(840.));
+        }
         assert!(
             cx.debug_bounds("child-field-Design/Payment form/Card selector-Body")
                 .is_none()
         );
     }
-    click(cx, "child-brief-Design/Payment form/Inline errors");
+    click(cx, "child-field-Design/Payment form/Inline errors-Priority");
     assert!(
         cx.debug_bounds("entity-Design/Payment form/Inline errors")
             .is_some()
@@ -128,12 +141,35 @@ fn same_type_children_use_separate_tables_with_aligned_columns(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn outline_sections_collapse_independently_and_keep_state_on_return(cx: &mut TestAppContext) {
+    let (_, cx) = focus_story(cx, "Workspace screen");
+    cx.simulate_resize(size(px(1400.), px(1080.)));
+    cx.run_until_parked();
+    let components = "child-table-Components";
+    let rules = "child-table-Design rules";
+    click(cx, "toggle-table-Components");
+    assert!(cx.debug_bounds(components).is_none());
+    assert!(cx.debug_bounds(rules).is_some());
+    click(cx, "child-Design/Payment form/Inline errors");
+    click(cx, "entity-parent");
+    assert!(cx.debug_bounds(components).is_none());
+    click(cx, "toggle-table-Components");
+    assert!(cx.debug_bounds(components).is_some());
+    click(cx, "child-Design/Payment form/Order total");
+    assert!(
+        cx.debug_bounds("entity-Design/Payment form/Order total")
+            .is_some()
+    );
+}
+
+#[gpui::test]
 fn keyboard_opens_a_child_from_the_table(cx: &mut TestAppContext) {
     let (_, cx) = focus_story(cx, STORY.name);
     click(cx, "entity-parent");
     click(cx, "toggle-brief");
     click(cx, "toggle-brief");
-    cx.simulate_keystrokes("tab tab enter");
+    // Parent link, section disclosure, then the first child.
+    cx.simulate_keystrokes("tab tab tab enter");
     cx.simulate_event(gpui::KeyUpEvent {
         keystroke: gpui::Keystroke::parse("enter").unwrap(),
     });

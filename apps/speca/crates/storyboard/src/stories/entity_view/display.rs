@@ -4,23 +4,12 @@ use components::{Icon, Theme};
 use gpui::{Context, Div, FontWeight, Stateful, div, prelude::*, px, relative};
 use serde_json::Value;
 
-#[derive(Clone, Copy)]
-pub(super) enum Fields {
-    Content,
-    Brief,
-    ChildBrief(&'static str),
-}
-
 pub(super) fn group(
-    section: Fields,
+    group: Group,
     fields: &[(Field, Option<Value>)],
     t: Theme,
     cx: &Context<Gallery>,
 ) -> Option<Stateful<Div>> {
-    let group = match section {
-        Fields::Content => Group::Content,
-        Fields::Brief | Fields::ChildBrief(_) => Group::Brief,
-    };
     let mut items = fields
         .iter()
         .filter(|(field, _)| field.group == group)
@@ -33,16 +22,14 @@ pub(super) fn group(
             .aria_label(group.label())
             .gap(px(5.))
             .children(items.enumerate().map(|(index, (field, value))| {
-                let lead = !matches!(section, Fields::Brief)
-                    && index == 0
-                    && matches!(field.kind, Kind::Markdown);
-                field_row(section, *field, value.as_ref(), lead, t, cx)
+                let lead =
+                    group == Group::Content && index == 0 && matches!(field.kind, Kind::Markdown);
+                field_row(*field, value.as_ref(), lead, t, cx)
             })),
     )
 }
 
 fn field_row(
-    section: Fields,
     field: Field,
     value: Option<&Value>,
     lead: bool,
@@ -57,32 +44,24 @@ fn field_row(
         .font_weight(FontWeight::MEDIUM)
         .text_color(t.muted_foreground)
         .child(name);
-    let action = match section {
-        Fields::ChildBrief(_) => None,
-        Fields::Content | Fields::Brief => Some(edit(field, value.cloned(), t, cx)),
-    };
+    let action = edit(field, value.cloned(), t, cx);
     let content = match value {
         Some(value) => preview(field.kind, value, t),
         None => div().text_color(t.destructive).child("Unset"),
     };
     let mut row = column()
         .id(name)
-        .debug_selector(move || match section {
-            Fields::ChildBrief(path) => format!("child-field-{path}-{name}"),
-            _ => format!("field-{name}"),
-        })
+        .debug_selector(move || format!("field-{name}"))
         .gap(px(4.));
     if lead {
-        row = row
-            .when(matches!(section, Fields::Content), |s| s.pb(px(10.)))
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(8.))
-                    .child(content.flex_1().min_w_0())
-                    .children(action),
-            );
+        row = row.pb(px(10.)).child(
+            div()
+                .flex()
+                .items_start()
+                .gap(px(8.))
+                .child(content.flex_1().min_w_0())
+                .child(action),
+        );
     } else if block {
         row = row
             .pb(px(7.))
@@ -92,7 +71,7 @@ fn field_row(
                     .items_center()
                     .justify_between()
                     .child(label)
-                    .children(action),
+                    .child(action),
             )
             .child(content);
     } else {
@@ -104,7 +83,7 @@ fn field_row(
                 .min_h(px(28.))
                 .child(label.w(relative(0.37)).max_w(px(162.)).flex_none())
                 .child(content.flex_1().min_w_0())
-                .children(action),
+                .child(action),
         );
     }
     row.when_some(field.problem(value), |s, message| {
@@ -118,7 +97,7 @@ fn field_row(
     })
 }
 
-fn preview(kind: Kind, value: &Value, t: Theme) -> Div {
+pub(super) fn preview(kind: Kind, value: &Value, t: Theme) -> Div {
     let body = div()
         .text_size(px(14.))
         .line_height(px(21.))

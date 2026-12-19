@@ -7,11 +7,18 @@ use super::{
 use serde_json::{Value, json};
 
 const INTENT: Field = Field::new(Brief, "Intent", Markdown);
-const SPECIFICATION: &[Field] = &[INTENT, Field::new(Content, "Body", Markdown)];
+const FEATURE_REF: Field = Field::new(Brief, "Feature", Entity("Feature"));
+const BODY: Field = Field::new(Content, "Body", Markdown);
+const COMPONENT: &[Field] = &[INTENT, FEATURE_REF, BODY];
+const DESIGN_RULE: &[Field] = &[
+    INTENT,
+    Field::new(Brief, "Priority", Choice(&["Required", "Optional"])),
+    BODY,
+];
 const SCREEN: &[Field] = &[
     INTENT,
-    Field::new(Brief, "Feature", Entity("Feature")),
-    Field::new(Content, "Body", Markdown),
+    FEATURE_REF,
+    BODY,
     Field::new(Content, "Primary action", Text).optional(),
     Field::new(
         Content,
@@ -38,17 +45,22 @@ pub(super) struct ChildField {
     pub kind: Option<&'static str>,
 }
 
-const fn specifications(name: &'static str) -> ChildField {
+const fn collection(name: &'static str, kind: &'static str) -> ChildField {
     ChildField {
         name,
-        kind: Some("Specification"),
+        kind: Some(kind),
     }
 }
 
 pub(super) fn child_fields(kind: &str) -> &'static [ChildField] {
-    const SCREEN_CHILDREN: &[ChildField] =
-        &[specifications("Components"), specifications("Design rules")];
-    const FEATURE_CHILDREN: &[ChildField] = &[specifications("Steps"), specifications("Rules")];
+    const SCREEN_CHILDREN: &[ChildField] = &[
+        collection("Components", "Component"),
+        collection("Design rules", "Design rule"),
+    ];
+    const FEATURE_CHILDREN: &[ChildField] = &[
+        collection("Steps", "Specification"),
+        collection("Rules", "Specification"),
+    ];
     match kind {
         "Screen" => SCREEN_CHILDREN,
         "Feature" => FEATURE_CHILDREN,
@@ -64,7 +76,9 @@ pub(super) fn schema(kind: &str) -> &'static [Field] {
     match kind {
         "Screen" => SCREEN,
         "Feature" => FEATURE,
-        "Specification" => SPECIFICATION,
+        "Component" => COMPONENT,
+        "Design rule" => DESIGN_RULE,
+        "Specification" => &[INTENT, BODY],
         "Folder" | "Brief" => &[INTENT],
         "Entity type" => &[],
         _ => unreachable!("missing schema for {kind}"),
@@ -145,22 +159,26 @@ fn initial(name: &str) -> Value {
             "Check that the store can deliver to the address.",
             "Check the postal code before showing delivery options. If the address is outside the delivery area, offer pickup or a change of address.",
         ),
-        "Card selector" => specification(
-            "Let shoppers choose a saved card or add one.",
-            "Show the card brand, last four digits and expiration date. Select the default card initially and keep **Add a card** at the end of the list.",
-        ),
-        "Billing address" => specification(
-            "Use the delivery address by default.",
-            "Start with **Same as delivery address** checked. Show the billing fields when the shopper clears it. Preserve any edits if they switch back.",
-        ),
-        "Inline errors" => specification(
-            "Show how to correct each invalid field.",
-            "Place the error below the field and describe the correction in plain language. Move focus to the first invalid field on submit.",
-        ),
-        "Payment progress" => specification(
-            "Make it clear when payment is in progress.",
-            "Change the button label to **Processing payment…** while waiting for confirmation. Keep the order total visible.",
-        ),
+        "Card selector" => json!({
+            "Brief": {"Intent": "Choose a saved card or add a new one.", "Feature": "Checkout"},
+            "Content": {"Body": "Show the card brand, last four digits and expiration date. Select the default card initially and keep **Add a card** at the end of the list."}
+        }),
+        "Billing address" => json!({
+            "Brief": {"Intent": "Use the delivery address by default.", "Feature": "Checkout"},
+            "Content": {"Body": "Start with **Same as delivery address** checked. Show the billing fields when the shopper clears it. Preserve any edits if they switch back."}
+        }),
+        "Order total" => json!({
+            "Brief": {"Intent": "Keep the final price visible before payment.", "Feature": "Cart"},
+            "Content": {"Body": "Show the subtotal, shipping, discounts and tax above the final amount. Update the total whenever the cart changes."}
+        }),
+        "Inline errors" => json!({
+            "Brief": {"Intent": "Show how to correct each invalid field.", "Priority": "Required"},
+            "Content": {"Body": "Place the error below the field and describe the correction in plain language. Move focus to the first invalid field on submit."}
+        }),
+        "Payment progress" => json!({
+            "Brief": {"Intent": "Show when payment is in progress.", "Priority": "Optional"},
+            "Content": {"Body": "Change the button label to **Processing payment…** while waiting for confirmation. Keep the order total visible."}
+        }),
         "Orders" => json!({
             "Brief": {"Intent": "Keep past purchases available for tracking and returns.", "Audience": "Account holders"},
             "Content": {
@@ -192,7 +210,7 @@ fn initial(name: &str) -> Value {
         "brief.md" => {
             brief("Make it easy to buy a product on any device, with or without an account.")
         }
-        "Screen" | "Feature" | "Specification" => Value::Null,
+        "Screen" | "Feature" | "Specification" | "Component" | "Design rule" => Value::Null,
         _ => unreachable!("missing sample for {name}"),
     }
 }
