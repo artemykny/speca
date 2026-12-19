@@ -110,7 +110,15 @@ impl Run {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum ReplyState {
+    Hidden,
+    Unread,
+    Seen,
+}
+
 pub(super) struct Conversation {
+    pub reply: ReplyState,
     pub name: String,
     pub runs: Vec<Run>,
     pub queue: VecDeque<Request>,
@@ -120,13 +128,14 @@ impl Conversation {
     pub(super) fn new(name: String) -> Self {
         Self {
             name,
+            reply: ReplyState::Hidden,
             runs: Vec::new(),
             queue: VecDeque::new(),
         }
     }
 
-    pub(super) fn sample(request: Request, working: bool) -> Self {
-        let mut conversation = Self::new("Payment form".into());
+    pub(super) fn sample(title: &str, request: Request, working: bool) -> Self {
+        let mut conversation = Self::new(title.into());
         let mut run = Run::new(request);
         if working {
             // Leave time to inspect the Working case before the preview finishes.
@@ -152,14 +161,18 @@ impl Conversation {
         }
     }
 
-    pub(super) fn can_dequeue(&self) -> bool {
+    pub(super) fn complete(&self) -> bool {
+        self.last_run_complete() && self.queue.is_empty()
+    }
+
+    pub(super) fn last_run_complete(&self) -> bool {
         self.runs
             .last()
             .is_some_and(|run| run.phase == Phase::Complete)
     }
 
     pub(super) fn send_queued(&mut self) {
-        if self.can_dequeue()
+        if self.last_run_complete()
             && let Some(request) = self.queue.pop_front()
         {
             self.send(request);
@@ -190,6 +203,7 @@ mod tests {
         let partial = run.output().to_owned();
         assert_eq!(partial.chars().count(), 24);
         run.apply(Action::Stop);
+        assert!(!conversation.complete());
         conversation.send_queued();
         assert_eq!(conversation.queue.len(), 1);
         let run = &mut conversation.runs[0];
@@ -199,6 +213,7 @@ mod tests {
         run.apply(Action::Tick(run.delay()));
         assert_eq!(run.output(), reply);
         assert_eq!(run.phase, Phase::Complete);
+        assert!(!conversation.complete());
         conversation.send_queued();
         assert!(conversation.queue.is_empty());
         assert_eq!(conversation.runs[1].request.preview_reply, "A new receipt");

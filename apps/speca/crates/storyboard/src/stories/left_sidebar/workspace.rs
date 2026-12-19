@@ -196,14 +196,23 @@ impl Row {
 
 #[cfg(all(test, debug_assertions))]
 #[gpui::test]
-fn workspace_shows_the_tree_without_filter_or_branch_picker(cx: &mut gpui::TestAppContext) {
+fn workspace_shows_active_branches_above_the_unfiltered_tree(cx: &mut gpui::TestAppContext) {
     let (_, cx) = crate::tests::focus_story(cx, super::WORKSPACE.name);
     assert!(cx.debug_bounds("filter-files").is_none());
+    let branches = cx.debug_bounds("active-branches").unwrap();
     assert!(cx.debug_bounds("branch-picker").is_none());
+    let first = cx.debug_bounds("tree-item-branch-guest-checkout").unwrap();
+    let review = cx
+        .debug_bounds("tree-item-update-guest-checkout-Payment form")
+        .unwrap();
     let product = cx.debug_bounds("tree-item-Product/").unwrap();
+    assert_eq!(first.size.height, product.size.height);
+    assert_eq!(review.size.height, product.size.height);
+    assert!(cx.debug_bounds("tree-item-branch-main").is_none());
     let cart = cx.debug_bounds("tree-item-Product/Cart").unwrap();
     let panel = cx.debug_bounds("sidebar-navigation").unwrap();
-    assert_eq!(product.top(), panel.top() + px(4.));
+    assert_eq!(branches.top(), panel.top());
+    assert_eq!(product.top(), branches.bottom() + px(4.));
     assert_eq!(product.size.width, panel.size.width);
     assert_eq!(product.size.height, px(22.));
     assert_eq!(cart.top(), product.bottom());

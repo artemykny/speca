@@ -142,7 +142,8 @@ pub struct StoryState {
     pub case: usize,
     pub actions: VecDeque<String>,
     values: HashMap<&'static str, usize>,
-    entities: RefCell<HashMap<TypeId, AnyEntity>>,
+    scope: usize,
+    entities: RefCell<HashMap<(usize, TypeId), AnyEntity>>,
 }
 
 impl StoryState {
@@ -152,8 +153,27 @@ impl StoryState {
             case,
             actions: VecDeque::new(),
             values: definition.controls.iter().map(Control::initial).collect(),
+            scope: 0,
             entities: RefCell::default(),
         }
+    }
+
+    /// Switch between independent sets of preview models while sharing the story controls.
+    pub fn set_scope(&mut self, scope: usize) {
+        self.scope = scope;
+    }
+
+    pub fn scope(&self) -> usize {
+        self.scope
+    }
+
+    pub fn existing_state<T: 'static>(&self, scope: usize) -> Option<Entity<T>> {
+        self.entities
+            .borrow()
+            .get(&(scope, TypeId::of::<T>()))?
+            .clone()
+            .downcast::<T>()
+            .ok()
     }
 
     /// Keep a story's model alive until the case changes or the preview resets.
@@ -162,9 +182,22 @@ impl StoryState {
     }
 
     pub fn state_with<T: 'static>(&self, cx: &mut App, init: impl FnOnce() -> T) -> Entity<T> {
+        self.state_with_in(self.scope, cx, init)
+    }
+
+    pub fn state_in<T: Default + 'static>(&self, scope: usize, cx: &mut App) -> Entity<T> {
+        self.state_with_in(scope, cx, T::default)
+    }
+
+    fn state_with_in<T: 'static>(
+        &self,
+        scope: usize,
+        cx: &mut App,
+        init: impl FnOnce() -> T,
+    ) -> Entity<T> {
         self.entities
             .borrow_mut()
-            .entry(TypeId::of::<T>())
+            .entry((scope, TypeId::of::<T>()))
             .or_insert_with(|| cx.new(|_| init()).into_any())
             .clone()
             .downcast::<T>()

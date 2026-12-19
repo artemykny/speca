@@ -5,7 +5,7 @@ mod tests;
 
 use super::{
     Action, Button, ButtonSize, ButtonVariant, Chat, Conversation, Empty, Icon, MessageScroller,
-    Phase, Theme, Tooltip, click, column, row,
+    Phase, ReplyState, Request, Theme, Tooltip, click, column, row,
 };
 use crate::{
     Gallery,
@@ -16,7 +16,7 @@ use components::{
     OverlaySide, Placement, Spinner, UiText,
 };
 use gpui::{
-    AnyElement, Context, Div, Entity, Pixels, Role, Size, Stateful, WeakEntity, Window, div,
+    AnyElement, App, Context, Div, Entity, Pixels, Role, Size, Stateful, WeakEntity, Window, div,
     prelude::*, px,
 };
 
@@ -46,14 +46,152 @@ pub(in crate::stories) fn mode(g: &Gallery, cx: &mut Context<Gallery>) -> Mode {
     }
 }
 
+pub(in crate::stories) fn seed_reply(g: &Gallery, branch: usize, cx: &mut Context<Gallery>) {
+    if g.story.existing_state::<Chat>(branch).is_some() {
+        return;
+    }
+    let prompt = "Cart summary";
+    let reply = Conversation::sample(
+        prompt,
+        Request {
+            prompt: prompt.into(),
+            preview_reply:
+                "The cart keeps items across visits and updates totals as quantities change.".into(),
+            ..Request::default()
+        },
+        false,
+    );
+    g.story.state_in::<Chat>(branch, cx).update(cx, |chat, _| {
+        chat.history.push(reply);
+        chat.conversation_mut().reply = ReplyState::Unread;
+    });
+    g.story
+        .state_in::<Mode>(branch, cx)
+        .update(cx, |mode, _| *mode = Mode::Minimized);
+}
+
+pub(in crate::stories) struct Reply {
+    pub conversation: usize,
+    pub title: String,
+    pub status: &'static str,
+    pub unread: bool,
+    pub complete: bool,
+}
+
+pub(in crate::stories) fn replies(g: &Gallery, branch: usize, cx: &App) -> Vec<Reply> {
+    let Some(chat) = g.story.existing_state::<Chat>(branch) else {
+        return Vec::new();
+    };
+    chat.read(cx)
+        .history
+        .iter()
+        .enumerate()
+        .rev()
+        .filter_map(|(index, conversation)| {
+            let unread = match conversation.reply {
+                ReplyState::Hidden => return None,
+                ReplyState::Unread => true,
+                ReplyState::Seen => false,
+            };
+            let status = match conversation.runs.last()?.phase {
+                Phase::Complete if !conversation.queue.is_empty() => "Queued",
+                Phase::Complete if unread => "New reply",
+                Phase::Complete => "Replied",
+                phase => phase.status(),
+            };
+            Some(Reply {
+                conversation: index,
+                title: conversation.name.clone(),
+                status,
+                unread,
+                complete: conversation.complete(),
+            })
+        })
+        .collect()
+}
+
+pub(in crate::stories) fn close_reply(
+    g: &Gallery,
+    branch: usize,
+    index: usize,
+    cx: &mut Context<Gallery>,
+) -> bool {
+    let Some(chat) = g.story.existing_state::<Chat>(branch) else {
+        return false;
+    };
+    chat.update(cx, |chat, cx| {
+        let conversation = &mut chat.history[index];
+        if !conversation.complete() {
+            return false;
+        }
+        conversation.reply = ReplyState::Hidden;
+        cx.notify();
+        true
+    })
+}
+
+fn visible(g: &Gallery, cx: &mut Context<Gallery>) -> bool {
+    match mode(g, cx) {
+        Mode::Minimized => false,
+        Mode::Tab => {
+            g.story.definition.name == super::STORY.name || window_layout::agent_is_current(g, cx)
+        }
+        Mode::Popup | Mode::Wide => true,
+    }
+}
+
+// A visible reply stays in the branch list until the user closes it.
+pub(in crate::stories) fn mark_seen(g: &Gallery, cx: &mut Context<Gallery>) {
+    if let Some(chat) = g.story.existing_state::<Chat>(g.story.scope())
+        && chat.read(cx).conversation().reply == ReplyState::Unread
+        && visible(g, cx)
+    {
+        chat.update(cx, |chat, _| {
+            chat.conversation_mut().reply = ReplyState::Seen
+        });
+    }
+}
+
+pub(in crate::stories) fn show_reply(g: &mut Gallery, index: usize, cx: &mut Context<Gallery>) {
+    g.story.state::<Chat>(cx).update(cx, |chat, cx| {
+        if chat.active != index && !chat.conversation().busy() {
+            chat.switch_to(index);
+            cx.notify();
+        }
+    });
+    match mode(g, cx) {
+        Mode::Tab => window_layout::open_agent(g, cx),
+        Mode::Minimized => {
+            g.story
+                .state::<Mode>(cx)
+                .update(cx, |mode, _| *mode = Mode::Popup);
+            cx.notify();
+        }
+        Mode::Popup | Mode::Wide => {}
+    }
+}
+
 pub(super) struct Workspace {
     gallery: WeakEntity<Gallery>,
+    branch: usize,
     mode: Mode,
     sizing: Entity<resize::Sizing>,
     area: resize::Area,
 }
 
 impl Workspace {
+    pub(super) fn reply_unseen(&self, cx: &mut Context<Chat>) -> bool {
+        self.gallery
+            .update(cx, |g, cx| {
+                g.story.scope() != self.branch || !visible(g, cx)
+            })
+            .unwrap_or(false)
+    }
+
+    pub(super) fn refresh_sidebar(&self, cx: &mut Context<Chat>) {
+        let _ = self.gallery.update(cx, |_, cx| cx.notify());
+    }
+
     fn show(&self, mode: Mode, cx: &mut Context<Chat>) {
         let _ = self.gallery.update(cx, |g, cx| {
             let mut next = mode;
@@ -116,6 +254,8 @@ fn agent(g: &Gallery, mode: Mode, area: resize::Area, cx: &mut Context<Gallery>)
         if chat.history.is_empty() {
             chat.history
                 .push(sample.unwrap_or_else(|| Conversation::new("Workspace agent".into())));
+        }
+        if chat.focus.is_none() {
             chat.focus = Some(cx.focus_handle().tab_index(0).tab_stop(true));
         }
         let changed = chat.theme.dark != g.theme.dark
@@ -126,6 +266,7 @@ fn agent(g: &Gallery, mode: Mode, area: resize::Area, cx: &mut Context<Gallery>)
         chat.theme = g.theme;
         chat.workspace = Some(Workspace {
             gallery,
+            branch: g.story.scope(),
             mode,
             sizing,
             area,
@@ -166,45 +307,45 @@ impl Chat {
             |s| s.size_full(),
         );
         if mode == Mode::Minimized {
-            let restore = Button::icon_action(
-                "restore-agent",
-                "Restore agent",
-                Icon::Chat.render(17., t.foreground),
-            )
-            .on_click(click(cx, |chat, window, cx| {
-                chat.show(Mode::Popup, window, cx);
-            }))
-            .render(t)
-            .occlude()
-            .size(px(32.))
-            .rounded_full()
-            .bg(t.background)
-            .border_color(t.border)
-            .debug_selector(|| "agent-restore".into())
-            .shadow(t.shadow_lg())
-            .when(working.is_some(), |s| {
-                s.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .right_0()
-                        .size(px(10.))
-                        .rounded_full()
-                        .border_2()
-                        .border_color(t.background)
-                        .bg(t.blue()),
-                )
-            });
+            let unread = self.conversation().reply == ReplyState::Unread;
+            let label = if unread {
+                "View agent reply"
+            } else {
+                "Restore agent"
+            };
+            let restore =
+                Button::icon_action("restore-agent", label, Icon::Chat.render(17., t.foreground))
+                    .on_click(click(cx, |chat, window, cx| {
+                        chat.show(Mode::Popup, window, cx);
+                    }))
+                    .render(t)
+                    .occlude()
+                    .size(px(32.))
+                    .rounded_full()
+                    .bg(t.background)
+                    .border_color(t.border)
+                    .debug_selector(|| "agent-restore".into())
+                    .shadow(t.shadow_lg())
+                    .when(working.is_some() || unread, |s| {
+                        s.child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .right_0()
+                                .size(px(10.))
+                                .rounded_full()
+                                .border_2()
+                                .border_color(t.background)
+                                .bg(t.blue()),
+                        )
+                    });
             return frame
                 .right(workspace.area.size.width - workspace.area.document.end)
                 .flex()
                 .items_end()
                 .justify_end()
                 .p(px(12.))
-                .child(
-                    Tooltip::new("restore-agent-tip", restore, "Restore agent")
-                        .render(t, window, cx),
-                );
+                .child(Tooltip::new("restore-agent-tip", restore, label).render(t, window, cx));
         }
         let compact = mode == Mode::Popup;
         let history = run.is_some() && working.is_none();
@@ -274,7 +415,7 @@ impl Chat {
         if let Some(run) = working.filter(|_| compact) {
             let time = run.elapsed.as_secs();
             let stop = Button::icon_action("stop", "Stop", Icon::Square.render(14., t.foreground))
-                .on_click(click(cx, |chat, _, _| chat.apply(Action::Stop)))
+                .on_click(click(cx, |chat, _, cx| chat.apply(Action::Stop, cx)))
                 .render(t)
                 .rounded_full()
                 .bg(t.secondary)
@@ -382,7 +523,7 @@ impl Chat {
                 .disabled(working),
             MenuItem::separator(),
         ];
-        items.extend(self.history.iter().enumerate().map(|(i, entry)| {
+        items.extend(self.history.iter().enumerate().rev().map(|(i, entry)| {
             MenuItem::new(i + 1, entry.name.clone())
                 .radio(i == self.active)
                 .disabled(working)
@@ -399,9 +540,10 @@ impl Chat {
             })
             .on_select(cx.listener(|chat, index: &usize, window, cx| {
                 if *index == 0 {
+                    // Keep conversation indices stable for the branch list.
                     chat.history
-                        .insert(0, Conversation::new("Workspace agent".into()));
-                    chat.switch_to(0);
+                        .push(Conversation::new("Workspace agent".into()));
+                    chat.switch_to(chat.history.len() - 1);
                 } else if chat.active != index - 1 {
                     chat.switch_to(index - 1);
                 }
@@ -542,7 +684,7 @@ impl Chat {
                         s.child(
                             super::button("Resume")
                                 .size(ButtonSize::ExtraSmall)
-                                .on_click(click(cx, |chat, _, _| chat.apply(Action::Resume)))
+                                .on_click(click(cx, |chat, _, cx| chat.apply(Action::Resume, cx)))
                                 .render(t)
                                 .debug_selector(|| "agent-resume".into()),
                         )

@@ -19,9 +19,10 @@ pub(super) const STORY: Story = Story::page(
 );
 
 fn render(g: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+    workspace::mark_seen(g, cx);
     window_layout::render_with(
         g,
-        &["Design/Payment form", "Product/Checkout", "Design/Receipt"],
+        left_sidebar::branches::tabs(g),
         Some(272.),
         pane,
         Some(workspace::overlay),
@@ -115,7 +116,7 @@ mod tests {
         click(cx, "tree-item-Product/");
         click(cx, "group-Depends on");
         for (activity, panel, item) in [
-            ("activity-Plan", "sidebar-Plan", "select-Save a cart"),
+            ("activity-Plan", "sidebar-Plan", "select-Guest checkout"),
             ("activity-Changes", "sidebar-Changes", "select-Receipt"),
             (
                 "activity-Version control",
@@ -142,3 +143,6 @@ mod tests {
 
 #[cfg(all(test, debug_assertions))]
 mod agent_tests;
+
+#[cfg(all(test, debug_assertions))]
+mod branch_tests;

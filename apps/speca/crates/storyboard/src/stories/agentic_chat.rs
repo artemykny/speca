@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use self::{
-    model::{Action, Conversation, Phase, Request},
+    model::{Action, Conversation, Phase, ReplyState, Request},
     workspace::Mode,
 };
 use super::{
@@ -35,6 +35,7 @@ pub(super) const STORY: Story = Story::page(
 const SAMPLE_ENTITY: &str = "Design/Payment form";
 
 fn render(g: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+    workspace::mark_seen(g, cx);
     g.story.state_with(cx, || match STORY.cases[g.story.case] {
         "Wide" => Mode::Wide,
         "Tab" => Mode::Tab,
@@ -58,6 +59,7 @@ fn sample(g: &Gallery, cx: &mut Context<Gallery>) -> Conversation {
         return Conversation::new("Workspace agent".into());
     }
     Conversation::sample(
+        "Payment form",
         Request {
             prompt: "Summarize the payment form".into(),
             preview_reply: entity_view::agent_summary(g, SAMPLE_ENTITY, cx),
@@ -145,11 +147,30 @@ impl Chat {
         }
     }
 
-    fn apply(&mut self, action: Action) {
-        self.clock = None;
-        if let Some(run) = self.conversation_mut().runs.last_mut() {
-            run.apply(action);
+    fn update_sidebar(&self, cx: &mut Context<Self>) {
+        if self.conversation().reply != ReplyState::Hidden {
+            self.workspace.as_ref().unwrap().refresh_sidebar(cx);
         }
+    }
+
+    fn apply(&mut self, action: Action, cx: &mut Context<Self>) {
+        self.clock = None;
+        let Some(run) = self.conversation_mut().runs.last_mut() else {
+            return;
+        };
+        let previous = run.phase;
+        run.apply(action);
+        if run.phase == previous {
+            return;
+        }
+        if run.phase == Phase::Complete {
+            self.conversation_mut().reply = if self.workspace.as_ref().unwrap().reply_unseen(cx) {
+                ReplyState::Unread
+            } else {
+                ReplyState::Seen
+            };
+        }
+        self.update_sidebar(cx);
     }
 
     fn schedule_tick(&mut self, cx: &mut Context<Self>) {
@@ -169,9 +190,11 @@ impl Chat {
         self.clock = Some(cx.spawn(async move |chat, cx| {
             cx.background_executor().timer(delay).await;
             _ = chat.update(cx, |chat, cx| {
-                chat.apply(Action::Tick(cx.background_executor().now() - start));
-                // Keep working while another workspace tab is active.
-                chat.schedule_tick(cx);
+                chat.apply(Action::Tick(cx.background_executor().now() - start), cx);
+                if chat.conversation().busy() {
+                    // A change of tab or branch must not stop the run.
+                    chat.schedule_tick(cx);
+                }
                 cx.notify();
             });
         }));
@@ -200,6 +223,7 @@ impl Chat {
         }
         let queued = self.conversation().busy();
         self.conversation_mut().send(request);
+        self.update_sidebar(cx);
         self.draft.prompt.clear();
         if queued {
             self.notice("Follow-up added to the queue", ToastKind::Info, cx);
@@ -249,9 +273,10 @@ impl Chat {
                         button("Send next")
                             .size(ButtonSize::ExtraSmall)
                             .variant(ButtonVariant::Ghost)
-                            .disabled(!conversation.can_dequeue())
-                            .on_click(click(cx, |chat, _, _| {
+                            .disabled(!conversation.last_run_complete())
+                            .on_click(click(cx, |chat, _, cx| {
                                 chat.conversation_mut().send_queued();
+                                chat.update_sidebar(cx);
                                 chat.scroll.scroll_to_bottom();
                             }))
                             .render(t)
@@ -280,8 +305,9 @@ impl Chat {
                                 .icon(Icon::Close)
                                 .variant(ButtonVariant::Ghost)
                                 .size(ButtonSize::IconExtraSmall)
-                                .on_click(click(cx, move |chat, _, _| {
+                                .on_click(click(cx, move |chat, _, cx| {
                                     chat.conversation_mut().queue.remove(i);
+                                    chat.update_sidebar(cx);
                                 }))
                                 .render(t)
                                 .debug_selector(move || format!("remove-queued-{i}")),
@@ -302,7 +328,7 @@ impl Chat {
                     PromptAction::SelectModel(model) => chat.draft.model = *model,
                     PromptAction::SelectEffort(effort) => chat.draft.effort = *effort,
                     PromptAction::Submit => chat.send(cx),
-                    PromptAction::Stop => chat.apply(Action::Stop),
+                    PromptAction::Stop => chat.apply(Action::Stop, cx),
                     PromptAction::Attach => pick_files(cx, |chat, result, cx| match result {
                         Ok(files) => chat.draft.files.extend(files),
                         Err(error) => chat.notice(error, ToastKind::Error, cx),

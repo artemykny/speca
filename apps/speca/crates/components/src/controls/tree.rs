@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use super::Listener;
-use crate::{Icon, Theme, UiText};
+use crate::{Button, Icon, Theme, UiText};
 
 const CARET_SIZE: f32 = 15.;
 const INDENT: f32 = 8.;
@@ -14,12 +14,14 @@ const INDENT: f32 = 8.;
 pub struct TreeItem {
     id: SharedString,
     label: SharedString,
+    detail: Option<SharedString>,
     depth: usize,
     selected: bool,
     icon: Option<(Icon, Hsla)>,
     color: Option<Hsla>,
     branch: Option<(bool, Rc<Listener<Modifiers>>)>,
     activate: Option<Rc<Listener<Modifiers>>>,
+    close: Option<Rc<Listener<Modifiers>>>,
 }
 
 impl TreeItem {
@@ -27,13 +29,20 @@ impl TreeItem {
         Self {
             id: id.into(),
             label: label.into(),
+            detail: None,
             depth,
             selected: false,
             icon: None,
             color: None,
             branch: None,
             activate: None,
+            close: None,
         }
+    }
+
+    pub fn detail(mut self, text: impl Into<SharedString>) -> Self {
+        self.detail = Some(text.into());
+        self
     }
 
     pub fn selected(mut self, selected: bool) -> Self {
@@ -67,6 +76,15 @@ impl TreeItem {
         action: impl Fn(&Modifiers, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.activate = Some(Rc::new(action));
+        self
+    }
+
+    /// Show a close button and allow Delete or Backspace on the focused row.
+    pub fn on_close(
+        mut self,
+        action: impl Fn(&Modifiers, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.close = Some(Rc::new(action));
         self
     }
 
@@ -146,6 +164,40 @@ impl TreeItem {
         }
         row.when_some(self.icon, |s, (icon, tint)| s.child(icon.render(15., tint)))
             .child(div().min_w_0().truncate().child(self.label.clone()))
+            .when_some(self.detail.clone(), |s, text| {
+                s.aria_description(text.clone()).child(
+                    div()
+                        .flex_none()
+                        .ml_auto()
+                        .when(self.close.is_none(), |s| s.pr(px(3.)))
+                        .max_w(gpui::relative(0.48))
+                        .truncate()
+                        .compact_meta_text()
+                        .text_color(t.muted_foreground)
+                        .child(text),
+                )
+            })
+            .when_some(self.close.clone(), |s, close| {
+                let id = self.id.clone();
+                s.child(
+                    Button::icon_action(
+                        "close",
+                        format!("Close {}", self.label),
+                        Icon::Close.render(12., t.muted_foreground),
+                    )
+                    .hover_bg(t.foreground.opacity(0.1))
+                    .on_click(move |event, window, cx| {
+                        cx.stop_propagation();
+                        close(&event.modifiers(), window, cx);
+                    })
+                    .render(t)
+                    .tab_stop(false)
+                    .size(px(18.))
+                    .rounded(px(5.))
+                    .when(self.detail.is_none(), |s| s.ml_auto())
+                    .debug_selector(move || format!("tree-close-{id}")),
+                )
+            })
             .when_some(activate.cloned(), |s, action| {
                 s.cursor_pointer().on_click(move |event, window, cx| {
                     action(&event.modifiers(), window, cx);
@@ -214,6 +266,16 @@ impl Tree {
                 };
                 let item = &self.items[i];
                 let next = match (event.keystroke.key.as_str(), &item.branch) {
+                    ("delete" | "backspace", _) if !event.keystroke.modifiers.modified() => {
+                        let Some(close) = &item.close else {
+                            return;
+                        };
+                        if event.is_held {
+                            return;
+                        }
+                        close(&event.keystroke.modifiers, window, cx);
+                        i.checked_sub(1).or(Some(i + 1))
+                    }
                     ("up", _) => i.checked_sub(1),
                     ("down", _) => Some(i + 1),
                     ("home", _) => Some(0),

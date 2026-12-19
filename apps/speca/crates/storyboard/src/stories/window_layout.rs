@@ -134,10 +134,14 @@ pub(super) fn active_path(g: &Gallery, cx: &mut Context<Gallery>) -> Option<&'st
 
 pub(super) fn agent_is_tab(g: &Gallery, cx: &mut Context<Gallery>) -> bool {
     g.story
-        .state::<Navigation>(cx)
-        .read(cx)
-        .tabs
-        .contains(&Tab::Agent)
+        .existing_state::<Navigation>(g.story.scope())
+        .is_some_and(|nav| nav.read(cx).tabs.contains(&Tab::Agent))
+}
+
+pub(super) fn agent_is_current(g: &Gallery, cx: &mut Context<Gallery>) -> bool {
+    g.story
+        .existing_state::<Navigation>(g.story.scope())
+        .is_some_and(|nav| nav.read(cx).current() == Some(Tab::Agent))
 }
 
 pub(super) fn open_agent(g: &mut Gallery, cx: &mut Context<Gallery>) {

@@ -1,3 +1,4 @@
+pub(super) mod branches;
 mod version_control;
 mod workspace;
 
@@ -79,7 +80,7 @@ fn select(g: &mut Gallery, item: &'static str, cx: &mut Context<Gallery>) {
 }
 
 fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
-    let selected = selection(g, cx).or(Some("Product/Cart"));
+    let selected = selection(g, cx).or_else(|| branches::tabs(g).first().copied());
     panel(g, g.story.definition.name, selected, select, window, cx)
 }
 
@@ -103,7 +104,9 @@ pub(super) fn panel(
         .bg(t.sidebar)
         .text_color(t.foreground);
     let panel = if name == WORKSPACE.name {
-        panel.child(workspace::tree(g, file, on_select, window, cx))
+        panel
+            .child(branches::selector(g, window, cx))
+            .child(workspace::tree(g, file, on_select, window, cx))
     } else {
         let selected = selection(g, cx);
         let body = match name {
@@ -197,7 +200,7 @@ pub(super) fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
 
 fn plans(g: &Gallery, selected: Option<&str>, cx: &Context<Gallery>) -> Div {
     let t = g.theme;
-    let item = |name: &'static str, detail, icon: Icon, color| {
+    let item = |name: &'static str, detail: String, icon: Icon, color| {
         choice(
             name,
             Item::compact(name, icon, color).description(detail),
@@ -207,22 +210,22 @@ fn plans(g: &Gallery, selected: Option<&str>, cx: &Context<Gallery>) -> Div {
         )
         .pl(px(CHILD_PADDING))
     };
-    let active = stack()
-        .child(item(
-            "Save a cart",
-            "2 open questions",
-            Icon::ChatCircle,
-            t.chart[4],
-        ))
-        .child(item(
-            "Guest checkout",
-            "Ready for review",
-            Icon::FileText,
-            t.blue(),
-        ));
+    let plans = if g.story.definition.name == PLAN.name {
+        branches::ACTIVE
+    } else {
+        std::slice::from_ref(branches::current(g))
+    };
+    let active = plans
+        .iter()
+        .filter_map(|branch| branch.plan)
+        .map(|plan| {
+            let (name, detail, icon, color) = plan.row(t);
+            item(name, detail, icon, color)
+        })
+        .collect::<Vec<_>>();
     let draft = item(
         "Delivery estimates",
-        "Cart and Checkout",
+        "Cart and Checkout".into(),
         Icon::Pencil,
         t.muted_foreground,
     );
@@ -250,7 +253,16 @@ fn plans(g: &Gallery, selected: Option<&str>, cx: &Context<Gallery>) -> Div {
             .h(px(26.))
             .aria_description("Start a plan"),
         )
-        .child(section(g, "Needs input", "2", true, active, cx))
+        .when(!active.is_empty(), |s| {
+            s.child(section(
+                g,
+                "Needs input",
+                active.len().to_string(),
+                true,
+                stack().children(active),
+                cx,
+            ))
+        })
         .child(section(g, "Drafts", "1", true, draft, cx))
         .child(section(g, "Archived", "2", true, archived, cx))
 }
@@ -270,28 +282,16 @@ fn changes(
                 .pl(px(CHILD_PADDING));
             Tooltip::new(name, trigger, detail).render(t, window, cx)
         };
-    let completed = file(
-        "Checkout",
-        "Updated",
-        "Guest orders approved",
-        Icon::CheckCircle,
-        t.chart[2],
+    let branch = branches::current(g);
+    let complete = branch
+        .completed
+        .map(|(name, detail)| file(name, "Updated", detail, Icon::CheckCircle, t.chart[2]));
+    let current = stack().children(
+        branch
+            .review
+            .iter()
+            .map(|&(name, detail)| file(name, "Updated", detail, Icon::GitDiff, t.blue())),
     );
-    let current = stack()
-        .child(file(
-            "Payment form",
-            "Updated",
-            "Guest payment fields",
-            Icon::GitDiff,
-            t.blue(),
-        ))
-        .child(file(
-            "Cart drawer",
-            "Updated",
-            "Guest checkout link",
-            Icon::GitDiff,
-            t.blue(),
-        ));
     let waiting = stack()
         .child(file(
             "Receipt",
@@ -307,18 +307,30 @@ fn changes(
             Icon::Clock,
             t.chart[4],
         ));
-    stack()
-        .gap(px(8.))
-        .child(section(g, "Iteration 1", "Complete", false, completed, cx))
-        .child(section(
+    let body = stack().gap(px(8.)).when_some(complete, |s, completed| {
+        s.child(section(
             g,
-            "Iteration 2",
-            "Awaiting approval",
-            true,
-            current,
+            "Iteration 1",
+            "Complete",
+            branch.review.is_empty(),
+            completed,
             cx,
         ))
-        .child(section(g, "Waiting to refresh", "2", true, waiting, cx))
+    });
+    if branch.review.is_empty() {
+        return body.when(branch.completed.is_none(), |s| {
+            s.child(meta("No changes to review", t).p_2())
+        });
+    }
+    body.child(section(
+        g,
+        "Iteration 2",
+        "Awaiting approval",
+        true,
+        current,
+        cx,
+    ))
+    .child(section(g, "Waiting to refresh", "2", true, waiting, cx))
 }
 
 fn choice(
