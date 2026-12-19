@@ -1,6 +1,6 @@
 use components::{
     AlertDialog, Badge, BadgeVariant, Button, ButtonVariant, Checkbox, Dialog, DialogAction, Icon,
-    Input, OverlaySide, Popover, Progress, Sheet, Switch, Table, TableRow, Tabs, ToastKind,
+    Input, OverlaySide, Popover, Progress, Sheet, Switch, Table, TableRow, Tabs, ToastKind, UiText,
 };
 use gpui::{AnyElement, Context, Div, FontWeight, Window, div, prelude::*, px};
 
@@ -97,7 +97,7 @@ impl Chat {
                 dialog("source-inspector", name.into())
                     .description(path)
                     .body(
-                        div().px_6().pb_6().child(
+                        div().px_4().pb_4().child(
                             div()
                                 .border_l_2()
                                 .border_color(t.primary.opacity(0.4))
@@ -111,8 +111,8 @@ impl Chat {
                 .description("Attached file metadata. File contents are not uploaded or read.")
                 .body(
                     column()
-                        .px_6()
-                        .pb_6()
+                        .px_4()
+                        .pb_4()
                         .gap_2()
                         .child(format!("Name: {}", file.name))
                         .child(format!("Size: {} bytes", format_count(file.size)))
@@ -157,11 +157,10 @@ impl Chat {
                     .ml_1(),
             );
         let body = column()
-            .gap_8()
+            .gap_4()
             .child(
                 div()
-                    .text_size(px(16.))
-                    .line_height(px(24.))
+                    .heading_text()
                     .font_weight(FontWeight::MEDIUM)
                     .child("Conversation context"),
             )
@@ -232,9 +231,9 @@ impl Chat {
                 )
         };
         column()
-            .gap_6()
+            .gap_4()
             .font_weight(FontWeight::MEDIUM)
-            .line_height(px(19.25))
+            .ui_text()
             .child(tools)
             .child(option("require-approval", "Require plan approval", self.draft.require_approval, |chat| chat.draft.require_approval ^= true))
             .child(option("clarify", "Ask a clarification question", self.draft.clarify, |chat| chat.draft.clarify ^= true))
@@ -272,8 +271,7 @@ impl Chat {
                     )
                     .child(
                         div()
-                            .text_size(px(16.))
-                            .line_height(px(24.))
+                            .heading_text()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Speca"),
                     )
@@ -368,8 +366,8 @@ impl Chat {
         let run = &self.conversation().runs[index];
         column()
             .gap_5()
-            .px_6()
-            .pb_6()
+            .px_4()
+            .pb_4()
             .child(
                 Tabs::new("artifact-tabs", &["Preview", "Changes", "Checks"], tab)
                     .on_select(cx.listener(move |chat, tab: &usize, _, cx| {
@@ -446,8 +444,7 @@ impl Chat {
             )
             .child(
                 div()
-                    .text_size(px(12.))
-                    .line_height(px(16.))
+                    .meta_text()
                     .text_color(t.muted_foreground)
                     .child("This action changes only the example state."),
             )

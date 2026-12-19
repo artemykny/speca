@@ -36,9 +36,8 @@ pub(super) fn details(cx: &Context<Gallery>) -> Dialog {
             div()
                 .flex()
                 .flex_col()
-                .px_6()
-                .py_4()
-                .gap_2()
+                .px_4()
+                .gap_1()
                 .child("navigation.md")
                 .child("search.md"),
         )

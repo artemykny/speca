@@ -1,4 +1,4 @@
-use crate::{Button, Orientation, Theme};
+use crate::{Button, Orientation, Theme, UiText};
 use gpui::{Div, ElementId, FontWeight, Role, SharedString, Stateful, div, prelude::*, px};
 
 pub(super) fn joined(
@@ -8,13 +8,14 @@ pub(super) fn joined(
     last: bool,
 ) -> Stateful<Div> {
     let control = control.rounded_none();
+    let radius = px(Theme::RADIUS_LG);
     match orientation {
         Orientation::Horizontal => control
-            .when_else(first, |s| s.rounded_l(px(8.)), |s| s.border_l_0())
-            .when(last, |s| s.rounded_r(px(8.))),
+            .when_else(first, |s| s.rounded_l(radius), |s| s.border_l_0())
+            .when(last, |s| s.rounded_r(radius)),
         Orientation::Vertical => control
-            .when_else(first, |s| s.rounded_t(px(8.)), |s| s.border_t_0())
-            .when(last, |s| s.rounded_b(px(8.))),
+            .when_else(first, |s| s.rounded_t(radius), |s| s.border_t_0())
+            .when(last, |s| s.rounded_b(radius)),
     }
 }
 
@@ -103,11 +104,11 @@ impl<'a> ButtonGroup<'a> {
                         .items_center()
                         .justify_center()
                         .px(px(10.))
-                        .when(vertical, |s| s.py_2())
+                        .when(vertical, |s| s.min_h(px(Theme::CONTROL_HEIGHT)))
                         .bg(t.muted)
                         .border_1()
                         .border_color(t.border)
-                        .text_size(px(14.))
+                        .ui_text()
                         .text_color(t.foreground)
                         .font_weight(FontWeight::MEDIUM)
                         .child(label),

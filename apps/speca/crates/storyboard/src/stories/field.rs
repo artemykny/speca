@@ -1,6 +1,6 @@
 use super::input;
 use crate::{Gallery, catalog::Story};
-use components::{Button, Field, Icon, Input, Label};
+use components::{Button, Field, Icon, Input, Label, UiText};
 use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -46,22 +46,32 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .w(px(384.).min(window.viewport_size().width * 0.85))
         .flex()
         .flex_col()
-        .gap_4()
+        .gap_3()
         .child(field.render(theme))
         .child(
-            Button::new("save", "Save name")
-                .on_click(cx.listener(|gallery, _, _, cx| {
-                    let name = input::value(gallery, cx);
-                    submit(gallery, &name, cx)
-                }))
-                .render(theme),
-        )
-        .child(
             div()
-                .text_color(theme.muted_foreground)
+                .flex()
+                .gap_2()
+                .items_center()
+                .justify_end()
                 .when(submitted && !invalid, |s| {
-                    s.child(format!("Saved “{}”.", name.trim()))
-                }),
+                    s.child(
+                        div()
+                            .meta_text()
+                            .min_w_0()
+                            .flex_1()
+                            .text_color(theme.muted_foreground)
+                            .child(format!("Saved “{}”.", name.trim())),
+                    )
+                })
+                .child(
+                    Button::new("save", "Save name")
+                        .on_click(cx.listener(|gallery, _, _, cx| {
+                            let name = input::value(gallery, cx);
+                            submit(gallery, &name, cx)
+                        }))
+                        .render(theme),
+                ),
         )
         .into_any_element()
 }

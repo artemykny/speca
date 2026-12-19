@@ -1,5 +1,5 @@
-use crate::Theme;
-use gpui::{Div, FocusHandle, FontWeight, MouseButton, SharedString, div, prelude::*, px};
+use crate::{Theme, UiText};
+use gpui::{Div, FocusHandle, FontWeight, MouseButton, SharedString, div, prelude::*};
 
 pub struct Label {
     text: SharedString,
@@ -31,8 +31,7 @@ impl Label {
             .flex()
             .items_center()
             .gap_2()
-            .text_size(px(14.))
-            .line_height(px(14.))
+            .ui_text()
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.foreground)
             .when_else(

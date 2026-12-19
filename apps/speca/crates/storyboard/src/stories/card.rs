@@ -3,7 +3,7 @@ use crate::{
     catalog::{Control, Story},
 };
 use components::{Badge, BadgeVariant, Card, CardSize, Icon};
-use gpui::{AnyElement, Context, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Window, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
     "Card",
@@ -24,15 +24,13 @@ fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyEle
             CardSize::Default
         })
         .title("Update navigation")
-        .description("Workspace navigation proposal.")
-        .content(
-            div().flex().pt_px().child(
-                Badge::new("Draft")
-                    .variant(BadgeVariant::Secondary)
-                    .render(t),
-            ),
+        .description("Group related files by feature.")
+        .action(
+            Badge::new("Draft")
+                .variant(BadgeVariant::Secondary)
+                .render(t),
         )
         .render(t)
-        .w(px(288.))
+        .w(px(320.))
         .into_any_element()
 }

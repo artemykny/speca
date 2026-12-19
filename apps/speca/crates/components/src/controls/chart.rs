@@ -1,4 +1,4 @@
-use crate::Theme;
+use crate::{Theme, UiText};
 use gpui::{
     App, Bounds, Context, Div, ElementId, FocusHandle, FontWeight, Hsla, Pixels, Role,
     SharedString, Stateful, Window, canvas, div, prelude::*, px, relative,
@@ -71,8 +71,7 @@ impl Readout {
             .py(px(6.))
             .bg(t.popover)
             .text_color(t.foreground)
-            .text_size(px(12.))
-            .line_height(px(16.))
+            .meta_text()
             .flex()
             .flex_col()
             .gap(px(6.))
@@ -212,8 +211,7 @@ impl Chart {
             .flex()
             .flex_col()
             .p(px(5.))
-            .text_size(px(12.))
-            .line_height(px(16.))
+            .meta_text()
             .text_color(t.muted_foreground)
             .child(plot)
             .child(div().flex().flex_none().h(px(30.)).pt(px(4.)).children(

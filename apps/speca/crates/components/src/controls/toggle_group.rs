@@ -17,7 +17,7 @@ impl ToggleGroup {
         Self {
             id: id.into(),
             toggles: toggles.into_iter().collect(),
-            spacing: 8.,
+            spacing: 4.,
             orientation: Orientation::Horizontal,
             size: ToggleSize::Default,
             variant: ToggleVariant::Default,
@@ -89,7 +89,7 @@ impl RenderOnce for ToggleButtons {
                     index += 1;
                 }
                 if group.spacing == 0. {
-                    joined(item.px_2(), group.orientation, i == 0, i + 1 == count)
+                    joined(item, group.orientation, i == 0, i + 1 == count)
                 } else {
                     item
                 }

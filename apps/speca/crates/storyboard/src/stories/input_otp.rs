@@ -1,7 +1,7 @@
 use super::input;
 use crate::{Gallery, catalog::Story};
-use components::{Icon, InputOtp, Label};
-use gpui::{AnyElement, Context, Window, div, prelude::*, px};
+use components::{Icon, InputOtp, Label, UiText};
+use gpui::{AnyElement, Context, Window, div, prelude::*};
 
 pub(super) const STORY: Story = Story::component(
     "Input OTP",
@@ -16,10 +16,9 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
     let value = input::value(gallery, cx);
     let disabled = gallery.story.enabled("Disabled");
     div()
-        .w(px(232.))
         .flex()
         .flex_col()
-        .gap_3()
+        .gap_2()
         .child(
             Label::new("Verification code")
                 .disabled(disabled)
@@ -37,6 +36,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         )
         .child(
             div()
+                .meta_text()
                 .text_color(gallery.theme.muted_foreground)
                 .child(if value.len() == 6 {
                     "Code complete."

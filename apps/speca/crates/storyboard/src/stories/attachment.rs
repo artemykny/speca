@@ -3,9 +3,9 @@ use crate::{
     catalog::{Control, Story},
 };
 use components::{
-    Attachment, AttachmentSize, AttachmentState, Button, ButtonVariant, Icon, Spinner,
+    Attachment, AttachmentSize, AttachmentState, Button, ButtonVariant, Icon, Spinner, UiText,
 };
-use gpui::{AnyElement, Context, Role, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Role, Window, div, prelude::*};
 
 pub(super) const STORY: Story = Story::component(
     "Attachment",
@@ -94,9 +94,8 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
         .flex()
         .flex_col()
         .items_start()
-        .text_size(px(14.))
-        .line_height(px(20.))
-        .gap_4()
+        .meta_text()
+        .gap_2()
         .child(content)
         .child(
             div()
@@ -113,7 +112,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
 #[gpui::test]
 fn remove_does_not_open_the_attachment(cx: &mut gpui::TestAppContext) {
     use crate::catalog::StoryState;
-    use gpui::Modifiers;
+    use gpui::{Modifiers, px};
     let (gallery, cx) = cx.add_window_view(|window, cx| {
         let mut gallery = Gallery::new(window, cx);
         gallery.story = StoryState::new(&STORY, 0);

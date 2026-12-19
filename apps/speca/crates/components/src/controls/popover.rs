@@ -1,6 +1,6 @@
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-use crate::Theme;
+use crate::{Theme, UiText};
 use gpui::{
     Anchor, Anchored, AnyElement, App, Bounds, Context, Div, ElementId, FocusHandle, FontWeight,
     Pixels, Role, SharedString, Stateful, Task, Window, anchored, deferred, div, point, prelude::*,
@@ -85,9 +85,27 @@ pub(super) fn surface(theme: Theme) -> Div {
         .occlude()
         .bg(theme.popover)
         .text_color(theme.foreground)
-        .text_size(px(14.))
-        .line_height(px(20.))
+        .ui_text()
+        .font_weight(FontWeight::NORMAL)
+        .rounded(px(Theme::RADIUS_XL))
         .shadow(theme.popup_shadows())
+}
+
+pub(super) fn option_row(index: usize, small: bool) -> Stateful<Div> {
+    div()
+        .id(index)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(if small { 4. } else { 6. }))
+        .rounded(px(Theme::RADIUS_SM))
+        .px_2()
+        .py(px(if small { 2. } else { 4. }))
+        .min_h(px(if small {
+            24.
+        } else {
+            Theme::SMALL_CONTROL_HEIGHT
+        }))
 }
 
 pub(super) fn expanded_trigger(mut trigger: Stateful<Div>, theme: Theme) -> Stateful<Div> {
@@ -335,23 +353,21 @@ impl Popover {
                         .items_center()
                         .gap(px(6.))
                         .max_w(px(320.))
-                        .px_3()
-                        .py(px(6.))
-                        .rounded(px(Theme::RADIUS_XL))
+                        .px_2()
+                        .py_1()
+                        .rounded(px(Theme::RADIUS_MD))
                         .bg(theme.foreground)
                         .text_color(theme.background)
-                        .text_size(px(12.))
-                        .line_height(px(16.))
+                        .meta_text()
                 } else {
                     surface(theme)
                         .id("popup")
                         .role(Role::Dialog)
                         .debug_selector(|| "popover".into())
-                        .rounded(px(Theme::RADIUS_3XL))
-                        .p_4()
+                        .p_3()
                         .flex()
                         .flex_col()
-                        .gap_4()
+                        .gap_3()
                         .w(px(288.))
                         .when_some(self.title, |s, title| {
                             s.aria_label(title.clone()).child(
@@ -361,9 +377,8 @@ impl Popover {
                                     .gap_1()
                                     .child(
                                         div()
-                                            .text_size(px(16.))
-                                            .line_height(px(24.))
-                                            .font_weight(FontWeight::MEDIUM)
+                                            .heading_text()
+                                            .font_weight(FontWeight::SEMIBOLD)
                                             .child(title),
                                     )
                                     .when_some(self.description, |s, description| {
@@ -386,7 +401,7 @@ impl Popover {
                         placement.align_offset =
                             (left.clamp(margin, max_left) - target.left()).into();
                     }
-                    s.w(width).p_0().rounded(px(16.)).aria_label(label)
+                    s.w(width).p_0().aria_label(label)
                 })
                 .child(self.content)
                 .when(mode == Trigger::Hover, |s| s.on_hover(hover_listener))

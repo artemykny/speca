@@ -8,7 +8,7 @@ use gpui::{
 
 use self::editor::{Editor, Mode};
 use super::Listener;
-use crate::Theme;
+use crate::{Theme, UiText};
 
 pub type Input = TextInput<false>;
 
@@ -18,10 +18,26 @@ pub enum InputSize {
     Small,
 }
 
+impl InputSize {
+    pub(super) fn height(self) -> f32 {
+        match self {
+            Self::Default => Theme::CONTROL_HEIGHT,
+            Self::Small => Theme::SMALL_CONTROL_HEIGHT,
+        }
+    }
+
+    pub(super) fn padding(self) -> f32 {
+        match self {
+            Self::Default => 10.,
+            Self::Small => 8.,
+        }
+    }
+}
+
 /// A controlled editor. Supply the updated value on the next render after `on_change`.
 pub struct TextInput<const MULTILINE: bool> {
     id: ElementId,
-    size: InputSize,
+    pub(super) size: InputSize,
     pub(super) value: SharedString,
     placeholder: SharedString,
     pub(super) focus: Option<FocusHandle>,
@@ -165,8 +181,11 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
             .aria_value(self.value.clone())
             .aria_placeholder(self.placeholder.clone())
             .relative()
-            .text_size(px(14.))
-            .line_height(px(20.));
+            .when_else(
+                MULTILINE,
+                |s| s.text_size(px(14.)).line_height(px(20.)),
+                |s| s.ui_text(),
+            );
         if self.disabled {
             return outer.cursor(CursorStyle::OperationNotAllowed).opacity(0.5);
         }
@@ -189,16 +208,8 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
         let focused = !self.disabled && edit.focus.is_focused(window);
         let selection = edit.selection();
         let cursor = edit.cursor();
-        let (height, padding) = match self.size {
-            InputSize::Default => (36., 10.),
-            InputSize::Small => (28., 8.),
-        };
         let mut frame = self
             .frame(&state, cx)
-            .when(
-                self.size == InputSize::Default && window.viewport_size().width < px(768.),
-                |s| s.text_size(px(16.)).line_height(px(24.)),
-            )
             .w_full()
             .min_w_0()
             .flex()
@@ -206,11 +217,11 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
             .when_else(
                 MULTILINE,
                 |s| s.min_h(px(64.)).py_2(),
-                |s| s.h(px(height)).justify_center(),
+                |s| s.h(px(self.size.height())).justify_center(),
             )
             .when(self.bordered, |s| {
                 input_border(
-                    s.bg(theme.background).px(px(padding)),
+                    s.bg(theme.background).px(px(self.size.padding())),
                     theme,
                     self.invalid,
                     focused,

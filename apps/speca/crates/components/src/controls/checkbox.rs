@@ -4,7 +4,7 @@ use gpui::{
 };
 
 use super::{Listener, indicator_outline, interactive};
-use crate::{Icon, Theme};
+use crate::{Icon, Theme, UiText};
 use std::rc::Rc;
 
 // Match the transparent ::after hit area without changing the layout of a row.
@@ -115,8 +115,8 @@ impl Checkbox {
             .flex()
             .items_center()
             .flex_none()
-            .text_size(px(14.))
-            .line_height(px(14.))
+            .ui_text()
+            .line_height(px(16.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.foreground)
             .child(square)

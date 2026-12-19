@@ -236,11 +236,10 @@ impl Row {
         let folder = path.ends_with('/');
         let depth = path.trim_end_matches('/').matches('/').count();
         let left = ROW_LEFT + depth as f32 * INDENT;
-        let blue = if t.dark { t.chart[1] } else { t.ring };
+        let blue = t.blue();
         let (icon, icon_color) = file_icon(path, t);
         let label_color = if active {
-            t.foreground
-                .blend(blue.opacity(if t.dark { 0.25 } else { 0.55 }))
+            t.selection_text()
         } else if folder {
             t.foreground
         } else {
@@ -258,12 +257,10 @@ impl Row {
             .rounded(px(Theme::RADIUS_SM))
             .when_else(
                 active,
-                |s| s.bg(blue.opacity(if t.dark { 0.27 } else { 0.14 })),
+                |s| s.bg(t.selection_fill()),
                 |s| s.group_hover("workspace-row", |s| s.bg(t.secondary.opacity(0.75))),
             )
-            .group_active("workspace-row", |s| {
-                s.bg(blue.opacity(if t.dark { 0.32 } else { 0.19 }))
-            })
+            .group_active("workspace-row", |s| s.bg(t.pressed_fill()))
             .when(focus_visible, |s| s.border_1().border_color(t.ring));
         div()
             .id(path)

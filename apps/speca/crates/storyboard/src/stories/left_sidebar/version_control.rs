@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::{CHILD_PADDING, Gallery, blue, lines, meta, row, section, stack, title};
+use super::{CHILD_PADDING, Gallery, lines, meta, row, section, stack, title};
 use components::{
     Button, ButtonGroup, ButtonSize, DropdownMenu, DropdownMenuSize, Icon, Input, InputSize,
     MenuItem, OverlayAlign, OverlaySide, Placement, Tooltip,
@@ -316,7 +316,7 @@ fn tree(g: &Gallery, staged: bool, window: &mut Window, cx: &mut Context<Gallery
             (Icon::Box, t.chart[2])
         };
         let (status, description, color) = if !file.new_file {
-            ("M", "Modified", blue(t))
+            ("M", "Modified", t.blue())
         } else if staged {
             ("A", "Added", t.chart[2])
         } else {
@@ -348,7 +348,7 @@ fn tree(g: &Gallery, staged: bool, window: &mut Window, cx: &mut Context<Gallery
                 .rounded(px(4.))
                 .when_else(
                     selected,
-                    |s| s.bg(super::selection_bg(t)),
+                    |s| s.bg(t.sidebar.blend(t.selection_fill())),
                     |s| s.hover(|s| s.bg(t.secondary)),
                 )
                 .child(trigger)
@@ -431,7 +431,7 @@ pub(super) fn content(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery
     let commits = stack().children(history.iter().enumerate().rev().map(|(id, entry)| {
         let selected = repo.selected == Some(Selection::Commit(id));
         let color = if selected {
-            blue(t)
+            t.blue()
         } else {
             t.muted_foreground
         };

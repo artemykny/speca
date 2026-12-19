@@ -12,13 +12,33 @@ pub(super) const STORY: Story = Story::component(
     render,
 )
 .cases(&["Playground", "Statuses"])
-.controls(&[Control::Choice("Variant", super::VARIANT_NAMES, 0)])
+.controls(&[Control::Choice(
+    "Variant",
+    &[
+        "Default",
+        "Secondary",
+        "Outline",
+        "Ghost",
+        "Destructive",
+        "Link",
+        "Accent",
+    ],
+    0,
+)])
 .passive();
 
 fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyElement {
     use BadgeVariant::*;
     if gallery.story.case == 0 {
-        let variants = [Default, Secondary, Outline, Ghost, Destructive, Link];
+        let variants = [
+            Default,
+            Secondary,
+            Outline,
+            Ghost,
+            Destructive,
+            Link,
+            Accent,
+        ];
         return Badge::new("Draft")
             .variant(variants[gallery.story.value("Variant")])
             .render(gallery.theme)
@@ -26,7 +46,7 @@ fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyEle
     }
     let statuses = [
         ("Draft", Secondary),
-        ("In progress", Secondary),
+        ("In progress", Accent),
         ("Needs review", Outline),
         ("Approved", Default),
         ("Blocked", Destructive),
@@ -34,6 +54,8 @@ fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyEle
     div()
         .flex()
         .flex_wrap()
+        .min_w_0()
+        .w_full()
         .justify_center()
         .gap(px(8.))
         .children(

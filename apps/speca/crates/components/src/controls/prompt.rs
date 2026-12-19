@@ -139,7 +139,7 @@ impl Prompt {
         let attach = self.action.clone();
         let paperclip = Button::new("attach", "Attach files")
             .variant(ButtonVariant::Ghost)
-            .size(ButtonSize::IconSmall)
+            .size(ButtonSize::Icon)
             .icon(Icon::Paperclip)
             .icon_color(theme.muted_foreground)
             .disabled(self.disabled)
@@ -148,7 +148,6 @@ impl Prompt {
                 muted: theme.accent,
                 ..theme
             })
-            .size(px(32.))
             .debug_selector(|| "prompt-attach".into())
             .when(!self.disabled, |button| {
                 Tooltip::new("attach-tip", button, "Attach files").render(theme, window, cx)
@@ -188,9 +187,6 @@ impl Prompt {
                         .on_click(move |_, w, cx| stop(&PromptAction::Stop, w, cx))
                         .render(theme)
                         .text_color(theme.muted_foreground)
-                        .h(px(32.))
-                        .rounded(px(Theme::RADIUS_2XL))
-                        .pl_4()
                         .debug_selector(|| "prompt-stop".into()),
                 )
             })
@@ -205,13 +201,11 @@ impl Prompt {
                         "Send message"
                     },
                 )
-                .size(ButtonSize::IconSmall)
+                .size(ButtonSize::Icon)
                 .icon(Icon::ArrowUp)
                 .disabled(self.disabled || empty)
                 .on_click(move |_, w, cx| send(&PromptAction::Submit, w, cx))
                 .render(theme)
-                .size(px(32.))
-                .rounded(px(Theme::RADIUS_2XL))
                 .debug_selector(|| "prompt-send".into()),
             );
         InputGroup::new(self.id, editor)
@@ -237,7 +231,7 @@ impl Prompt {
             })
             // Every toolbar control handles its own disabled appearance.
             .block_end_style(|s| s.px_3().pb_3().opacity(1.))
-            .radius(Theme::RADIUS_3XL)
+            .radius(Theme::RADIUS_XL)
             .render(theme, window, cx)
             .bg(theme.muted)
             .when(self.disabled || !focus.is_focused(window), |s| {

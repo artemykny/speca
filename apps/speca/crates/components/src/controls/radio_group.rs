@@ -1,5 +1,5 @@
 use super::{Listener, checkbox::indicator_target, input::field_border};
-use crate::Theme;
+use crate::{Theme, UiText};
 use gpui::{
     App, Div, ElementId, FocusHandle, FontWeight, Role, SharedString, Stateful, Window, div,
     prelude::*, px,
@@ -158,8 +158,8 @@ impl RadioGroup {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_size(px(14.))
-                    .line_height(px(14.))
+                    .ui_text()
+                    .line_height(px(16.))
                     .text_color(theme.foreground)
                     .font_weight(FontWeight::MEDIUM)
                     .when(self.rtl, |s| s.flex_row_reverse())

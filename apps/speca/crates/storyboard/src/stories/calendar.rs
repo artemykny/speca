@@ -1,5 +1,5 @@
 use crate::{Gallery, catalog::Story};
-use components::{Calendar, CalendarDate, Icon};
+use components::{Calendar, CalendarDate, Icon, UiText};
 use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -56,10 +56,11 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
     div()
         .flex()
         .flex_col()
-        .gap_4()
+        .gap_2()
         .child(calendar)
         .child(
             div()
+                .meta_text()
                 .text_color(theme.muted_foreground)
                 .child(selected.map_or_else(
                     || "Choose a date".to_owned(),

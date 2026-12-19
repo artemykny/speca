@@ -15,7 +15,7 @@ impl Skeleton {
             id: id.into(),
             width: px(width).into(),
             height,
-            radius: Theme::RADIUS_2XL,
+            radius: Theme::RADIUS_SM,
         }
     }
 
@@ -29,7 +29,7 @@ impl Skeleton {
             id: id.into(),
             width: relative(fraction).into(),
             height,
-            radius: Theme::RADIUS_2XL,
+            radius: Theme::RADIUS_SM,
         }
     }
 
@@ -39,7 +39,7 @@ impl Skeleton {
             .w(self.width)
             .h(px(self.height))
             .rounded(px(self.radius))
-            .bg(theme.muted)
+            .bg(theme.secondary)
             .with_animation(
                 self.id,
                 Animation::new(Duration::from_secs(2))

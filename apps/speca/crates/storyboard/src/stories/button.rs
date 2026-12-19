@@ -1,10 +1,18 @@
-use super::VARIANT_NAMES;
 use crate::{
     Gallery,
     catalog::{Control, Story},
 };
 use components::{Button, ButtonSize, ButtonVariant, Icon};
 use gpui::{AnyElement, Context, Window, div, prelude::*, px};
+
+const VARIANT_NAMES: &[&str] = &[
+    "Default",
+    "Secondary",
+    "Outline",
+    "Ghost",
+    "Destructive",
+    "Link",
+];
 
 const SIZE_NAMES: &[&str] = &["Extra small", "Small", "Default", "Large"];
 
@@ -50,6 +58,8 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
     div()
         .flex()
         .flex_wrap()
+        .min_w_0()
+        .w_full()
         .max_w(px(576.))
         .justify_center()
         .items_center()
@@ -70,12 +80,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
                     "Create change",
                 ),
             };
-            let label = if state.case == 1 {
-                label.to_lowercase()
-            } else {
-                label.to_owned()
-            };
-            let mut button = Button::new(("example", i), label.clone())
+            let mut button = Button::new(("example", i), label)
                 .variant(variant)
                 .size(size)
                 .disabled(state.enabled("Disabled"));
@@ -91,4 +96,21 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
                 .debug_selector(move || format!("example-button-{i}"))
         }))
         .into_any_element()
+}
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn variants_wrap_within_a_narrow_preview(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, STORY.name);
+    gallery.update(cx, |g, cx| {
+        g.story.case = 1;
+        cx.notify();
+    });
+    cx.simulate_resize(gpui::size(px(390.), px(340.)));
+    cx.run_until_parked();
+    let viewport = cx.debug_bounds("preview-viewport").unwrap();
+    let first = cx.debug_bounds("example-button-0").unwrap();
+    let last = cx.debug_bounds("example-button-5").unwrap();
+    assert!(first.left() >= viewport.left() && last.right() <= viewport.right());
+    assert!(last.top() >= first.bottom());
 }

@@ -8,9 +8,9 @@ use gpui::{
 
 use super::{
     Listener, destructive_fill, interactive,
-    popover::{expanded_trigger, surface},
+    popover::{expanded_trigger, option_row, surface},
 };
-use crate::{Icon, OverlayAlign, OverlaySide, Placement, Theme};
+use crate::{Icon, OverlayAlign, OverlaySide, Placement, Theme, UiText};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum DropdownMenuSize {
@@ -121,23 +121,23 @@ impl MenuItem {
     }
 
     fn row(&self, index: usize, selected: bool, menu: &Menu, theme: Theme) -> Stateful<Div> {
-        let row = div().id(index);
         let navigation = menu.mode == Mode::Navigation;
         let menubar = menu.mode == Mode::Bar;
         match self.kind {
             Kind::Separator => {
-                return row
+                return div()
+                    .id(index)
                     .role(Role::Splitter)
                     .h_px()
-                    .bg(theme.border.opacity(0.5))
-                    .my_1()
-                    .mx(px(-4.));
+                    .bg(theme.border)
+                    .my_1();
             }
             Kind::Label => {
-                return row
+                return div()
+                    .id(index)
                     .role(Role::Label)
-                    .text_size(px(if menubar { 14. } else { 12. }))
-                    .line_height(px(if menubar { 20. } else { 16. }))
+                    .meta_text()
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.muted_foreground)
                     .px_2()
                     .py_1()
@@ -162,31 +162,14 @@ impl MenuItem {
         };
         let active = if self.destructive {
             destructive_fill(theme)
-        } else if navigation {
-            theme.muted
         } else {
             theme.accent
         };
-        let (padding, min_height, radius) = match menu.size {
-            DropdownMenuSize::Small => (3., 24., Theme::RADIUS_LG),
-            DropdownMenuSize::Default => (if navigation { 8. } else { 6. }, 28., Theme::RADIUS_XL),
-        };
-        row.role(role)
+        option_row(index, menu.size == DropdownMenuSize::Small)
+            .role(role)
             .aria_label(self.title.clone())
             .aria_selected(selected)
             .relative()
-            .flex()
-            .items_center()
-            .gap(px(if menu.size == DropdownMenuSize::Small {
-                4.
-            } else {
-                8.
-            }))
-            .rounded(px(radius))
-            .flex_none()
-            .px_2()
-            .py(px(padding))
-            .min_h(px(min_height))
             .when(self.inset, |s| s.pl(px(28.)))
             .text_color(color)
             .when_else(
@@ -200,8 +183,7 @@ impl MenuItem {
             .when_some(self.shortcut.clone(), |s, key| {
                 s.child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(16.))
+                        .meta_text()
                         .text_color(if selected {
                             color
                         } else {
@@ -580,16 +562,15 @@ impl Menu {
                 item.disabled,
             )
             .debug_selector(|| format!("menu-trigger-{index}"))
-            .h(px(match (navigation, has_popup) {
-                (true, true) => 36.,
-                (true, false) => 32.,
-                _ => 24.,
+            .h(px(if navigation {
+                Theme::SMALL_CONTROL_HEIGHT
+            } else {
+                24.
             }))
-            .px(px(if navigation { 10. } else { 6. }))
-            .rounded(px(Theme::RADIUS_2XL))
+            .px(px(if navigation { 8. } else { 6. }))
+            .rounded(px(Theme::RADIUS_SM))
             .gap_1()
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .ui_text()
             .text_color(theme.foreground)
             .font_weight(FontWeight::MEDIUM)
             .when(!item.disabled, |s| s.hover(|s| s.bg(theme.muted)))
@@ -751,17 +732,7 @@ impl Menu {
                 (Mode::Bar, _) => s.min_w(px(128.)),
                 (Mode::Dropdown, _) => s.min_w(px(96.)),
             })
-            .p(px(if navigation { 6. } else { 4. }))
-            .rounded(px(if navigation {
-                Theme::RADIUS_3XL
-            } else {
-                Theme::RADIUS_2XL
-            }))
-            .when(self.size == DropdownMenuSize::Small, |s| {
-                s.text_size(px(13.))
-                    .line_height(px(18.))
-                    .rounded(px(Theme::RADIUS_XL))
-            })
+            .p_1()
             .flex()
             .flex_col()
             .max_h(max_height.max(px(0.)))
@@ -914,8 +885,8 @@ impl DropdownMenu {
             .items_center()
             .when(mode == Mode::Bar, |s| {
                 s.role(Role::MenuBar)
-                    .h(px(32.))
-                    .rounded(px(Theme::RADIUS_2XL))
+                    .h(px(Theme::CONTROL_HEIGHT))
+                    .rounded(px(Theme::RADIUS_LG))
                     .p(px(3.))
                     .border_1()
                     .border_color(theme.border)

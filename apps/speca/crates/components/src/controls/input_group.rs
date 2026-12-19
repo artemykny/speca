@@ -4,7 +4,7 @@ use gpui::{
 };
 
 use super::input::{TextInput, field_border};
-use crate::Theme;
+use crate::{Theme, UiText};
 
 type Customize<T> = Box<dyn FnOnce(T) -> T>;
 
@@ -92,17 +92,18 @@ impl<const MULTILINE: bool> InputGroup<MULTILINE> {
         let disabled = self.editor.disabled;
         let invalid = self.editor.invalid;
         let focused = !disabled && focus.is_focused(window);
+        // The group draws the border around both the editor and its addons.
+        let height = px(self.editor.size.height() - 2.);
+        let padding = self.editor.size.padding();
         let control = self
             .editor
             .focus_handle(&focus)
             .bordered(false)
             .render(theme, window, cx)
             .h_auto()
-            .when(!MULTILINE, |s| s.h(px(34.)))
-            .pl(px(if self.before.is_empty() { 10. } else { 6. }))
-            .pr(px(if self.after.is_empty() { 10. } else { 6. }))
-            .when(!MULTILINE && !self.below.is_empty(), |s| s.pt_3())
-            .when(!MULTILINE && !self.above.is_empty(), |s| s.pb_3())
+            .when(!MULTILINE, |s| s.h(height))
+            .pl(px(if self.before.is_empty() { padding } else { 6. }))
+            .pr(px(if self.after.is_empty() { padding } else { 6. }))
             .flex_1()
             .min_w_0()
             .when_some(self.editor_style, |s, customize| customize(s));
@@ -111,9 +112,7 @@ impl<const MULTILINE: bool> InputGroup<MULTILINE> {
                 .flex()
                 .items_center()
                 .gap_2()
-                .py(px(6.))
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .ui_text()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.muted_foreground)
                 .when(disabled, |s| s.opacity(0.5))
@@ -135,13 +134,19 @@ impl<const MULTILINE: bool> InputGroup<MULTILINE> {
                 })
             })
             .when(!self.above.is_empty(), |s| {
-                s.child(addon().px(px(10.)).pt_2().children(self.above))
+                s.child(
+                    addon()
+                        .px(px(padding))
+                        .pt_2()
+                        .pb(px(6.))
+                        .children(self.above),
+                )
             })
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .when(!MULTILINE, |s| s.h(px(34.)))
+                    .when(!MULTILINE, |s| s.h(height))
                     .when(!self.before.is_empty(), |s| {
                         s.child(addon().pl_2().children(self.before))
                     })
@@ -153,7 +158,8 @@ impl<const MULTILINE: bool> InputGroup<MULTILINE> {
             .when(!self.below.is_empty(), |s| {
                 s.child(
                     addon()
-                        .px(px(10.))
+                        .px(px(padding))
+                        .pt(px(6.))
                         .pb_2()
                         .when_some(self.block_end_style, |s, customize| customize(s))
                         .children(self.below),

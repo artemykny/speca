@@ -76,7 +76,7 @@ fn edit_then_escape_preserves_the_field_and_hides_the_popover(cx: &mut gpui::Tes
     cx.update(|window, cx| window.simulate_next_frame(cx));
     let popup = cx.debug_bounds("popover").unwrap();
     assert_eq!(popup.top(), trigger.bottom() + gpui::px(4.));
-    assert_eq!(popup.size, gpui::size(gpui::px(288.), gpui::px(174.)));
+    assert_eq!(popup.size, gpui::size(gpui::px(288.), gpui::px(161.)));
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("Review");
     cx.simulate_keystrokes("escape");

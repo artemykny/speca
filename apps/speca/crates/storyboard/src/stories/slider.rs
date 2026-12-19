@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Icon, Label, Slider, SliderValue};
+use components::{Icon, Label, Slider, SliderValue, UiText};
 use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -60,6 +60,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         )
         .child(
             div()
+                .meta_text()
                 .text_color(gallery.theme.muted_foreground)
                 .child(status(value.start, range.then_some(end))),
         )

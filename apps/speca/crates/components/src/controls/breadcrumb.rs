@@ -1,5 +1,5 @@
 use super::{Listener, interactive};
-use crate::{Icon, Theme};
+use crate::{Icon, Theme, UiText};
 use gpui::{App, Div, ElementId, Role, SharedString, Stateful, Window, div, prelude::*, px};
 use std::rc::Rc;
 
@@ -42,13 +42,12 @@ impl Breadcrumb {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(10.))
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .gap(px(2.))
+            .ui_text()
             .text_color(t.muted_foreground);
         for (i, label) in self.path.into_iter().enumerate() {
             if i > 0 {
-                list = list.child(self.separator.render(14., t.muted_foreground));
+                list = list.child(self.separator.render(12., t.muted_foreground));
             }
             if i + 1 == len {
                 list = list.child(
@@ -57,6 +56,7 @@ impl Breadcrumb {
                         .role(Role::Link)
                         .aria_label(label.clone())
                         .aria_selected(true)
+                        .px(px(5.))
                         .text_color(t.foreground)
                         .child(label),
                 );
@@ -66,17 +66,19 @@ impl Breadcrumb {
                         .when_some(self.on_select.clone(), |s, h| {
                             s.on_click(move |_, w, cx| h(&i, w, cx))
                         })
-                        .hover(|s| s.text_color(t.foreground))
-                        .rounded(px(4.))
+                        .min_h(px(24.))
+                        .px(px(5.))
+                        .hover(|s| s.bg(t.muted).text_color(t.foreground))
+                        .rounded(px(Theme::RADIUS_SM))
                         .focus_visible(|s| {
-                            s.bg(t.background)
-                                .shadow(vec![t.focus_ring(0.5).spread_radius(px(2.))])
+                            s.shadow(vec![t.focus_ring(1.).spread_radius(px(1.)).inset()])
                         })
                         .when_else(
                             label.as_ref() == "…",
                             |s| {
                                 s.aria_label("More")
-                                    .size(px(20.))
+                                    .px_0()
+                                    .w(px(24.))
                                     .justify_center()
                                     .child(Icon::More.render(16., t.muted_foreground))
                             },

@@ -15,7 +15,9 @@ use crate::{
     Gallery,
     catalog::{Section, Story},
 };
-use components::{Button, ButtonSize, ButtonVariant, Checkbox, Dialog, DialogAction, Icon, Theme};
+use components::{
+    Button, ButtonSize, ButtonVariant, Checkbox, Dialog, DialogAction, Icon, Theme, UiText,
+};
 use fields::{Field, Kind};
 use gpui::{
     AnyElement, Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px, relative,
@@ -137,8 +139,7 @@ fn column() -> Div {
 
 fn heading(label: &'static str) -> Div {
     div()
-        .text_size(px(16.))
-        .line_height(px(24.))
+        .heading_text()
         .font_weight(FontWeight::SEMIBOLD)
         .child(label)
 }
@@ -252,7 +253,6 @@ fn editor(
             field.group.label(),
             field.kind.label()
         ))
-        .content_gap(16.)
         .body(body)
         .cancel("Cancel")
         .confirm("Save")
@@ -348,8 +348,7 @@ pub(super) fn panel(
             .items_center()
             .bg(t.background)
             .text_color(t.foreground)
-            .text_size(px(13.))
-            .line_height(px(19.))
+            .ui_text()
             .px(relative(0.045))
             .overflow_y_scroll()
             .child(doc)

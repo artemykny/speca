@@ -1,4 +1,4 @@
-use gpui::{App, BoxShadow, Hsla, WindowAppearance, px, rgb};
+use gpui::{App, BoxShadow, Hsla, Styled, WindowAppearance, px, rgb};
 use std::borrow::Cow;
 
 #[cfg(target_os = "macos")]
@@ -39,6 +39,23 @@ pub fn load_fonts(cx: &App) {
         .expect("embedded Geist fonts must load");
 }
 
+/// The workspace's text metrics, independent of emphasis and color.
+pub trait UiText: Styled {
+    fn ui_text(self) -> Self {
+        self.text_size(px(13.)).line_height(px(19.))
+    }
+
+    fn meta_text(self) -> Self {
+        self.text_size(px(12.)).line_height(px(16.))
+    }
+
+    fn heading_text(self) -> Self {
+        self.text_size(px(16.)).line_height(px(24.))
+    }
+}
+
+impl<T: Styled> UiText for T {}
+
 #[derive(Clone, Copy)]
 pub struct Theme {
     pub dark: bool,
@@ -61,7 +78,9 @@ pub struct Theme {
 }
 
 impl Theme {
-    // The design system's radius scale is relative to --radius (0.5rem).
+    pub const CONTROL_HEIGHT: f32 = 32.;
+    pub const SMALL_CONTROL_HEIGHT: f32 = 28.;
+
     pub const RADIUS_LG: f32 = 8.;
     pub const RADIUS_SM: f32 = Self::RADIUS_LG * 0.6;
     pub const RADIUS_MD: f32 = Self::RADIUS_LG * 0.8;
@@ -70,9 +89,25 @@ impl Theme {
     pub const RADIUS_3XL: f32 = Self::RADIUS_LG * 2.2;
     pub const RADIUS_4XL: f32 = Self::RADIUS_LG * 2.6;
 
+    pub fn blue(self) -> Hsla {
+        if self.dark { self.chart[1] } else { self.ring }
+    }
+
+    pub fn selection_fill(self) -> Hsla {
+        self.blue().opacity(if self.dark { 0.27 } else { 0.14 })
+    }
+
+    pub fn pressed_fill(self) -> Hsla {
+        self.blue().opacity(if self.dark { 0.32 } else { 0.19 })
+    }
+
+    pub fn selection_text(self) -> Hsla {
+        self.foreground
+            .blend(self.blue().opacity(if self.dark { 0.25 } else { 0.55 }))
+    }
+
     pub fn secondary_hover(self) -> Hsla {
-        // The web button mixes 5% foreground into secondary in OKLCH.
-        rgb(if self.dark { 0x303030 } else { 0xe5e3e3 }).into()
+        self.accent
     }
 
     pub fn focus_ring(self, opacity: f32) -> BoxShadow {

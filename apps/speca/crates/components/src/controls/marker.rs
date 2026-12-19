@@ -1,4 +1,4 @@
-use crate::{Icon, Theme};
+use crate::{Icon, Theme, UiText};
 use gpui::{Div, SharedString, div, prelude::*, px};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -42,15 +42,14 @@ impl Marker {
             .min_h(px(16.))
             .items_center()
             .gap_2()
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .meta_text()
             .text_color(t.muted_foreground)
             .when(self.variant == MarkerVariant::Border, |s| {
                 s.border_b_1().border_color(t.border).pb_2()
             })
             .when(separated, |s| s.child(rule().mr_1()))
             .when_some(self.icon, |s, icon| {
-                s.child(icon.render(16., t.muted_foreground))
+                s.child(icon.render(14., t.muted_foreground))
             })
             .child(
                 div()

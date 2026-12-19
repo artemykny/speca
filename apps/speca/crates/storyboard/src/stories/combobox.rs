@@ -13,6 +13,7 @@ pub(super) const STORY: Story = Story::component(
     render,
 )
 .controls(&[
+    Control::Toggle("Small", false),
     Control::Toggle("Multiple", false),
     Control::Toggle("Disabled", false),
 ]);
@@ -26,6 +27,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
     let selected = values.read(cx).clone();
     let mut combo = Combobox::new(id, STATUSES)
         .focus_handle(&focus)
+        .small(gallery.story.enabled("Small"))
         .disabled(disabled)
         .placeholder("Select a status")
         .empty("No status found.")
@@ -75,9 +77,33 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .child(
             combo
                 .render(gallery.theme, window, cx)
+                .debug_selector(|| "status-combobox".into())
                 .aria_label("Change status"),
         )
         .into_any_element()
+}
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn compact_combobox_keeps_its_height_after_selection(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, STORY.name);
+    for (multiple, selector) in [(0, "picker-option-0"), (1, "picker-option-1")] {
+        gallery.update(cx, |g, cx| {
+            g.story.set("Small", 1);
+            g.story.set("Multiple", multiple);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let before = cx.debug_bounds("status-combobox").unwrap();
+        let toggle = cx.debug_bounds("combobox-toggle").unwrap();
+        assert_eq!(before.size.height, px(28.));
+        cx.simulate_click(before.center(), gpui::Modifiers::none());
+        let option = cx.debug_bounds(selector).unwrap();
+        assert_eq!(option.size.height, px(24.));
+        cx.simulate_click(option.center(), gpui::Modifiers::none());
+        assert_eq!(cx.debug_bounds("status-combobox"), Some(before));
+        assert_eq!(cx.debug_bounds("combobox-toggle"), Some(toggle));
+    }
 }
 
 #[cfg(all(test, debug_assertions))]

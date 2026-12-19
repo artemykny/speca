@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Icon, Orientation, Resizable};
+use components::{Icon, Orientation, Resizable, UiText};
 use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -24,7 +24,8 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         div()
             .size_full()
             .flex()
-            .p_4()
+            .ui_text()
+            .p_3()
             .items_center()
             .justify_center()
             .child(
@@ -75,6 +76,6 @@ fn resizable_panel_labels_fit_at_both_limits(cx: &mut gpui::TestAppContext) {
     for (key, label) in [("home", "Files"), ("end", "Change preview")] {
         cx.simulate_keystrokes(key);
         let text = cx.debug_bounds(label).unwrap();
-        assert_eq!(text.size.height, px(20.), "{label} should fit on one line");
+        assert_eq!(text.size.height, px(19.), "{label} should fit on one line");
     }
 }

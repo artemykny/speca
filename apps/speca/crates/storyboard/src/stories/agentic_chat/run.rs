@@ -2,7 +2,7 @@ use components::{
     Accordion, AccordionItem, Alert, AlertVariant, Avatar, Bubble, BubbleVariant, CodeBlock,
     CodeLineVariant, HoverCard, Message, MessageAlign, Progress, Questionnaire,
     QuestionnaireChoice, QuestionnaireItem, QuestionnaireState, Skeleton, Spinner, ToastKind,
-    Tooltip, Trace, TraceLine, TraceStatus,
+    Tooltip, Trace, TraceLine, TraceStatus, UiText,
 };
 use gpui::{ClipboardItem, prelude::*};
 
@@ -174,8 +174,7 @@ impl Chat {
                         .gap_3()
                         .child(
                             row()
-                                .text_size(px(12.))
-                                .line_height(px(16.))
+                                .meta_text()
                                 .flex_none()
                                 .justify_center()
                                 .size(px(20.))
@@ -197,7 +196,6 @@ impl Chat {
             );
             answer = answer.child(
                 Accordion::new("plan")
-                    .trigger_padding_y(8.)
                     .item(
                         AccordionItem::new(
                             if complete {
@@ -343,8 +341,7 @@ impl Chat {
         if run.phase == Phase::Streaming {
             answer = answer.child(
                 row()
-                    .text_size(px(12.))
-                    .line_height(px(16.))
+                    .meta_text()
                     .text_color(t.muted_foreground)
                     .child(Spinner::new().size(12.).color(t.muted_foreground).render(t))
                     .child("Writing response…"),
@@ -390,8 +387,7 @@ impl Chat {
                 )
             };
             let details = column()
-                .text_size(px(12.))
-                .line_height(px(16.))
+                .meta_text()
                 .child(div().font_weight(FontWeight::MEDIUM).child("Input"))
                 .child(
                     div()
@@ -490,8 +486,7 @@ impl Chat {
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.))
-                                    .line_height(px(16.))
+                                    .meta_text()
                                     .text_color(t.muted_foreground)
                                     .child("Proposed artifact · 2 highlighted lines"),
                             ),

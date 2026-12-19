@@ -97,7 +97,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
 fn small_input_keeps_the_current_value(cx: &mut gpui::TestAppContext) {
     let (gallery, cx) = crate::tests::focus_story(cx, "Input");
     let initial = cx.debug_bounds("description-input").unwrap();
-    assert_eq!(initial.size.height, px(36.));
+    assert_eq!(initial.size.height, px(components::Theme::CONTROL_HEIGHT));
     cx.simulate_input("Review");
     gallery.update(cx, |g, cx| {
         g.story.set("Size", 1);
@@ -105,7 +105,10 @@ fn small_input_keeps_the_current_value(cx: &mut gpui::TestAppContext) {
     });
     cx.run_until_parked();
     let small = cx.debug_bounds("description-input").unwrap();
-    assert_eq!(small.size.height, px(28.));
+    assert_eq!(
+        small.size.height,
+        px(components::Theme::SMALL_CONTROL_HEIGHT)
+    );
     assert_eq!(small.size.width, initial.size.width);
     cx.simulate_input(" changes");
     gallery.update(cx, |g, cx| assert_eq!(value(g, cx), "Review changes"));

@@ -5,7 +5,9 @@ use crate::{
     Gallery,
     catalog::{Section, Story},
 };
-use components::{DropdownMenu, Icon, MenuItem, OverlaySide, Placement, Resizable, Theme, Tooltip};
+use components::{
+    DropdownMenu, Icon, MenuItem, OverlaySide, Placement, Resizable, Theme, Tooltip, UiText,
+};
 use gpui::{
     AnyElement, Context, Div, FontWeight, KeyDownEvent, Role, SharedString, Stateful,
     Transformation, Window, container_query, div, prelude::*, px, radians, rgb,
@@ -150,8 +152,8 @@ fn button(label: impl Into<SharedString>, t: Theme) -> Stateful<Div> {
         .items_center()
         .justify_center()
         .gap(px(7.))
-        .h(px(28.))
-        .rounded(px(8.))
+        .h(px(Theme::SMALL_CONTROL_HEIGHT))
+        .rounded(px(Theme::RADIUS_LG))
         .focus_visible(|s| s.shadow(vec![t.focus_ring(0.5)]))
 }
 
@@ -413,7 +415,7 @@ fn tab_strip(
                 .flex_none()
                 .gap(px(2.))
                 .w(px(width))
-                .rounded(px(8.))
+                .rounded(px(Theme::RADIUS_LG))
                 .when(active, |s| s.bg(t.secondary))
                 .hover(|s| s.bg(t.secondary))
                 .child(select)
@@ -666,8 +668,7 @@ fn layout(
     column()
         .bg(t.background)
         .text_color(t.foreground)
-        .text_size(px(13.))
-        .line_height(px(19.))
+        .ui_text()
         .child(body)
 }
 

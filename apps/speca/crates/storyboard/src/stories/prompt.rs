@@ -224,7 +224,7 @@ mod tests {
         click(cx, "choose-model");
         assert_eq!(
             cx.debug_bounds("popover").unwrap().size,
-            size(px(254.), px(136.))
+            size(px(254.), px(120.))
         );
         click(cx, "prompt-model-1");
         gallery.read_with(cx, |g, _| {

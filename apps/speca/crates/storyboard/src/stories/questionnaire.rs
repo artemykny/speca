@@ -4,7 +4,7 @@ use crate::{
 };
 use components::{
     Icon, Questionnaire, QuestionnaireChoice, QuestionnaireItem, QuestionnaireShortcuts,
-    QuestionnaireState,
+    QuestionnaireState, UiText,
 };
 use gpui::{AnyElement, Context, Role, Window, div, prelude::*, px};
 
@@ -94,8 +94,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                 .role(Role::Status)
                 .aria_label(result.clone())
                 .mt_4()
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .meta_text()
                 .text_color(gallery.theme.muted_foreground)
                 .when(!result.is_empty(), |s| s.child(result)),
         )

@@ -8,9 +8,9 @@ use gpui::{
 };
 
 use super::Listener;
-use crate::{Button, ButtonSize, ButtonVariant, Icon, Theme};
+use crate::{Button, ButtonSize, ButtonVariant, Icon, Theme, UiText};
 
-const CELL: f32 = 32.;
+const CELL: f32 = Theme::CONTROL_HEIGHT;
 const RING: f32 = 3.;
 
 pub struct Calendar {
@@ -120,7 +120,7 @@ impl Calendar {
         });
         Button::new(label, label)
             .icon(icon)
-            .size(ButtonSize::IconSmall)
+            .size(ButtonSize::Icon)
             .variant(ButtonVariant::Ghost)
             .disabled(!enabled)
             .on_click(move |_, window, cx| {
@@ -130,7 +130,6 @@ impl Calendar {
                 }
             })
             .render(theme)
-            .size(px(CELL))
             .when(grid_focused && enabled, |s| {
                 // Keep the focus on the new month's selected day, today, or first available day.
                 s.on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
@@ -185,9 +184,7 @@ impl Calendar {
                 div()
                     .flex()
                     .text_color(theme.muted_foreground)
-                    .text_size(px(12.8))
-                    .line_height(px(19.2))
-                    .h(px(20.))
+                    .meta_text()
                     .children(
                         ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
                             .map(|weekday| div().w(px(CELL)).text_center().child(weekday)),
@@ -218,7 +215,7 @@ impl Calendar {
                     let inside = selected && !range_start && !range_end;
                     if has_focus && date == focused && allowed {
                         // Paint above adjacent dates without filling a transparent day button.
-                        let radius = px(Theme::RADIUS_2XL + RING);
+                        let radius = px(Theme::RADIUS_MD + RING);
                         ring = Some(
                             div()
                                 .debug_selector(|| "calendar-focus".into())
@@ -243,10 +240,9 @@ impl Calendar {
                         .size(px(CELL))
                         .items_center()
                         .justify_center()
-                        .line_height(px(14.))
-                        .when(!inside, |s| s.rounded(px(Theme::RADIUS_2XL)))
-                        .when(inside && index == 0, |s| s.rounded_l(px(Theme::RADIUS_2XL)))
-                        .when(inside && index == 6, |s| s.rounded_r(px(Theme::RADIUS_2XL)))
+                        .when(!inside, |s| s.rounded(px(Theme::RADIUS_MD)))
+                        .when(inside && index == 0, |s| s.rounded_l(px(Theme::RADIUS_MD)))
+                        .when(inside && index == 6, |s| s.rounded_r(px(Theme::RADIUS_MD)))
                         .when((outside && !inside) || !allowed, |s| {
                             s.text_color(theme.muted_foreground)
                         })
@@ -276,11 +272,14 @@ impl Calendar {
                     blank()
                         .relative()
                         .when(range_start != range_end, |s| {
-                            s.child(div().absolute().h_full().w_4().bg(theme.muted).when_else(
-                                range_start,
-                                |s| s.right_0(),
-                                |s| s.left_0(),
-                            ))
+                            s.child(
+                                div()
+                                    .absolute()
+                                    .h_full()
+                                    .w(px(CELL / 2.))
+                                    .bg(theme.muted)
+                                    .when_else(range_start, |s| s.right_0(), |s| s.left_0()),
+                            )
                         })
                         .child(cell)
                 }));
@@ -324,12 +323,11 @@ impl Calendar {
             .id(self.id)
             .flex()
             .flex_col()
-            .gap_4()
-            .p_3()
+            .gap_2()
+            .p_2()
             .bg(theme.background)
             .font_weight(FontWeight::NORMAL)
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .ui_text()
             .text_color(theme.foreground)
             .child(
                 div()

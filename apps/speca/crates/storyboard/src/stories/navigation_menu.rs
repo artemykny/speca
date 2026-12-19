@@ -58,7 +58,7 @@ fn hover_opens_the_workspace_and_click_selects_a_link(cx: &mut gpui::TestAppCont
     cx.run_until_parked();
     let links = cx.debug_bounds("menu-0").unwrap();
     assert_eq!(links.top(), trigger.bottom() + gpui::px(8.));
-    assert_eq!(links.size, gpui::size(gpui::px(192.), gpui::px(120.)));
+    assert_eq!(links.size, gpui::size(gpui::px(192.), gpui::px(92.)));
     cx.simulate_mouse_move(links.center(), None, gpui::Modifiers::none());
     cx.simulate_click(links.center(), gpui::Modifiers::none());
     assert_eq!(

@@ -20,8 +20,8 @@ fn render(gallery: &Gallery, window: &mut Window, _: &mut Context<Gallery>) -> A
         .w(px(384.).min(window.viewport_size().width * 0.85))
         .max_w_full()
         .items_center()
-        .gap_4()
-        .child(Skeleton::new("avatar", 48., 48.).radius(24.).render(t))
+        .gap_2()
+        .child(Skeleton::new("avatar", 32., 32.).radius(16.).render(t))
         .child(
             div()
                 .flex()
@@ -29,8 +29,8 @@ fn render(gallery: &Gallery, window: &mut Window, _: &mut Context<Gallery>) -> A
                 .min_w_0()
                 .flex_col()
                 .gap_2()
-                .child(Skeleton::relative("title", 0.75, 16.).render(t))
-                .child(Skeleton::relative("description", 1., 16.).render(t)),
+                .child(Skeleton::relative("title", 0.65, 12.).render(t))
+                .child(Skeleton::relative("description", 1., 10.).render(t)),
         )
         .into_any_element()
 }

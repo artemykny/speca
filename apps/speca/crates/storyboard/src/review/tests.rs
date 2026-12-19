@@ -223,7 +223,11 @@ fn dragging_a_slider_across_the_split_keeps_its_original_target(cx: &mut TestApp
     }
     let (gallery, cx) = crate::tests::focus_story(cx, "Slider");
     click(cx, "Compare");
+    // The two revisions may position the track differently. Start on the
+    // committed track, which receives the drag from the left half.
+    click(cx, "tab-0");
     let track = cx.debug_bounds("preview-scale").unwrap();
+    click(cx, "tab-1");
     let start = point(track.left() + px(25.), track.center().y);
     let end = point(track.right(), track.center().y);
     cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());

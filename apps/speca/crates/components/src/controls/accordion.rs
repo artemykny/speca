@@ -1,8 +1,10 @@
-use super::{Listener, interactive};
-use crate::{Icon, Theme};
+use super::{
+    Listener,
+    collapsible::{disclosure, disclosure_body},
+};
+use crate::Theme;
 use gpui::{
-    AnyElement, App, Div, ElementId, FontWeight, Role, SharedString, Stateful, Window, div,
-    prelude::*, px,
+    AnyElement, App, Div, ElementId, Role, SharedString, Stateful, Window, div, prelude::*, px,
 };
 use std::rc::Rc;
 
@@ -46,7 +48,7 @@ impl Accordion {
         Self {
             id: id.into(),
             items: vec![],
-            trigger_padding_y: 16.,
+            trigger_padding_y: 3.,
             on_toggle: None,
         }
     }
@@ -67,61 +69,27 @@ impl Accordion {
     }
 
     pub fn render(self, t: Theme) -> Stateful<Div> {
-        let count = self.items.len();
-        let inner_radius = px(Theme::RADIUS_2XL - 1.);
         div()
             .id(self.id)
             .role(Role::Group)
             .flex()
             .flex_col()
             .w_full()
-            .overflow_hidden()
-            .rounded(px(Theme::RADIUS_2XL))
-            .border_1()
-            .border_color(t.border)
-            .text_size(px(14.))
-            .line_height(px(20.))
-            .text_color(t.foreground)
+            .gap(px(2.))
             .children(self.items.into_iter().enumerate().map(|(i, item)| {
-                let caret = if item.open {
-                    Icon::ChevronUp
-                } else {
-                    Icon::ChevronDown
-                };
-                let trigger = interactive(i.into(), Role::Button, t, item.disabled)
-                    .w_full()
-                    .items_start()
-                    .justify_between()
-                    .gap_6()
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .when(i == 0, |s| s.rounded_t(inner_radius))
-                    .when(i + 1 == count && !item.open, |s| s.rounded_b(inner_radius))
-                    .px_4()
+                let trigger = disclosure(i.into(), item.title, item.open, item.disabled, t)
                     .py(px(self.trigger_padding_y))
-                    .aria_label(item.title.clone())
-                    .aria_expanded(item.open)
-                    .font_weight(FontWeight::MEDIUM)
                     .when(!item.disabled, |s| {
-                        s.hover(|s| s.underline())
-                            .focus_visible(|s| s.border_color(t.ring))
-                            .when_some(self.on_toggle.clone(), |s, h| {
-                                s.on_click(move |_, w, cx| h(&i, w, cx))
-                            })
-                    })
-                    .child(item.title)
-                    .child(caret.render(16., t.muted_foreground));
+                        s.when_some(self.on_toggle.clone(), |s, h| {
+                            s.on_click(move |_, w, cx| h(&i, w, cx))
+                        })
+                    });
                 div()
                     .flex()
                     .flex_col()
-                    .when(i > 0, |s| s.border_t_1().border_color(t.border))
+                    .gap(px(3.))
                     .child(trigger)
-                    .when(item.open, |s| {
-                        s.bg(t.muted.opacity(0.5))
-                            .when(i == 0, |s| s.rounded_t(inner_radius))
-                            .when(i + 1 == count, |s| s.rounded_b(inner_radius))
-                            .child(div().px_4().pb_4().child(item.content))
-                    })
+                    .when(item.open, |s| s.child(disclosure_body(item.content, t)))
             }))
     }
 }

@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Button, Empty, Icon};
+use components::{Button, Empty, Icon, UiText};
 use gpui::{AnyElement, Context, Role, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -24,9 +24,8 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
             .role(Role::Status)
             .aria_label(status)
             .w(width)
-            .border_1()
-            .rounded_lg()
-            .border_color(t.border)
+            .ui_text()
+            .text_center()
             .p_6()
             .child(status)
             .into_any_element();
@@ -44,7 +43,6 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                 .render(t),
         )
         .render(t)
-        .border_1()
         .w(width)
         .into_any_element()
 }

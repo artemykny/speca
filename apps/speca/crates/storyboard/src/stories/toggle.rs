@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Icon, Toggle, ToggleSize, ToggleVariant};
+use components::{Icon, Toggle, ToggleSize, ToggleVariant, UiText};
 use gpui::{AnyElement, Context, FontWeight, Window, div, prelude::*};
 
 pub(super) const STORY: Story = Story::component(
@@ -25,7 +25,8 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
     div()
         .flex()
         .flex_col()
-        .gap_4()
+        .items_center()
+        .gap_3()
         .child(
             Toggle::new("bold", "Bold text", bold)
                 .icon(Icon::TextB)
@@ -51,6 +52,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
         )
         .child(
             div()
+                .ui_text()
                 .when(bold, |s| s.font_weight(FontWeight::BOLD))
                 .child("Preview text"),
         )

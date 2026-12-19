@@ -86,7 +86,7 @@ impl Carousel {
             };
             let select = self.on_select.clone();
             Button::new(id, label)
-                .variant(ButtonVariant::Outline)
+                .variant(ButtonVariant::Ghost)
                 .size(ButtonSize::IconSmall)
                 .icon(icon)
                 .disabled(current == target)
@@ -143,7 +143,7 @@ impl Carousel {
             .focusable()
             .flex()
             .items_center()
-            .gap_5()
+            .gap_2()
             .when(vertical, |s| s.flex_col())
             .when_some(self.on_select.clone(), |s, h| {
                 s.on_key_down(move |event, w, cx| {

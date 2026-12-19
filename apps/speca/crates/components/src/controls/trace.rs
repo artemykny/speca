@@ -7,7 +7,7 @@ use gpui::{
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{Listener, interactive};
-use crate::{Icon, Spinner, Theme};
+use crate::{Icon, Spinner, Theme, UiText};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum TraceStatus {
@@ -131,8 +131,9 @@ impl TraceLine {
             .min_w_0()
             .max_w_full()
             .items_center()
-            .gap_2()
-            .when(self.status == TraceStatus::Pending, |s| s.opacity(0.6))
+            .min_h(px(24.))
+            .gap(px(6.))
+            .when(self.status == TraceStatus::Pending, |s| s.opacity(0.85))
             .when_some(self.icon, |s, icon| {
                 if matches!(icon, Icon::Spinner) {
                     s.child(Spinner::new().color(fg).render(theme))
@@ -153,7 +154,8 @@ impl TraceLine {
                     div()
                         .flex_none()
                         .font_features(FontFeatures(vec![("tnum".into(), 1)].into()))
-                        .text_color(theme.muted_foreground.opacity(0.7))
+                        .meta_text()
+                        .text_color(theme.muted_foreground)
                         .child(text),
                 )
             });
@@ -174,7 +176,7 @@ impl TraceLine {
                     .child(
                         interactive("toggle".into(), Role::Button, theme, false)
                             .group("trace-toggle")
-                            .rounded_lg()
+                            .rounded(px(Theme::RADIUS_SM))
                             .max_w_full()
                             .gap_1()
                             .aria_label(self.title)
@@ -184,20 +186,20 @@ impl TraceLine {
                             })
                             .when(!error, |s| s.hover(|s| s.text_color(theme.foreground)))
                             .on_click(move |_, window, cx| on_change(&!expanded, window, cx))
-                            .child(line)
                             .child(
                                 if expanded {
                                     Icon::ChevronDown
                                 } else {
                                     Icon::ChevronRight
                                 }
-                                .render(16., fg)
+                                .render(14., fg)
                                 .when(highlight, |s| {
                                     s.group_hover("trace-toggle", |s| {
                                         s.text_color(theme.foreground)
                                     })
                                 }),
-                            ),
+                            )
+                            .child(line),
                     )
                     .when(expanded, |s| {
                         s.child(
@@ -212,7 +214,7 @@ impl TraceLine {
                                 .border_l_1()
                                 .border_color(theme.border)
                                 .text_color(theme.muted_foreground)
-                                .line_height(px(22.75))
+                                .ui_text()
                                 .child(content),
                         )
                     }),
@@ -250,9 +252,8 @@ impl Trace {
             .flex_col()
             .w_full()
             .min_w_0()
-            .gap_2()
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .gap_1()
+            .ui_text()
             .children(
                 self.lines
                     .into_iter()

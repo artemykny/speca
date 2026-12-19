@@ -1,5 +1,5 @@
 use crate::{Gallery, catalog::Story};
-use components::{Command, Icon, SelectOption};
+use components::{Command, Icon, SelectOption, UiText};
 use gpui::{AnyElement, Context, Role, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -19,7 +19,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .w(px(384.).min(window.viewport_size().width * 0.85))
         .flex()
         .flex_col()
-        .gap_4()
+        .gap_2()
         .child(
             Command::new(id, options)
                 .placeholder("Search actions…")
@@ -30,15 +30,13 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                     cx.notify();
                 }))
                 .render(gallery.theme, window, cx)
-                .rounded(px(components::Theme::RADIUS_LG))
-                .border_1()
-                .border_color(gallery.theme.border)
                 .aria_label("Search actions"),
         )
         .child(
             div()
                 .id("status")
                 .role(Role::Status)
+                .meta_text()
                 .text_color(gallery.theme.muted_foreground)
                 .child(selected.map_or("Select an action.", |i| ACTIONS[i])),
         )

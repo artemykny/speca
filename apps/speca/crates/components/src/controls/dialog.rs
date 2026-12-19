@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use super::{Listener, drawer::DragHandle};
-use crate::{Button, ButtonSize, ButtonVariant, Icon, OverlaySide, Theme};
+use crate::{Button, ButtonSize, ButtonVariant, Icon, OverlaySide, Theme, UiText};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum DialogAction {
@@ -90,7 +90,7 @@ impl Dialog {
             confirm_disabled: false,
             submit_field: None,
             show_close: true,
-            content_gap: 24.,
+            content_gap: 16.,
             on_action: Rc::new(|_, _, _| {}),
         }
     }
@@ -212,30 +212,20 @@ impl Dialog {
         let show_close = self.show_close && !drawer && !alert;
         let size = window.viewport_size();
         let narrow = size.width < px(640.);
-        let compact_drawer = drawer && size.width < px(768.);
         let center_header =
             (alert && (small || narrow)) || (drawer && !side.is_some_and(OverlaySide::horizontal));
-        let title_height = if alert {
-            28.
-        } else if side.is_some() {
-            24.
-        } else {
-            16.
-        };
         let description = self.description.clone();
         let mut header = div()
             .flex()
             .flex_col()
-            .gap(px(if compact_drawer { 2. } else { 6. }))
-            .when(sheet, |s| s.p_6())
-            .when(drawer, |s| s.p_4().pb_0())
+            .gap_1()
+            .when(side.is_some(), |s| s.p_4())
             .when(center_header, |s| s.items_center().text_center())
             .child(
                 div()
                     .when(show_close, |s| s.pr(px(32.)))
-                    .text_size(px(if alert { 18. } else { 16. }))
-                    .line_height(px(title_height))
-                    .font_weight(FontWeight::MEDIUM)
+                    .heading_text()
+                    .font_weight(FontWeight::SEMIBOLD)
                     .child(self.title.clone()),
             )
             .when_some(self.description, |s, text| {
@@ -247,7 +237,7 @@ impl Dialog {
         {
             header = div()
                 .flex()
-                .gap(px(if center_header { 14. } else { 24. }))
+                .gap_3()
                 .when_else(
                     center_header,
                     |s| s.flex_col().items_center(),
@@ -255,14 +245,14 @@ impl Dialog {
                 )
                 .child(
                     div()
-                        .size(px(64.))
+                        .size(px(36.))
                         .flex_none()
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded_full()
+                        .rounded(px(Theme::RADIUS_LG))
                         .bg(t.muted)
-                        .child(icon.render(32., t.foreground)),
+                        .child(icon.render(20., t.foreground)),
                 )
                 .child(header.min_w_0());
         }
@@ -323,10 +313,9 @@ impl Dialog {
             .flex_none()
             .bg(t.popover)
             .text_color(t.foreground)
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .ui_text()
             .shadow(shadows)
-            .when(side.is_none(), |s| s.p_6().gap(px(self.content_gap)))
+            .when(side.is_none(), |s| s.p_4().gap(px(self.content_gap)))
             .when(drawer, |s| {
                 s.border_1()
                     .border_color(if t.dark { t.border } else { t.popover })
@@ -379,13 +368,7 @@ impl Dialog {
                 if side.is_none() {
                     return s.child(footer);
                 }
-                s.child(
-                    div()
-                        .flex_none()
-                        .mt_auto()
-                        .when_else(sheet, |s| s.p_6(), |s| s.p_4().pt_0())
-                        .child(footer),
-                )
+                s.child(div().flex_none().mt_auto().p_4().child(footer))
             })
             .when(show_close, |s| {
                 let cancel = cancel.clone();
@@ -394,12 +377,12 @@ impl Dialog {
                         .variant(ButtonVariant::Ghost)
                         .size(ButtonSize::IconSmall)
                         .icon(Icon::Close)
+                        .icon_color(t.muted_foreground)
                         .on_click(move |_, w, cx| cancel(w, cx))
                         .render(t)
-                        .bg(t.secondary)
                         .absolute()
-                        .top_4()
-                        .right_4(),
+                        .top_3()
+                        .right_3(),
                 )
             })
             .child(div().id("end").absolute().track_focus(&focused.end));
@@ -442,7 +425,7 @@ impl Dialog {
             panel = panel
                 .when_else(
                     drawer,
-                    |s| s.rounded(px(Theme::RADIUS_4XL)),
+                    |s| s.rounded(px(Theme::RADIUS_XL)),
                     |s| match side {
                         OverlaySide::Left => s.border_r_1(),
                         OverlaySide::Right => s.border_l_1(),
@@ -490,7 +473,7 @@ impl Dialog {
                 px(448.)
             };
             panel = panel
-                .rounded(px(Theme::RADIUS_4XL))
+                .rounded(px(Theme::RADIUS_XL))
                 .max_h(size.height - px(32.))
                 .w(width);
         }

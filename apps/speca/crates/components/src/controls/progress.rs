@@ -1,4 +1,4 @@
-use crate::Theme;
+use crate::{Theme, UiText};
 use gpui::{
     Div, ElementId, FontFeatures, FontWeight, Role, SharedString, Stateful, div, prelude::*, px,
     relative,
@@ -41,7 +41,7 @@ impl Progress {
             .when_some(self.label.clone(), |s, l| s.aria_label(l))
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(px(6.))
             .w_full()
             .when(self.show_value || self.label.is_some(), |s| {
                 s.child(
@@ -49,13 +49,13 @@ impl Progress {
                         .flex()
                         .items_center()
                         .justify_between()
-                        .text_size(px(14.))
-                        .line_height(px(20.))
+                        .ui_text()
                         .text_color(t.foreground)
                         .child(div().font_weight(FontWeight::MEDIUM).children(self.label))
                         .when(self.show_value, |s| {
                             s.child(
                                 div()
+                                    .meta_text()
                                     .font_features(FontFeatures(vec![("tnum".into(), 1)].into()))
                                     .text_color(t.muted_foreground)
                                     .child(format!("{:.0}%", self.value)),
@@ -69,7 +69,7 @@ impl Progress {
                     .w_full()
                     .rounded_full()
                     .overflow_hidden()
-                    .bg(t.muted)
+                    .bg(t.secondary)
                     .child(
                         div()
                             .h_full()

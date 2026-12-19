@@ -1,7 +1,7 @@
 use gpui::{AnyElement, Div, FontWeight, Hsla, div, prelude::*, px};
 
 use super::{Bubble, MessageAlign};
-use crate::Theme;
+use crate::{Theme, UiText};
 
 enum Content {
     Element(AnyElement),
@@ -93,8 +93,7 @@ impl Message {
                 .items_center()
                 .when(!self.flush, |s| s.px_3())
                 .when(end, |s| s.justify_end())
-                .text_size(px(12.))
-                .line_height(px(16.))
+                .meta_text()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.muted_foreground)
                 .child(content)

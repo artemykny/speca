@@ -1,4 +1,4 @@
-use components::{Button, ButtonVariant, Dialog, DialogAction, Icon, Input, Label};
+use components::{Button, ButtonVariant, Dialog, DialogAction, Icon, Input, Label, UiText};
 use gpui::{AnyElement, Context, Div, Role, Window, div, prelude::*};
 
 use crate::{
@@ -23,7 +23,7 @@ pub(super) fn trigger(
     label: &'static str,
     variant: ButtonVariant,
 ) -> Div {
-    div().flex().flex_col().gap_4().child(
+    div().flex().flex_col().gap_2().meta_text().child(
         Button::new("open", label)
             .popup_trigger()
             .variant(variant)
@@ -95,7 +95,6 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                 .aria_label("Name");
             s.child(
                 Dialog::new("create-change", "Create change")
-                    .content_gap(16.)
                     .description("Give the change a name. This example keeps it in memory.")
                     .body(
                         div()
@@ -131,8 +130,8 @@ mod tests {
         let (gallery, cx) = cx.add_window_view(Gallery::new);
         cx.simulate_resize(size(px(820.), px(602.)));
         for (story, x, y, width, height) in [
-            (&alert_dialog::STORY, 186., 220., 448., 162.),
-            (&drawer::STORY, 8., 394., 804., 200.),
+            (&alert_dialog::STORY, 186., 237.5, 448., 127.),
+            (&drawer::STORY, 8., 407., 804., 187.),
             (&sheet::STORY, 436., 0., 384., 602.),
         ] {
             gallery.update(cx, |gallery, cx| {

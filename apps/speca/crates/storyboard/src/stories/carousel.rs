@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Carousel, Icon, Orientation};
+use components::{Carousel, Icon, Orientation, UiText};
 use gpui::{AnyElement, Context, FontWeight, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -39,9 +39,8 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                 .border_1()
                 .border_color(t.border)
                 .p_6()
-                .text_size(px(18.))
-                .line_height(px(28.))
-                .font_weight(FontWeight::MEDIUM)
+                .heading_text()
+                .font_weight(FontWeight::SEMIBOLD)
                 .child(label)
         }))
         .on_select(cx.listener(move |gallery, index: &usize, _, cx| {

@@ -200,10 +200,10 @@ impl DragHandle {
             )
             .on_mouse_up(MouseButton::Left, finish.clone())
             .on_mouse_up_out(MouseButton::Left, finish)
-            .child(div().bg(theme.muted).rounded_full().when_else(
+            .child(div().bg(theme.input).rounded_full().when_else(
                 side.horizontal(),
-                |s| s.h(px(100.)).w(px(6.)),
-                |s| s.w(px(100.)).h(px(6.)),
+                |s| s.h(px(48.)).w(px(4.)),
+                |s| s.w(px(48.)).h(px(4.)),
             ))
     }
 }

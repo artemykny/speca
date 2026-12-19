@@ -1,10 +1,10 @@
 use gpui::{
-    AnyElement, App, BoxShadow, ClickEvent, Div, ElementId, Hsla, Role, Window, div, prelude::*,
-    px, relative, rgb, transparent_black,
+    AnyElement, App, BoxShadow, ClickEvent, Div, ElementId, Role, Window, div, prelude::*, px,
+    relative, transparent_black,
 };
 
 use super::{Listener, destructive_fill};
-use crate::Theme;
+use crate::{Theme, UiText};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BubbleVariant {
@@ -69,8 +69,7 @@ impl BubbleReactions {
             ])
             .px(px(6.))
             .py(px(2.))
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .ui_text()
             .text_color(theme.foreground)
             .child(self.content)
     }
@@ -136,8 +135,6 @@ impl Bubble {
 
     pub fn render(self, theme: Theme) -> Div {
         let ghost = self.is_ghost();
-        // sRGB equivalents of the design system's OKLCH tints and hover mixes.
-        let tint = |light, dark| Hsla::from(rgb(if theme.dark { dark } else { light }));
         let (bg, hover, fg) = match self.variant {
             BubbleVariant::Default => (
                 theme.primary,
@@ -147,10 +144,10 @@ impl Bubble {
             BubbleVariant::Secondary => {
                 (theme.secondary, theme.secondary_hover(), theme.foreground)
             }
-            BubbleVariant::Muted => (theme.muted, tint(0xebe8e9, 0x252525), theme.foreground),
+            BubbleVariant::Muted => (theme.muted, theme.secondary, theme.foreground),
             BubbleVariant::Tinted => (
-                tint(0xe9e7e8, 0x2e2e2e),
-                tint(0xd9d7d7, 0x3a3a3a),
+                theme.background.blend(theme.selection_fill()),
+                theme.background.blend(theme.pressed_fill()),
                 theme.foreground,
             ),
             BubbleVariant::Outline => (
@@ -189,9 +186,7 @@ impl Bubble {
             } else {
                 transparent_black()
             })
-            .when(!ghost, |s| {
-                s.px_3().py(px(10.)).rounded(px(Theme::RADIUS_3XL))
-            })
+            .when(!ghost, |s| s.px_3().py_2().rounded(px(Theme::RADIUS_XL)))
             .child(self.content);
         let content = if let Some((id, listener)) = self.trigger {
             content

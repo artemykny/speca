@@ -3,7 +3,7 @@ use gpui::{
 };
 
 use super::Label;
-use crate::Theme;
+use crate::{Theme, UiText};
 
 pub struct Field {
     id: ElementId,
@@ -51,23 +51,15 @@ impl Field {
         let label = self
             .label
             .render(theme)
-            .line_height(px(19.25))
             .when(invalid, |s| s.text_color(theme.destructive));
         let help = div()
             .flex()
             .flex_col()
-            .gap_3()
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .gap_1()
+            .meta_text()
             .font_weight(FontWeight::NORMAL)
             .when_some(self.description, |s, text| {
-                s.child(
-                    div()
-                        .when(invalid, |s| s.mt(px(-4.)))
-                        .line_height(px(21.))
-                        .text_color(theme.muted_foreground)
-                        .child(text),
-                )
+                s.child(div().text_color(theme.muted_foreground).child(text))
             })
             .when(invalid, |s| {
                 s.child(
@@ -87,9 +79,9 @@ impl Field {
                         })),
                 )
             });
-        let base = div().id(self.id).role(Role::Group).w_full().flex().gap_3();
+        let base = div().id(self.id).role(Role::Group).w_full().flex();
         if self.horizontal {
-            base.items_start().child(self.control).child(
+            base.gap_2().items_start().child(self.control).child(
                 div()
                     .flex()
                     .flex_col()
@@ -100,6 +92,7 @@ impl Field {
             )
         } else {
             base.flex_col()
+                .gap(px(6.))
                 .child(label)
                 .child(self.control)
                 .when(has_help, |s| s.child(help))
@@ -131,10 +124,8 @@ impl FieldSet {
             div()
                 .flex()
                 .gap_2()
-                .my(px(-8.))
-                .h(px(20.))
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .my(px(-4.))
+                .meta_text()
                 .items_center()
                 .text_color(theme.muted_foreground)
                 .child(rule())
@@ -153,11 +144,10 @@ impl FieldSet {
             .text_color(theme.foreground)
             .child(
                 div()
-                    .text_size(px(16.))
-                    .line_height(px(24.))
-                    .font_weight(FontWeight::MEDIUM)
+                    .heading_text()
+                    .font_weight(FontWeight::SEMIBOLD)
                     .child(self.legend),
             )
-            .child(div().flex().flex_col().gap_6().children(self.fields))
+            .child(div().flex().flex_col().gap_4().children(self.fields))
     }
 }

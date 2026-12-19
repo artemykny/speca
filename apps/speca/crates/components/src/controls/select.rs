@@ -6,8 +6,8 @@ use gpui::{
     prelude::*, px,
 };
 
-use super::{Input, InputGroup, Listener, input::input_border};
-use crate::{Icon, Theme};
+use super::{Input, InputGroup, InputSize, Listener, input::input_border, popover::option_row};
+use crate::{Icon, Theme, UiText};
 
 #[derive(Clone)]
 pub struct SelectOption {
@@ -67,7 +67,7 @@ pub struct Picker<Style> {
     selected: Vec<usize>,
     disabled: bool,
     invalid: bool,
-    small: bool,
+    size: InputSize,
     placeholder: SharedString,
     empty: SharedString,
     focus: Option<FocusHandle>,
@@ -123,7 +123,7 @@ impl<Style> Picker<Style> {
             selected: vec![],
             disabled: false,
             invalid: false,
-            small: false,
+            size: InputSize::Default,
             placeholder: "".into(),
             empty: "No results.".into(),
             focus: None,
@@ -149,7 +149,11 @@ impl<Style> Picker<Style> {
     }
 
     pub fn small(mut self, small: bool) -> Self {
-        self.small = small;
+        self.size = if small {
+            InputSize::Small
+        } else {
+            InputSize::Default
+        };
         self
     }
 
@@ -265,12 +269,13 @@ impl<Style> Picker<Style> {
                 Role::ComboBox
             })
             .aria_expanded(open)
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .ui_text()
             .text_color(theme.foreground)
             .when(command, |s| {
                 s.p_1()
-                    .rounded(px(Theme::RADIUS_3XL))
+                    .rounded(px(Theme::RADIUS_XL))
+                    .border_1()
+                    .border_color(theme.border)
                     .overflow_hidden()
                     .bg(theme.popover)
             });
@@ -320,7 +325,6 @@ impl<Style> Picker<Style> {
         if command {
             return picker.child(list);
         }
-        let native = kind == Kind::Native;
         let gap = px(if kind == Kind::Combo { 6. } else { 4. });
         // Let the list flip to the roomier side without covering its trigger.
         let space = target
@@ -352,11 +356,7 @@ impl<Style> Picker<Style> {
                 Kind::Combo if !self.chips => target.size.width - px(1.),
                 _ => target.size.width,
             })
-            .rounded(px(if native {
-                Theme::RADIUS_LG
-            } else {
-                Theme::RADIUS_2XL
-            }))
+            .rounded(px(Theme::RADIUS_XL))
             .shadow(theme.popup_shadows())
             .bg(theme.popover)
             .occlude()
@@ -412,6 +412,7 @@ impl<Style> Picker<Style> {
         });
         let change = model.clone();
         let input = Input::new(("query", model.entity_id()), value)
+            .size(self.size)
             .placeholder(self.placeholder.clone())
             .focus_handle(focus)
             .disabled(self.disabled)
@@ -426,15 +427,11 @@ impl<Style> Picker<Style> {
                 })
             });
         if command {
-            let input_theme = Theme {
-                muted_foreground: theme.foreground.opacity(0.5),
-                ..theme
-            };
             return InputGroup::new("editor", input)
                 .ring_width(2.)
-                .editor_style(|s| s.pr_0().text_size(px(14.)).line_height(px(20.)))
-                .inline_start(Icon::Search.render(16., theme.muted_foreground.opacity(0.5)))
-                .render(input_theme, window, cx)
+                .editor_style(|s| s.pr_0())
+                .inline_start(Icon::Search.render(16., theme.muted_foreground))
+                .render(theme, window, cx)
                 .w_auto()
                 .mx_1()
                 .mt_1();
@@ -458,7 +455,7 @@ impl<Style> Picker<Style> {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(Theme::RADIUS_XL))
+            .rounded(px(Theme::RADIUS_SM))
             .child(icon.render(
                 16.,
                 if clear.is_some() {
@@ -500,7 +497,7 @@ impl<Style> Picker<Style> {
                 .child(trigger.flex_none())
         } else {
             InputGroup::new("editor", input)
-                .inline_end(trigger.mr(px(-4.8)))
+                .inline_end(trigger.mr(px(-4.)))
                 .render(theme, window, cx)
         };
         let show = model.clone();
@@ -536,12 +533,11 @@ impl<Style> Picker<Style> {
                     .flex()
                     .items_center()
                     .gap_1()
-                    .h(px(21.))
-                    .text_size(px(12.))
-                    .line_height(px(16.))
+                    .h(px(20.))
+                    .meta_text()
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme.foreground)
-                    .rounded(px(Theme::RADIUS_MD))
+                    .rounded(px(Theme::RADIUS_SM))
                     .pl(px(6.))
                     .pr(px(2.))
                     .bg(theme.secondary)
@@ -578,10 +574,19 @@ impl<Style> Picker<Style> {
             .flex()
             .flex_wrap()
             .items_center()
-            .min_h(px(36.))
+            .min_h(px(self.size.height()))
             .gap_1()
-            .py_1()
-            .px(px(if self.selected.is_empty() { 10. } else { 4. }))
+            .py(px(if self.size == InputSize::Small {
+                1.
+            } else {
+                3.
+            }))
+            .pr_1()
+            .pl(px(if self.selected.is_empty() {
+                self.size.padding()
+            } else {
+                4.
+            }))
             .bg(theme.background)
             .children(chips)
             .child(
@@ -590,9 +595,7 @@ impl<Style> Picker<Style> {
                     .render(theme, window, cx)
                     .flex_1()
                     .min_w(px(64.))
-                    .h(px(24.))
-                    .text_size(px(14.))
-                    .line_height(px(20.)),
+                    .h(px(24.)),
             );
         input_border(
             field,
@@ -622,8 +625,8 @@ impl<Style> Picker<Style> {
                 .justify_between()
                 .gap(px(6.))
                 .bg(theme.background)
-                .h(px(if self.small { 28. } else { 36. }))
-                .px(px(if kind == Kind::Native { 10. } else { 12. }))
+                .h(px(self.size.height()))
+                .px(px(self.size.padding()))
                 .when_some(current.clone(), |s, value| s.aria_value(value))
                 .child(
                     div()
@@ -681,9 +684,8 @@ impl<Style> Picker<Style> {
             .flex_col()
             .when(kind == Kind::Select || !visible.is_empty(), |s| s.p_1())
             .when(command, |s| s.max_h(px(288.)))
-            .text_size(px(14.))
+            .ui_text()
             .font_weight(FontWeight::NORMAL)
-            .line_height(px(20.))
             .text_color(theme.foreground)
             .track_scroll(&scroll)
             .overflow_y_scroll()
@@ -710,16 +712,9 @@ impl<Style> Picker<Style> {
                         s.child(
                             div()
                                 .px_2()
-                                .py(px(if command || kind == Kind::Combo {
-                                    6.
-                                } else {
-                                    4.
-                                }))
-                                .when(command || kind == Kind::Native, |s| {
-                                    s.font_weight(FontWeight::MEDIUM)
-                                })
-                                .text_size(px(12.))
-                                .line_height(px(16.))
+                                .py_1()
+                                .font_weight(FontWeight::MEDIUM)
+                                .meta_text()
                                 .text_color(theme.muted_foreground)
                                 .child(label),
                         )
@@ -729,30 +724,18 @@ impl<Style> Picker<Style> {
                     });
                 last_group = option.group.clone();
             }
-            let row = div()
-                .id(index)
+            let row = option_row(index, self.size == InputSize::Small)
                 .debug_selector(move || format!("picker-option-{index}"))
                 .role(Role::ListBoxOption)
                 .aria_label(option.label.clone())
                 .aria_selected(checked)
-                .flex()
-                .items_center()
                 .justify_between()
-                .gap_2()
-                .rounded(px(if kind == Kind::Native {
-                    4.
-                } else {
-                    Theme::RADIUS_XL
-                }))
-                .px_2()
                 .when(!command && !checked && option.shortcut.is_none(), |s| {
                     s.pr_8()
                 })
-                .py(px(6.))
                 .text_color(theme.foreground)
                 .when(highlighted == Some(index), |s| {
-                    s.aria_active_descendant()
-                        .bg(if command { theme.muted } else { theme.accent })
+                    s.aria_active_descendant().bg(theme.accent)
                 })
                 .when_else(
                     disabled,
@@ -779,8 +762,7 @@ impl<Style> Picker<Style> {
                 .when_some(option.shortcut.clone(), |s, shortcut| {
                     s.child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(16.))
+                            .meta_text()
                             .when(highlighted != Some(index), |s| {
                                 s.text_color(theme.muted_foreground)
                             })

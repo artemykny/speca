@@ -1,5 +1,5 @@
 use super::Listener;
-use crate::{Button, ButtonVariant, Icon, Theme};
+use crate::{Button, ButtonSize, ButtonVariant, Icon, Theme};
 use gpui::{App, Div, ElementId, Role, Stateful, Window, div, prelude::*, px};
 use std::rc::Rc;
 
@@ -71,17 +71,19 @@ impl Pagination {
                     self.page.saturating_sub(1),
                 )
             };
-            let mut button = Button::new(id, label)
+            let button = Button::new(id, label)
                 .variant(ButtonVariant::Ghost)
+                .size(if self.compact {
+                    ButtonSize::IconSmall
+                } else {
+                    ButtonSize::Small
+                })
                 .icon(icon);
-            if self.compact {
-                button = button.size(crate::ButtonSize::Icon);
-            }
             // Aria-disabled links remain focusable and keep their hover affordance.
             target(button, page, disabled)
-                .when(next, |s| s.flex_row_reverse())
-                .when(!self.compact, |s| {
-                    s.when_else(next, |s| s.pl_4().pr(px(6.)), |s| s.pl(px(6.)).pr_4())
+                .when(disabled, |s| s.opacity(0.5))
+                .when(next && !self.compact, |s| {
+                    s.flex_row_reverse().pl(px(10.)).pr(px(8.))
                 })
                 .aria_label(format!("Go to {} page", label.to_lowercase()))
         };
@@ -92,32 +94,34 @@ impl Pagination {
             .flex()
             .items_center()
             .justify_center()
-            .gap_1()
+            .gap(px(2.))
             .child(edge(false));
         let mut last = 0;
         for i in visible_pages(self.page, self.count) {
             if i - last > 1 {
                 group = group.child(
                     div()
-                        .size(px(32.))
+                        .size(px(Theme::SMALL_CONTROL_HEIGHT))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(Icon::More.render(16., t.foreground)),
+                        .child(Icon::More.render(14., t.muted_foreground)),
                 );
             }
             let selected = i == self.page;
-            let button = Button::new(i, i.to_string()).variant(if selected {
-                ButtonVariant::Outline
-            } else {
-                ButtonVariant::Ghost
-            });
+            let button = Button::new(i, i.to_string())
+                .size(ButtonSize::Small)
+                .variant(if selected {
+                    ButtonVariant::Secondary
+                } else {
+                    ButtonVariant::Ghost
+                });
             group = group.child(
                 target(button, i, false)
                     .aria_selected(selected)
                     .aria_label(format!("Page {i}"))
                     .px_0()
-                    .w(px(36.)),
+                    .min_w(px(Theme::SMALL_CONTROL_HEIGHT)),
             );
             last = i;
         }

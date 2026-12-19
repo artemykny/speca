@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::Listener;
-use crate::{Button, ButtonSize, ButtonVariant, Icon, Spinner, Theme};
+use crate::{Button, ButtonSize, ButtonVariant, Icon, Spinner, Theme, UiText};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ToastKind {
@@ -226,14 +226,13 @@ impl Toaster {
                         .debug_selector(|| format!("toast-{index}"))
                         .flex()
                         .items_center()
-                        .p_4()
-                        .gap_3()
+                        .p_3()
+                        .gap_2()
                         .w_full()
-                        .rounded(px(Theme::RADIUS_2XL))
+                        .rounded(px(Theme::RADIUS_XL))
                         .bg(theme.popover)
                         .text_color(theme.foreground)
-                        .text_size(px(14.))
-                        .line_height(px(20.))
+                        .ui_text()
                         .border_1()
                         .border_color(theme.border)
                         .shadow(theme.shadow_lg());
@@ -241,7 +240,7 @@ impl Toaster {
                         let inset = width * (0.05 * index as f32);
                         return card
                             .absolute()
-                            .rounded(px(Theme::RADIUS_2XL * (1. - index as f32 * 0.1)))
+                            .rounded(px(Theme::RADIUS_XL * (1. - index as f32 * 0.1)))
                             .left(inset)
                             .w(width - inset * 2.)
                             .top(px(-12. * index as f32))
@@ -261,14 +260,19 @@ impl Toaster {
                             .flex()
                             .flex_col()
                             .flex_1()
-                            .gap_1()
+                            .gap(px(2.))
                             .child(
                                 div()
                                     .font_weight(FontWeight::MEDIUM)
                                     .child(toast.title.clone()),
                             )
                             .when_some(toast.description.clone(), |s, text| {
-                                s.child(div().text_color(theme.muted_foreground).child(text))
+                                s.child(
+                                    div()
+                                        .meta_text()
+                                        .text_color(theme.muted_foreground)
+                                        .child(text),
+                                )
                             }),
                     )
                     .when_some(toast.action.clone(), |s, (label, handler)| {

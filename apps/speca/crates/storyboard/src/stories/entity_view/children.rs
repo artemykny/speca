@@ -3,7 +3,7 @@ use super::{
     ENTRIES, Field, Gallery, Group, Inspector, Kind, SelectFile, View, column, display, file_name,
     heading, markdown, parent, sample,
 };
-use components::{Badge, BadgeVariant, Icon, Theme};
+use components::{Badge, BadgeVariant, Icon, Table, TableColumn, TableRow, Theme, UiText};
 use gpui::{Context, Div, FontWeight, Role, Stateful, div, prelude::*, px};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -40,34 +40,14 @@ enum Column {
 }
 
 impl Column {
-    fn label(self) -> Name {
+    fn layout(self) -> TableColumn {
         match self {
-            Self::Name => "Name",
-            Self::Brief(field) => field.name,
+            Self::Name => TableColumn::flex("Name", 1.3, px(92.)),
+            Self::Brief(field) if field.kind.is_block() => {
+                TableColumn::flex(field.name, 2.1, px(84.))
+            }
+            Self::Brief(field) => TableColumn::flex(field.name, 1., px(102.)),
         }
-    }
-
-    fn cell(self, index: usize, header: bool) -> Stateful<Div> {
-        let (weight, min) = match self {
-            Self::Name => (1.3, 92.),
-            Self::Brief(field) if field.kind.is_block() => (2.1, 84.),
-            _ => (1., 102.),
-        };
-        div()
-            .id(index)
-            .role(if header {
-                Role::ColumnHeader
-            } else {
-                Role::Cell
-            })
-            .aria_column_index(index)
-            .flex()
-            .items_center()
-            .flex_1()
-            .flex_grow(weight)
-            .min_w(px(min))
-            .px(px(6.))
-            .py(px(if header { 5. } else { 6. }))
     }
 }
 
@@ -160,96 +140,46 @@ fn table(
     }
     // Leave the most room for prose, after shorter reference and choice columns.
     columns[1..].sort_by_key(|col| matches!(col, Column::Brief(f) if f.kind.is_block()));
-    let head = div()
-        .id("head")
-        .role(Role::Row)
-        .aria_row_index(0)
-        .flex()
-        .font_weight(FontWeight::MEDIUM)
-        .text_size(px(12.))
-        .line_height(px(19.))
-        .text_color(t.muted_foreground)
-        .children(columns.iter().enumerate().map(|(i, &col)| {
-            let name = col.label();
-            col.cell(i, true)
-                .debug_selector(move || format!("child-column-{title}-{name}"))
-                .child(name)
-        }));
-    column()
-        .id("children")
-        .role(Role::Table)
-        .aria_label(title)
-        .aria_column_count(columns.len())
-        .aria_row_count(rows.len() + 1)
-        .debug_selector(move || format!("child-table-{title}"))
-        .overflow_x_scroll()
-        .child(head)
-        .children(
-            rows.iter()
-                .enumerate()
-                .map(|(index, child)| row(child, index, &columns, open, t, cx)),
-        )
-}
-
-fn row(
-    child: &Child,
-    index: usize,
-    columns: &[Column],
-    open: SelectFile,
-    t: Theme,
-    cx: &Context<Gallery>,
-) -> Stateful<Div> {
-    let path = child.path;
-    let name = file_name(path);
-    let (icon, tint) = kind_icon(Inspector::kind(name), t);
-    div()
-        .id(path)
-        .role(Role::Row)
-        .aria_row_index(index + 1)
-        .aria_label(format!("Open {name}"))
-        .debug_selector(move || format!("child-{path}"))
-        .flex()
-        .text_size(px(13.))
-        .line_height(px(19.))
-        .rounded(px(Theme::RADIUS_SM))
-        .when(index.is_multiple_of(2), |s| s.bg(t.muted))
-        .cursor_pointer()
-        .tab_index(0)
-        .hover(|s| s.bg(t.secondary))
-        .active(|s| s.bg(t.accent))
-        .focus_visible(|s| s.shadow(vec![t.focus_ring(1.).spread_radius(px(1.)).inset()]))
-        .children(columns.iter().enumerate().map(|(i, &col)| {
-            let cell = col.cell(i, false);
-            match col {
-                Column::Name => cell
-                    .debug_selector(move || format!("child-name-{path}"))
+    let mut table = Table::new(title, columns.iter().copied().map(Column::layout));
+    for child in rows {
+        let path = child.path;
+        let name = file_name(path);
+        let (icon, tint) = kind_icon(Inspector::kind(name), t);
+        let mut row = TableRow::new()
+            .id(path)
+            .aria_label(format!("Open {name}"))
+            .on_click(cx.listener(move |g, _, _, cx| open(g, path, cx)));
+        for col in &columns {
+            let value = match col {
+                Column::Name => div()
+                    .flex()
+                    .items_center()
                     .font_weight(FontWeight::MEDIUM)
                     .gap(px(6.))
                     .child(icon.render(14., tint))
                     .child(div().min_w_0().flex_1().child(name)),
-                Column::Brief(f) => {
-                    let label = f.name;
-                    let value = match child.field(label) {
-                        None => div().text_color(t.muted_foreground).child("—"),
-                        Some((_, None)) => div().text_color(t.destructive).child("Unset"),
-                        Some((field, Some(value))) => brief_value(*field, value, t),
-                    };
-                    cell.debug_selector(move || format!("child-field-{path}-{label}"))
-                        .child(value.min_w_0().flex_1())
-                }
-            }
-        }))
-        .on_click(cx.listener(move |g, _, _, cx| open(g, path, cx)))
+                Column::Brief(f) => match child.field(f.name) {
+                    None => div().text_color(t.muted_foreground).child("—"),
+                    Some((_, None)) => div().text_color(t.destructive).child("Unset"),
+                    Some((field, Some(value))) => brief_value(*field, value, t),
+                },
+            };
+            row = row.cell(value);
+        }
+        table = table.row(row);
+    }
+    table
+        .render(t)
+        .aria_label(title)
+        .debug_selector(move || format!("child-table-{title}"))
 }
 
 fn brief_value(field: Field, value: &Value, t: Theme) -> Div {
     let text = div().text_color(t.foreground.blend(t.muted_foreground.opacity(0.32)));
     match (field.kind, value) {
-        (Kind::Markdown, Value::String(s)) if !s.is_empty() => text.child(
-            markdown::preview(s, t)
-                .text_size(px(13.))
-                .line_height(px(19.)),
-        ),
+        (Kind::Markdown, Value::String(s)) if !s.is_empty() => {
+            text.child(markdown::preview(s, t).ui_text())
+        }
         (Kind::Entity(_), Value::String(s)) => div()
             .flex()
             .items_center()
@@ -257,18 +187,14 @@ fn brief_value(field: Field, value: &Value, t: Theme) -> Div {
             .child(Icon::Box.render(14., t.chart[2]))
             .child(div().min_w_0().child(s.clone())),
         (Kind::Choice(choices), Value::String(s)) if choices.contains(&s.as_str()) => {
-            let badge = Badge::new(s.clone())
-                .variant(BadgeVariant::Secondary)
-                .render(t)
-                .px(px(5.))
-                .h_auto()
-                .whitespace_normal()
-                .flex_shrink_1()
-                .when(s == "Required", |s| {
-                    s.bg(t.ring.opacity(0.11))
-                        .text_color(if t.dark { t.chart[1] } else { t.ring })
-                });
-            div().flex().child(badge)
+            let variant = if s == "Required" {
+                BadgeVariant::Accent
+            } else {
+                BadgeVariant::Secondary
+            };
+            div()
+                .flex()
+                .child(Badge::new(s.clone()).variant(variant).wrap(true).render(t))
         }
         _ => display::preview(field.kind, value, t),
     }

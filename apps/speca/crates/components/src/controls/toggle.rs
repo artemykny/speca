@@ -1,5 +1,5 @@
 use super::{Listener, indicator_outline, interactive};
-use crate::{Icon, Theme};
+use crate::{Icon, Theme, UiText};
 use gpui::{
     App, ClickEvent, Div, ElementId, FontWeight, Role, SharedString, Stateful, Window, div,
     prelude::*, px,
@@ -75,25 +75,28 @@ impl Toggle {
 
     pub fn render(self, t: Theme) -> Stateful<Div> {
         let height = px(match self.size {
-            ToggleSize::Small => 28.,
-            ToggleSize::Default => 32.,
+            ToggleSize::Small => Theme::SMALL_CONTROL_HEIGHT,
+            ToggleSize::Default => Theme::CONTROL_HEIGHT,
             ToggleSize::Large => 36.,
         });
+        let icon_color = if self.pressed {
+            t.foreground
+        } else {
+            t.muted_foreground
+        };
         interactive(self.id, Role::Button, t, self.disabled)
             .aria_label(self.label.clone())
             .aria_toggled(self.pressed.into())
             .h(height)
             .min_w(height)
-            .px(px(10.))
-            .gap_1()
+            .when(self.icon.is_none(), |s| s.px(px(10.)))
             .rounded(px(Theme::RADIUS_LG))
             .justify_center()
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .ui_text()
             .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap()
             .when(self.variant == ToggleVariant::Outline, |s| {
-                s.border_1().border_color(t.input)
+                s.border_1().border_color(t.border)
             })
             .map(|s| {
                 let border = if self.variant == ToggleVariant::Outline {
@@ -103,12 +106,12 @@ impl Toggle {
                 };
                 indicator_outline(s, t, false, Theme::RADIUS_LG, border)
             })
-            .when(self.pressed, |s| s.bg(t.muted))
+            .when(self.pressed, |s| s.bg(t.accent))
             .when(!self.disabled, |s| {
-                s.hover(|s| s.bg(t.muted))
+                s.when(!self.pressed, |s| s.hover(|s| s.bg(t.secondary)))
                     .when_some(self.on_click, |s, h| s.on_click(h))
             })
-            .when_some(self.icon, |s, i| s.child(i.render(16., t.foreground)))
+            .when_some(self.icon, |s, i| s.child(i.render(16., icon_color)))
             .when(self.icon.is_none(), |s| {
                 s.child(div().text_color(t.foreground).child(self.label))
             })

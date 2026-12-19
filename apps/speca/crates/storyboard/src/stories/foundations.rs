@@ -1,4 +1,5 @@
 use crate::Gallery;
+use components::UiText;
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, FontWeight, Hsla, Role, Window, container_query, div,
     prelude::*, px,
@@ -16,9 +17,9 @@ fn label(name: &'static str, detail: String, color: Hsla) -> Div {
         .flex()
         .flex_col()
         .font_weight(FontWeight::MEDIUM)
-        .text_size(px(14.))
+        .ui_text()
         .child(name)
-        .child(div().text_size(px(12.)).text_color(color).child(detail))
+        .child(div().meta_text().text_color(color).child(detail))
 }
 
 pub(super) fn colors(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
@@ -64,7 +65,7 @@ pub(super) fn colors(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery
                 .tab_index(0)
                 .cursor_pointer()
                 .min_w_0()
-                .text_size(px(12.))
+                .meta_text()
                 .text_color(t.muted_foreground)
                 .hover(|s| s.text_color(t.foreground))
                 .focus_visible(|s| s.bg(t.accent).text_color(t.foreground))
@@ -135,19 +136,51 @@ pub(super) fn typography(
 ) -> AnyElement {
     let t = gallery.theme;
     let styles = [
-        ("Title", 24., FontWeight::SEMIBOLD, "Workspace"),
-        ("Heading", 18., FontWeight::SEMIBOLD, "Login requirements"),
+        (
+            "Title",
+            24.,
+            FontWeight::SEMIBOLD,
+            div()
+                .text_size(px(24.))
+                .line_height(px(32.))
+                .child("Workspace"),
+        ),
+        (
+            "Heading",
+            16.,
+            FontWeight::SEMIBOLD,
+            div().heading_text().child("Design rules"),
+        ),
         (
             "Body",
             14.,
             FontWeight::NORMAL,
-            "Sign in with your work email.",
+            div()
+                .text_size(px(14.))
+                .line_height(px(21.))
+                .child("Show the total before asking for payment."),
         ),
-        ("Label", 14., FontWeight::MEDIUM, "Review changes"),
-        ("Caption", 12., FontWeight::NORMAL, "Updated 2 minutes ago"),
+        (
+            "Interface",
+            13.,
+            FontWeight::NORMAL,
+            div().ui_text().child("Payment form"),
+        ),
+        (
+            "Label",
+            13.,
+            FontWeight::MEDIUM,
+            div().ui_text().child("Review changes"),
+        ),
+        (
+            "Caption",
+            12.,
+            FontWeight::NORMAL,
+            div().meta_text().child("Updated 2 minutes ago"),
+        ),
     ];
     let mut list = div().px_6().py_2();
-    for (name, size, weight, text) in styles {
+    for (name, size, weight, sample) in styles {
         list = list.child(
             div()
                 .flex()
@@ -159,13 +192,7 @@ pub(super) fn typography(
                         .w(px(152.))
                         .flex_none(),
                 )
-                .child(
-                    div()
-                        .font_weight(weight)
-                        .text_size(px(size))
-                        .line_height(px(size * 1.4))
-                        .child(text),
-                ),
+                .child(sample.font_weight(weight)),
         );
     }
     div()

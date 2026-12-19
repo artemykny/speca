@@ -1,12 +1,13 @@
 use gpui::{Div, FontWeight, SharedString, div, prelude::*, px, transparent_black};
 
 use super::destructive_fill;
-use crate::Theme;
+use crate::{Theme, UiText};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BadgeVariant {
     Default,
     Secondary,
+    Accent,
     Destructive,
     Outline,
     Ghost,
@@ -16,6 +17,7 @@ pub enum BadgeVariant {
 pub struct Badge {
     label: SharedString,
     variant: BadgeVariant,
+    wrap: bool,
 }
 
 impl Badge {
@@ -23,6 +25,7 @@ impl Badge {
         Self {
             label: label.into(),
             variant: BadgeVariant::Default,
+            wrap: false,
         }
     }
 
@@ -31,11 +34,17 @@ impl Badge {
         self
     }
 
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
     pub fn render(self, theme: Theme) -> Div {
         let clear = transparent_black();
         let (bg, fg) = match self.variant {
             BadgeVariant::Default => (theme.primary.opacity(0.1), theme.foreground),
-            BadgeVariant::Secondary => (theme.muted, theme.muted_foreground),
+            BadgeVariant::Secondary => (theme.secondary, theme.muted_foreground),
+            BadgeVariant::Accent => (theme.blue().opacity(0.11), theme.blue()),
             BadgeVariant::Destructive => (destructive_fill(theme), theme.destructive),
             BadgeVariant::Outline | BadgeVariant::Ghost => (clear, theme.foreground),
             BadgeVariant::Link => (clear, theme.ring),
@@ -45,19 +54,21 @@ impl Badge {
             .flex_none()
             .items_center()
             .justify_center()
-            .h(px(20.))
-            .px(px(8.))
-            .rounded(px(Theme::RADIUS_MD))
+            .px(px(5.))
+            .rounded(px(Theme::RADIUS_SM))
             .border_1()
             .border_color(if self.variant == BadgeVariant::Outline {
                 theme.border
             } else {
                 clear
             })
-            .text_size(px(12.))
-            .line_height(px(16.))
+            .meta_text()
             .font_weight(FontWeight::MEDIUM)
-            .whitespace_nowrap()
+            .when_else(
+                self.wrap,
+                |s| s.whitespace_normal().flex_shrink_1(),
+                |s| s.whitespace_nowrap().h(px(20.)),
+            )
             .bg(bg)
             .text_color(fg)
             .when(self.variant == BadgeVariant::Ghost, |s| {

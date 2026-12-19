@@ -1,4 +1,4 @@
-use components::{Avatar, HoverCard, Icon, Placement};
+use components::{Avatar, HoverCard, Icon, Placement, UiText};
 use gpui::{AnyElement, Context, FontWeight, Role, Window, div, prelude::*, px};
 
 use super::sheet::{SIDES, side};
@@ -23,7 +23,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .debug_selector(|| "reviewer".into())
         .role(Role::Link)
         .tab_index(0)
-        .line_height(px(17.))
+        .ui_text()
         .border_b_1()
         .border_color(t.foreground)
         .cursor_pointer()

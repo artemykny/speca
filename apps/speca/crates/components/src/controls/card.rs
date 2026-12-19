@@ -1,4 +1,4 @@
-use crate::Theme;
+use crate::{Theme, UiText};
 use gpui::{AnyElement, Div, FontWeight, SharedString, div, prelude::*, px};
 
 #[derive(Clone, Copy, Default)]
@@ -54,20 +54,21 @@ impl Card {
     }
 
     pub fn render(self, t: Theme) -> Div {
-        let gap = px(match self.size {
-            CardSize::Default => 24.,
-            CardSize::Small => 16.,
-        });
+        let (padding, gap) = match self.size {
+            CardSize::Default => (16., 12.),
+            CardSize::Small => (10., 8.),
+        };
         div()
             .flex()
             .flex_col()
-            .gap(gap)
-            .p(gap)
+            .gap(px(gap))
+            .p(px(padding))
             .bg(t.card)
-            .rounded(px(Theme::RADIUS_4XL))
+            .border_1()
+            .border_color(t.border.opacity(0.75))
+            .rounded(px(Theme::RADIUS_LG))
             .overflow_hidden()
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .ui_text()
             .text_color(t.foreground)
             .when(
                 self.title.is_some() || self.description.is_some() || self.action.is_some(),
@@ -83,13 +84,12 @@ impl Card {
                                     .flex_1()
                                     .min_w_0()
                                     .flex_col()
-                                    .gap(px(6.))
+                                    .gap(px(2.))
                                     .when_some(self.title, |s, title| {
                                         s.child(
                                             div()
-                                                .text_size(px(18.))
-                                                .line_height(px(28.))
-                                                .font_weight(FontWeight::MEDIUM)
+                                                .heading_text()
+                                                .font_weight(FontWeight::SEMIBOLD)
                                                 .child(title),
                                         )
                                     })

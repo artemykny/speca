@@ -9,8 +9,8 @@ use crate::{
 };
 use components::{Icon, Theme, Tooltip};
 use gpui::{
-    AnyElement, Context, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Window,
-    div, prelude::*, px,
+    AnyElement, Context, Div, ElementId, FontWeight, Role, SharedString, Stateful, Window, div,
+    prelude::*, px,
 };
 
 pub(super) const PRODUCT_ENTITIES: &[&str] = &["Cart", "Checkout", "Orders"];
@@ -129,15 +129,6 @@ pub(super) fn panel(
         .into_any_element()
 }
 
-fn blue(t: Theme) -> Hsla {
-    if t.dark { t.chart[1] } else { t.ring }
-}
-
-fn selection_bg(t: Theme) -> Hsla {
-    t.sidebar
-        .blend(blue(t).opacity(if t.dark { 0.27 } else { 0.14 }))
-}
-
 pub(super) fn stack() -> Div {
     div().flex().flex_col().flex_none().min_w_0().gap(px(1.))
 }
@@ -148,7 +139,6 @@ pub(super) fn row(
     selected: bool,
     t: Theme,
 ) -> Stateful<Div> {
-    let accent = blue(t);
     div()
         .id(id)
         .role(Role::Button)
@@ -166,14 +156,13 @@ pub(super) fn row(
         .when_else(
             selected,
             |s| {
-                s.aria_selected(true).bg(selection_bg(t)).text_color(
-                    t.foreground
-                        .blend(accent.opacity(if t.dark { 0.25 } else { 0.55 })),
-                )
+                s.aria_selected(true)
+                    .bg(t.sidebar.blend(t.selection_fill()))
+                    .text_color(t.selection_text())
             },
             |s| s.hover(|s| s.bg(t.secondary.opacity(0.75))),
         )
-        .active(|s| s.bg(accent.opacity(if t.dark { 0.32 } else { 0.19 })))
+        .active(|s| s.bg(t.pressed_fill()))
         .focus_visible(|s| s.shadow(vec![t.focus_ring(1.).spread_radius(px(1.)).inset()]))
 }
 
@@ -280,7 +269,7 @@ fn plans(g: &Gallery, selected: Option<&str>, cx: &Context<Gallery>) -> Div {
             "Guest checkout",
             "Ready for review",
             Icon::FileText,
-            blue(t),
+            t.blue(),
         ));
     let draft = item(
         "Delivery estimates",
@@ -303,7 +292,7 @@ fn plans(g: &Gallery, selected: Option<&str>, cx: &Context<Gallery>) -> Div {
         .gap(px(8.))
         .child(
             choice("New plan", "Start a plan", selected, t, cx)
-                .child(Icon::Plus.render(15., blue(t)))
+                .child(Icon::Plus.render(15., t.blue()))
                 .child(title("New plan")),
         )
         .child(section(g, "Needs input", "2", true, active, cx))
@@ -342,14 +331,14 @@ fn changes(
             "Updated",
             "Guest payment fields",
             Icon::GitDiff,
-            blue(t),
+            t.blue(),
         ))
         .child(file(
             "Cart drawer",
             "Updated",
             "Guest checkout link",
             Icon::GitDiff,
-            blue(t),
+            t.blue(),
         ));
     let waiting = stack()
         .child(file(

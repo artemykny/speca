@@ -1,5 +1,5 @@
 use crate::{Gallery, catalog::Story};
-use components::{Direction, Icon, RadioGroup};
+use components::{Direction, Icon, RadioGroup, UiText};
 use gpui::{AnyElement, Context, FontWeight, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -15,7 +15,8 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
     div()
         .flex()
         .flex_col()
-        .gap_6()
+        .ui_text()
+        .gap_4()
         .children(
             [
                 (Direction::Ltr, "Left to right"),
@@ -29,7 +30,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
                     .rounded_lg()
                     .border_1()
                     .border_color(t.border)
-                    .p_4()
+                    .p_3()
                     .child(div().font_weight(FontWeight::MEDIUM).child(label))
                     .child(
                         RadioGroup::new(label, options, gallery.story.value(label))

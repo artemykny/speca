@@ -2,7 +2,9 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Button, ButtonSize, ButtonVariant, Icon, Item, ItemMedia, ItemSize, ItemVariant};
+use components::{
+    Button, ButtonSize, ButtonVariant, Icon, Item, ItemMedia, ItemSize, ItemVariant, UiText,
+};
 use gpui::{AnyElement, Context, Role, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -29,7 +31,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
     div()
         .flex()
         .flex_col()
-        .gap_3()
+        .gap_2()
         .w(px(448.).min(window.viewport_size().width * 0.85))
         .child(
             Item::new("Update navigation")
@@ -68,6 +70,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                 .id("status")
                 .role(Role::Status)
                 .aria_label(status)
+                .meta_text()
                 .text_color(t.muted_foreground)
                 .child(status),
         )

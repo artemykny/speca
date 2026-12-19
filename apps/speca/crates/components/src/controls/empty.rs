@@ -1,4 +1,4 @@
-use crate::{Icon, Theme};
+use crate::{Icon, Theme, UiText};
 use gpui::{AnyElement, Div, FontWeight, SharedString, div, prelude::*, px};
 
 pub struct Empty {
@@ -47,25 +47,14 @@ impl Empty {
             .items_center()
             .justify_center()
             .text_center()
-            .gap_4()
+            .gap_3()
             .min_w_0()
             .w_full()
-            .rounded(px(Theme::RADIUS_3XL))
-            .border_dashed()
-            .border_color(theme.border)
-            .p(px(48.))
+            .p(px(24.))
+            .ui_text()
             .text_color(theme.foreground)
             .when_some(self.icon, |s, i| {
-                s.child(
-                    div()
-                        .flex()
-                        .size(px(40.))
-                        .items_center()
-                        .justify_center()
-                        .rounded(px(Theme::RADIUS_XL))
-                        .bg(theme.muted)
-                        .child(i.render(20., theme.foreground)),
-                )
+                s.child(i.render(24., theme.muted_foreground))
             })
             .children(self.media)
             .child(
@@ -74,22 +63,15 @@ impl Empty {
                     .flex_col()
                     .max_w(px(384.))
                     .items_center()
-                    .gap_2()
+                    .gap_1()
                     .child(
                         div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_size(px(18.))
-                            .line_height(px(28.))
+                            .heading_text()
+                            .font_weight(FontWeight::SEMIBOLD)
                             .child(self.title),
                     )
                     .when_some(self.description, |s, d| {
-                        s.child(
-                            div()
-                                .text_size(px(14.))
-                                .line_height(px(22.75))
-                                .text_color(theme.muted_foreground)
-                                .child(d),
-                        )
+                        s.child(div().text_color(theme.muted_foreground).child(d))
                     }),
             )
             .when(!self.content.is_empty(), |s| {
@@ -98,12 +80,10 @@ impl Empty {
                         .flex()
                         .flex_col()
                         .items_center()
-                        .gap_4()
+                        .gap_2()
                         .w_full()
                         .max_w(px(384.))
                         .min_w_0()
-                        .text_size(px(14.))
-                        .line_height(px(20.))
                         .children(self.content),
                 )
             })

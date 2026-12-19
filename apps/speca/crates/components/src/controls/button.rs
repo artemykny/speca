@@ -4,7 +4,7 @@ use gpui::{
 };
 
 use super::{Listener, button_group::joined, destructive_fill, interactive};
-use crate::{Icon, Orientation, Theme};
+use crate::{Icon, Orientation, Theme, UiText};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ButtonVariant {
@@ -134,10 +134,10 @@ impl Button {
         group: Option<(Orientation, bool, bool)>,
     ) -> Stateful<Div> {
         let (height, padding, icon_padding) = match self.size {
-            ButtonSize::ExtraSmall | ButtonSize::IconExtraSmall => (24., 10., 8.),
-            ButtonSize::Small | ButtonSize::IconSmall => (28., 12., 8.),
-            ButtonSize::Default | ButtonSize::Icon => (36., 16., 10.),
-            ButtonSize::Large | ButtonSize::IconLarge => (44., 20., 12.),
+            ButtonSize::ExtraSmall | ButtonSize::IconExtraSmall => (24., 8., 6.),
+            ButtonSize::Small | ButtonSize::IconSmall => (Theme::SMALL_CONTROL_HEIGHT, 10., 8.),
+            ButtonSize::Default | ButtonSize::Icon => (Theme::CONTROL_HEIGHT, 12., 10.),
+            ButtonSize::Large | ButtonSize::IconLarge => (36., 16., 12.),
         };
         let xs = matches!(
             self.size,
@@ -191,7 +191,7 @@ impl Button {
             .id("surface")
             .absolute()
             .inset_0()
-            .rounded_full()
+            .rounded(px(Theme::RADIUS_LG))
             .bg(if self.disabled && filled {
                 bg.opacity(0.5)
             } else {
@@ -218,7 +218,13 @@ impl Button {
             .h(px(height))
             .when_else(
                 icon_only,
-                |s| s.w(px(height)),
+                |s| {
+                    if matches!(group, Some((Orientation::Vertical, ..))) {
+                        s.min_w(px(height))
+                    } else {
+                        s.w(px(height))
+                    }
+                },
                 |s| {
                     s.pr(px(padding)).pl(px(if self.icon.is_some() {
                         icon_padding
@@ -227,13 +233,16 @@ impl Button {
                     }))
                 },
             )
-            .gap(px(if height < 36. { 4. } else { 8. }))
-            .rounded_full()
+            .gap(px(if height < Theme::CONTROL_HEIGHT {
+                4.
+            } else {
+                6.
+            }))
+            .rounded(px(Theme::RADIUS_LG))
             .justify_center()
             .border_1()
             .border_color(clear)
-            .text_size(px(if xs { 12. } else { 14. }))
-            .line_height(px(if xs { 16. } else { 20. }))
+            .when_else(xs, |s| s.meta_text(), |s| s.ui_text())
             .font_weight(FontWeight::MEDIUM)
             .text_color(fg)
             .when_else(

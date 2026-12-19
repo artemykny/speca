@@ -120,7 +120,7 @@ pub use skeleton::Skeleton;
 pub use slider::{Slider, SliderValue};
 pub use spinner::Spinner;
 pub use switch::{Switch, SwitchSize};
-pub use table::{Table, TableRow};
+pub use table::{Table, TableColumn, TableRow};
 pub use tabs::{Tabs, TabsVariant};
 pub use textarea::Textarea;
 pub use toast::{Toast, ToastKind, ToastManager, Toaster};

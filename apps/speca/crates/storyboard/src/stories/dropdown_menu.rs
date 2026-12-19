@@ -1,4 +1,6 @@
-use components::{Button, ButtonVariant, DropdownMenu, DropdownMenuSize, Icon, MenuItem, Theme};
+use components::{
+    Button, ButtonVariant, DropdownMenu, DropdownMenuSize, Icon, MenuItem, Theme, UiText,
+};
 use gpui::{AnyElement, Context, Role, Window, div, prelude::*};
 
 use crate::{
@@ -26,12 +28,14 @@ pub(super) fn with_status(
     div()
         .flex()
         .flex_col()
-        .gap_4()
+        .gap_2()
+        .ui_text()
         .child(menu)
         .child(
             div()
                 .id("status")
                 .role(Role::Status)
+                .meta_text()
                 .text_color(theme.muted_foreground)
                 .child(message.into()),
         )
@@ -131,7 +135,11 @@ fn menu_matches_the_trigger_width_and_spacing(cx: &mut gpui::TestAppContext) {
     assert!((menu.left() - trigger.left()).abs() <= gpui::px(0.5));
     assert!((menu.top() - trigger.bottom() - gpui::px(4.)).abs() <= gpui::px(0.5));
     assert_eq!(menu.size.width, trigger.size.width.max(gpui::px(128.)));
-    assert_eq!(menu.size.height, gpui::px(113.));
+    assert_eq!(
+        cx.debug_bounds("menu-0-row-0").unwrap().size.height,
+        gpui::px(28.)
+    );
+    assert_eq!(menu.size.height, gpui::px(101.));
 }
 
 #[cfg(all(test, debug_assertions))]

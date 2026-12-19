@@ -4,4 +4,4 @@ mod theme;
 
 pub use controls::*;
 pub use icon::Icon;
-pub use theme::{FONT_FAMILY, Theme, load_fonts};
+pub use theme::{FONT_FAMILY, Theme, UiText, load_fonts};

@@ -81,39 +81,39 @@ fn each_brief_field_has_an_aligned_column(cx: &mut TestAppContext) {
         assert!(components.bottom() < rules.top());
         assert!(cx.debug_bounds("child-table-Specification").is_none());
         let card = cx
-            .debug_bounds("child-Design/Payment form/Card selector")
+            .debug_bounds("table-row-Design/Payment form/Card selector")
             .unwrap();
         let billing = cx
-            .debug_bounds("child-Design/Payment form/Billing address")
+            .debug_bounds("table-row-Design/Payment form/Billing address")
             .unwrap();
         let errors = cx
-            .debug_bounds("child-Design/Payment form/Inline errors")
+            .debug_bounds("table-row-Design/Payment form/Inline errors")
             .unwrap();
         let payment = cx
-            .debug_bounds("child-Design/Payment form/Payment progress")
+            .debug_bounds("table-row-Design/Payment form/Payment progress")
             .unwrap();
         assert!(components.top() < card.top() && card.bottom() <= billing.top());
         assert!(billing.bottom() <= components.bottom());
         assert!(rules.top() < errors.top() && errors.bottom() <= payment.top());
         assert!(payment.bottom() <= rules.bottom());
         let name = cx
-            .debug_bounds("child-name-Design/Payment form/Card selector")
+            .debug_bounds("table-cell-Design/Payment form/Card selector-Name")
             .unwrap();
         let intent = cx
-            .debug_bounds("child-field-Design/Payment form/Card selector-Intent")
+            .debug_bounds("table-cell-Design/Payment form/Card selector-Intent")
             .unwrap();
         let feature = cx
-            .debug_bounds("child-field-Design/Payment form/Card selector-Feature")
+            .debug_bounds("table-cell-Design/Payment form/Card selector-Feature")
             .unwrap();
         let priority = cx
-            .debug_bounds("child-field-Design/Payment form/Inline errors-Priority")
+            .debug_bounds("table-cell-Design/Payment form/Inline errors-Priority")
             .unwrap();
         assert_eq!(name.right(), feature.left());
         assert_eq!(feature.right(), intent.left());
         assert_eq!(feature.left(), priority.left());
         assert_eq!(
             feature.left(),
-            cx.debug_bounds("child-column-Components-Feature")
+            cx.debug_bounds("table-header-Components-Feature")
                 .unwrap()
                 .left()
         );
@@ -122,18 +122,18 @@ fn each_brief_field_has_an_aligned_column(cx: &mut TestAppContext) {
             assert_eq!(components.size.width, px(840.));
         }
         assert!(
-            cx.debug_bounds("child-field-Design/Payment form/Card selector-Body")
+            cx.debug_bounds("table-cell-Design/Payment form/Card selector-Body")
                 .is_none()
         );
     }
-    click(cx, "child-field-Design/Payment form/Inline errors-Priority");
+    click(cx, "table-cell-Design/Payment form/Inline errors-Priority");
     assert!(
         cx.debug_bounds("entity-Design/Payment form/Inline errors")
             .is_some()
     );
     assert!(cx.debug_bounds("child-table-Design rules").is_none());
     click(cx, "entity-parent");
-    click(cx, "child-name-Design/Payment form/Card selector");
+    click(cx, "table-cell-Design/Payment form/Card selector-Name");
     assert!(
         cx.debug_bounds("entity-Design/Payment form/Card selector")
             .is_some()
@@ -150,12 +150,12 @@ fn outline_sections_collapse_independently_and_keep_state_on_return(cx: &mut Tes
     click(cx, "toggle-table-Components");
     assert!(cx.debug_bounds(components).is_none());
     assert!(cx.debug_bounds(rules).is_some());
-    click(cx, "child-Design/Payment form/Inline errors");
+    click(cx, "table-row-Design/Payment form/Inline errors");
     click(cx, "entity-parent");
     assert!(cx.debug_bounds(components).is_none());
     click(cx, "toggle-table-Components");
     assert!(cx.debug_bounds(components).is_some());
-    click(cx, "child-Design/Payment form/Order total");
+    click(cx, "table-row-Design/Payment form/Order total");
     assert!(
         cx.debug_bounds("entity-Design/Payment form/Order total")
             .is_some()
@@ -185,28 +185,28 @@ fn parent_and_child_navigation_show_only_direct_children(cx: &mut TestAppContext
     assert!(cx.debug_bounds("entity-Design/").is_some());
     assert!(cx.debug_bounds("field-Body").is_none());
     assert!(
-        cx.debug_bounds("child-field-Design/Receipt-Intent")
+        cx.debug_bounds("table-cell-Design/Receipt-Intent")
             .is_some()
     );
     assert!(
-        cx.debug_bounds("child-field-Design/Receipt-Feature")
+        cx.debug_bounds("table-cell-Design/Receipt-Feature")
             .is_some()
     );
-    assert!(cx.debug_bounds("child-field-Design/Receipt-Body").is_none());
+    assert!(cx.debug_bounds("table-cell-Design/Receipt-Body").is_none());
     assert!(
-        cx.debug_bounds("child-field-Design/Receipt-Status")
+        cx.debug_bounds("table-cell-Design/Receipt-Status")
             .is_none()
     );
-    assert!(cx.debug_bounds("child-Design/Receipt").is_some());
-    assert!(cx.debug_bounds("child-Product/Checkout").is_none());
+    assert!(cx.debug_bounds("table-row-Design/Receipt").is_some());
+    assert!(cx.debug_bounds("table-row-Product/Checkout").is_none());
     click(cx, "entity-parent");
-    click(cx, "child-Product/");
+    click(cx, "table-row-Product/");
     assert!(
-        cx.debug_bounds("child-Product/Emails/Order emails")
+        cx.debug_bounds("table-row-Product/Emails/Order emails")
             .is_none()
     );
-    click(cx, "child-Product/Emails/");
-    click(cx, "child-Product/Emails/Order emails");
+    click(cx, "table-row-Product/Emails/");
+    click(cx, "table-row-Product/Emails/Order emails");
     assert!(
         cx.debug_bounds("entity-Product/Emails/Order emails")
             .is_some()
@@ -244,7 +244,7 @@ fn brief_expansion_and_edits_belong_to_the_entity_until_reset(cx: &mut TestAppCo
     assert!(cx.debug_bounds("field-Intent").is_none());
     assert!(cx.debug_bounds("edit-Feature").is_none());
     click(cx, "entity-parent");
-    click(cx, "child-Design/Receipt");
+    click(cx, "table-row-Design/Receipt");
     click(cx, "toggle-brief");
     assert!(cx.debug_bounds("field-Body").is_some());
     start_edit(cx, "edit-Intent");
@@ -266,7 +266,7 @@ fn brief_expansion_and_edits_belong_to_the_entity_until_reset(cx: &mut TestAppCo
     save(cx);
     click(cx, "entity-parent");
     assert!(cx.debug_bounds("field-Intent").is_none());
-    click(cx, "child-Design/Receipt");
+    click(cx, "table-row-Design/Receipt");
     assert!(cx.debug_bounds("field-Intent").is_some());
     gallery.update(cx, |g, cx| {
         assert_eq!(
@@ -281,7 +281,7 @@ fn brief_expansion_and_edits_belong_to_the_entity_until_reset(cx: &mut TestAppCo
     });
     cx.run_until_parked();
     click(cx, "entity-parent");
-    click(cx, "child-Design/Receipt");
+    click(cx, "table-row-Design/Receipt");
     assert!(cx.debug_bounds("field-Intent").is_none());
 }
 
@@ -391,19 +391,19 @@ fn edit_collections_and_visit_each_child_of_a_feature(cx: &mut TestAppContext) {
     confirm(cx);
     for (row, page) in [
         (
-            "child-Product/Checkout/Guest checkout",
+            "table-row-Product/Checkout/Guest checkout",
             "entity-Product/Checkout/Guest checkout",
         ),
         (
-            "child-Product/Checkout/Delivery options",
+            "table-row-Product/Checkout/Delivery options",
             "entity-Product/Checkout/Delivery options",
         ),
         (
-            "child-Product/Checkout/Payment rules",
+            "table-row-Product/Checkout/Payment rules",
             "entity-Product/Checkout/Payment rules",
         ),
         (
-            "child-Product/Checkout/Delivery area",
+            "table-row-Product/Checkout/Delivery area",
             "entity-Product/Checkout/Delivery area",
         ),
     ] {
@@ -434,16 +434,16 @@ fn child_sections_show_only_the_brief_until_opened(cx: &mut TestAppContext) {
     click(cx, "file-Product/Checkout");
     let summary = cx.debug_bounds("field-Summary").unwrap();
     let child = cx
-        .debug_bounds("child-field-Product/Checkout/Delivery options-Intent")
+        .debug_bounds("table-cell-Product/Checkout/Delivery options-Intent")
         .unwrap();
     assert!(summary.bottom() <= child.top());
     assert!(
-        cx.debug_bounds("child-field-Product/Checkout/Delivery options-Body")
+        cx.debug_bounds("table-cell-Product/Checkout/Delivery options-Body")
             .is_none()
     );
     assert!(cx.debug_bounds("edit-Intent").is_none());
     assert!(cx.debug_bounds("edit-Body").is_none());
-    click(cx, "child-Product/Checkout/Delivery options");
+    click(cx, "table-row-Product/Checkout/Delivery options");
     assert!(cx.debug_bounds("field-Body").is_some());
     click(cx, "toggle-brief");
     start_edit(cx, "edit-Intent");
@@ -487,7 +487,7 @@ fn workspace_updates_the_inspector_when_navigating_after_edits(cx: &mut TestAppC
     assert!(cx.debug_bounds("status-Outdated").is_some());
     click(cx, "entity-parent");
     assert!(cx.debug_bounds("tab-Product").is_some());
-    click(cx, "child-Product/Orders");
+    click(cx, "table-row-Product/Orders");
     assert!(cx.debug_bounds("entity-Product/Orders").is_some());
     assert!(cx.debug_bounds("status-Fresh").is_some());
 }

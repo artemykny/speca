@@ -5,7 +5,7 @@ mod run;
 use components::{
     Attachment, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Empty, Icon, Kbd, Marker,
     MarkerVariant, MessageScrollPosition, MessageScroller, Prompt, PromptAction, Theme, Toast,
-    ToastKind, Toaster, Tooltip,
+    ToastKind, Toaster, Tooltip, UiText,
 };
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, FocusHandle, FontWeight, ScrollHandle, Task, Window,
@@ -332,8 +332,7 @@ impl Chat {
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(16.))
+                            .meta_text()
                             .text_color(t.muted_foreground)
                             .child("Workspace agent"),
                     ),
@@ -529,8 +528,7 @@ impl Chat {
             .px(px(self.width.padding()))
             .pt_2()
             .pb_4()
-            .text_size(px(12.))
-            .line_height(px(16.))
+            .meta_text()
             .when(!self.conversation().queue.is_empty(), |s| {
                 s.child(self.queue(cx))
             })
@@ -711,7 +709,7 @@ mod tests {
         click(cx, "chat-context");
         assert_eq!(
             cx.debug_bounds("popover").unwrap().size,
-            size(px(288.), px(256.))
+            size(px(288.), px(215.))
         );
         click(cx, "context-source-0");
         chat.read_with(cx, |chat, _| {

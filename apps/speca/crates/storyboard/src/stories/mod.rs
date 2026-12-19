@@ -71,15 +71,6 @@ mod workspace_screen;
 use crate::catalog::{Section, Story};
 use components::Icon;
 
-const VARIANT_NAMES: &[&str] = &[
-    "Default",
-    "Secondary",
-    "Outline",
-    "Ghost",
-    "Destructive",
-    "Link",
-];
-
 pub static DEFAULT: &Story = &button::STORY;
 
 pub static STORIES: &[Story] = &[

@@ -1,12 +1,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, BoxShadow, Div, ElementId, FocusHandle, FontWeight, Role, Stateful, Window, black, div,
-    prelude::*, px, transparent_black,
+    App, Div, ElementId, FocusHandle, FontWeight, Role, Stateful, Window, div, prelude::*, px,
+    transparent_black,
 };
 
 use super::{Listener, interactive};
-use crate::{Orientation, Theme};
+use crate::{Orientation, Theme, UiText};
 
 // Tabs and grouped toggles move focus independently of activation by Space or Enter.
 pub(super) fn group_focus(
@@ -72,19 +72,15 @@ impl Tabs {
     }
 
     pub fn render(self, theme: Theme) -> Stateful<Div> {
-        let line = self.variant == TabsVariant::Line;
         div()
             .id(self.id.clone())
             .role(Role::TabList)
             .flex()
             .items_center()
             .justify_center()
-            .h(px(36.))
-            .p(px(3.))
-            .text_size(px(14.))
-            .line_height(px(20.))
-            .font_weight(FontWeight::MEDIUM)
-            .when(!line, |s| s.rounded(px(Theme::RADIUS_XL)).bg(theme.muted))
+            .h(px(Theme::CONTROL_HEIGHT))
+            .ui_text()
+            .font_weight(FontWeight::NORMAL)
             .child(TabTriggers(self, theme))
     }
 }
@@ -110,7 +106,7 @@ impl RenderOnce for TabTriggers {
             .unwrap_or(tabs.selected);
         div()
             .flex()
-            .when(line, |s| s.gap_1())
+            .gap(px(2.))
             .children(tabs.labels.iter().enumerate().map(|(index, &label)| {
                 let selected = tabs.selected == index;
                 interactive(index.into(), Role::Tab, theme, false)
@@ -122,43 +118,22 @@ impl RenderOnce for TabTriggers {
                     .aria_selected(selected)
                     .relative()
                     .justify_center()
-                    .h(px(29.))
-                    .px(px(12.))
+                    .h(px(Theme::SMALL_CONTROL_HEIGHT))
+                    .px(px(9.))
                     .rounded(px(Theme::RADIUS_LG))
                     .border_1()
                     .border_color(transparent_black())
                     .whitespace_nowrap()
-                    .text_color(if selected && !theme.dark {
+                    .text_color(if selected {
                         theme.foreground
                     } else {
                         theme.muted_foreground
                     })
-                    .hover(|s| s.text_color(theme.foreground))
-                    .focus_visible(|s| {
-                        let surface = if line {
-                            theme.background
-                        } else if selected {
-                            theme.popover
-                        } else {
-                            theme.muted
-                        };
-                        s.bg(surface)
-                            .border_color(if line && selected && theme.dark {
-                                surface
-                            } else {
-                                theme.ring
-                            })
-                            .shadow(vec![
-                                theme.focus_ring(0.5),
-                                theme.focus_ring(1.).spread_radius(px(1.)),
-                            ])
+                    .when(selected && !line, |s| s.bg(theme.secondary))
+                    .when(!selected, |s| {
+                        s.hover(|s| s.text_color(theme.foreground).bg(theme.muted))
                     })
-                    .when(selected && !line, |s| {
-                        s.bg(theme.popover).shadow(vec![
-                            BoxShadow::new(px(0.), px(1.), black().opacity(0.05))
-                                .blur_radius(px(1.)),
-                        ])
-                    })
+                    .focus_visible(|s| s.border_color(theme.ring).shadow(vec![]))
                     .when_some(tabs.on_select.clone(), |s, listener| {
                         s.on_click(move |_, window, cx| listener(&index, window, cx))
                     })
@@ -169,7 +144,7 @@ impl RenderOnce for TabTriggers {
                                 .absolute()
                                 .left_0()
                                 .right_0()
-                                .bottom(px(-5.))
+                                .bottom(px(-3.))
                                 .h(px(2.))
                                 .bg(theme.foreground),
                         )

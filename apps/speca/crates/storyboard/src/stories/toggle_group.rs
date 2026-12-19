@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Icon, Orientation, Toggle, ToggleGroup, ToggleVariant};
+use components::{Icon, Orientation, Toggle, ToggleGroup, ToggleVariant, UiText};
 use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -38,6 +38,11 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                 }))
         }),
     );
+    let group = if gallery.story.enabled("Joined") {
+        group.spacing(0.)
+    } else {
+        group
+    };
     div()
         .flex()
         .flex_col()
@@ -52,11 +57,6 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                 } else {
                     Orientation::Horizontal
                 })
-                .spacing(if gallery.story.enabled("Joined") {
-                    0.
-                } else {
-                    8.
-                })
                 .render(t)
                 .aria_label("Text alignment"),
         )
@@ -66,7 +66,8 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                 .rounded(px(components::Theme::RADIUS_LG))
                 .border_1()
                 .border_color(t.border)
-                .p_4()
+                .p_3()
+                .ui_text()
                 .when(current == 1, |s| s.text_center())
                 .when(current == 2, |s| s.text_right())
                 .child("Preview text"),

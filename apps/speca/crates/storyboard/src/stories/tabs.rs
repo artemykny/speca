@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Icon, Tabs, TabsVariant};
+use components::{Icon, Tabs, TabsVariant, UiText};
 use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 
 const LABELS: &[&str] = &["Overview", "Files", "History"];
@@ -43,7 +43,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
                 .render(gallery.theme)
                 .aria_label("Change details"),
         )
-        .child(div().py_4().child(content[selected]))
+        .child(div().px(px(10.)).ui_text().child(content[selected]))
         .into_any_element()
 }
 
@@ -58,6 +58,10 @@ fn arrow_keys_move_focus_without_changing_the_selected_tab(cx: &mut gpui::TestAp
     });
     cx.run_until_parked();
     let first = cx.debug_bounds("tab-0").unwrap();
+    assert_eq!(
+        first.size.height,
+        px(components::Theme::SMALL_CONTROL_HEIGHT)
+    );
     cx.simulate_click(first.center(), gpui::Modifiers::none());
     cx.simulate_keystrokes("left");
     assert_eq!(

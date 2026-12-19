@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{AspectRatio, Icon};
+use components::{AspectRatio, Icon, UiText};
 use gpui::{AnyElement, Context, Window, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -28,8 +28,7 @@ fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyEle
         .justify_center()
         .rounded_lg()
         .bg(t.muted)
-        .text_size(px(16.))
-        .line_height(px(24.))
+        .ui_text()
         .text_color(t.muted_foreground)
         .child(format!("{label} preview"))
         .into_any_element()

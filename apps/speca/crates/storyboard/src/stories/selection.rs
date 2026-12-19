@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Checkbox, Icon, Switch, SwitchSize};
+use components::{Checkbox, Icon, Switch, SwitchSize, UiText};
 use gpui::{AnyElement, ClickEvent, Context, Window, div, prelude::*, px};
 
 pub(super) const CHECKBOX: Story = Story::component(
@@ -68,8 +68,8 @@ fn switch(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .flex()
         .items_center()
         .gap(px(8.))
-        .text_size(px(14.))
-        .line_height(px(14.))
+        .ui_text()
+        .line_height(px(16.))
         .font_weight(gpui::FontWeight::MEDIUM)
         .child(
             Switch::new("completed", gallery.story.enabled("Checked"))

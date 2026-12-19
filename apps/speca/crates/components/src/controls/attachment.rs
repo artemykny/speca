@@ -4,7 +4,7 @@ use gpui::{
 };
 
 use super::{Listener, interactive, trace::activity_title};
-use crate::{Button, ButtonSize, ButtonVariant, Icon, Theme};
+use crate::{Button, ButtonSize, ButtonVariant, Icon, Theme, UiText};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AttachmentSize {
@@ -152,7 +152,7 @@ impl Attachment {
         );
         let (padding, gap, media_size) = match self.size {
             AttachmentSize::Default => (8., 8., 40.),
-            AttachmentSize::Small => (6., 10., 32.),
+            AttachmentSize::Small => (6., 8., 32.),
             AttachmentSize::ExtraSmall => (4., 6., 28.),
         };
         let has_media = self.media.is_some() || self.icon.is_some();
@@ -164,9 +164,9 @@ impl Attachment {
             16.
         };
         let radius = px(if compact {
-            Theme::RADIUS_XL
+            Theme::RADIUS_MD
         } else {
-            Theme::RADIUS_2XL
+            Theme::RADIUS_LG
         });
         let body =
             div()
@@ -230,8 +230,7 @@ impl Attachment {
                                 div()
                                     .mt(px(2.))
                                     .truncate()
-                                    .text_size(px(12.))
-                                    .line_height(px(16.))
+                                    .meta_text()
                                     .text_color(if error {
                                         theme.destructive.opacity(0.8)
                                     } else {
@@ -264,8 +263,7 @@ impl Attachment {
             .rounded(radius)
             .p(px(padding))
             .when(!has_media, |s| s.px(px(padding + 2.)))
-            .text_size(px(if small { 12. } else { 14. }))
-            .line_height(px(if small { 15. } else { 17.5 }))
+            .when_else(small, |s| s.meta_text(), |s| s.ui_text())
             .text_color(theme.foreground)
             .child(body)
             .when(focused, |s| {

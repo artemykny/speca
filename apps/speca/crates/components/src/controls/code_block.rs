@@ -224,7 +224,7 @@ impl CodeBlock {
         } else {
             theme.muted
         };
-        let padding = px(if self.small { 12. } else { 16. });
+        let padding = px(if self.small { 10. } else { 12. });
         let height = px(if self.small { 19.5 } else { 22.75 });
         let numbered = self.line_numbers;
         let header = self.title.is_some();
@@ -388,9 +388,9 @@ impl CodeBlock {
             .min_w_0()
             .overflow_hidden()
             .rounded(px(if self.small {
-                Theme::RADIUS_XL
+                Theme::RADIUS_LG
             } else {
-                Theme::RADIUS_2XL
+                Theme::RADIUS_XL
             }))
             .bg(bg)
             .shadow(vec![ring])

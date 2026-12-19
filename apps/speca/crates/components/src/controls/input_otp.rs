@@ -83,14 +83,14 @@ impl InputOtp {
             let mut group = div()
                 .relative()
                 .flex_none()
-                .w(px(36. * length as f32))
-                .h(px(36.))
+                .w(px(Theme::CONTROL_HEIGHT * length as f32))
+                .h(px(Theme::CONTROL_HEIGHT))
                 .when(self.input.invalid, |s| {
                     s.child(
                         div()
                             .absolute()
                             .inset(px(-3.))
-                            .rounded(px(Theme::RADIUS_2XL + 3.))
+                            .rounded(px(Theme::RADIUS_LG + 3.))
                             .border(px(3.))
                             .border_color(invalid_ring),
                     )
@@ -103,9 +103,9 @@ impl InputOtp {
                 let caret = focused && selection.is_empty() && active == current;
                 let tile = div()
                     .absolute()
-                    .left(px(36. * slot as f32))
+                    .left(px(Theme::CONTROL_HEIGHT * slot as f32))
                     .top_0()
-                    .size(px(36.))
+                    .size(px(Theme::CONTROL_HEIGHT))
                     .when(slot == 0, |s| s.rounded_l(px(Theme::RADIUS_LG)))
                     .when(slot + 1 == length, |s| s.rounded_r(px(Theme::RADIUS_LG)))
                     .flex()
@@ -148,9 +148,9 @@ impl InputOtp {
                     highlights.push(
                         div()
                             .absolute()
-                            .left(px(36. * slot as f32 - 3.))
+                            .left(px(Theme::CONTROL_HEIGHT * slot as f32 - 3.))
                             .top(px(-3.))
-                            .size(px(42.))
+                            .size(px(Theme::CONTROL_HEIGHT + 6.))
                             .border(px(3.))
                             .border_color(color)
                             .when(slot == 0, |s| s.rounded_l(radius))

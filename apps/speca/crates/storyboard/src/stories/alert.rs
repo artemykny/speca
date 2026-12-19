@@ -17,7 +17,7 @@ fn render(gallery: &Gallery, window: &mut Window, _: &mut Context<Gallery>) -> A
         .flex()
         .flex_col()
         .w(px(448.).min(window.viewport_size().width * 0.85))
-        .gap_4()
+        .gap_2()
         .child(
             Alert::new("ready", "Ready for review")
                 .description("Your draft contains three updated files.")
@@ -28,7 +28,7 @@ fn render(gallery: &Gallery, window: &mut Window, _: &mut Context<Gallery>) -> A
             Alert::new("error", "Could not save")
                 .variant(AlertVariant::Destructive)
                 .description("Check your connection and try again.")
-                .icon(Icon::Info)
+                .icon(Icon::Warning)
                 .render(t),
         )
         .into_any_element()

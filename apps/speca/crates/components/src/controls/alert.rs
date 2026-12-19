@@ -1,4 +1,4 @@
-use crate::{Icon, Theme};
+use crate::{Icon, Theme, UiText};
 use gpui::{
     AnyElement, Div, ElementId, FontWeight, Role, SharedString, Stateful, div, prelude::*, px,
 };
@@ -60,11 +60,9 @@ impl Alert {
     pub fn render(self, t: Theme) -> Stateful<Div> {
         let (bg, fg, muted) = match self.variant {
             AlertVariant::Default => (t.muted, t.foreground, t.muted_foreground),
-            AlertVariant::Destructive => (
-                t.destructive.opacity(0.06),
-                t.destructive,
-                t.destructive.opacity(0.9),
-            ),
+            AlertVariant::Destructive => {
+                (t.destructive.opacity(0.06), t.destructive, t.destructive)
+            }
         };
         div()
             .id(self.id)
@@ -74,17 +72,15 @@ impl Alert {
             .flex()
             .items_start()
             .w_full()
-            .gap(px(10.))
-            .rounded(px(Theme::RADIUS_XL))
-            .px_4()
-            .when(self.action.is_some(), |s| s.pr_3())
-            .py_3()
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .gap(px(8.))
+            .rounded(px(Theme::RADIUS_LG))
+            .px_3()
+            .py(px(10.))
+            .ui_text()
             .bg(bg)
             .text_color(fg)
             .when_some(self.icon, |s, icon| {
-                s.child(icon.render(16., fg).mt(px(2.)))
+                s.child(icon.render(15., muted).mt(px(2.)))
             })
             .child(
                 div()
@@ -99,7 +95,7 @@ impl Alert {
                         s.child(div().text_color(muted).child(d))
                     })
                     .when_some(self.description_action, |s, action| {
-                        s.child(div().flex().mt(px(14.)).child(action))
+                        s.child(div().flex().mt(px(6.)).child(action))
                     }),
             )
             .when_some(self.action, |s, action| {

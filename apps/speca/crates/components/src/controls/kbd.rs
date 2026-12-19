@@ -1,4 +1,4 @@
-use crate::Theme;
+use crate::{Theme, UiText};
 use gpui::{Div, FontWeight, SharedString, div, prelude::*, px};
 
 pub struct Kbd(SharedString);
@@ -15,10 +15,11 @@ impl Kbd {
             .min_w(px(20.))
             .h(px(20.))
             .px_1()
-            .rounded(px(Theme::RADIUS_LG))
+            .rounded(px(Theme::RADIUS_SM))
+            .border_1()
+            .border_color(theme.border)
             .bg(theme.muted)
-            .text_size(px(12.))
-            .line_height(px(16.))
+            .meta_text()
             .text_color(theme.muted_foreground)
             .font_weight(FontWeight::MEDIUM)
             .child(self.0)

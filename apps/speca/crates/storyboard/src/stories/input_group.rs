@@ -1,6 +1,11 @@
 use super::input;
-use crate::{Gallery, catalog::Story};
-use components::{Button, ButtonSize, ButtonVariant, Icon, Input, InputGroup, Label, Theme};
+use crate::{
+    Gallery,
+    catalog::{Control, Story},
+};
+use components::{
+    Button, ButtonSize, ButtonVariant, Icon, Input, InputGroup, InputSize, Label, UiText,
+};
 use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -8,7 +13,8 @@ pub(super) const STORY: Story = Story::component(
     Icon::Search,
     "Combine text entry with an icon and a search action.",
     render,
-);
+)
+.controls(&[Control::Choice("Size", &["Default", "Small"], 0)]);
 
 fn submit(gallery: &mut Gallery, query: &str, cx: &mut Context<Gallery>) {
     let query = query.trim();
@@ -30,6 +36,7 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
     let theme = gallery.theme;
     let query = input::value(gallery, cx);
     let editor = Input::new("query", query.clone())
+        .size([InputSize::Default, InputSize::Small][gallery.story.value("Size")])
         .focus_handle(&focus)
         .placeholder("Navigation")
         .on_change(input::change(cx))
@@ -39,12 +46,8 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
         .size(ButtonSize::ExtraSmall)
         .on_click(cx.listener(move |gallery, _, _, cx| submit(gallery, &query, cx)))
         .render(theme)
-        .text_size(px(14.))
         .text_color(theme.muted_foreground)
-        .line_height(px(20.))
-        .px(px(6.))
-        .rounded(px(Theme::RADIUS_XL))
-        .mr(px(-4.8));
+        .mr(px(-4.));
     let result = gallery.story.state::<String>(cx).read(cx).clone();
     div()
         .w(px(384.).min(window.viewport_size().width * 0.85))
@@ -64,11 +67,14 @@ fn render(gallery: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> 
                 .debug_selector(|| "search-group".into())
                 .aria_label("Search changes"),
         )
-        .child(
-            div()
-                .text_color(theme.muted_foreground)
-                .when(!result.is_empty(), |s| s.child(result)),
-        )
+        .when(!result.is_empty(), |s| {
+            s.child(
+                div()
+                    .meta_text()
+                    .text_color(theme.muted_foreground)
+                    .child(result),
+            )
+        })
         .into_any_element()
 }
 
@@ -84,4 +90,20 @@ fn clicking_the_search_icon_focuses_the_editor(cx: &mut gpui::TestAppContext) {
     gallery.read_with(cx, |g, _| {
         assert_eq!(g.story.actions.front().unwrap(), "Searching for “Draft”.");
     });
+}
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn input_group_follows_the_editor_size(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, "Input group");
+    gallery.update(cx, |g, cx| {
+        g.story.set("Size", 1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let group = cx.debug_bounds("search-group").unwrap();
+    assert_eq!(
+        group.size.height,
+        px(components::Theme::SMALL_CONTROL_HEIGHT)
+    );
 }

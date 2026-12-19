@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Breadcrumb, Icon};
+use components::{Breadcrumb, Icon, UiText};
 use gpui::{AnyElement, Context, Role, Window, div, prelude::*};
 
 pub(super) const STORY: Story = Story::component(
@@ -25,7 +25,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
     div()
         .flex()
         .flex_col()
-        .gap_4()
+        .gap_2()
         .child(
             Breadcrumb::new("path", pages)
                 .on_select(cx.listener(move |gallery, index: &usize, _, cx| {
@@ -40,6 +40,7 @@ fn render(gallery: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyEl
                 .id("status")
                 .role(Role::Status)
                 .aria_label(selected)
+                .meta_text()
                 .text_color(t.muted_foreground)
                 .child(format!("Selected: {selected}")),
         )

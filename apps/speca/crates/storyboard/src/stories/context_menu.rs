@@ -73,7 +73,7 @@ fn context_menu_anchors_at_pointer_and_skips_disabled_delete(cx: &mut gpui::Test
     cx.simulate_mouse_down(target, MouseButton::Right, Modifiers::none());
     cx.simulate_mouse_up(target, MouseButton::Right, Modifiers::none());
     let menu = cx.debug_bounds("menu-0").unwrap();
-    assert_eq!(menu.size, gpui::size(px(144.), px(113.)));
+    assert_eq!(menu.size, gpui::size(px(144.), px(101.)));
     assert!((menu.left() - target.x).abs() <= px(0.5));
     assert!((menu.top() - target.y - px(4.)).abs() <= px(0.5));
     cx.simulate_keystrokes("end enter");

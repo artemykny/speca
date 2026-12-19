@@ -88,7 +88,7 @@ fn notifications_expand_on_hover_and_expire(cx: &mut gpui::TestAppContext) {
         cx.simulate_click(trigger.center(), gpui::Modifiers::none());
     }
     let top = cx.debug_bounds("toast-0").unwrap();
-    assert_eq!(top.size, gpui::size(gpui::px(384.), gpui::px(78.)));
+    assert_eq!(top.size, gpui::size(gpui::px(384.), gpui::px(63.)));
     assert!(cx.debug_bounds("toast-1").unwrap().bottom() > top.top());
     cx.simulate_mouse_move(top.center(), None, gpui::Modifiers::none());
     assert!(cx.debug_bounds("toast-1").unwrap().bottom() < top.top());

@@ -2,7 +2,7 @@ use crate::{
     Gallery,
     catalog::{Control, Story},
 };
-use components::{Icon, Orientation, Separator};
+use components::{Icon, Orientation, Separator, Theme, UiText};
 use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 
 pub(super) const STORY: Story = Story::component(
@@ -20,10 +20,11 @@ fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyEle
     let vertical = gallery.story.enabled("Vertical");
     div()
         .flex()
-        .gap_4()
+        .ui_text()
+        .gap_3()
         .when_else(
             vertical,
-            |s| s.h(px(32.)).items_center(),
+            |s| s.h(px(Theme::CONTROL_HEIGHT)).items_center(),
             |s| s.flex_col().w(px(288.)),
         )
         .child("Change details")

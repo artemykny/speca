@@ -611,7 +611,10 @@ fn checkbox_indicator_and_label_share_one_action(cx: &mut TestAppContext) {
 fn input_group_keeps_the_input_height_with_a_submit_button(cx: &mut TestAppContext) {
     let (_, cx) = focus_story(cx, "Input group");
     let bounds = cx.debug_bounds("search-group").unwrap();
-    assert_eq!(bounds.size, size(px(384.), px(36.)));
+    assert_eq!(
+        bounds.size,
+        size(px(384.), px(components::Theme::CONTROL_HEIGHT))
+    );
     cx.simulate_click(bounds.center(), gpui::Modifiers::none());
     cx.run_until_parked();
     assert_eq!(cx.debug_bounds("search-group").unwrap(), bounds);

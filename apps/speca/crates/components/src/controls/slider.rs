@@ -4,7 +4,6 @@ use gpui::{
     App, Bounds, BoxShadow, DispatchPhase, Div, ElementId, FocusHandle, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, SharedString, Stateful,
     Window, black, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative,
-    white,
 };
 
 use super::Listener;
@@ -306,6 +305,15 @@ impl Slider {
                             (scale.min, value.end.unwrap_or(scale.max))
                         };
                         let offset = relative(scale.fraction(number));
+                        let thumb =
+                            div()
+                                .size_full()
+                                .rounded_full()
+                                .bg(theme.popover)
+                                .shadow(vec![
+                                    BoxShadow::new(px(0.), px(1.), black().opacity(0.15))
+                                        .blur_radius(px(1.5)),
+                                ]);
                         Some(
                             div()
                                 .id(index)
@@ -324,7 +332,7 @@ impl Slider {
                                 .size(radius * 2.)
                                 .rounded_full()
                                 .shadow(vec![
-                                    BoxShadow::new(px(0.), px(0.), black().opacity(0.1))
+                                    BoxShadow::new(px(0.), px(0.), theme.foreground.opacity(0.16))
                                         .spread_radius(px(1.)),
                                 ])
                                 .when(effort && !self.disabled, |s| {
@@ -347,22 +355,15 @@ impl Slider {
                                         .child(
                                             div()
                                                 .absolute()
-                                                .inset(px(-4.))
+                                                .inset(px(-3.))
                                                 .rounded_full()
-                                                .border(px(4.))
+                                                .border(px(3.))
                                                 .border_color(theme.ring.opacity(0.3))
                                                 .when(!focused, |s| s.opacity(0.))
                                                 .group_hover("slider-thumb", |s| s.opacity(1.)),
                                         )
                                 })
-                                .child(div().size_full().rounded_full().bg(white()).shadow(vec![
-                                    BoxShadow::new(px(0.), px(4.), black().opacity(0.1))
-                                        .blur_radius(px(3.))
-                                        .spread_radius(px(-1.)),
-                                    BoxShadow::new(px(0.), px(2.), black().opacity(0.1))
-                                        .blur_radius(px(2.))
-                                        .spread_radius(px(-2.)),
-                                ]))
+                                .child(thumb)
                                 .when_else(
                                     vertical,
                                     |s| s.bottom(offset).mb(-radius).left(thickness * 0.5 - radius),

@@ -1,5 +1,5 @@
 use crate::{Gallery, catalog::Story};
-use components::{Button, Icon, Spinner};
+use components::{Button, Icon, Spinner, UiText};
 use gpui::{AnyElement, Context, Role, Window, div, prelude::*};
 
 pub(super) const STORY: Story = Story::component(
@@ -16,7 +16,8 @@ fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyEle
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_6()
+        .ui_text()
+        .gap_4()
         .child(
             div()
                 .id("loading")

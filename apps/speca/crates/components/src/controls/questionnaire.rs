@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use super::{Listener, interactive};
-use crate::{Button, ButtonVariant, Icon, Input, Theme};
+use crate::{Button, ButtonVariant, Icon, Input, Kbd, Theme, UiText};
 
 #[derive(Clone, Copy)]
 pub enum QuestionnaireShortcuts {
@@ -252,9 +252,8 @@ impl Questionnaire {
             .flex_col()
             .min_w_0()
             .w_full()
-            .gap_6()
-            .text_size(px(14.))
-            .line_height(px(20.))
+            .gap_4()
+            .ui_text()
             .text_color(theme.foreground);
         let total = self.items.len();
         if total == 0 {
@@ -310,20 +309,18 @@ impl Questionnaire {
             .when(total > 1, |s| {
                 s.child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(16.))
+                        .meta_text()
                         .font_weight(FontWeight::MEDIUM)
                         .font_features(FontFeatures(vec![("tnum".into(), 1)].into()))
                         .text_color(theme.muted_foreground)
                         .child(format!("Question {} of {}", current + 1, total)),
                 )
             });
-        let mut question = div().flex().flex_col().min_w_0().gap_5().child(
+        let mut question = div().flex().flex_col().min_w_0().gap_3().child(
             div()
                 .child(
                     div()
-                        .text_size(px(16.))
-                        .line_height(px(24.))
+                        .heading_text()
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(item.title.clone()),
                 )
@@ -365,11 +362,6 @@ impl Questionnaire {
                     .shortcuts
                     .filter(|_| !choice.disabled)
                     .and_then(|keys| keys.key(targets.len()));
-                let offset = px(if choice.description.is_some() {
-                    2.
-                } else {
-                    1.8
-                });
                 let mut row = interactive(
                     index.into(),
                     if item.multiple {
@@ -383,15 +375,15 @@ impl Questionnaire {
                 .aria_label(choice.label.clone())
                 .aria_toggled(checked.into())
                 .items_start()
-                .min_h(px(44.))
-                .gap_3()
-                .px_4()
-                .py_3()
+                .min_h(px(if narrow { 44. } else { 36. }))
+                .gap_2()
+                .px(px(10.))
+                .py_2()
                 .border_1()
-                .rounded(px(Theme::RADIUS_XL))
+                .rounded(px(Theme::RADIUS_LG))
                 .focus_visible(|s| {
                     let bg = if checked {
-                        theme.background.blend(theme.primary.opacity(0.1))
+                        theme.background.blend(theme.selection_fill())
                     } else {
                         theme.background
                     };
@@ -402,18 +394,18 @@ impl Questionnaire {
                 .border_color(if state.invalid {
                     theme.destructive
                 } else if checked {
-                    theme.primary.opacity(0.4)
+                    theme.blue().opacity(0.4)
                 } else {
                     theme.border
                 })
-                .when(checked, |s| s.bg(theme.primary.opacity(0.1)))
+                .when(checked, |s| s.bg(theme.selection_fill()))
                 .child(
                     div()
                         .flex()
                         .flex_none()
                         .items_center()
                         .justify_center()
-                        .mt(offset)
+                        .mt(px(2.))
                         .size(px(16.))
                         .border_1()
                         .border_color(theme.input)
@@ -442,36 +434,19 @@ impl Questionnaire {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .line_height(px(19.25))
                         .child(choice.label.clone())
                         .when_some(choice.description.clone(), |s, text| {
-                            s.child(div().mt_1().text_color(theme.muted_foreground).child(text))
+                            s.child(
+                                div()
+                                    .mt(px(2.))
+                                    .meta_text()
+                                    .text_color(theme.muted_foreground)
+                                    .child(text),
+                            )
                         }),
                 )
                 .when_some(shortcut, |s, key| {
-                    s.child(
-                        div()
-                            .relative()
-                            .top(offset)
-                            .size(px(20.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_full()
-                            .border_1()
-                            .border_color(theme.primary.opacity(0.1))
-                            .bg(theme.background.opacity(0.8))
-                            .font_family(if cfg!(target_os = "macos") {
-                                "Menlo"
-                            } else {
-                                "monospace"
-                            })
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_size(px(10.))
-                            .line_height(px(10.))
-                            .text_color(theme.muted_foreground)
-                            .child(key.to_string()),
-                    )
+                    s.child(Kbd::new(key.to_string()).render(theme))
                 });
                 if !choice.disabled {
                     let select = dispatch.clone();
@@ -489,7 +464,7 @@ impl Questionnaire {
                     .tab_stop(tab_stop);
                     row = row
                         .track_focus(&focus)
-                        .hover(|s| s.bg(theme.muted))
+                        .when(!checked, |s| s.hover(|s| s.bg(theme.muted)))
                         .on_click(move |event, window, cx| {
                             let enter = matches!(
                                 event,
@@ -511,7 +486,7 @@ impl Questionnaire {
                 }
                 row
             });
-            question = question.child(div().flex().flex_col().gap_3().children(choices));
+            question = question.child(div().flex().flex_col().gap(px(6.)).children(choices));
         }
         let select = dispatch.clone();
         let answered = if is_text {

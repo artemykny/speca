@@ -1,5 +1,5 @@
 use crate::{Gallery, catalog::Story};
-use components::{Icon, Kbd};
+use components::{Icon, Kbd, UiText};
 use gpui::{AnyElement, Context, Window, div, prelude::*};
 
 pub(super) const STORY: Story = Story::component(
@@ -15,7 +15,8 @@ fn render(gallery: &Gallery, _: &mut Window, _: &mut Context<Gallery>) -> AnyEle
     div()
         .flex()
         .items_center()
-        .gap_3()
+        .gap_2()
+        .ui_text()
         .child("Open search")
         .child(Kbd::group(
             [

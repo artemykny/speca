@@ -1,4 +1,4 @@
-use crate::{Icon, Theme};
+use crate::{Icon, Theme, UiText};
 use gpui::{BoxShadow, Div, ImageSource, ObjectFit, SharedString, div, img, prelude::*, px};
 
 fn ring(t: Theme) -> Vec<BoxShadow> {
@@ -67,8 +67,7 @@ impl Avatar {
             .items_center()
             .justify_center()
             .bg(theme.muted)
-            .text_size(px(if small { 12. } else { 14. }))
-            .line_height(px(if small { 16. } else { 20. }))
+            .when_else(small, |s| s.meta_text(), |s| s.ui_text())
             .text_color(theme.muted_foreground)
             .child(self.fallback)
             .when_some(self.source, |s, source| {
@@ -157,8 +156,11 @@ impl AvatarGroup {
                         .rounded_full()
                         .shadow(ring(t))
                         .bg(t.muted)
-                        .text_size(px(14.))
-                        .line_height(px(20.))
+                        .when_else(
+                            size == AvatarSize::Small,
+                            |s| s.meta_text(),
+                            |s| s.ui_text(),
+                        )
                         .text_color(t.muted_foreground)
                         .child(format!("+{}", self.overflow)),
                 )

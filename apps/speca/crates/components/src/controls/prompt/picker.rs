@@ -8,6 +8,7 @@ use gpui::{
 use super::{Listener, PromptAction};
 use crate::{
     Icon, Orientation, OverlayAlign, OverlaySide, Placement, Popover, Select, Slider, Theme,
+    UiText,
     controls::{interactive, tabs::group_focus},
 };
 
@@ -25,11 +26,7 @@ impl ModelPicker {
         let disabled = disabled || self.models.is_empty();
         self.model = self.model.min(self.models.len().saturating_sub(1));
         self.effort = self.effort.min(self.efforts.len().saturating_sub(1));
-        let theme = Theme {
-            ring: self.theme.foreground,
-            ..self.theme
-        };
-        self.theme = theme;
+        let theme = self.theme;
         if self.efforts.len() < 2 || self.models.is_empty() {
             return Select::new("model", self.models)
                 .selected(self.model)
@@ -47,14 +44,13 @@ impl ModelPicker {
             .aria_label("Model and reasoning effort")
             .aria_value(format!("{model}, {effort}"))
             .debug_selector(|| "prompt-model".into())
-            .rounded_full()
+            .rounded(px(Theme::RADIUS_LG))
             .bg(transparent_black())
             .when(!disabled, |s| s.hover(|s| s.bg(theme.accent)))
-            .h(px(28.))
+            .h(px(Theme::SMALL_CONTROL_HEIGHT))
             .px(px(10.))
             .gap(px(6.))
-            .text_size(px(13.))
-            .line_height(px(16.))
+            .ui_text()
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.foreground)
             .child(div().truncate().child(model))
@@ -102,7 +98,7 @@ impl ModelPicker {
                 .aria_label(label)
                 .debug_selector(move || id.into())
                 .size(px(24.))
-                .rounded_full()
+                .rounded(px(Theme::RADIUS_LG))
                 .justify_center()
                 .hover(|s| s.bg(theme.accent))
                 .child(glyph.render(16., color))
@@ -146,8 +142,7 @@ impl ModelPicker {
             .rounded(px(6.))
             .bg(theme.muted)
             .hover(|s| s.bg(theme.accent))
-            .text_size(px(14.))
-            .line_height(px(18.))
+            .ui_text()
             .font_weight(FontWeight::MEDIUM)
             .child(effort.clone())
             .child(
@@ -215,10 +210,10 @@ impl ModelPicker {
         let header = interactive("back".into(), Role::Button, theme, false)
             .aria_label("Back")
             .debug_selector(|| "model-back".into())
-            .h_8()
+            .h(px(Theme::SMALL_CONTROL_HEIGHT))
             .px_2()
             .gap_2()
-            .rounded(px(Theme::RADIUS_LG))
+            .rounded(px(Theme::RADIUS_SM))
             .hover(|s| s.bg(theme.accent))
             .focus_visible(|s| s.bg(theme.accent).shadow(Vec::new()))
             .font_weight(FontWeight::MEDIUM)
@@ -234,10 +229,10 @@ impl ModelPicker {
                 .aria_label(label.clone())
                 .aria_selected(checked)
                 .debug_selector(move || format!("prompt-model-{i}"))
-                .h_8()
+                .h(px(Theme::SMALL_CONTROL_HEIGHT))
                 .px_2()
                 .justify_between()
-                .rounded(px(Theme::RADIUS_LG))
+                .rounded(px(Theme::RADIUS_SM))
                 .hover(|s| s.bg(theme.accent))
                 .focus_visible(|s| s.bg(theme.accent).shadow(Vec::new()))
                 .child(div().truncate().child(label))
@@ -256,6 +251,7 @@ impl ModelPicker {
             .flex()
             .flex_col()
             .p_1()
+            .ui_text()
             .font_weight(FontWeight::NORMAL)
             .on_key_down(move |event, w, cx| {
                 if event.keystroke.key == "escape" {
