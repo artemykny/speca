@@ -22,7 +22,7 @@ fn render(g: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement 
     workspace::mark_seen(g, cx);
     window_layout::render_with(
         g,
-        left_sidebar::branches::tabs(g),
+        left_sidebar::branches::tabs(g, cx),
         Some(272.),
         pane,
         Some(workspace::overlay),
@@ -64,6 +64,35 @@ mod tests {
     use super::*;
     use crate::{stories::left_sidebar::click, tests::focus_story};
     use gpui::{TestAppContext, px, size};
+
+    #[gpui::test]
+    fn version_control_matches_workspace_tree_spacing(cx: &mut TestAppContext) {
+        let (_, cx) = focus_story(cx, STORY.name);
+        let folder = cx.debug_bounds("tree-item-Product/").unwrap();
+        let caret = cx.debug_bounds("disclosure-Product/").unwrap();
+        let file = cx.debug_bounds("tree-item-Product/Cart").unwrap();
+        click(cx, "activity-Commit");
+        for (root, disclosure, child) in [
+            (
+                "staged-Product",
+                "disclosure-staged-Product",
+                "file-Checkout",
+            ),
+            (
+                "unstaged-Product",
+                "disclosure-unstaged-Product",
+                "file-Cart",
+            ),
+        ] {
+            let root = cx.debug_bounds(root).unwrap();
+            let child = cx.debug_bounds(child).unwrap();
+            assert_eq!(root.size, folder.size);
+            assert_eq!(cx.debug_bounds(disclosure).unwrap().left(), caret.left());
+            assert_eq!(child.left(), file.left());
+            assert_eq!(child.size, file.size);
+            assert_eq!(child.top() - root.bottom(), file.top() - folder.bottom());
+        }
+    }
 
     #[gpui::test]
     fn file_selection_tabs_and_history_share_the_inspector(cx: &mut TestAppContext) {
@@ -118,10 +147,11 @@ mod tests {
         for (activity, panel, item) in [
             ("activity-Plan", "sidebar-Plan", "select-Guest checkout"),
             ("activity-Changes", "sidebar-Changes", "select-Receipt"),
+            ("activity-Commit", "sidebar-Commit", "file-Checkout"),
             (
-                "activity-Version control",
-                "sidebar-Version control",
-                "file-Checkout",
+                "activity-Branches",
+                "sidebar-Branches",
+                "history-Allow guest orders",
             ),
         ] {
             click(cx, activity);

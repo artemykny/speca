@@ -1,4 +1,4 @@
-use gpui::{App, Div, ElementId, Stateful, Window};
+use gpui::{App, Div, ElementId, FocusHandle, Stateful, Window};
 
 use super::dropdown_menu::Mode;
 use crate::{DropdownMenu, DropdownMenuSize, MenuItem, Theme};
@@ -16,6 +16,11 @@ impl ContextMenu {
 
     pub fn size(mut self, size: DropdownMenuSize) -> Self {
         self.0 = self.0.size(size);
+        self
+    }
+
+    pub fn focus_handle(mut self, handle: &FocusHandle) -> Self {
+        self.0.trigger_focus = Some(handle.clone());
         self
     }
 

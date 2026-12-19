@@ -189,7 +189,7 @@ impl StoryState {
         self.state_with_in(scope, cx, T::default)
     }
 
-    fn state_with_in<T: 'static>(
+    pub(crate) fn state_with_in<T: 'static>(
         &self,
         scope: usize,
         cx: &mut App,

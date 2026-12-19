@@ -128,6 +128,13 @@ fn navigate(g: &Gallery, cx: &mut Context<Gallery>, change: impl FnOnce(&mut Nav
     cx.notify();
 }
 
+pub(super) fn clear_tabs(g: &Gallery, branch: usize, cx: &mut Context<Gallery>) {
+    if let Some(nav) = g.story.existing_state::<Navigation>(branch) {
+        nav.update(cx, |nav, _| *nav = Navigation::default());
+        cx.notify();
+    }
+}
+
 pub(super) fn active_path(g: &Gallery, cx: &mut Context<Gallery>) -> Option<&'static str> {
     g.story.state::<Navigation>(cx).read(cx).path()
 }
@@ -795,8 +802,10 @@ mod tests {
         click(cx, "toggle-Left sidebar");
         assert_eq!(cx.debug_bounds("Changes"), Some(sidebar));
         click(cx, "toggle-Left sidebar");
-        click(cx, "activity-Version control");
-        assert_eq!(cx.debug_bounds("Version control"), Some(sidebar));
+        click(cx, "activity-Commit");
+        assert_eq!(cx.debug_bounds("Commit"), Some(sidebar));
+        click(cx, "activity-Branches");
+        assert_eq!(cx.debug_bounds("Branches"), Some(sidebar));
         assert_eq!(cx.debug_bounds(RIGHT), Some(right));
         assert!(cx.debug_bounds("Checkout").is_some());
         click(cx, "Back");

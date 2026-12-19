@@ -56,6 +56,12 @@ pub(in crate::stories) fn mode(g: &Gallery, cx: &mut Context<Gallery>) -> Mode {
     }
 }
 
+pub(in crate::stories) fn busy(g: &Gallery, branch: usize, cx: &App) -> bool {
+    g.story
+        .existing_state::<Chat>(branch)
+        .is_some_and(|chat| chat.read(cx).history.values().any(Conversation::busy))
+}
+
 pub(in crate::stories) fn seed_reply(g: &Gallery, branch: usize, cx: &mut Context<Gallery>) {
     if g.story.existing_state::<Chat>(branch).is_some() {
         return;

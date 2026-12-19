@@ -88,6 +88,24 @@ impl TreeItem {
         self
     }
 
+    /// Render a separately focusable row when the surrounding list owns scrolling.
+    pub fn render_row(self, t: Theme) -> Stateful<Div> {
+        self.render(t, false)
+            .tab_index(0)
+            .focus_visible(|s| s.shadow(vec![t.focus_ring(1.).spread_radius(px(1.)).inset()]))
+            .when_some(self.branch, |row, (open, toggle)| {
+                row.on_key_down(move |event, window, cx| {
+                    if matches!(
+                        (event.keystroke.key.as_str(), open),
+                        ("left", true) | ("right", false)
+                    ) {
+                        toggle(&event.keystroke.modifiers, window, cx);
+                        cx.stop_propagation();
+                    }
+                })
+            })
+    }
+
     fn render(&self, t: Theme, focus_visible: bool) -> Stateful<Div> {
         let left = 8. + self.depth as f32 * INDENT;
         let id = self.id.clone();
@@ -162,8 +180,13 @@ impl TreeItem {
         } else {
             row = row.child(div().flex_none().w(px(CARET_SIZE)));
         }
+        let label = div()
+            .debug_selector(|| format!("tree-label-{}", self.id))
+            .min_w_0()
+            .truncate()
+            .child(self.label.clone());
         row.when_some(self.icon, |s, (icon, tint)| s.child(icon.render(15., tint)))
-            .child(div().min_w_0().truncate().child(self.label.clone()))
+            .child(label)
             .when_some(self.detail.clone(), |s, text| {
                 s.aria_description(text.clone()).child(
                     div()

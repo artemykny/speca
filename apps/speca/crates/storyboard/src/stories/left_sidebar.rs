@@ -10,18 +10,21 @@ use crate::{
 };
 use components::{Collapsible, Icon, Item, Theme, Tooltip, UiText};
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, prelude::*, px,
+    AnyElement, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, prelude::*,
+    px, relative,
 };
 
 pub(super) const PRODUCT_ENTITIES: &[&str] = &["Cart", "Checkout", "Orders"];
 
 pub(super) const CHILD_PADDING: f32 = 14.;
+const PANEL_INSET: f32 = 6.;
 
-pub(super) const ACTIVITIES: [(&str, Icon); 4] = [
+pub(super) const ACTIVITIES: [(&str, Icon); 5] = [
     (WORKSPACE.name, WORKSPACE.icon),
     (PLAN.name, PLAN.icon),
     (CHANGES.name, CHANGES.icon),
-    (VERSION_CONTROL.name, VERSION_CONTROL.icon),
+    (COMMIT.name, COMMIT.icon),
+    (BRANCHES.name, BRANCHES.icon),
 ];
 
 pub(super) const WORKSPACE: Story = Story::page(
@@ -55,11 +58,20 @@ pub(super) const CHANGES: Story = Story::page(
 )
 .group("Sidebar");
 
-pub(super) const VERSION_CONTROL: Story = Story::page(
+pub(super) const COMMIT: Story = Story::page(
     Section::Patterns,
-    "Version control",
+    "Commit",
+    Icon::CheckCircle,
+    "Stage files and commit changes on the current branch.",
+    render,
+)
+.group("Sidebar");
+
+pub(super) const BRANCHES: Story = Story::page(
+    Section::Patterns,
+    "Branches",
     Icon::Branch,
-    "Stage files, commit changes and browse commit history.",
+    "Expand a commit to see its affected files. Right-click a local branch to manage it.",
     render,
 )
 .group("Sidebar");
@@ -80,7 +92,7 @@ fn select(g: &mut Gallery, item: &'static str, cx: &mut Context<Gallery>) {
 }
 
 fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
-    let selected = selection(g, cx).or_else(|| branches::tabs(g).first().copied());
+    let selected = selection(g, cx).or_else(|| branches::tabs(g, cx).first().copied());
     panel(g, g.story.definition.name, selected, select, window, cx)
 }
 
@@ -104,21 +116,36 @@ pub(super) fn panel(
         .bg(t.sidebar)
         .text_color(t.foreground);
     let panel = if name == WORKSPACE.name {
+        let branches = branches::selector(g, window, cx);
+        let files = workspace::tree(g, file, on_select, window, cx);
         panel
-            .child(branches::selector(g, window, cx))
-            .child(workspace::tree(g, file, on_select, window, cx))
+            .child(
+                tree_section("Active branches", branches, t)
+                    .flex_none()
+                    .max_h(relative(0.48))
+                    .border_b_1()
+                    .border_color(t.border.opacity(0.65)),
+            )
+            .child(tree_section("Files", files, t).flex_1())
+    } else if name == BRANCHES.name {
+        let gallery = cx.entity();
+        panel.child(gpui::container_query(move |size, window, cx| {
+            gallery.update(cx, |g, cx| {
+                version_control::branch_panel(g, size.width, window, cx)
+            })
+        }))
     } else {
         let selected = selection(g, cx);
         let body = match name {
             "Plan" => plans(g, selected.or(Some("Guest checkout")), cx),
             "Changes" => changes(g, selected.or(Some("Payment form")), window, cx),
-            "Version control" => version_control::content(g, window, cx),
+            "Commit" => version_control::commit_panel(g, window, cx),
             _ => unreachable!(),
         };
         panel
             .compact_text()
             .overflow_y_scroll()
-            .px(px(6.))
+            .px(px(PANEL_INSET))
             .py(px(5.))
             .child(body)
     };
@@ -127,6 +154,28 @@ pub(super) fn panel(
         .debug_selector(move || format!("sidebar-{name}"))
         .child(panel)
         .into_any_element()
+}
+
+fn tree_section(label: &'static str, tree: Stateful<Div>, t: Theme) -> Div {
+    let heading = div()
+        .id(label)
+        .role(Role::Heading)
+        .aria_level(2)
+        .aria_label(label)
+        .debug_selector(move || format!("heading-{label}"))
+        .flex_none()
+        .px(px(12.))
+        .pt(px(6.))
+        .meta_text()
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(t.muted_foreground)
+        .child(label);
+    div()
+        .flex()
+        .flex_col()
+        .min_h_0()
+        .child(heading)
+        .child(tree.aria_label(label))
 }
 
 pub(super) fn stack() -> Div {
@@ -198,7 +247,9 @@ pub(super) fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
     cx.simulate_click(target, gpui::Modifiers::none());
 }
 
-fn plans(g: &Gallery, selected: Option<&str>, cx: &Context<Gallery>) -> Div {
+fn plans(g: &Gallery, selected: Option<&str>, cx: &mut Context<Gallery>) -> Div {
+    let branches = branches::list(g, cx);
+    let local = &branches.read(cx).local;
     let t = g.theme;
     let item = |name: &'static str, detail: String, icon: Icon, color| {
         choice(
@@ -210,14 +261,10 @@ fn plans(g: &Gallery, selected: Option<&str>, cx: &Context<Gallery>) -> Div {
         )
         .pl(px(CHILD_PADDING))
     };
-    let plans = if g.story.definition.name == PLAN.name {
-        branches::ACTIVE
-    } else {
-        std::slice::from_ref(branches::current(g))
-    };
-    let active = plans
+    let active = local
         .iter()
-        .filter_map(|branch| branch.plan)
+        .filter(|&(&id, _)| g.story.definition.name == PLAN.name || id == g.story.scope())
+        .filter_map(|(_, branch)| branch.plan)
         .map(|plan| {
             let (name, detail, icon, color) = plan.row(t);
             item(name, detail, icon, color)
@@ -274,6 +321,7 @@ fn changes(
     cx: &mut Context<Gallery>,
 ) -> Div {
     let t = g.theme;
+    let branch = branches::current(g, cx);
     let mut file =
         |name: &'static str, status: &'static str, detail: &'static str, icon: Icon, color| {
             let item = Item::compact(name, icon, color).action(meta(status, t));
@@ -282,7 +330,6 @@ fn changes(
                 .pl(px(CHILD_PADDING));
             Tooltip::new(name, trigger, detail).render(t, window, cx)
         };
-    let branch = branches::current(g);
     let complete = branch
         .completed
         .map(|(name, detail)| file(name, "Updated", detail, Icon::CheckCircle, t.chart[2]));

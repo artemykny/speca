@@ -275,7 +275,8 @@ fn sidebar_search_finds_only_the_grouped_patterns(cx: &mut TestAppContext) {
         ("story-Workspace", "sidebar-Workspace"),
         ("story-Plan", "sidebar-Plan"),
         ("story-Changes", "sidebar-Changes"),
-        ("story-Version control", "sidebar-Version control"),
+        ("story-Commit", "sidebar-Commit"),
+        ("story-Branches", "sidebar-Branches"),
         ("story-Right sidebar", "sidebar-Right sidebar"),
     ];
     for (story, panel) in stories {

@@ -781,6 +781,7 @@ pub struct DropdownMenu {
     id: ElementId,
     size: DropdownMenuSize,
     trigger: Option<Stateful<Div>>,
+    pub(super) trigger_focus: Option<FocusHandle>,
     items: Vec<MenuItem>,
     on_select: Option<Rc<Listener<usize>>>,
     placement: Placement,
@@ -802,6 +803,7 @@ impl DropdownMenu {
             id: id.into(),
             size: DropdownMenuSize::Default,
             trigger: None,
+            trigger_focus: None,
             items: items.into_iter().collect(),
             on_select: None,
             placement: Placement {
@@ -839,9 +841,14 @@ impl DropdownMenu {
     ) -> Stateful<Div> {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| MenuState::default());
         state.update(cx, |state, cx| {
-            state.handles.resize_with(self.items.len(), || {
-                cx.focus_handle().tab_index(0).tab_stop(true)
-            });
+            if let Some(handle) = self.trigger_focus {
+                state.handles.clear();
+                state.handles.push(handle);
+            } else {
+                state.handles.resize_with(self.items.len(), || {
+                    cx.focus_handle().tab_index(0).tab_stop(true)
+                });
+            }
             if state
                 .cursor
                 .root

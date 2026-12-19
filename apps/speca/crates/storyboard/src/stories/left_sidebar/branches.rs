@@ -1,18 +1,18 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use super::{Gallery, WORKSPACE};
-use crate::stories::agentic_chat::workspace;
+use crate::stories::{agentic_chat::workspace, window_layout};
 use components::{Icon, Theme, Tree, TreeItem};
-use gpui::{
-    Context, Div, Hsla, ScrollHandle, SharedString, Stateful, Window, prelude::*, relative,
-};
+use gpui::{Context, Div, Entity, Hsla, ScrollHandle, SharedString, Stateful, Window, prelude::*};
 
 const SAVED_CARTS: usize = 1;
+pub(super) const MAIN: usize = 3;
 
 #[derive(Default)]
 struct BranchTree {
     scroll: ScrollHandle,
     selected: Option<SharedString>,
+    collapsed: HashSet<usize>,
     closed_refreshes: HashSet<(usize, &'static str)>,
 }
 
@@ -38,48 +38,86 @@ impl Plan {
 
 type Refresh = (&'static str, &'static str);
 
+#[derive(Clone, Default)]
 pub(super) struct Branch {
-    name: &'static str,
+    pub(super) name: SharedString,
+    pub(super) active: bool,
     tabs: &'static [&'static str],
     pub(super) plan: Option<Plan>,
     pub(super) review: &'static [Refresh],
     pub(super) completed: Option<Refresh>,
 }
 
-// Only branches with an active worktree participate in the workspace switcher.
-pub(super) const ACTIVE: &[Branch] = &[
-    Branch {
-        name: "guest-checkout",
-        tabs: &["Design/Payment form", "Product/Checkout", "Design/Receipt"],
-        plan: Some(Plan::Ready("Guest checkout")),
-        review: &[
-            ("Payment form", "Guest payment fields"),
-            ("Cart drawer", "Guest checkout link"),
-        ],
-        completed: Some(("Checkout", "Guest orders approved")),
-    },
-    Branch {
-        name: "saved-carts",
-        tabs: &["Product/Cart", "Design/Cart drawer"],
-        plan: Some(Plan::Questions("Save a cart", 2)),
-        review: &[],
-        completed: None,
-    },
-    Branch {
-        name: "order-emails",
-        tabs: &["Product/Emails/Order emails", "Product/Orders"],
-        plan: None,
-        review: &[],
-        completed: Some(("Order emails", "Added the order summary")),
-    },
-];
-
-pub(super) fn current(g: &Gallery) -> &'static Branch {
-    &ACTIVE[g.story.scope()]
+impl Branch {
+    pub(super) fn new(name: impl Into<SharedString>, active: bool) -> Self {
+        Self {
+            name: name.into(),
+            active,
+            ..Self::default()
+        }
+    }
 }
 
-pub(in crate::stories) fn tabs(g: &Gallery) -> &'static [&'static str] {
-    current(g).tabs
+// Never reuse a scope. Tabs, conversations and commits are keyed by this ID.
+pub(super) struct Branches {
+    pub(super) local: BTreeMap<usize, Branch>,
+    next_id: usize,
+    pub(super) inspecting: Option<usize>,
+}
+
+impl Branches {
+    pub(super) fn add(&mut self, branch: Branch) -> usize {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.local.insert(id, branch);
+        id
+    }
+}
+
+impl Default for Branches {
+    fn default() -> Self {
+        let samples = [
+            Branch {
+                tabs: &["Design/Payment form", "Product/Checkout", "Design/Receipt"],
+                plan: Some(Plan::Ready("Guest checkout")),
+                review: &[
+                    ("Payment form", "Guest payment fields"),
+                    ("Cart drawer", "Guest checkout link"),
+                ],
+                completed: Some(("Checkout", "Guest orders approved")),
+                ..Branch::new("guest-checkout", true)
+            },
+            Branch {
+                tabs: &["Product/Cart", "Design/Cart drawer"],
+                plan: Some(Plan::Questions("Save a cart", 2)),
+                ..Branch::new("saved-carts", true)
+            },
+            Branch {
+                tabs: &["Product/Emails/Order emails", "Product/Orders"],
+                completed: Some(("Order emails", "Added the order summary")),
+                ..Branch::new("order-emails", true)
+            },
+            Branch::new("main", false),
+            Branch::new("delivery-estimates", false),
+        ];
+        Self {
+            next_id: samples.len(),
+            local: samples.into_iter().enumerate().collect(),
+            inspecting: None,
+        }
+    }
+}
+
+pub(super) fn list(g: &Gallery, cx: &mut Context<Gallery>) -> Entity<Branches> {
+    g.story.state_in::<Branches>(0, cx)
+}
+
+pub(super) fn current(g: &Gallery, cx: &mut Context<Gallery>) -> Branch {
+    list(g, cx).read(cx).local[&g.story.scope()].clone()
+}
+
+pub(in crate::stories) fn tabs(g: &Gallery, cx: &mut Context<Gallery>) -> &'static [&'static str] {
+    current(g, cx).tabs
 }
 
 enum Update {
@@ -102,7 +140,14 @@ impl Update {
         !self.complete() || matches!(self, Self::Reply(reply) if reply.unread)
     }
 
-    fn row(self, index: usize, tree: &BranchTree, t: Theme, cx: &Context<Gallery>) -> TreeItem {
+    fn row(
+        self,
+        index: usize,
+        branch: SharedString,
+        tree: &BranchTree,
+        t: Theme,
+        cx: &Context<Gallery>,
+    ) -> TreeItem {
         let (name, status, icon, tint) = match &self {
             Self::Reply(reply) => (
                 reply.title.as_str(),
@@ -130,7 +175,6 @@ impl Update {
             Self::Reply(reply) => Some(reply.conversation),
             _ => None,
         };
-        let branch = ACTIVE[index].name;
         let id: SharedString = match reply {
             Some(conversation) => format!("reply-{branch}-{conversation}"),
             None => format!("update-{branch}-{name}"),
@@ -178,13 +222,40 @@ impl Update {
     }
 }
 
-fn switch(g: &mut Gallery, index: usize, cx: &mut Context<Gallery>) {
+pub(super) fn switch(g: &mut Gallery, index: usize, cx: &mut Context<Gallery>) {
+    let branches = list(g, cx);
+    let branch = &branches.read(cx).local[&index];
+    if !branch.active {
+        let name = branch.name.clone();
+        branches.update(cx, |branches, _| branches.inspecting = Some(index));
+        g.story.log(format!("Inspecting {name}"));
+    } else {
+        g.story.log(format!("Selected {}", branch.name));
+        select_workspace(g, index, cx);
+    }
+    cx.notify();
+}
+
+fn select_workspace(g: &mut Gallery, index: usize, cx: &mut Context<Gallery>) {
+    list(g, cx).update(cx, |branches, _| branches.inspecting = None);
     g.story
         .state_in::<BranchTree>(0, cx)
         .update(cx, |tree, _| tree.selected = None);
     g.story.set_scope(index);
-    g.story.log(format!("Selected {}", current(g).name));
-    cx.notify();
+}
+
+pub(super) fn close(g: &mut Gallery, index: usize, cx: &mut Context<Gallery>) {
+    if g.story.scope() == index {
+        select_workspace(g, MAIN, cx);
+    }
+    window_layout::clear_tabs(g, index, cx);
+    list(g, cx).update(cx, |branches, _| {
+        let branch = branches.local.get_mut(&index).unwrap();
+        branch.active = false;
+        branch.tabs = &[];
+        branch.plan = None;
+        branch.review = &[];
+    });
 }
 
 pub(super) fn selector(
@@ -193,13 +264,16 @@ pub(super) fn selector(
     cx: &mut Context<Gallery>,
 ) -> Stateful<Div> {
     let t = g.theme;
-    workspace::seed_reply(g, SAVED_CARTS, cx);
     // Keep the branch list in place while the workspace beneath it changes.
     let state = g.story.state_in::<BranchTree>(0, cx);
-    let tree = state.read(cx);
+    let branches = list(g, cx);
     let mut items = Vec::new();
-    for (index, branch) in ACTIVE.iter().enumerate() {
-        let name = branch.name;
+    if branches.read(cx).local.contains_key(&SAVED_CARTS) {
+        workspace::seed_reply(g, SAVED_CARTS, cx);
+    }
+    let tree = state.read(cx);
+    for (&index, branch) in branches.read(cx).local.iter().filter(|(_, b)| b.active) {
+        let name = &branch.name;
         let selected = index == g.story.scope();
         let mut updates = Vec::new();
         updates.extend(
@@ -216,8 +290,8 @@ pub(super) fn selector(
         }
         let pending = updates.iter().filter(|update| update.pending()).count();
 
-        let expanded = g.story.value_or(name, 1) != 0;
-        let mut row = TreeItem::new(format!("branch-{name}"), name, 0)
+        let expanded = !tree.collapsed.contains(&index);
+        let mut row = TreeItem::new(format!("branch-{name}"), name.clone(), 0)
             .icon(
                 Icon::Branch,
                 if selected {
@@ -232,10 +306,12 @@ pub(super) fn selector(
             row = row.branch(
                 expanded,
                 cx.listener(move |g, _, _, cx| {
-                    g.story.set(name, (!expanded).into());
-                    g.story
-                        .state_in::<BranchTree>(0, cx)
-                        .update(cx, |tree, _| tree.selected = None);
+                    g.story.state_in::<BranchTree>(0, cx).update(cx, |tree, _| {
+                        if !tree.collapsed.remove(&index) {
+                            tree.collapsed.insert(index);
+                        }
+                        tree.selected = None;
+                    });
                     cx.notify();
                 }),
             );
@@ -248,16 +324,11 @@ pub(super) fn selector(
             items.extend(
                 updates
                     .into_iter()
-                    .map(|update| update.row(index, tree, t, cx)),
+                    .map(|update| update.row(index, name.clone(), tree, t, cx)),
             );
         }
     }
     Tree::new("active-branches", &tree.scroll, items)
         .render(t, window, cx)
         .debug_selector(|| "active-branches".into())
-        .aria_label("Active branches")
-        .flex_none()
-        .max_h(relative(0.48))
-        .border_b_1()
-        .border_color(t.border.opacity(0.65))
 }

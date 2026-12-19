@@ -161,7 +161,8 @@ pub static STORIES: &[Story] = &[
     left_sidebar::WORKSPACE,
     left_sidebar::PLAN,
     left_sidebar::CHANGES,
-    left_sidebar::VERSION_CONTROL,
+    left_sidebar::COMMIT,
+    left_sidebar::BRANCHES,
     right_sidebar::STORY,
     workspace_screen::STORY,
 ];

@@ -42,7 +42,7 @@ pub(in crate::stories) fn file_name(path: &'static str) -> &'static str {
     path.trim_end_matches('/').rsplit('/').next().unwrap()
 }
 
-fn file_icon(path: &str, t: Theme) -> (Icon, gpui::Hsla) {
+pub(super) fn file_icon(path: &str, t: Theme) -> (Icon, gpui::Hsla) {
     if path.ends_with('/') {
         (Icon::Folder, t.chart[1])
     } else if path.starts_with("Product/Checkout/") || path.starts_with("Design/Payment form/") {
@@ -58,7 +58,7 @@ fn file_icon(path: &str, t: Theme) -> (Icon, gpui::Hsla) {
     }
 }
 
-fn is_descendant(path: &str, ancestor: &str) -> bool {
+pub(super) fn is_descendant(path: &str, ancestor: &str) -> bool {
     path.trim_end_matches('/')
         .strip_prefix(ancestor.trim_end_matches('/'))
         .is_some_and(|rest| rest.starts_with('/'))
@@ -149,7 +149,6 @@ pub(super) fn tree(
         .map(|row| row.item(g.theme, select, cx));
     Tree::new("files", &explorer.scroll, items)
         .render(g.theme, window, cx)
-        .aria_label("Files")
         .flex_1()
 }
 
@@ -211,8 +210,12 @@ fn workspace_shows_active_branches_above_the_unfiltered_tree(cx: &mut gpui::Test
     assert!(cx.debug_bounds("tree-item-branch-main").is_none());
     let cart = cx.debug_bounds("tree-item-Product/Cart").unwrap();
     let panel = cx.debug_bounds("sidebar-navigation").unwrap();
-    assert_eq!(branches.top(), panel.top());
-    assert_eq!(product.top(), branches.bottom() + px(4.));
+    let branch_heading = cx.debug_bounds("heading-Active branches").unwrap();
+    let file_heading = cx.debug_bounds("heading-Files").unwrap();
+    assert_eq!(branch_heading.top(), panel.top());
+    assert_eq!(branches.top(), branch_heading.bottom());
+    assert!(file_heading.top() >= branches.bottom());
+    assert_eq!(product.top(), file_heading.bottom() + px(4.));
     assert_eq!(product.size.width, panel.size.width);
     assert_eq!(product.size.height, px(22.));
     assert_eq!(cart.top(), product.bottom());

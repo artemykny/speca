@@ -1,11 +1,19 @@
-use std::collections::HashSet;
+mod actions;
+mod history;
+mod local_branches;
 
-use super::{CHILD_PADDING, Gallery, meta, section, stack};
+pub(super) use local_branches::branch_panel;
+
+use std::collections::{HashMap, HashSet};
+
+use super::{Gallery, PANEL_INSET, branches, meta, stack, workspace};
 use components::{
-    Button, ButtonGroup, ButtonSize, Collapsible, DropdownMenu, DropdownMenuSize, Field, Icon,
-    Input, InputSize, Item, MenuItem, OverlayAlign, OverlaySide, Placement, Theme, Tooltip,
+    Button, ButtonGroup, ButtonSize, DropdownMenu, DropdownMenuSize, Field, Icon, Input, InputSize,
+    MenuItem, OverlayAlign, OverlaySide, Placement, Theme, Tooltip, TreeItem,
 };
-use gpui::{Context, Div, FontWeight, KeyDownEvent, Window, div, prelude::*, px};
+use gpui::{
+    Context, Div, Entity, FontWeight, KeyDownEvent, Role, Stateful, Window, div, prelude::*, px,
+};
 
 #[derive(Clone, Copy)]
 struct Change {
@@ -14,6 +22,7 @@ struct Change {
     staged: bool,
 }
 
+#[derive(Clone, PartialEq, Eq)]
 struct Commit {
     subject: String,
     byline: &'static str,
@@ -21,11 +30,14 @@ struct Commit {
     files: Vec<&'static str>,
 }
 
+#[derive(Default)]
 struct Repository {
     changes: Vec<Change>,
     message: String,
     collapsed: HashSet<(bool, &'static str)>,
     history: Vec<Commit>,
+    // Each open commit owns the paths collapsed in its file tree.
+    expanded_commits: HashMap<usize, HashSet<&'static str>>,
     selected: Option<Selection>,
 }
 
@@ -35,10 +47,10 @@ enum Selection {
     Commit(usize),
 }
 
-impl Default for Repository {
-    fn default() -> Self {
-        Self {
-            changes: vec![
+impl Repository {
+    fn sample(name: &str) -> Self {
+        let changes = if name == "guest-checkout" {
+            vec![
                 Change {
                     path: "Product/Checkout",
                     new_file: false,
@@ -59,32 +71,82 @@ impl Default for Repository {
                     new_file: true,
                     staged: false,
                 },
-            ],
-            collapsed: HashSet::new(),
-            message: String::new(),
-            history: vec![
-                Commit {
-                    subject: "Add receipts".into(),
-                    byline: "Sam Lee · 3 days ago",
-                    short_id: Some("0b15ef3"),
-                    files: vec!["Product/Orders", "Design/Receipt"],
-                },
-                Commit {
-                    subject: "Show cart totals".into(),
-                    byline: "Maya Chen · Yesterday",
-                    short_id: Some("62de570"),
-                    files: vec!["Product/Cart", "Design/Cart drawer"],
-                },
-                Commit {
-                    subject: "Allow guest orders".into(),
-                    byline: "You · 24 min ago",
-                    short_id: Some("85fc1db"),
-                    files: vec!["Product/Checkout", "Product/Orders"],
-                },
-            ],
-            selected: None,
+            ]
+        } else {
+            Vec::new()
+        };
+        let sample = |short_id, subject: &str, byline, files| Commit {
+            subject: subject.into(),
+            byline,
+            short_id: Some(short_id),
+            files,
+        };
+        let mut history = vec![
+            sample(
+                "26e871c",
+                "Define checkout",
+                "Sam Lee · 12 days ago",
+                vec!["Product/Checkout"],
+            ),
+            sample(
+                "c77ab05",
+                "Add the cart drawer",
+                "Maya Chen · 9 days ago",
+                vec!["Product/Cart", "Design/Cart drawer"],
+            ),
+            sample(
+                "41b8e3f",
+                "Validate payment fields",
+                "You · 6 days ago",
+                vec!["Design/Payment form"],
+            ),
+            sample(
+                "0b15ef3",
+                "Add receipts",
+                "Sam Lee · 3 days ago",
+                vec!["Product/Orders", "Design/Receipt"],
+            ),
+            sample(
+                "62de570",
+                "Show cart totals",
+                "Maya Chen · Yesterday",
+                vec!["Product/Cart", "Design/Cart drawer"],
+            ),
+        ];
+        let tip = match name {
+            "guest-checkout" => Some((
+                "85fc1db",
+                "Allow guest orders",
+                vec!["Product/Checkout", "Product/Orders"],
+            )),
+            "order-emails" => Some((
+                "29142df",
+                "Send order summaries",
+                vec!["Product/Emails/Order emails"],
+            )),
+            "saved-carts" => Some(("f9ba1a0", "Save cart items", vec!["Product/Cart"])),
+            "delivery-estimates" => Some((
+                "99f72c0",
+                "Estimate delivery",
+                vec!["Product/Checkout/Delivery options"],
+            )),
+            _ => None,
+        };
+        if let Some((hash, subject, files)) = tip {
+            history.push(sample(hash, subject, "You · 24 min ago", files));
+        }
+        Self {
+            changes,
+            history,
+            ..Self::default()
         }
     }
+}
+
+fn repository(g: &Gallery, index: usize, cx: &mut Context<Gallery>) -> Entity<Repository> {
+    let name = branches::list(g, cx).read(cx).local[&index].name.clone();
+    g.story
+        .state_with_in(index, cx, || Repository::sample(&name))
 }
 
 fn commit(g: &mut Gallery, all: bool, cx: &mut Context<Gallery>) {
@@ -249,6 +311,7 @@ fn stage_button(
     )
     .hover_bg(t.border)
     .on_click(cx.listener(move |g, _, _, cx| {
+        cx.stop_propagation();
         g.story.state::<Repository>(cx).update(cx, |repo, _| {
             for file in &mut repo.changes {
                 if path.is_none_or(|p| p == file.path) {
@@ -269,24 +332,59 @@ fn stage_button(
     }))
     .render(t)
     .debug_selector(move || format!("{}-{name}", verb.to_lowercase()))
-    .size(px(21.))
+    .size(px(22.))
     .rounded(px(4.))
     .when(path.is_some(), |s| {
-        s.opacity(0.).group_hover("file-row", |s| s.opacity(1.))
+        s.opacity(0.).group_hover("tree-item", |s| s.opacity(1.))
     })
     .focus_visible(|s| s.opacity(1.).bg(t.border));
     Tooltip::new((gpui::ElementId::from(verb), name), action, label).render(t, window, cx)
+}
+
+fn toggle(g: &mut Gallery, key: (bool, &'static str), cx: &mut Context<Gallery>) {
+    g.story.state::<Repository>(cx).update(cx, |repo, _| {
+        if !repo.collapsed.remove(&key) {
+            repo.collapsed.insert(key);
+        }
+    });
+    cx.notify();
+}
+
+fn heading(
+    label: &'static str,
+    expanded: bool,
+    toggle: impl Fn(&mut Gallery, &mut Context<Gallery>) + 'static,
+    t: Theme,
+    cx: &Context<Gallery>,
+) -> Stateful<Div> {
+    TreeItem::new(label, label, 0)
+        .branch(expanded, cx.listener(move |g, _, _, cx| toggle(g, cx)))
+        .render_row(t)
+        .h(px(25.))
+        .pr_1()
+        .font_weight(FontWeight::MEDIUM)
 }
 
 fn tree(g: &Gallery, staged: bool, window: &mut Window, cx: &mut Context<Gallery>) -> Div {
     let t = g.theme;
     let state = g.story.state::<Repository>(cx);
     let label = if staged { "Staged Changes" } else { "Changes" };
-    let action = stage_button(g, None, staged, window, cx);
-    let mut group = stack().child(disclosure(g, label, staged, Some(action), cx));
-    if state.read(cx).collapsed.contains(&(staged, label)) {
+    let prefix = if staged { "staged" } else { "unstaged" };
+    let expanded = !state.read(cx).collapsed.contains(&(staged, label));
+    let header = heading(
+        label,
+        expanded,
+        move |g, cx| toggle(g, (staged, label), cx),
+        t,
+        cx,
+    )
+    .debug_selector(move || format!("{prefix}-{label}"))
+    .child(stage_button(g, None, staged, window, cx).ml_auto());
+    let group = div().flex().flex_col().child(header);
+    if !expanded {
         return group;
     }
+    let mut rows = div().flex().flex_col().py_1();
     let files: Vec<_> = state
         .read(cx)
         .changes
@@ -298,21 +396,24 @@ fn tree(g: &Gallery, staged: bool, window: &mut Window, cx: &mut Context<Gallery
     for file in files {
         let path = file.path;
         let (folder, name) = path.rsplit_once('/').unwrap();
+        let key = (staged, folder);
+        let open = !state.read(cx).collapsed.contains(&key);
         if last_folder != Some(folder) {
-            group = group.child(disclosure(g, folder, staged, None, cx));
+            let folder_row = TreeItem::new(format!("{prefix}-{folder}"), folder, 0)
+                .icon(Icon::Folder, t.chart[1])
+                .branch(open, cx.listener(move |g, _, _, cx| toggle(g, key, cx)))
+                .render_row(t)
+                .aria_level(2)
+                .debug_selector(move || format!("{prefix}-{folder}"));
+            rows = rows.child(folder_row);
             last_folder = Some(folder);
         }
-        if state.read(cx).collapsed.contains(&(staged, folder)) {
+        if !open {
             continue;
         }
         let action = stage_button(g, Some(path), staged, window, cx);
-        let repo = state.read(cx);
-        let selected = repo.selected == Some(Selection::File(path));
-        let (icon, tint) = if folder == "Design" {
-            (Icon::Layers, t.chart[3])
-        } else {
-            (Icon::Box, t.chart[2])
-        };
+        let selected = state.read(cx).selected == Some(Selection::File(path));
+        let (icon, tint) = workspace::file_icon(path, t);
         let (status, description, color) = if !file.new_file {
             ("M", "Modified", t.blue())
         } else if staged {
@@ -320,143 +421,59 @@ fn tree(g: &Gallery, staged: bool, window: &mut Window, cx: &mut Context<Gallery
         } else {
             ("U", "Untracked", t.chart[2])
         };
-        let trigger = Item::compact(name, icon, tint)
-            .render_selectable("file", selected, t)
-            .aria_label(path)
-            .debug_selector(move || format!("file-{name}"))
-            .aria_description(description)
-            .flex_1()
-            .pl(px(CHILD_PADDING + 18.))
-            .pr_0()
-            .on_click(cx.listener(move |g, _, _, cx| {
+        let row = TreeItem::new(path, name, 1)
+            .icon(icon, tint)
+            .selected(selected)
+            .on_activate(cx.listener(move |g, _, _, cx| {
                 g.story
                     .state::<Repository>(cx)
                     .update(cx, |state, _| state.selected = Some(Selection::File(path)));
                 g.story.log(format!("Selected {path}"));
                 cx.notify();
-            }));
-        group = group.child(
-            div()
-                .id(path)
-                .group("file-row")
-                .flex()
-                .pr(px(6.))
-                .items_center()
-                .rounded(px(4.))
-                .when_else(
-                    selected,
-                    |s| s.bg(t.sidebar.blend(t.selection_fill())),
-                    |s| s.hover(|s| s.bg(t.secondary)),
-                )
-                .child(trigger)
-                .child(action)
-                .child(meta(status, t).w(px(16.)).text_center().text_color(color)),
-        );
+            }))
+            .render_row(t)
+            .aria_level(3)
+            .aria_label(path)
+            .aria_description(description)
+            .debug_selector(move || format!("file-{name}"))
+            .child(action.ml_auto())
+            .child(
+                meta(status, t)
+                    .debug_selector(move || format!("status-{name}"))
+                    .flex_none()
+                    .w(px(16.))
+                    .text_center()
+                    .text_color(color),
+            );
+        rows = rows.child(row);
     }
-    group
+    group.child(rows)
 }
 
-fn disclosure(
-    g: &Gallery,
-    name: &'static str,
-    staged: bool,
-    action: Option<gpui::Stateful<Div>>,
-    cx: &mut Context<Gallery>,
-) -> Div {
+pub(super) fn commit_panel(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Div {
     let t = g.theme;
-    let root = action.is_some();
-    let key = (staged, name);
-    let expanded = !g
-        .story
-        .state::<Repository>(cx)
-        .read(cx)
-        .collapsed
-        .contains(&key);
-    let trigger = Collapsible::new(name, name, expanded)
-        .on_change(cx.listener(move |g, open: &bool, _, cx| {
-            g.story.state::<Repository>(cx).update(cx, |repo, _| {
-                if *open {
-                    repo.collapsed.remove(&key);
-                } else {
-                    repo.collapsed.insert(key);
-                }
-            });
-            cx.notify();
-        }))
-        .render_compact_trigger(t)
-        .debug_selector(move || format!("{}-{name}", if staged { "staged" } else { "unstaged" }))
-        .h(px(if root { 25. } else { 22. }))
-        .flex_1()
-        .when(!root, |s| s.pl(px(CHILD_PADDING)))
-        .when(root, |s| s.font_weight(FontWeight::MEDIUM));
-    div()
-        .flex()
-        .items_center()
-        .pr(px(4.))
-        .child(trigger)
-        .children(action)
-}
-
-pub(super) fn content(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Div {
-    let t = g.theme;
-    let state = g.story.state::<Repository>(cx);
-    let mut view = stack().gap(px(6.));
+    let state = repository(g, g.story.scope(), cx);
     let files = &state.read(cx).changes;
     let staged = files.iter().any(|f| f.staged);
     let unstaged = files.iter().any(|f| !f.staged);
-    if staged || unstaged {
-        view = view
-            .child(composer(g, window, cx))
-            .when(staged, |s| {
-                s.child(div().id("staged").child(tree(g, true, window, cx)))
-            })
-            .when(unstaged, |s| {
-                s.child(div().id("unstaged").child(tree(g, false, window, cx)))
-            });
+    let form = if staged || unstaged {
+        composer(g, window, cx)
     } else {
-        view = view.child(div().p(px(8.)).child(meta("Working tree clean", t)));
-    }
-    let repo = state.read(cx);
-    let history = &repo.history;
-    let commits = stack().children(history.iter().enumerate().rev().map(|(id, entry)| {
-        let selected = repo.selected == Some(Selection::Commit(id));
-        let color = if selected {
-            t.blue()
-        } else {
-            t.muted_foreground
-        };
-        let details = if let Some(short_id) = entry.short_id {
-            format!("{short_id} · {}", entry.byline)
-        } else {
-            let count = entry.files.len();
-            format!(
-                "{} · {count} {}",
-                entry.byline,
-                if count == 1 { "file" } else { "files" }
-            )
-        };
-        Item::compact(entry.subject.clone(), Icon::Clock, color)
-            .description(details)
-            .render_selectable(("commit", id), selected, t)
-            .pl(px(CHILD_PADDING))
-            .debug_selector(|| format!("history-{}", entry.subject))
-            .on_click(cx.listener(move |g, _, _, cx| {
-                let subject = g.story.state::<Repository>(cx).update(cx, |repo, _| {
-                    repo.selected = Some(Selection::Commit(id));
-                    repo.history[id].subject.clone()
-                });
-                g.story.log(format!("Selected commit {subject}"));
-                cx.notify();
-            }))
-    }));
-    view.child(section(
-        g,
-        "History",
-        history.len().to_string(),
-        true,
-        commits,
-        cx,
-    ))
+        div().p(px(8.)).child(meta("Working tree clean", t))
+    };
+    let sections = stack()
+        .id("commit-tree")
+        .role(Role::Tree)
+        .aria_label("Commit changes")
+        .mx(px(-PANEL_INSET))
+        .gap(px(6.))
+        .when(staged, |s| {
+            s.child(div().id("staged").child(tree(g, true, window, cx)))
+        })
+        .when(unstaged, |s| {
+            s.child(div().id("unstaged").child(tree(g, false, window, cx)))
+        });
+    stack().gap(px(6.)).child(form).child(sections)
 }
 
 #[cfg(all(test, debug_assertions))]
@@ -466,8 +483,29 @@ mod tests {
     use gpui::TestAppContext;
 
     #[gpui::test]
+    fn section_headers_and_rows_share_columns(cx: &mut TestAppContext) {
+        let (_, cx) = crate::tests::focus_story(cx, "Commit");
+        let mut bounds = |id| cx.debug_bounds(id).expect(id);
+        let caret = bounds("disclosure-staged-Product").center().x;
+        let title = bounds("tree-label-Staged Changes").left();
+        let status = bounds("status-Checkout").center().x;
+        for (arrow, label, action) in [
+            (
+                "disclosure-Staged Changes",
+                "tree-label-Staged Changes",
+                "unstage-all",
+            ),
+            ("disclosure-Changes", "tree-label-Changes", "stage-all"),
+        ] {
+            assert_eq!(bounds(arrow).center().x, caret);
+            assert_eq!(bounds(label).left(), title);
+            assert_eq!(bounds(action).center().x, status);
+        }
+    }
+
+    #[gpui::test]
     fn commit_and_dropdown_join_across_the_message_width(cx: &mut TestAppContext) {
-        let (_, cx) = crate::tests::focus_story(cx, "Version control");
+        let (_, cx) = crate::tests::focus_story(cx, "Commit");
         let message = cx.debug_bounds("commit-message").unwrap();
         let commit = cx.debug_bounds("commit").unwrap();
         let options = cx.debug_bounds("commit-options").unwrap();
@@ -483,15 +521,18 @@ mod tests {
 
     #[gpui::test]
     fn commit_includes_only_staged_files_and_clears_the_message(cx: &mut TestAppContext) {
-        let (gallery, cx) = crate::tests::focus_story(cx, "Version control");
+        let (gallery, cx) = crate::tests::focus_story(cx, "Commit");
         click(cx, "stage-Cart");
+        gallery.update(cx, |g, cx| {
+            assert!(g.story.state::<Repository>(cx).read(cx).selected.is_none());
+        });
         click(cx, "unstage-Cart");
         click(cx, "commit");
         assert!(cx.debug_bounds("unstage-Checkout").is_some());
         click(cx, "commit-message");
         cx.simulate_input("Review");
         click(cx, "commit");
-        assert!(cx.debug_bounds("history-Review").is_some());
+        assert!(cx.debug_bounds("group-History").is_none());
         assert!(cx.debug_bounds("unstage-Checkout").is_none());
         assert!(cx.debug_bounds("stage-Cart").is_some());
         gallery.update(cx, |g, cx| {
@@ -504,7 +545,7 @@ mod tests {
 
     #[gpui::test]
     fn staging_groups_and_commit_menu_track_the_current_files(cx: &mut TestAppContext) {
-        let (gallery, cx) = crate::tests::focus_story(cx, "Version control");
+        let (gallery, cx) = crate::tests::focus_story(cx, "Commit");
         click(cx, "staged-Product");
         assert!(cx.debug_bounds("file-Checkout").is_none());
         assert!(cx.debug_bounds("file-Cart").is_some());
@@ -521,7 +562,7 @@ mod tests {
         }
         cx.simulate_keystrokes("end enter");
         assert!(cx.debug_bounds("commit-message").is_none());
-        assert!(cx.debug_bounds("history-Review all").is_some());
+        assert!(cx.debug_bounds("group-History").is_none());
         gallery.update(cx, |g, cx| {
             assert_eq!(
                 g.story
@@ -539,7 +580,7 @@ mod tests {
 
     #[gpui::test]
     fn shortcut_commits_staged_edits_only(cx: &mut TestAppContext) {
-        let (_, cx) = crate::tests::focus_story(cx, "Version control");
+        let (_, cx) = crate::tests::focus_story(cx, "Commit");
         click(cx, "commit-message");
         cx.simulate_input("Guest checkout");
         cx.simulate_keystrokes(if cfg!(target_os = "macos") {
@@ -547,15 +588,14 @@ mod tests {
         } else {
             "ctrl-enter"
         });
-        assert!(cx.debug_bounds("history-Guest checkout").is_some());
+        assert!(cx.debug_bounds("unstage-Checkout").is_none());
         assert!(cx.debug_bounds("stage-Cart").is_some());
     }
 
     #[gpui::test]
-    fn selecting_files_and_commits_preserves_draft_without_opening_details(
-        cx: &mut TestAppContext,
-    ) {
-        let (gallery, cx) = crate::tests::focus_story(cx, "Version control");
+    fn inspecting_commit_files_preserves_the_draft(cx: &mut TestAppContext) {
+        let (gallery, cx) = crate::tests::focus_story(cx, "Workspace screen");
+        click(cx, "activity-Commit");
         assert!(cx.debug_bounds("branch-picker").is_none());
         click(cx, "commit-message");
         cx.simulate_input("Totals");
@@ -566,16 +606,26 @@ mod tests {
             let state = g.story.state::<Repository>(cx);
             assert!(state.read(cx).selected == Some(Selection::File("Product/Checkout")));
         });
-        let before = cx.debug_bounds("history-Show cart totals");
+        click(cx, "activity-Branches");
+        assert!(cx.debug_bounds("commit-message").is_none());
         click(cx, "history-Allow guest orders");
-        assert_eq!(cx.debug_bounds("history-Show cart totals"), before);
+        assert!(cx.debug_bounds("history-file-5-Product/Orders").is_some());
         gallery.update(cx, |g, cx| {
             let state = g.story.state::<Repository>(cx);
-            assert!(state.read(cx).selected == Some(Selection::Commit(2)));
+            let repo = state.read(cx);
+            assert!(repo.selected == Some(Selection::Commit(repo.history.len() - 1)));
         });
+        click(cx, "activity-Commit");
         click(cx, "commit");
+        click(cx, "activity-Branches");
         assert!(cx.debug_bounds("history-Totals").is_some());
+        click(cx, "history-Totals");
+        assert!(cx.debug_bounds("history-file-6-Product/Checkout").is_some());
+        assert!(cx.debug_bounds("history-file-6-Product/Orders").is_none());
+        click(cx, "history-file-6-Product/Checkout");
+        assert!(cx.debug_bounds("entity-Design/Payment form").is_some());
         click(cx, "group-History");
         assert!(cx.debug_bounds("history-Totals").is_none());
+        assert!(cx.debug_bounds("history-file-6-Product/Checkout").is_none());
     }
 }
