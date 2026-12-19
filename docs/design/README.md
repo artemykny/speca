@@ -3,6 +3,12 @@
 - [Storyboard](../../apps/speca/crates/storyboard/) previews the native interface with sample data.
 - [Mockups](mockups/) illustrate workspace interactions.
 
+## Design in small iterations
+
+1. Pick one design question. For example, decide where the agent panel belongs before designing its controls.
+2. Make the smallest change in Storyboard that lets us try the idea. Compare alternatives when the choice is unclear.
+3. [Review the change](#review-a-design) together in Storyboard and refine it until we agree on the result. Include images in chat only on request.
+
 ## Run the native storyboard
 
 From the repository root, run

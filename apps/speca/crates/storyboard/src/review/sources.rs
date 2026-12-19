@@ -77,7 +77,7 @@ mod tests {
             fs::write(path, text)
         };
         write(CONTROLS, "button.rs", "before")?;
-        write(PREVIEWS, "workspace.rs", "before")?;
+        write(PREVIEWS, "window_layout.rs", "before")?;
         run(Command::new("git")
             .current_dir(repo.path())
             .args(["init", "-q"]))?;
@@ -87,7 +87,7 @@ mod tests {
 
         write(CONTROLS, "button.rs", "staged")?;
         git(&["add", "."])?;
-        write(PREVIEWS, "workspace.rs", "unstaged")?;
+        write(PREVIEWS, "window_layout.rs", "unstaged")?;
         write(PREVIEWS, "agentic_chat/run.rs", "new")?;
         write(PREVIEWS, "selection.rs", "shared")?;
         write(PREVIEWS, "foundations.rs", "shared")?;
@@ -99,7 +99,7 @@ mod tests {
             changed(&root, &head)?,
             [
                 "Button",
-                "Workspace",
+                "Window layout",
                 "Agentic chat",
                 "Checkbox",
                 "Switch",

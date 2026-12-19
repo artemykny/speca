@@ -235,12 +235,12 @@ fn activity_bar_restores_the_last_story_in_a_section(cx: &mut TestAppContext) {
     let (gallery, cx) = cx.add_window_view(Gallery::new);
     cx.run_until_parked();
     assert!(cx.debug_bounds("story-Button").is_some());
-    assert!(cx.debug_bounds("story-Workspace").is_none());
+    assert!(cx.debug_bounds("story-Window layout").is_none());
     assert!(cx.debug_bounds("story-Agentic chat").is_none());
     for (selector, expected) in [
         ("story-Colors", "Colors"),
         ("section-Patterns", "Agentic chat"),
-        ("section-Screens", "Workspace"),
+        ("section-Screens", "Window layout"),
         ("section-Components", "Colors"),
     ] {
         let target = cx.debug_bounds(selector).expect(selector);
@@ -269,14 +269,14 @@ fn toggling_the_story_list_keeps_the_preview_and_activity_bar(cx: &mut TestAppCo
 #[gpui::test]
 fn global_search_switches_the_sidebar_to_the_selected_section(cx: &mut TestAppContext) {
     let (gallery, cx) = cx.add_window_view(Gallery::new);
-    cx.simulate_keystrokes("ctrl-k w o r k s p a c e");
-    assert!(cx.debug_bounds("story-Workspace").is_some());
+    cx.simulate_keystrokes("ctrl-k w i n d o w");
+    assert!(cx.debug_bounds("story-Window layout").is_some());
     cx.simulate_keystrokes("enter");
     gallery.read_with(cx, |g, _| {
-        assert_eq!(g.story.definition.name, "Workspace");
+        assert_eq!(g.story.definition.name, "Window layout");
         assert!(g.query.is_empty());
     });
-    assert!(cx.debug_bounds("story-Workspace").is_some());
+    assert!(cx.debug_bounds("story-Window layout").is_some());
     assert!(cx.debug_bounds("story-Button").is_none());
     cx.simulate_keystrokes("ctrl-k t r a c e enter");
     gallery.read_with(cx, |g, _| {
@@ -284,7 +284,7 @@ fn global_search_switches_the_sidebar_to_the_selected_section(cx: &mut TestAppCo
         assert!(g.query.is_empty());
     });
     assert!(cx.debug_bounds("story-Trace").is_some());
-    assert!(cx.debug_bounds("story-Workspace").is_none());
+    assert!(cx.debug_bounds("story-Window layout").is_none());
 }
 
 #[cfg(debug_assertions)]
@@ -292,14 +292,16 @@ fn global_search_switches_the_sidebar_to_the_selected_section(cx: &mut TestAppCo
 fn changed_filter_combines_sources_and_previews_across_sections(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(|window, cx| {
         let mut gallery = Gallery::new(window, cx);
-        gallery.changes.sources = ["Colors", "Button", "Workspace"].map(String::from).into();
+        gallery.changes.sources = ["Colors", "Button", "Window layout"]
+            .map(String::from)
+            .into();
         gallery.changes.previews = ["Button", "Trace"].map(String::from).into();
         gallery
     });
     cx.run_until_parked();
     for (selector, story, visible) in [
         ("filter-Changed", "story-Button", true),
-        ("section-Screens", "story-Workspace", true),
+        ("section-Screens", "story-Window layout", true),
         ("section-Patterns", "story-Agentic chat", false),
         ("section-Components", "story-Accordion", false),
     ] {
@@ -319,7 +321,7 @@ fn changed_filter_combines_sources_and_previews_across_sections(cx: &mut TestApp
 fn global_search_only_opens_matches_in_the_changed_filter(cx: &mut TestAppContext) {
     let (gallery, cx) = cx.add_window_view(|window, cx| {
         let mut gallery = Gallery::new(window, cx);
-        gallery.changes.previews.insert("Workspace".into());
+        gallery.changes.previews.insert("Window layout".into());
         gallery
     });
     cx.run_until_parked();
@@ -328,9 +330,9 @@ fn global_search_only_opens_matches_in_the_changed_filter(cx: &mut TestAppContex
     cx.simulate_keystrokes("ctrl-k s e l e c t enter");
     assert!(cx.debug_bounds("story-Select").is_none());
     gallery.read_with(cx, |g, _| assert_eq!(g.query, "select"));
-    cx.simulate_keystrokes("ctrl-k w o r k s p a c e enter");
+    cx.simulate_keystrokes("ctrl-k w i n d o w enter");
     gallery.read_with(cx, |g, _| {
-        assert_eq!(g.story.definition.name, "Workspace");
+        assert_eq!(g.story.definition.name, "Window layout");
         assert!(g.query.is_empty());
         assert!(g.changed_only);
     });

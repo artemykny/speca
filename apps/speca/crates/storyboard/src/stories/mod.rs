@@ -63,7 +63,7 @@ mod toggle;
 mod toggle_group;
 mod tooltip;
 mod trace;
-mod workspace;
+mod window_layout;
 
 use crate::catalog::{Section, Story};
 use components::Icon;
@@ -161,12 +161,5 @@ pub static STORIES: &[Story] = &[
     questionnaire::STORY.group("AI components"),
     trace::STORY.group("AI components"),
     agentic_chat::STORY,
-    Story::page(
-        Section::Screens,
-        "Workspace",
-        Icon::PanelLeft,
-        "Browse Shiftbook entities and follow their dependencies.",
-        workspace::render,
-    )
-    .cases(&["Browsing", "Empty workspace"]),
+    window_layout::STORY,
 ];

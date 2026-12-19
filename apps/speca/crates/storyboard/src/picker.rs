@@ -273,13 +273,15 @@ impl Gallery {
 
 #[cfg(all(test, debug_assertions))]
 mod tests {
-    use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point, px};
+    use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
 
     #[gpui::test]
-    fn select_parent_in_workspace_without_navigating(cx: &mut TestAppContext) {
-        let (gallery, cx) = crate::tests::focus_story(cx, "Workspace");
+    fn select_parent_in_window_layout_without_switching_tabs(cx: &mut TestAppContext) {
+        let (_, cx) = crate::tests::focus_story(cx, "Window layout");
+        cx.simulate_resize(size(px(1160.), px(780.)));
+        cx.run_until_parked();
         let select = cx.debug_bounds("Select").unwrap();
-        let position = cx.debug_bounds("Time zones").unwrap().center();
+        let position = cx.debug_bounds("tab-Checkout").unwrap().center();
         cx.simulate_click(select.center(), Modifiers::none());
         cx.simulate_mouse_move(position, None, Modifiers::none());
         let child = cx.debug_bounds("component-info").unwrap();
@@ -293,9 +295,9 @@ mod tests {
         cx.simulate_click(position, Modifiers::none());
         let path = cx.read_from_clipboard().unwrap().text().unwrap();
         assert!(path.starts_with(
-            "Screens / Workspace / Browsing / sidebar / workspace-tree / Time zones\napps/speca/crates/storyboard/src/stories/workspace.rs:"
+            "Screens / Window layout / Sidebars open / left-split / right-split / documents / tab-1 / Checkout\napps/speca/crates/storyboard/src/stories/window_layout.rs:"
         ), "{path}");
-        gallery.read_with(cx, |g, _| assert_eq!(g.story.value("document"), 0));
+        assert!(cx.debug_bounds("Cart").is_some());
     }
 
     #[gpui::test]
