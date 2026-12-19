@@ -1,6 +1,6 @@
 use crate::{
     Gallery,
-    catalog::{Section, Story, StoryState},
+    catalog::{Section, Story},
     stories::STORIES,
 };
 use components::{Icon, OverlaySide, Placement, Spinner, Theme, Tooltip};
@@ -62,15 +62,12 @@ impl Gallery {
     }
 
     fn select(&mut self, story: &'static Story, window: &mut Window, cx: &mut Context<Self>) {
-        self.preview_changed();
         let previous = self.story.definition;
         self.last_story.insert(previous.section, previous);
-        self.story = StoryState::new(story, 0);
+        self.set_story(story, 0, cx);
         self.collapsed.remove(story.group_label());
         self.clear_search();
-        self.show_actions = false;
         window.focus(&self.focus, cx);
-        cx.notify();
     }
 
     fn matches_scope(&self, story: &Story) -> bool {

@@ -141,7 +141,7 @@ pub struct StoryState {
     pub definition: &'static Story,
     pub case: usize,
     pub actions: VecDeque<String>,
-    pub(crate) values: HashMap<&'static str, usize>,
+    values: HashMap<&'static str, usize>,
     entities: RefCell<HashMap<TypeId, AnyEntity>>,
 }
 

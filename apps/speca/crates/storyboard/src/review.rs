@@ -1,12 +1,18 @@
 mod overlay;
+mod reload;
 mod snapshot;
 mod sources;
 
-use crate::{Gallery, preview::tool, sidebar::action};
-use components::{Icon, Spinner, Tabs, Theme};
-use gpui::{Context, Div, FontWeight, Stateful, Task, Window, div, prelude::*, px};
-use snapshot::{Baseline, Comparison, Settings};
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use crate::{Gallery, Story, StoryState, catalog::Control, preview::tool, sidebar::action};
+use components::{Icon, Tabs, Theme};
+use gpui::{
+    AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, Stateful, Subscription,
+    Window, div, prelude::*, px,
+};
+pub(super) use reload::Session;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use storyboard_before::Gallery as Before;
 
 #[derive(Default)]
 pub(super) struct Changes {
@@ -14,16 +20,7 @@ pub(super) struct Changes {
     pub previews: HashSet<String>,
     pub scanning: bool,
     pub error: Option<String>,
-    baseline: Option<Arc<Baseline>>,
-    selected: Option<Selection>,
-    selection_changed: bool,
-}
-
-struct Selection {
-    settings: Settings,
-    head: String,
-    modified: u64,
-    images: Comparison,
+    initial_revision: Option<u64>,
 }
 
 impl Changes {
@@ -37,13 +34,39 @@ impl Changes {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+enum View {
+    Before,
+    Split,
+    After,
+}
+
 pub(super) struct Review {
-    images: Option<Result<Comparison, String>>,
-    view: usize,
+    before: Option<Entity<Before>>,
+    view: View,
+    reload: reload::Status,
+    task: gpui::Task<()>,
     split: f32,
     dragging: bool,
-    rendering: bool,
-    watch: Task<()>,
+    inspect_before: bool,
+    before_focus: PanelFocus,
+    after_focus: PanelFocus,
+}
+
+struct PanelFocus {
+    handle: FocusHandle,
+    _listener: Subscription,
+}
+
+impl PanelFocus {
+    fn new(before: bool, window: &mut Window, cx: &mut Context<Gallery>) -> Self {
+        let handle = cx.focus_handle();
+        let listener = cx.on_focus_in(&handle, window, move |g, _, cx| g.inspect(before, cx));
+        Self {
+            handle,
+            _listener: listener,
+        }
+    }
 }
 
 fn button(label: &'static str, icon: Icon, t: Theme) -> Stateful<Div> {
@@ -67,7 +90,7 @@ impl Gallery {
             cx.on_next_frame(window, Self::scan_changes);
             return;
         }
-        let requests = Settings::startup(self, window);
+        let requests = snapshot::requests(self, window);
         self.changes.scanning = true;
         self.changes.error = None;
         cx.notify();
@@ -82,6 +105,7 @@ impl Gallery {
             // Direct edits are available while the two catalogs render.
             if this
                 .update(cx, |g, cx| {
+                    g.changes.initial_revision.get_or_insert(modified);
                     match sources {
                         Ok(names) => g.changes.sources = names,
                         Err(error) => {
@@ -95,64 +119,20 @@ impl Gallery {
             {
                 return;
             }
-            let commit = head.clone();
-            let baseline = cx
+            let result = cx
                 .background_spawn(async move {
-                    Baseline::open(commit, modified, requests).map(Arc::new)
+                    let names = snapshot::changed_previews(requests)?;
+                    anyhow::ensure!(
+                        snapshot::revision() == (head, modified),
+                        "Files changed during the scan."
+                    );
+                    Ok::<_, anyhow::Error>(names)
                 })
                 .await;
-            let result = match baseline {
-                Ok(baseline) => {
-                    // Individual pairs become available while the rest are still rendering.
-                    if this
-                        .update(cx, |g, _| {
-                            g.changes.baseline = Some(baseline.clone());
-                            g.changes.selected = None;
-                        })
-                        .is_err()
-                    {
-                        return;
-                    }
-                    let render = |before| {
-                        let source = baseline.clone();
-                        cx.background_spawn(async move { source.warm(before) })
-                    };
-                    let before = render(true);
-                    let after = render(false);
-                    let source = baseline.clone();
-                    let previews = cx
-                        .background_spawn(async move { snapshot::changed_previews(&source) })
-                        .await;
-                    if let Ok(names) = &previews {
-                        let _ = this.update(cx, |g, cx| {
-                            g.changes.previews.clone_from(names);
-                            cx.notify();
-                        });
-                    }
-                    let before = before.await;
-                    let after = after.await;
-                    cx.background_spawn(async move {
-                        let mut names = previews?;
-                        before?;
-                        after?;
-                        names.extend(baseline.native_changes()?);
-                        anyhow::ensure!(
-                            snapshot::revision() == (head, modified),
-                            "Files changed during the scan."
-                        );
-                        Ok::<_, anyhow::Error>(names)
-                    })
-                    .await
-                }
-                Err(error) => Err(error),
-            };
-            let _ = this.update_in(cx, |g, window, cx| {
+            let _ = this.update(cx, |g, cx| {
                 g.changes.scanning = false;
                 match result {
-                    Ok(names) => {
-                        g.changes.previews = names;
-                        g.prepare_selection(window, cx);
-                    }
+                    Ok(names) => g.changes.previews = names,
                     Err(error) => {
                         g.changes.error.get_or_insert_with(|| format!("{error:#}"));
                     }
@@ -163,53 +143,25 @@ impl Gallery {
         .detach();
     }
 
-    // Decode just the visible pair ahead of the click, keeping memory bounded.
-    fn prepare_selection(&self, window: &Window, cx: &Context<Self>) {
-        let Some(source) = self.changes.baseline.clone() else {
-            return;
-        };
-        if self.review.is_some() {
-            return;
-        }
-        let settings = Settings::new(self, window);
-        cx.spawn_in(window, async move |this, cx| {
-            let selected = cx
-                .background_spawn(async move { source.preload(settings) })
-                .await;
-            if let Some(selected) = selected {
-                let _ = this.update_in(cx, |g, window, _| {
-                    if g.review.is_none() && Settings::new(g, window) == selected.settings {
-                        g.changes.selected = Some(selected);
-                    }
-                });
-            }
-        })
-        .detach();
-    }
-
-    pub fn preview_changed(&mut self) {
+    pub fn set_story(&mut self, story: &'static Story, case: usize, cx: &mut Context<Self>) {
         self.picked = None;
-        self.changes.selection_changed = true;
+        self.story = StoryState::new(story, case);
+        self.show_actions = false;
         if let Some(review) = &mut self.review {
-            review.images = None;
+            review.before = self.story.before(self.theme, self.grid, cx);
             review.dragging = false;
-            review.rendering = false;
-            review.watch = Task::ready(());
+            review.inspect_before = review.view == View::Before;
         }
+        cx.notify();
     }
 
-    pub fn sync_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !std::mem::take(&mut self.changes.selection_changed) {
-            return;
+    pub fn set_control(&mut self, control: &Control, value: usize, cx: &mut Context<Self>) {
+        self.picked = None;
+        self.story.set(control.name(), value);
+        if let Some(before) = self.review.as_ref().and_then(|r| r.before.as_ref()) {
+            before.update(cx, |before, _| control.apply(before, value));
         }
-        // Schedule during layout so the new stage bounds are available on the next frame.
-        cx.on_next_frame(window, |g, window, cx| {
-            if let Some(review) = &mut g.review {
-                review.watch = Self::watch(window, cx, false);
-            } else {
-                g.prepare_selection(window, cx);
-            }
-        });
+        cx.notify();
     }
 
     pub fn review_tools(&self, cx: &Context<Self>) -> Div {
@@ -228,121 +180,139 @@ impl Gallery {
             )
     }
 
-    fn watch(window: &Window, cx: &Context<Self>, mut refresh: bool) -> Task<()> {
-        cx.spawn_in(window, async move |this, cx| {
-            let mut last = None;
-            loop {
-                let (head, modified) = cx.background_spawn(async { snapshot::revision() }).await;
-                let Ok((settings, prepared, previous)) = this.update_in(cx, |g, window, _| {
-                    let settings = Settings::new(g, window);
-                    let prepared = g.changes.baseline.clone().filter(|b| b.head == head);
-                    let previous = g
-                        .changes
-                        .selected
-                        .as_ref()
-                        .filter(|s| s.head == head && s.settings == settings)
-                        .map(|s| (s.modified, s.images.clone()));
-                    (settings, prepared, previous)
-                }) else {
-                    return;
-                };
-                let key = (settings, head, modified);
-                if last.as_ref() != Some(&key) {
-                    let settings = key.0.clone();
-                    let head = key.1.clone();
-                    let cached = cx
-                        .background_spawn(async move {
-                            let source = match prepared {
-                                Some(source) => source,
-                                None => Arc::new(Baseline::open(head, modified, Vec::new())?),
-                            };
-                            let frames = source.frames(&settings, modified, refresh, previous);
-                            Ok::<_, anyhow::Error>((source, frames))
-                        })
-                        .await;
-                    let result = match cached {
-                        Ok((source, frames)) => {
-                            let render = !frames.complete();
-                            if render {
-                                let _ = this.update(cx, |g, cx| {
-                                    if g.changes
-                                        .baseline
-                                        .as_ref()
-                                        .is_none_or(|b| b.head != source.head)
-                                    {
-                                        g.changes.baseline = Some(source.clone());
-                                    }
-                                    if let Some(review) = &mut g.review {
-                                        review.images = None;
-                                        review.rendering = true;
-                                        cx.notify();
-                                    }
-                                });
-                            }
-                            let (settings, head, modified) = key.clone();
-                            let (images, valid) = cx
-                                .background_spawn(async move {
-                                    let images = frames.finish(&settings, &source);
-                                    (images, !render || snapshot::revision() == (head, modified))
-                                })
-                                .await;
-                            if !valid {
-                                continue;
-                            }
-                            images
-                        }
-                        Err(error) => Err(error),
-                    };
-                    refresh = false;
-                    let installed = this.update_in(cx, |g, window, cx| {
-                        if key.0 != Settings::new(g, window) {
-                            return false;
-                        }
-                        if let Some(review) = &mut g.review {
-                            if let Ok(images) = &result {
-                                g.changes.selected = Some(Selection {
-                                    settings: key.0.clone(),
-                                    head: key.1.clone(),
-                                    modified,
-                                    images: images.clone(),
-                                });
-                            }
-                            review.images = Some(result.map_err(|error| format!("{error:#}")));
-                            review.rendering = false;
-                            cx.notify();
-                        }
-                        true
-                    });
-                    if !matches!(installed, Ok(true)) {
-                        continue;
-                    }
-                    last = Some(key);
-                }
-                cx.background_executor()
-                    .timer(Duration::from_millis(800))
-                    .await;
-            }
-        })
-    }
-
     fn compare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.picked = None;
-        let watch = Self::watch(window, cx, self.review.is_some());
-        let (view, split) = self.review.as_ref().map_or((1, 0.5), |r| (r.view, r.split));
         self.review = Some(Review {
-            images: None,
-            view,
-            split,
+            before: self.story.before(self.theme, self.grid, cx),
+            view: View::Split,
+            reload: reload::Status::Current,
+            task: Self::watch(cx),
+            split: 0.5,
             dragging: false,
-            rendering: false,
-            watch,
+            inspect_before: false,
+            before_focus: PanelFocus::new(true, window, cx),
+            after_focus: PanelFocus::new(false, window, cx),
         });
         window.focus(&self.focus, cx);
         cx.notify();
     }
+
+    pub fn preview_stage(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let after = self.stage(window, cx);
+        let Some(review) = &self.review else {
+            return after.into_any_element();
+        };
+        let Some(before) = &review.before else {
+            return after.into_any_element();
+        };
+
+        // Build both stages every frame to retain keyed editor state across tabs.
+        // Only visible stages participate in layout, focus and hit testing.
+        let before = before.update(cx, |before, cx| {
+            before.set_appearance(self.theme.dark, self.grid);
+            before.render(window, cx).into_any_element()
+        });
+        let panel = |is_before, focus: &PanelFocus| {
+            let label = if is_before { "Before" } else { "After" };
+            div()
+                .id(label)
+                .track_focus(&focus.handle)
+                .role(Role::Group)
+                .aria_label(label)
+                .flex()
+                .flex_col()
+                .size_full()
+                .capture_any_mouse_down(cx.listener(move |g, _, _, cx| g.inspect(is_before, cx)))
+        };
+        let before = panel(true, &review.before_focus).child(before);
+        let after = panel(false, &review.after_focus).child(after);
+        match review.view {
+            View::Before => before.into_any_element(),
+            View::After => after.into_any_element(),
+            View::Split => {
+                overlay::split(before, after, review.split, self.theme, cx).into_any_element()
+            }
+        }
+    }
+
+    fn inspect(&mut self, before: bool, cx: &mut Context<Self>) {
+        if let Some(review) = &mut self.review
+            && review.inspect_before != before
+        {
+            review.inspect_before = before;
+            cx.notify();
+        }
+    }
+
+    pub fn inspected_before(&self) -> Option<&Entity<Before>> {
+        let review = self.review.as_ref()?;
+        review.before.as_ref().filter(|_| review.inspect_before)
+    }
+
+    pub fn control_value(&self, control: &Control, cx: &App) -> usize {
+        let current = self.story.value(control.name());
+        let Some(before) = self.inspected_before() else {
+            return current;
+        };
+        let before = before.read(cx);
+        match *control {
+            Control::Choice(name, options, _) => before
+                .choice(name)
+                .and_then(|label| options.iter().position(|&s| s == label)),
+            Control::Toggle(name, _) => before.enabled(name).map(usize::from),
+        }
+        .unwrap_or(current)
+    }
+}
+
+impl Control {
+    fn name(&self) -> &'static str {
+        match *self {
+            Self::Choice(name, ..) | Self::Toggle(name, _) => name,
+        }
+    }
+
+    fn apply(&self, before: &mut Before, value: usize) {
+        match *self {
+            Self::Choice(name, options, _) => {
+                if let Some(label) = options.get(value) {
+                    before.set_choice(name, label);
+                }
+            }
+            Self::Toggle(name, _) => before.set_enabled(name, value != 0),
+        }
+    }
+}
+
+impl StoryState {
+    fn before(
+        &self,
+        theme: Theme,
+        grid: bool,
+        cx: &mut Context<Gallery>,
+    ) -> Option<Entity<Before>> {
+        let case = self.definition.cases.get(self.case).copied();
+        let mut before = Before::new(self.definition.name, case, theme.dark, grid)?;
+        // Private story state can contain indexes that are invalid in the other revision.
+        // Only share declared controls, matching options by label.
+        for control in self.definition.controls {
+            control.apply(&mut before, self.value(control.name()));
+        }
+        let entity = cx.new(|_| before);
+        cx.observe(&entity, |_, _, cx| cx.notify()).detach();
+        Some(entity)
+    }
 }
 
 impl Review {
+    pub fn inspector_label(&self) -> Option<&'static str> {
+        (self.before.is_some() && self.view == View::Split).then_some(if self.inspect_before {
+            "Before"
+        } else {
+            "After"
+        })
+    }
+
     pub fn toolbar(&self, t: Theme, cx: &Context<Gallery>) -> Div {
         let bar = div()
             .flex()
@@ -351,50 +321,51 @@ impl Review {
             .items_center()
             .gap_2()
             .text_size(px(13.));
-        let bar = match &self.images {
-            None if !self.rendering => bar,
-            None => bar
-                .child(Spinner::new().render(t))
-                .child("Rendering HEAD and the working tree…"),
-            Some(Err(_)) => bar.child("Comparison unavailable"),
-            Some(Ok(images)) if images.before.is_none() => {
-                bar.child(format!("New since {} · Working tree", images.commit))
+        let label = match storyboard_before::COMMIT {
+            None => "Git HEAD unavailable · Working tree".to_string(),
+            Some(commit) if self.before.is_none() => {
+                format!("New since {} · Working tree", &commit[..7])
             }
-            Some(Ok(images)) => {
-                let tabs = Tabs::new("comparison", &["Before", "Split", "After"], self.view)
-                    .on_select(cx.listener(|g, index: &usize, _, cx| {
-                        if let Some(review) = &mut g.review {
-                            review.view = *index;
-                            cx.notify();
-                        }
-                    }))
-                    .render(t);
-                bar.child(tabs).child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .text_color(t.muted_foreground)
-                        .child(if images.identical {
-                            format!("No visual changes since {}", images.commit)
-                        } else {
-                            format!("{} → Working tree", images.commit)
-                        }),
-                )
-            }
+            Some(commit) => format!("{} → Working tree", &commit[..7]),
         };
-        bar.child(div().flex_1())
-            .child(
-                tool("Refresh comparison", Icon::ArrowClockwise, t, false)
-                    .on_click(cx.listener(|g, _, w, cx| g.compare(w, cx))),
-            )
-            .child(
-                tool("Close comparison", Icon::Close, t, false).on_click(cx.listener(
-                    |g, _, w, cx| {
-                        g.review = None;
-                        w.focus(&g.focus, cx);
+        bar.when(self.before.is_some(), |bar| {
+            bar.child(
+                Tabs::new(
+                    "comparison",
+                    &["Before", "Split", "After"],
+                    self.view as usize,
+                )
+                .on_select(cx.listener(|g, index: &usize, _, cx| {
+                    if let Some(review) = &mut g.review {
+                        review.view = [View::Before, View::Split, View::After][*index];
+                        review.dragging = false;
+                        if review.view != View::Split {
+                            review.inspect_before = review.view == View::Before;
+                        }
                         cx.notify();
-                    },
-                )),
+                    }
+                }))
+                .render(t),
             )
+        })
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_color(t.muted_foreground)
+                .child(label),
+        )
+        .child(div().flex_1())
+        .child(self.reload.button(t, cx))
+        .child(
+            tool("Close comparison", Icon::Close, t, false).on_click(cx.listener(|g, _, w, cx| {
+                g.review = None;
+                w.focus(&g.focus, cx);
+                cx.notify();
+            })),
+        )
     }
 }
+
+#[cfg(all(test, debug_assertions))]
+mod tests;

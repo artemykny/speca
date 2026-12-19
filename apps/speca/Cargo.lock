@@ -5056,9 +5056,21 @@ dependencies = [
  "components",
  "gpui",
  "gpui_platform",
- "image",
+ "serde",
  "serde_json",
+ "storyboard-before",
  "tempfile",
+]
+
+[[package]]
+name = "storyboard-before"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "gpui",
+ "objc2-foundation 0.3.2",
+ "serde_json",
+ "unicode-segmentation",
 ]
 
 [[package]]

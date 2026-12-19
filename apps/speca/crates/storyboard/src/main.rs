@@ -105,7 +105,6 @@ impl Gallery {
 
 impl Render for Gallery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.sync_selection(window, cx);
         div()
             .id("storyboard")
             .track_focus(&self.focus)
@@ -136,7 +135,11 @@ fn main() {
     gpui_platform::application()
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(|cx: &mut App| {
-            let bounds = Bounds::centered(None, size(px(1160.), px(780.)), cx);
+            let session = review::Session::from_args();
+            let bounds = session
+                .as_ref()
+                .map(|s| s.bounds)
+                .unwrap_or_else(|| Bounds::centered(None, size(px(1160.), px(780.)), cx));
             components::load_fonts(cx);
             let options = WindowOptions {
                 titlebar: Some(TitlebarOptions {
@@ -147,9 +150,12 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 ..Default::default()
             };
-            cx.open_window(options, |window, cx| {
+            cx.open_window(options, move |window, cx| {
                 cx.new(|cx| {
-                    let gallery = Gallery::new(window, cx);
+                    let mut gallery = Gallery::new(window, cx);
+                    if let Some(session) = session {
+                        session.restore(&mut gallery, window, cx);
+                    }
                     cx.on_next_frame(window, Gallery::scan_changes);
                     gallery
                 })

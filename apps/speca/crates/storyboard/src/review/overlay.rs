@@ -1,101 +1,110 @@
-use super::Review;
 use crate::Gallery;
-use components::{Icon, Theme};
+use components::Theme;
 use gpui::{
-    Bounds, Context, CursorStyle, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, Window, canvas, div, fill, point, prelude::*, px, size,
+    Bounds, Context, CursorStyle, DispatchPhase, Div, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Role, Window, canvas, div, fill, point, prelude::*, px,
+    relative, size,
 };
 
 type Rect = Bounds<Pixels>;
 
-impl Review {
-    pub(crate) fn overlay(&self, t: Theme, cx: &Context<Gallery>) -> Div {
-        let overlay = div()
-            .absolute()
-            .inset_0()
-            .size_full()
-            .occlude()
-            .overflow_hidden();
-        let images = match &self.images {
-            None if !self.rendering => return overlay,
-            None => return overlay.bg(t.background.opacity(0.45)),
-            Some(Err(error)) => {
-                return overlay
-                    .bg(t.background)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .p_5()
-                    .child(
-                        div()
-                            .max_w(px(560.))
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap_3()
-                            .child(Icon::Warning.render(22., t.destructive))
-                            .child(
-                                div()
-                                    .text_size(px(13.))
-                                    .child(error.chars().take(360).collect::<String>()),
-                            ),
-                    );
-            }
-            Some(Ok(images)) => images,
-        };
-        let images = images.clone();
-        let split = match self.view {
-            _ if images.before.is_none() => 0.,
-            0 => 1.,
-            2 => 0.,
-            _ => self.split,
-        };
-        let draggable = self.view == 1 && images.before.is_some();
-        let paint = canvas(
-            |_, _, _| (),
-            move |bounds, _, window, _| {
-                // Clip both images at the same x without reflowing either layout.
-                let x = bounds.left() + bounds.size.width * split;
-                let before = Rect::from_corners(bounds.origin, point(x, bounds.bottom()));
-                let after = Rect::from_corners(point(x, bounds.top()), bounds.bottom_right());
-                if let Some(image) = images.before {
-                    let _ = window.paint_image(before, bounds, Default::default(), image, 0, false);
-                }
-                let _ =
-                    window.paint_image(after, bounds, Default::default(), images.after, 0, false);
-                if split > 0. && split < 1. {
-                    paint_divider(window, t, bounds, x);
-                }
-            },
-        )
+pub(super) fn split(
+    before: impl IntoElement,
+    after: impl IntoElement,
+    fraction: f32,
+    t: Theme,
+    cx: &Context<Gallery>,
+) -> Div {
+    let drag = cx.listener(|g, event: &MouseMoveEvent, _, cx| {
+        g.move_divider(event.position.x, cx);
+    });
+    let divider = div()
+        .id("comparison-divider")
+        .debug_selector(|| "comparison-divider".into())
+        .role(Role::Splitter)
+        .tab_index(0)
+        .aria_label("Comparison divider")
+        .aria_numeric_value((fraction * 100.).into())
+        .aria_min_numeric_value(1.)
+        .aria_max_numeric_value(99.)
         .absolute()
-        .inset_0()
-        .size_full();
-        overlay.bg(t.background).child(paint).when(draggable, |s| {
-            s.cursor(CursorStyle::ResizeLeftRight)
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|g, event: &MouseDownEvent, _, cx| {
-                        if let Some(review) = &mut g.review {
-                            review.dragging = true;
-                            g.move_divider(event.position.x, cx);
+        .left(relative(fraction))
+        .ml(px(-9.))
+        .w(px(18.))
+        .h_full()
+        .occlude()
+        .cursor(CursorStyle::ResizeLeftRight)
+        .focus_visible(|s| s.bg(t.ring.opacity(0.25)))
+        .on_key_down(cx.listener(|g, event: &KeyDownEvent, _, cx| {
+            if let Some(review) = g.review.as_mut() {
+                let next = match event.keystroke.key.as_str() {
+                    "left" => review.split - 0.05,
+                    "right" => review.split + 0.05,
+                    "home" => 0.01,
+                    "end" => 0.99,
+                    _ => return,
+                };
+                review.split = next.clamp(0.01, 0.99);
+                cx.stop_propagation();
+                cx.notify();
+            }
+        }))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|g, event: &MouseDownEvent, _, cx| {
+                if let Some(review) = g.review.as_mut() {
+                    review.dragging = true;
+                    g.move_divider(event.position.x, cx);
+                }
+            }),
+        )
+        .on_mouse_up(MouseButton::Left, cx.listener(Gallery::finish_drag))
+        .on_mouse_up_out(MouseButton::Left, cx.listener(Gallery::finish_drag))
+        .child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| {
+                    paint_divider(window, t, bounds);
+                    // A fast drag can leave the divider between frames.
+                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                        if phase == DispatchPhase::Capture
+                            && event.pressed_button == Some(MouseButton::Left)
+                        {
+                            drag(event, window, cx);
                         }
-                    }),
-                )
-                .on_mouse_move(cx.listener(|g, event: &MouseMoveEvent, _, cx| {
-                    if event.pressed_button == Some(MouseButton::Left) {
-                        g.move_divider(event.position.x, cx);
-                    }
-                }))
-                .on_mouse_up(MouseButton::Left, cx.listener(Gallery::finish_drag))
-                .on_mouse_up_out(MouseButton::Left, cx.listener(Gallery::finish_drag))
-        })
-    }
+                    });
+                },
+            )
+            .size_full(),
+        );
+    div()
+        .relative()
+        .size_full()
+        .overflow_hidden()
+        .child(panel(before, fraction, true))
+        .child(panel(after, 1. - fraction, false))
+        .child(divider)
+}
+
+// The outer box clips paint and hit tests. Give the inner box the full stage
+// width and pin both boxes to the same edge so dragging never reflows a story.
+fn panel(stage: impl IntoElement, fraction: f32, left: bool) -> Div {
+    let anchored = |width| {
+        div()
+            .absolute()
+            .top_0()
+            .h_full()
+            .w(relative(width))
+            .when_else(left, |s| s.left_0(), |s| s.right_0())
+    };
+    anchored(fraction)
+        .overflow_hidden()
+        .child(anchored(fraction.recip()).flex().flex_col().child(stage))
 }
 
 impl Gallery {
     fn move_divider(&mut self, x: Pixels, cx: &mut Context<Self>) {
-        if let Some(review) = &mut self.review
+        if let Some(review) = self.review.as_mut()
             && review.dragging
         {
             let bounds = self.stage_bounds.get();
@@ -106,18 +115,21 @@ impl Gallery {
 
     fn finish_drag(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         self.move_divider(event.position.x, cx);
-        if let Some(review) = &mut self.review {
+        if let Some(review) = self.review.as_mut() {
             review.dragging = false;
         }
     }
 }
 
-fn paint_divider(window: &mut Window, t: Theme, stage: Rect, x: Pixels) {
-    let line = Rect::centered_at(point(x, stage.center().y), size(px(1.), stage.size.height));
+fn paint_divider(window: &mut Window, t: Theme, bounds: Rect) {
+    let line = Rect::centered_at(bounds.center(), size(px(1.), bounds.size.height));
     window.paint_quad(fill(line.dilate(px(1.)), t.background.opacity(0.8)));
     window.paint_quad(fill(line, t.primary));
     // Keep the handle clear of the centered component.
-    let center = point(x, (stage.top() + px(32.)).min(stage.center().y));
+    let center = point(
+        bounds.center().x,
+        (bounds.top() + px(32.)).min(bounds.center().y),
+    );
     let grip = Rect::centered_at(center, size(px(18.), px(34.)));
     window.paint_quad(fill(grip, t.primary).corner_radii(px(9.)));
     for dx in [-2., 2.] {

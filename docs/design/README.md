@@ -18,13 +18,15 @@ Press `Cmd+K` on macOS or `Ctrl+K` elsewhere to search all sections. Enter opens
 
 ## Review a design
 
-At startup, Storyboard checks each story against Git `HEAD`. Blue entries have edits in their story or control module, or a visual difference in at least one case. The scan checks both themes at 820 × 560 with default controls. It also prepares comparisons for every case at the current window size, display scale and theme, starting with the visible preview.
+At startup, Storyboard checks each story against Git `HEAD`. Blue entries have edits in their story or control module, or a visual difference in at least one case. The scan uses default controls in both themes at 820 × 560 and in the current theme at the window’s size and display scale.
 
-Choose **Changed** to filter the list. Hover over an entry to see what changed. Use **Refresh changes** after editing files or switching commits.
+Choose **Changed** to filter the list. Hover over an entry to see what changed. **Refresh changes** rescans the files.
 
 Choose **Select** and hover over the preview. Scroll to highlight a parent. Click to copy the component path and Rust source location, then paste them into your message to the agent.
 
-Choose **Compare** on any story. Drag the divider between **Before** (the committed version) and **After** (your working tree), or choose either view. Storyboard reuses matching snapshots and renders fresh ones when files or preview settings change. Text input and focus reset in the snapshots.
+Choose **Compare** to interact with **Before** (the committed version) and **After** (your working tree). In **Split**, drag the divider to reveal more of either side. Each side keeps its own input and action log as you switch views. **Controls** and **Reset** apply to both sides.
+
+After editing code or switching commits, choose **Rebuild** in the comparison toolbar. Storyboard reopens the selected case with the same controls and clears temporary input and actions.
 
 Press Esc to exit either tool.
 

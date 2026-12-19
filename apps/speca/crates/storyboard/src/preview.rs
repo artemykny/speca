@@ -1,6 +1,6 @@
 use crate::{
     Gallery,
-    catalog::{Control, Story, StoryState},
+    catalog::{Control, Story},
     sidebar::action,
     stories::STORIES,
 };
@@ -190,10 +190,7 @@ impl Gallery {
                     .children(definition.cases.iter().enumerate().map(|(i, &name)| {
                         tab(name, self.story.case == i, t).on_click(cx.listener(
                             move |gallery, _, _, cx| {
-                                gallery.preview_changed();
-                                gallery.story = StoryState::new(definition, i);
-                                gallery.show_actions = false;
-                                cx.notify();
+                                gallery.set_story(definition, i, cx);
                             },
                         ))
                     })),
@@ -202,7 +199,7 @@ impl Gallery {
                 s.child(
                     tool("Toggle dot grid", Icon::Grid, t, self.grid).on_click(cx.listener(
                         |gallery, _, _, cx| {
-                            gallery.preview_changed();
+                            gallery.picked = None;
                             gallery.grid = !gallery.grid;
                             cx.notify();
                         },
@@ -219,10 +216,7 @@ impl Gallery {
                     .child(Icon::Reset.render(15., t.muted_foreground))
                     .child("Reset")
                     .on_click(cx.listener(|gallery, _, _, cx| {
-                        gallery.preview_changed();
-                        gallery.story = StoryState::new(definition, gallery.story.case);
-                        gallery.show_actions = false;
-                        cx.notify();
+                        gallery.set_story(definition, gallery.story.case, cx);
                     })),
             )
     }
@@ -231,12 +225,14 @@ impl Gallery {
         let t = self.theme;
         let story = self.story.definition;
         let bounds = self.stage_bounds.clone();
-        let content = self
-            .stage(window, cx)
+        let content = div()
             .debug_selector(|| "story-stage".into())
-            .when_some(self.review.as_ref(), |s, review| {
-                s.child(review.overlay(t, cx))
-            });
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            .child(self.preview_stage(window, cx));
         div()
             .on_children_prepainted(move |children, _, _| {
                 if let Some(stage) = children.last() {
@@ -259,23 +255,19 @@ impl Gallery {
         let t = self.theme;
         let (name, widget) = match *control {
             Control::Choice(name, options, _) => {
-                let choices = Tabs::new(name, options, self.story.value(name))
+                let choices = Tabs::new(name, options, self.control_value(control, cx))
                     .on_select(cx.listener(move |gallery, i: &usize, _, cx| {
-                        gallery.preview_changed();
-                        gallery.story.set(name, *i);
-                        cx.notify();
+                        gallery.set_control(control, *i, cx);
                     }))
                     .render(t)
                     .aria_label(name);
                 (name, choices)
             }
             Control::Toggle(name, _) => {
-                let on = self.story.enabled(name);
+                let on = self.control_value(control, cx) != 0;
                 let toggle = Switch::new(name, on)
                     .on_click(cx.listener(move |gallery, _, _, cx| {
-                        gallery.preview_changed();
-                        gallery.story.set(name, usize::from(!on));
-                        cx.notify();
+                        gallery.set_control(control, usize::from(!on), cx);
                     }))
                     .render(t)
                     .aria_label(name);
@@ -309,7 +301,9 @@ impl Gallery {
 
     fn inspector(&self, height: Pixels, window: &Window, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
-        let actions = &self.story.actions;
+        let actions = self
+            .inspected_before()
+            .map_or(&self.story.actions, |before| before.read(cx).actions());
         let controls = if self.story.case == 0 {
             self.story.definition.controls
         } else {
@@ -353,6 +347,17 @@ impl Gallery {
                         })),
                 )
             })
+            .when_some(
+                self.review.as_ref().and_then(|r| r.inspector_label()),
+                |s, side| {
+                    s.child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(t.muted_foreground)
+                            .child(side),
+                    )
+                },
+            )
             .child(div().flex_1())
             .when(!actions.is_empty() && log, |s| {
                 s.child(
@@ -363,7 +368,11 @@ impl Gallery {
                         .py_1()
                         .child("Clear")
                         .on_click(cx.listener(|gallery, _, _, cx| {
-                            gallery.story.actions.clear();
+                            if let Some(before) = gallery.inspected_before() {
+                                before.update(cx, |before, _| before.clear_actions());
+                            } else {
+                                gallery.story.actions.clear();
+                            }
                             cx.notify();
                         })),
                 )
@@ -418,7 +427,7 @@ impl Gallery {
 
     // The first painted stage already accounts for all fixed spacing and navigation.
     // Only the wrapped heading, case bar and inspector vary across stories.
-    pub(crate) fn stage_sizes(&self, window: &Window) -> Vec<(StoryState, Size<Pixels>)> {
+    pub(crate) fn stage_sizes(&self, window: &Window) -> Vec<(&'static str, Size<Pixels>)> {
         let stage = self.stage_bounds.get().size;
         let text_height = |text: &'static str, font_size, line_height, weight| {
             let mut run = window.text_style().to_run(text.len());
@@ -459,7 +468,7 @@ impl Gallery {
         for story in STORIES {
             for case in 0..story.cases.len().max(1) {
                 let height = window.pixel_snap(available - overhead(story, case));
-                sizes.push((StoryState::new(story, case), size(stage.width, height)));
+                sizes.push((story.name, size(stage.width, height)));
             }
         }
         sizes
@@ -529,7 +538,7 @@ fn startup_stage_sizes_match_rendered_cases(cx: &mut gpui::TestAppContext) {
         for story in STORIES {
             for case in 0..story.cases.len().max(1) {
                 gallery.update(cx, |g, cx| {
-                    g.story = StoryState::new(story, case);
+                    g.story = crate::StoryState::new(story, case);
                     cx.notify();
                 });
                 cx.run_until_parked();
