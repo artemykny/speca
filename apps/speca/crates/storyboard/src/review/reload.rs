@@ -302,23 +302,31 @@ fn rebuild_restores_the_preview_without_entering_comparison(cx: &mut gpui::TestA
 
 #[cfg(test)]
 #[gpui::test]
-fn rebuilt_empty_section_can_scan_without_a_preview(cx: &mut gpui::TestAppContext) {
-    let (gallery, cx) = cx.add_window_view(Gallery::new);
-    cx.update(|window, cx| {
+fn rebuilt_screen_restores_its_preview_for_scanning(cx: &mut gpui::TestAppContext) {
+    let (gallery, window) = cx.add_window_view(Gallery::new);
+    let session = window.update(|window, cx| {
         gallery.update(cx, |g, cx| {
             g.select_section(Section::Screens, window, cx);
-            let session = Session::capture(g, window);
-            let mut reopened = Gallery::new(window, cx);
-            session.restore(&mut reopened, window, cx);
-            assert!(reopened.empty_section == Some(Section::Screens));
-            assert!(reopened.review.is_none());
-            assert!(
-                reopened
-                    .stage_sizes(window)
-                    .iter()
-                    .all(|(_, size)| { size.width > px(0.) && size.height > px(0.) })
-            );
+            Session::capture(g, window)
         })
+    });
+    let (restored, cx) = cx.add_window_view(|window, cx| {
+        let mut g = Gallery::new(window, cx);
+        session.restore(&mut g, window, cx);
+        g
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let reopened = restored.read(cx);
+        assert!(reopened.empty_section.is_none());
+        assert_eq!(reopened.story.definition.name, "Workspace screen");
+        assert!(reopened.review.is_none());
+        assert!(
+            reopened
+                .stage_sizes(window)
+                .iter()
+                .all(|(_, size)| size.width > px(0.) && size.height > px(0.))
+        );
     });
 }
 

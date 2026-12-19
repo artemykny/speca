@@ -23,56 +23,62 @@ pub(super) const STORY: Story = Story::page(
 const MIN_LEFT: f32 = 184.;
 const MIN_RIGHT: f32 = 220.;
 const MIN_WORKSPACE: f32 = 320.;
-const ACTIVITY_BAR_WIDTH: f32 = 46.;
+const ACTIVITY_BAR_WIDTH: f32 = 36.;
 const TAB_WIDTH: f32 = 152.;
 const TAB_GAP: f32 = 3.;
 const LEFT: &str = "Left sidebar";
 const RIGHT: &str = "Right sidebar";
 
-fn tab_name(id: usize) -> SharedString {
-    if let Some(&name) = PRODUCT_ENTITIES.get(id) {
-        name.into()
-    } else {
-        format!("Untitled {}", id - PRODUCT_ENTITIES.len() + 1).into()
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    File(&'static str),
+    Untitled(usize),
+}
+
+impl Tab {
+    fn name(self) -> SharedString {
+        match self {
+            Self::File(path) => path.rsplit('/').next().unwrap().into(),
+            Self::Untitled(id) => format!("Untitled {id}").into(),
+        }
     }
 }
 
+#[derive(Default)]
 struct Navigation {
-    tabs: Vec<usize>,
-    history: Vec<usize>,
+    tabs: Vec<Tab>,
+    history: Vec<Tab>,
     position: usize,
     next_id: usize,
 }
 
-impl Default for Navigation {
-    fn default() -> Self {
+impl Navigation {
+    fn new(paths: &[&'static str]) -> Self {
         Self {
-            tabs: (0..PRODUCT_ENTITIES.len()).collect(),
-            history: vec![0],
-            position: 0,
-            next_id: PRODUCT_ENTITIES.len(),
+            tabs: paths.iter().copied().map(Tab::File).collect(),
+            history: paths.first().copied().map(Tab::File).into_iter().collect(),
+            ..Self::default()
         }
     }
-}
 
-impl Navigation {
-    fn current(&self) -> Option<usize> {
+    fn current(&self) -> Option<Tab> {
         self.history.get(self.position).copied()
     }
 
-    fn visit(&mut self, id: usize) {
-        if self.current() != Some(id) {
+    fn visit(&mut self, tab: Tab) {
+        if !self.tabs.contains(&tab) {
+            self.tabs.push(tab);
+        }
+        if self.current() != Some(tab) {
             self.history.truncate(self.position + 1);
             self.position = self.history.len();
-            self.history.push(id);
+            self.history.push(tab);
         }
     }
 
     fn add(&mut self) {
-        let id = self.next_id;
         self.next_id += 1;
-        self.tabs.push(id);
-        self.visit(id);
+        self.visit(Tab::Untitled(self.next_id));
     }
 
     fn close(&mut self, index: usize) {
@@ -103,17 +109,32 @@ fn navigate(g: &Gallery, cx: &mut Context<Gallery>, change: impl FnOnce(&mut Nav
     cx.notify();
 }
 
+pub(super) fn open_file(g: &mut Gallery, path: &'static str, cx: &mut Context<Gallery>) {
+    navigate(g, cx, |nav| {
+        let untitled = nav.current().filter(|tab| matches!(tab, Tab::Untitled(_)));
+        nav.visit(Tab::File(path));
+        if let Some(index) = untitled.and_then(|tab| nav.tabs.iter().position(|&item| item == tab))
+        {
+            nav.close(index);
+        }
+    });
+    g.story.log(format!("Opened {path}"));
+}
+
 fn column() -> Div {
     div().size_full().flex().flex_col()
 }
 
-fn header() -> Div {
+fn header(t: Theme) -> Div {
     div()
         .flex()
         .flex_none()
         .items_center()
-        .h(px(46.))
+        .h(px(38.))
         .px(px(8.))
+        .pt(px(1.))
+        .border_b_1()
+        .border_color(t.border.opacity(0.6))
 }
 
 fn button(label: impl Into<SharedString>, t: Theme) -> Stateful<Div> {
@@ -162,7 +183,7 @@ fn activity_bar(
         .flex_none()
         .items_center()
         .w(px(ACTIVITY_BAR_WIDTH))
-        .pt(px(7.))
+        .pt(px(5.))
         .gap(px(5.))
         .border_r_1()
         .border_color(t.border.opacity(0.6))
@@ -180,9 +201,9 @@ fn activity_bar(
                     let item = action(name, t)
                         .debug_selector(move || format!("activity-{name}"))
                         .aria_expanded(active)
-                        .size(px(32.))
+                        .size(px(26.))
                         .when(active, |s| s.bg(t.accent))
-                        .child(icon.render(18., color))
+                        .child(icon.render(16., color))
                         .on_click(cx.listener(move |g, _, _, cx| {
                             g.story.set("activity", index);
                             set_panel(g, LEFT, !active, compact);
@@ -285,36 +306,32 @@ fn window_controls(
 }
 
 fn tab_strip(
-    tabs: &[usize],
-    current: Option<usize>,
+    tabs: &[Tab],
+    current: Option<Tab>,
     available: f32,
     t: Theme,
     window: &mut Window,
     cx: &mut Context<Gallery>,
 ) -> Div {
     const MIN_TAB: f32 = 108.;
+    const ADD_SPACE: f32 = 36.;
     let total = (MIN_TAB + TAB_GAP) * tabs.len() as f32;
-    let compact = tabs.len() > 1 && available < total + 36.;
+    let compact = tabs.len() > 1 && available < total + ADD_SPACE;
     let count = if compact {
         1.
     } else {
         tabs.len().max(1) as f32
     };
-    let show_label = available
-        >= if compact {
-            TAB_WIDTH + 96.
-        } else {
-            total + 96.
-        };
-    let add_width = if show_label { 96. } else { 36. };
-    let width = ((available - add_width) / count - TAB_GAP)
+    // Give the tab picker room for its chevron and gap.
+    let max_width = if compact { TAB_WIDTH + 19. } else { TAB_WIDTH };
+    let width = ((available - ADD_SPACE) / count - TAB_GAP)
         .floor()
-        .min(TAB_WIDTH);
+        .min(max_width);
     let handles: Rc<[_]> = tabs
         .iter()
         .map(|&id| {
             window
-                .use_keyed_state(("layout-tab-focus", id), cx, |_, cx| {
+                .use_keyed_state(format!("layout-tab-focus-{}", id.name()), cx, |_, cx| {
                     cx.focus_handle().tab_index(0)
                 })
                 .read(cx)
@@ -333,55 +350,59 @@ fn tab_strip(
         if compact && !active {
             continue;
         }
-        let name = tab_name(id);
+        let name = id.name();
         let color = if active {
             t.foreground
         } else {
             t.muted_foreground
         };
         let trigger = button(name.clone(), t)
-            .w(px(width - 26.))
-            .pl(px(9.))
+            .w(px(width - 24.))
+            .pl(px(7.))
             .justify_start()
             .text_color(color)
             .child(Icon::FileText.render(15., color))
             .child(div().min_w_0().flex_1().truncate().child(name.clone()));
-        let select = if compact {
-            let menu = tabs.iter().map(|&id| MenuItem::new(id, tab_name(id)));
-            let trigger = trigger.child(Icon::ChevronDown.render(12., color));
-            DropdownMenu::new("open-tabs", trigger, menu)
-                .on_select(
-                    cx.listener(|g, id: &usize, _, cx| navigate(g, cx, |nav| nav.visit(*id))),
-                )
-                .render(t, window, cx)
-        } else {
-            let handles = handles.clone();
-            trigger
-                .role(Role::Tab)
-                .aria_selected(active)
-                .track_focus(&handles[index].clone().tab_stop(active))
-                .on_click(cx.listener(move |g, _, _, cx| navigate(g, cx, |nav| nav.visit(id))))
-                .on_key_down(cx.listener(move |g, event: &KeyDownEvent, window, cx| {
-                    let next = match event.keystroke.key.as_str() {
-                        "left" if index > 0 => index - 1,
-                        "right" if index + 1 < handles.len() => index + 1,
-                        _ => return,
-                    };
-                    handles[next].focus(window, cx);
-                    navigate(g, cx, |nav| nav.visit(nav.tabs[next]));
-                    cx.stop_propagation();
-                }))
-        };
+        let select =
+            if compact {
+                let menu = tabs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, tab)| MenuItem::new(i, tab.name()));
+                let trigger = trigger.child(Icon::ChevronDown.render(12., color));
+                DropdownMenu::new("open-tabs", trigger, menu)
+                    .on_select(cx.listener(|g, i: &usize, _, cx| {
+                        navigate(g, cx, |nav| nav.visit(nav.tabs[*i]))
+                    }))
+                    .render(t, window, cx)
+            } else {
+                let handles = handles.clone();
+                trigger
+                    .role(Role::Tab)
+                    .aria_selected(active)
+                    .track_focus(&handles[index].clone().tab_stop(active))
+                    .on_click(cx.listener(move |g, _, _, cx| navigate(g, cx, |nav| nav.visit(id))))
+                    .on_key_down(cx.listener(move |g, event: &KeyDownEvent, window, cx| {
+                        let next = match event.keystroke.key.as_str() {
+                            "left" if index > 0 => index - 1,
+                            "right" if index + 1 < handles.len() => index + 1,
+                            _ => return,
+                        };
+                        handles[next].focus(window, cx);
+                        navigate(g, cx, |nav| nav.visit(nav.tabs[next]));
+                        cx.stop_propagation();
+                    }))
+            };
         let close = button(format!("Close {name}"), t)
             .size(px(20.))
             .rounded(px(5.))
-            .debug_selector(move || format!("close-{}", tab_name(id)))
+            .debug_selector(move || format!("close-{}", id.name()))
             .hover(|s| s.bg(t.foreground.opacity(0.1)))
             .child(Icon::Close.render(12., t.muted_foreground))
             .on_click(cx.listener(move |g, _, _, cx| navigate(g, cx, |nav| nav.close(index))));
         list = list.child(
             div()
-                .id(("tab", id))
+                .id(("tab", index))
                 .debug_selector(move || format!("tab-{name}"))
                 .flex()
                 .items_center()
@@ -397,14 +418,9 @@ fn tab_strip(
     }
     let add = action("New tab", t)
         .debug_selector(|| "new-tab".into())
+        .size(px(28.))
         .rounded_full()
-        .text_color(t.muted_foreground)
         .child(Icon::Plus.render(16., t.muted_foreground))
-        .when_else(
-            show_label,
-            |s| s.px(px(10.)).child("New tab"),
-            |s| s.w(px(28.)),
-        )
         .on_click(cx.listener(|g, _, _, cx| navigate(g, cx, Navigation::add)));
     div()
         .flex()
@@ -425,8 +441,7 @@ fn panel_icon(label: &str, size: f32, t: Theme) -> gpui::Svg {
         })
 }
 
-fn region(label: impl Into<SharedString>, icon: gpui::Svg, t: Theme) -> impl IntoElement {
-    let label = label.into();
+fn region(label: SharedString, icon: gpui::Svg, t: Theme) -> impl IntoElement {
     container_query(move |size, _, _| {
         column()
             .id(label.clone())
@@ -462,15 +477,58 @@ fn sidebar(label: &'static str, header: Div, content: impl IntoElement) -> Div {
         .child(content)
 }
 
-fn render(_: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+pub(super) enum Pane {
+    Left(&'static str, Icon),
+    Right,
+}
+
+type RenderPane =
+    fn(&Gallery, Pane, Option<&'static str>, &mut Window, &mut Context<Gallery>) -> AnyElement;
+
+fn render(g: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+    render_with(
+        g,
+        PRODUCT_ENTITIES,
+        None,
+        |g, pane, _, _, _| {
+            let t = g.theme;
+            match pane {
+                Pane::Left(name, icon) => {
+                    region(name.into(), icon.render(24., t.muted_foreground), t)
+                }
+                Pane::Right => region(RIGHT.into(), panel_icon(RIGHT, 24., t), t),
+            }
+            .into_any_element()
+        },
+        cx,
+    )
+}
+
+pub(super) fn render_with(
+    g: &Gallery,
+    paths: &[&'static str],
+    left_width: Option<f32>,
+    render_pane: RenderPane,
+    cx: &mut Context<Gallery>,
+) -> AnyElement {
+    g.story.state_with(cx, || Navigation::new(paths));
     let gallery = cx.entity();
     container_query(move |size, window, cx| {
-        gallery.update(cx, |g, cx| layout(g, size.width.into(), window, cx))
+        gallery.update(cx, |g, cx| {
+            layout(g, size.width.into(), left_width, render_pane, window, cx)
+        })
     })
     .into_any_element()
 }
 
-fn layout(g: &Gallery, width: f32, window: &mut Window, cx: &mut Context<Gallery>) -> Div {
+fn layout(
+    g: &Gallery,
+    width: f32,
+    left_width: Option<f32>,
+    render_pane: RenderPane,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
+) -> Div {
     let t = g.theme;
     let compact = width < MIN_LEFT + MIN_WORKSPACE + MIN_RIGHT;
     let initial = usize::from(g.story.case == 0);
@@ -479,7 +537,7 @@ fn layout(g: &Gallery, width: f32, window: &mut Window, cx: &mut Context<Gallery
     let center_min = if compact { 256. } else { MIN_WORKSPACE };
     let left = if left_open {
         let limit = width - center_min - if right_open { MIN_RIGHT } else { 0. };
-        let initial = (width * 0.2).round().min(232.);
+        let initial = left_width.unwrap_or_else(|| (width * 0.2).round().min(232.));
         (g.story.value_or("left", initial as usize) as f32)
             .max(MIN_LEFT)
             .min(limit)
@@ -510,20 +568,18 @@ fn layout(g: &Gallery, width: f32, window: &mut Window, cx: &mut Context<Gallery
         t,
         cx,
     );
-    let toolbar = || {
-        header()
-            .pt(px(1.))
-            .border_b_1()
-            .border_color(t.border.opacity(0.6))
-    };
-    let mut title = toolbar().gap(px(6.));
+    let mut title = header(t).gap(px(6.));
     let document = region(
         current
-            .map(tab_name)
+            .map(Tab::name)
             .unwrap_or_else(|| "No open tabs".into()),
         Icon::FileText.render(24., t.muted_foreground),
         t,
     );
+    let path = match current {
+        Some(Tab::File(path)) => Some(path),
+        _ => None,
+    };
     // Keep the bar under the window controls whichever pane holds them.
     let activity = left_open.then(|| g.story.value("activity"));
     let with_bar = div()
@@ -533,9 +589,9 @@ fn layout(g: &Gallery, width: f32, window: &mut Window, cx: &mut Context<Gallery
         .child(activity_bar(activity, compact, t, window, cx));
     let (left_panel, document) = if let Some(index) = activity {
         let (name, icon) = ACTIVITIES[index];
-        let panel = with_bar.child(region(name, icon.render(24., t.muted_foreground), t));
+        let panel = with_bar.child(render_pane(g, Pane::Left(name, icon), path, window, cx));
         (
-            Some(sidebar(LEFT, toolbar().child(controls), panel)),
+            Some(sidebar(LEFT, header(t).child(controls), panel)),
             document.into_any_element(),
         )
     } else {
@@ -555,8 +611,8 @@ fn layout(g: &Gallery, width: f32, window: &mut Window, cx: &mut Context<Gallery
     let right_panel = if right_open {
         Some(sidebar(
             RIGHT,
-            header().justify_end().child(right_toggle),
-            region(RIGHT, panel_icon(RIGHT, 24., t), t),
+            header(t).justify_end().child(right_toggle),
+            render_pane(g, Pane::Right, path, window, cx),
         ))
     } else {
         title = title.child(right_toggle);
@@ -617,10 +673,10 @@ mod tests {
         let origin = cx.debug_bounds("story-stage").unwrap().origin;
         for _ in 0..2 {
             let lights = cx.debug_bounds("window-buttons").unwrap();
-            assert_eq!(lights.origin - origin, point(px(16.), px(15.)));
+            assert_eq!(lights.origin - origin, point(px(16.), px(11.)));
             assert_eq!(lights.size, size(px(60.), px(14.)));
             let toggle = cx.debug_bounds("toggle-Left sidebar").unwrap();
-            assert_eq!(toggle.center() - origin, point(px(104.), px(23.)));
+            assert_eq!(toggle.center() - origin, point(px(104.), px(19.)));
             assert_eq!(
                 cx.debug_bounds("new-tab").unwrap().center().y,
                 toggle.center().y
@@ -636,15 +692,22 @@ mod tests {
         cx.run_until_parked();
         let stage = cx.debug_bounds("story-stage").unwrap();
         for tab in ["tab-Cart", "tab-Checkout", "tab-Orders"] {
-            assert_eq!(cx.debug_bounds(tab).unwrap().size.width, px(TAB_WIDTH));
+            assert_eq!(
+                cx.debug_bounds(tab).unwrap().size,
+                size(px(TAB_WIDTH), px(28.))
+            );
         }
+        assert_eq!(
+            cx.debug_bounds("new-tab").unwrap().size,
+            size(px(28.), px(28.))
+        );
         let bar = cx.debug_bounds("layout-activity-bar").unwrap();
         assert_eq!(bar.left(), stage.left());
         assert_eq!(bar.size.width, px(ACTIVITY_BAR_WIDTH));
         assert_eq!(bar.right(), cx.debug_bounds("Workspace").unwrap().left());
         for name in ["layout-activity-bar", "Workspace", "Cart", RIGHT] {
             let placeholder = cx.debug_bounds(name).unwrap();
-            assert_eq!(placeholder.top(), stage.top() + px(46.));
+            assert_eq!(placeholder.top(), stage.top() + px(38.));
             assert_eq!(placeholder.bottom(), stage.bottom());
         }
         for (toggle, panel, content, other, delta) in [

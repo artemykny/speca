@@ -1,0 +1,135 @@
+use super::{
+    left_sidebar, right_sidebar,
+    window_layout::{self, Pane},
+};
+use crate::{
+    Gallery,
+    catalog::{Section, Story},
+};
+use components::Icon;
+use gpui::{AnyElement, Context, Window, div, prelude::*};
+
+pub(super) const STORY: Story = Story::page(
+    Section::Screens,
+    "Workspace screen",
+    Icon::Sidebar,
+    "Switch sidebars, navigate files and inspect dependencies.",
+    render,
+);
+
+fn render(g: &Gallery, _: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+    window_layout::render_with(
+        g,
+        &["Design/Payment form", "Product/Checkout", "Design/Receipt"],
+        Some(272.),
+        pane,
+        cx,
+    )
+}
+
+fn pane(
+    g: &Gallery,
+    pane: Pane,
+    path: Option<&'static str>,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
+) -> AnyElement {
+    let panel = match pane {
+        Pane::Left(name, _) => {
+            left_sidebar::panel(g, name, path, window_layout::open_file, window, cx)
+        }
+        Pane::Right => match path {
+            Some(path) => right_sidebar::panel(g, path, window, cx),
+            None => div().size_full().bg(g.theme.sidebar).into_any_element(),
+        },
+    };
+    div()
+        .flex_1()
+        .min_w_0()
+        .min_h_0()
+        .overflow_hidden()
+        .child(panel)
+        .into_any_element()
+}
+
+#[cfg(all(test, debug_assertions))]
+mod tests {
+    use super::*;
+    use crate::{stories::left_sidebar::click, tests::focus_story};
+    use gpui::{TestAppContext, px, size};
+
+    #[gpui::test]
+    fn file_selection_tabs_and_history_share_the_inspector(cx: &mut TestAppContext) {
+        let (_, cx) = focus_story(cx, STORY.name);
+        cx.simulate_resize(size(px(1400.), px(800.)));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("status-Outdated").is_some());
+        assert!(cx.debug_bounds("relation-Checkout").is_some());
+        let placeholder = cx.debug_bounds("Payment form").unwrap();
+        assert_eq!(
+            placeholder.left(),
+            cx.debug_bounds("sidebar-Workspace").unwrap().right()
+        );
+        assert_eq!(
+            placeholder.right(),
+            cx.debug_bounds("right-sidebar").unwrap().left()
+        );
+        click(cx, "file-Product/Cart");
+        assert!(cx.debug_bounds("tab-Cart").is_some());
+        assert_eq!(cx.debug_bounds("Cart"), Some(placeholder));
+        assert!(cx.debug_bounds("status-Fresh").is_some());
+        assert!(cx.debug_bounds("relation-Cart drawer").is_some());
+        click(cx, "Back");
+        assert!(cx.debug_bounds("status-Outdated").is_some());
+        click(cx, "Forward");
+        click(cx, "tab-Receipt");
+        assert!(cx.debug_bounds("relation-Order emails").is_some());
+        click(cx, "file-Product/Cart");
+        click(cx, "close-Cart");
+        assert!(cx.debug_bounds("tab-Cart").is_none());
+        click(cx, "new-tab");
+        assert!(cx.debug_bounds("right-sidebar").is_none());
+        assert_eq!(cx.debug_bounds("Untitled 1"), Some(placeholder));
+        click(cx, "file-Design/Payment form");
+        assert!(cx.debug_bounds("tab-Untitled 1").is_none());
+        assert!(cx.debug_bounds("status-Outdated").is_some());
+    }
+
+    #[gpui::test]
+    fn activity_switches_keep_both_sidebar_states_and_active_tab(cx: &mut TestAppContext) {
+        let (_, cx) = focus_story(cx, STORY.name);
+        cx.simulate_resize(size(px(1160.), px(780.)));
+        cx.run_until_parked();
+        let bounds = cx.debug_bounds("sidebar-Workspace").unwrap();
+        assert_eq!(
+            bounds.left(),
+            cx.debug_bounds("layout-activity-bar").unwrap().right()
+        );
+        let right = cx.debug_bounds("right-sidebar").unwrap();
+        click(cx, "file-Product/");
+        click(cx, "group-Depends on");
+        for (activity, panel, item) in [
+            ("activity-Plan", "sidebar-Plan", "select-Save a cart"),
+            ("activity-Changes", "sidebar-Changes", "select-Receipt"),
+            (
+                "activity-Version control",
+                "sidebar-Version control",
+                "file-Checkout",
+            ),
+        ] {
+            click(cx, activity);
+            assert_eq!(cx.debug_bounds(panel), Some(bounds));
+            click(cx, item);
+            assert_eq!(cx.debug_bounds("right-sidebar"), Some(right));
+            assert!(cx.debug_bounds("status-Outdated").is_some());
+            assert!(cx.debug_bounds("relation-Checkout").is_none());
+        }
+        click(cx, "activity-Workspace");
+        assert!(cx.debug_bounds("file-Product/Cart").is_none());
+        click(cx, "toggle-Left sidebar");
+        assert!(cx.debug_bounds("sidebar-Workspace").is_none());
+        assert_eq!(cx.debug_bounds("right-sidebar"), Some(right));
+        click(cx, "toggle-Left sidebar");
+        assert_eq!(cx.debug_bounds("sidebar-Workspace"), Some(bounds));
+    }
+}

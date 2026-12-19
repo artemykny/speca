@@ -63,18 +63,34 @@ pub(super) const VERSION_CONTROL: Story = Story::page(
 )
 .group("Sidebar");
 
-type Selection = Option<&'static str>;
+type Selections = [Option<&'static str>; ACTIVITIES.len()];
+type SelectFile = fn(&mut Gallery, &'static str, &mut Context<Gallery>);
+
+fn selection(g: &Gallery, cx: &mut Context<Gallery>) -> Option<&'static str> {
+    g.story.state::<Selections>(cx).read(cx)[g.story.value("activity")]
+}
 
 fn select(g: &mut Gallery, item: &'static str, cx: &mut Context<Gallery>) {
-    g.story.state::<Selection>(cx).update(cx, |selection, _| {
-        *selection = Some(item);
+    g.story.state::<Selections>(cx).update(cx, |selections, _| {
+        selections[g.story.value("activity")] = Some(item);
     });
     g.story.log(format!("Selected {item}"));
     cx.notify();
 }
 
 fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
-    let name = g.story.definition.name;
+    let selected = selection(g, cx).or(Some("Product/Cart"));
+    panel(g, g.story.definition.name, selected, select, window, cx)
+}
+
+pub(super) fn panel(
+    g: &Gallery,
+    name: &'static str,
+    file: Option<&'static str>,
+    on_select: SelectFile,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
+) -> AnyElement {
     let t = g.theme;
     let panel = div()
         .id(name)
@@ -86,15 +102,10 @@ fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyEle
         .flex_col()
         .bg(t.sidebar)
         .text_color(t.foreground);
-    let selected = *g.story.state::<Selection>(cx).read(cx);
     let panel = if name == WORKSPACE.name {
-        panel.child(workspace::tree(
-            g,
-            selected.or(Some("Product/Cart")),
-            window,
-            cx,
-        ))
+        panel.child(workspace::tree(g, file, on_select, window, cx))
     } else {
+        let selected = selection(g, cx);
         let body = match name {
             "Plan" => plans(g, selected.or(Some("Guest checkout")), cx),
             "Changes" => changes(g, selected.or(Some("Payment form")), window, cx),
@@ -431,7 +442,7 @@ fn entries_select_without_expanding_or_showing_a_branch_picker(cx: &mut gpui::Te
         assert_eq!(cx.debug_bounds(second), Some(before));
         assert!(cx.debug_bounds("branch-picker").is_none());
         gallery.update(cx, |g, cx| {
-            assert_eq!(*g.story.state::<Selection>(cx).read(cx), Some(name));
+            assert_eq!(selection(g, cx), Some(name));
         });
     }
 }

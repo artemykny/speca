@@ -158,10 +158,14 @@ impl StoryState {
 
     /// Keep a story's model alive until the case changes or the preview resets.
     pub fn state<T: Default + 'static>(&self, cx: &mut App) -> Entity<T> {
+        self.state_with(cx, T::default)
+    }
+
+    pub fn state_with<T: 'static>(&self, cx: &mut App, init: impl FnOnce() -> T) -> Entity<T> {
         self.entities
             .borrow_mut()
             .entry(TypeId::of::<T>())
-            .or_insert_with(|| cx.new(|_| T::default()).into_any())
+            .or_insert_with(|| cx.new(|_| init()).into_any())
             .clone()
             .downcast::<T>()
             .expect("story model stored by type")

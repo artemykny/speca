@@ -255,7 +255,8 @@ fn activity_bar_restores_the_last_story_in_a_section(cx: &mut TestAppContext) {
     }
     click(cx, "section-Screens");
     assert!(cx.debug_bounds("story-Window layout").is_none());
-    assert!(cx.debug_bounds("story-stage").is_none());
+    assert!(cx.debug_bounds("story-Workspace screen").is_some());
+    assert!(cx.debug_bounds("sidebar-Workspace").is_some());
     assert!(cx.debug_bounds("filter-All").is_some());
     click(cx, "section-Patterns");
     assert!(cx.debug_bounds("layout-tabs").is_some());

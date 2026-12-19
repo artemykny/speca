@@ -65,6 +65,7 @@ mod toggle_group;
 mod tooltip;
 mod trace;
 mod window_layout;
+mod workspace_screen;
 
 use crate::catalog::{Section, Story};
 use components::Icon;
@@ -167,4 +168,5 @@ pub static STORIES: &[Story] = &[
     left_sidebar::CHANGES,
     left_sidebar::VERSION_CONTROL,
     right_sidebar::STORY,
+    workspace_screen::STORY,
 ];

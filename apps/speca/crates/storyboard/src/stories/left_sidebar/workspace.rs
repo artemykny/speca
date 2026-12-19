@@ -6,7 +6,7 @@ use gpui::{
     px,
 };
 
-use super::{Gallery, select};
+use super::{Gallery, SelectFile};
 
 const INDENT: f32 = 8.;
 const CARET_SIZE: f32 = 15.;
@@ -100,6 +100,7 @@ fn toggle_folder(g: &mut Gallery, path: &'static str, all: bool, cx: &mut Contex
 pub(super) fn tree(
     g: &Gallery,
     selected: Option<&str>,
+    select: SelectFile,
     window: &mut Window,
     cx: &mut Context<Gallery>,
 ) -> Stateful<Div> {
@@ -138,7 +139,7 @@ pub(super) fn tree(
         .overflow_y_scroll()
         .children(rows.iter().enumerate().map(|(i, row)| {
             let focus_visible = handles[i].is_focused(window) && window.last_input_was_keyboard();
-            row.render(g.theme, focus_visible, cx)
+            row.render(g.theme, focus_visible, select, cx)
                 .track_focus(&handles[i].clone().tab_stop(i == stop))
         }))
         .on_key_down(cx.listener(move |g, event: &KeyDownEvent, window, cx| {
@@ -176,7 +177,13 @@ struct Row {
 }
 
 impl Row {
-    fn render(&self, t: Theme, focus_visible: bool, cx: &Context<Gallery>) -> Stateful<Div> {
+    fn render(
+        &self,
+        t: Theme,
+        focus_visible: bool,
+        select: SelectFile,
+        cx: &Context<Gallery>,
+    ) -> Stateful<Div> {
         let Self {
             path,
             expanded,
@@ -312,10 +319,7 @@ fn arrows_navigate_visible_rows_and_enter_selects_a_file(cx: &mut gpui::TestAppC
         keystroke: gpui::Keystroke::parse("enter").unwrap(),
     });
     gallery.update(cx, |g, cx| {
-        assert_eq!(
-            *g.story.state::<super::Selection>(cx).read(cx),
-            Some("Product/Checkout")
-        );
+        assert_eq!(super::selection(g, cx), Some("Product/Checkout"));
     });
     cx.simulate_keystrokes("left left");
     assert!(cx.debug_bounds("file-Product/Cart").is_none());

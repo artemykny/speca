@@ -1,15 +1,19 @@
-use super::left_sidebar::{
-    CHILD_PADDING, PRODUCT_ENTITIES, group_heading, meta, row, stack, title,
-};
+mod model;
+
+use super::left_sidebar::{CHILD_PADDING, group_heading, meta, row, stack, title};
 use crate::{
     Gallery,
     catalog::{Section, Story},
 };
 use components::{
     Button, ButtonSize, ButtonVariant, ContextMenu, DropdownMenu, DropdownMenuSize, Icon, MenuItem,
-    OverlayAlign, OverlaySide, Placement, Tooltip,
+    OverlayAlign, OverlaySide, Placement, Theme, Tooltip,
 };
-use gpui::{AnyElement, Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, Div, FontWeight, Hsla, Role, Stateful, Window, div, prelude::*, px,
+};
+
+use model::{Details, Document, Inspector};
 
 pub(super) const STORY: Story = Story::page(
     Section::Patterns,
@@ -22,68 +26,30 @@ pub(super) const STORY: Story = Story::page(
 .cases(&["Outdated", "Fresh"]);
 
 const POLICIES: [&str; 3] = ["Inherit · Ask first", "Ask first", "Act independently"];
-const VERSION: &str = "8b16";
-const CHECKOUT: &str = "d982";
 
-fn dependency_names() -> impl Iterator<Item = &'static str> {
-    ["Design", "Screen"]
-        .into_iter()
-        .chain(PRODUCT_ENTITIES.iter().copied())
-}
-
-fn current_version(name: &str) -> &'static str {
-    match name {
-        "Design" => "23a1",
-        "Screen" => "e750",
-        "Cart" => "3c12",
-        "Checkout" => CHECKOUT,
-        "Orders" => "07bf",
-        _ => unreachable!(),
+fn document_icon(doc: Document, t: Theme) -> (Icon, Hsla) {
+    match doc.kind {
+        "Folder" => (Icon::Folder, t.muted_foreground),
+        "Entity type" => (Icon::Tag, t.chart[3]),
+        "Screen" => (Icon::Layers, t.chart[3]),
+        "Brief" => (Icon::FileText, t.muted_foreground),
+        _ => (Icon::Box, t.chart[2]),
     }
-}
-
-fn initial_version(g: &Gallery, name: &str) -> Option<&'static str> {
-    match name {
-        "Checkout" if g.story.case == 0 => Some("c4e7"),
-        "Design" | "Screen" | "Checkout" => Some(current_version(name)),
-        _ => None,
-    }
-}
-
-fn recorded_version(g: &Gallery, name: &'static str) -> Option<&'static str> {
-    // The original reference can be stale. New references always use the current revision.
-    match g.story.value(name) {
-        0 => initial_version(g, name),
-        1 => Some(current_version(name)),
-        _ => None,
-    }
-}
-
-fn depends_on(g: &Gallery) -> Vec<(&'static str, &'static str)> {
-    dependency_names()
-        .filter_map(|name| Some((name, recorded_version(g, name)?)))
-        .collect()
-}
-
-fn outdated_reason(g: &Gallery) -> Option<String> {
-    if let Some(version) = recorded_version(g, "Checkout")
-        && version != CHECKOUT
-    {
-        return Some(format!("Checkout changed from @{version} to @{CHECKOUT}."));
-    }
-    if dependency_names().any(|name| recorded_version(g, name) != initial_version(g, name)) {
-        return Some("Dependencies have changed since the last refresh.".into());
-    }
-    None
 }
 
 fn tip(text: String) -> Div {
     div().max_w(px(174.)).child(text)
 }
 
-fn identity(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Div {
+fn identity(
+    g: &Gallery,
+    doc: Document,
+    outdated_reason: Option<String>,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
+) -> Div {
     let t = g.theme;
-    let (status, icon, tint, reason) = match outdated_reason(g) {
+    let (status, icon, tint, reason) = match outdated_reason {
         Some(reason) => ("Outdated", Icon::Warning, t.chart[4], reason),
         None => (
             "Fresh",
@@ -106,6 +72,7 @@ fn identity(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Div 
         .focus_visible(|s| s.shadow(vec![t.focus_ring(1.)]))
         .child(icon.render(13., tint))
         .child(meta(status, t));
+    let (symbol, tint) = document_icon(doc, t);
     stack()
         .px(px(12.))
         .pt(px(12.))
@@ -116,13 +83,13 @@ fn identity(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Div 
                 .flex()
                 .items_center()
                 .gap(px(6.))
-                .child(Icon::Layers.render(16., t.chart[3]))
+                .child(symbol.render(16., tint))
                 .child(
-                    title("Payment form")
+                    title(doc.name)
                         .text_size(px(14.))
                         .font_weight(FontWeight::MEDIUM),
                 )
-                .child(meta(format!("@{VERSION}"), t)),
+                .child(meta(format!("@{}", doc.version), t)),
         )
         .child(
             div()
@@ -130,16 +97,19 @@ fn identity(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Div 
                 .items_center()
                 .pl(px(22.))
                 .gap(px(4.))
-                .child(meta("Screen", t).flex_1())
+                .child(meta(doc.kind, t).flex_1())
                 .child(Tooltip::new("freshness-tip", indicator, tip(reason)).render(t, window, cx)),
         )
 }
 
-fn add_dependency(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Stateful<Div> {
+fn add_dependency(
+    g: &Gallery,
+    source: &'static str,
+    available: Vec<Document>,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
+) -> Stateful<Div> {
     let t = g.theme;
-    let available = dependency_names()
-        .filter(|&name| recorded_version(g, name).is_none())
-        .collect::<Vec<_>>();
     let trigger = Button::new("add-dependency", "Add dependency")
         .size(ButtonSize::IconExtraSmall)
         .variant(ButtonVariant::Ghost)
@@ -152,13 +122,10 @@ fn add_dependency(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -
     if available.is_empty() {
         return trigger;
     }
-    let items = available.iter().enumerate().map(|(index, &name)| {
-        MenuItem::new(index, name).icon(match name {
-            "Design" => Icon::Folder,
-            "Screen" => Icon::Tag,
-            _ => Icon::Box,
-        })
-    });
+    let items = available
+        .iter()
+        .enumerate()
+        .map(|(index, &doc)| MenuItem::new(index, doc.name).icon(document_icon(doc, t).0));
     DropdownMenu::new("available-dependencies", trigger, items)
         .size(DropdownMenuSize::Small)
         .placement(Placement {
@@ -166,10 +133,12 @@ fn add_dependency(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -
             ..Placement::new(OverlaySide::Bottom)
         })
         .on_select(cx.listener(move |g, index: &usize, _, cx| {
-            let name = available[*index];
-            g.story.set(name, 1);
+            let target = available[*index];
+            g.story
+                .state::<Inspector>(cx)
+                .update(cx, |state, _| state.add(source, target));
             g.story.set("Depends on", 1);
-            g.story.log(format!("Added {name}"));
+            g.story.log(format!("Added {}", target.name));
             cx.notify();
         }))
         .render(t, window, cx)
@@ -177,36 +146,28 @@ fn add_dependency(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -
 
 fn relation(
     g: &Gallery,
-    (name, version): (&'static str, &'static str),
+    source: &'static str,
+    selected: Option<&'static str>,
+    (related, recorded): (Document, &'static str),
     dependency: bool,
     window: &mut Window,
     cx: &mut Context<Gallery>,
 ) -> Stateful<Div> {
     let t = g.theme;
-    let stale = name == "Checkout" && version != CHECKOUT;
-    let (icon, tint, detail) = match name {
-        "Design" => (
-            Icon::Folder,
-            t.muted_foreground,
-            format!("Parent · Design@{version}"),
-        ),
-        "Screen" => (
-            Icon::Tag,
-            t.chart[3],
-            format!("Type definition · Screen@{version}"),
-        ),
-        "Receipt" => (
-            Icon::Layers,
-            t.chart[3],
-            format!("Receipt uses Payment form@{VERSION}"),
-        ),
-        _ => (
-            Icon::Box,
-            t.chart[2],
-            format!("Uses @{version} · Current @{}", current_version(name)),
-        ),
+    let name = related.name;
+    let (icon, tint) = document_icon(related, t);
+    let version = if dependency {
+        recorded
+    } else {
+        related.version
     };
-    let selected = *g.story.state::<Option<&'static str>>(cx).read(cx);
+    let stale = dependency && version != related.version;
+    let detail = match related.kind {
+        _ if !dependency => format!("{name} uses {source}@{recorded}"),
+        "Folder" => format!("Parent · {name}@{version}"),
+        "Entity type" => format!("Type definition · {name}@{version}"),
+        _ => format!("Uses @{version} · Current @{}", related.version),
+    };
     let trigger = row(name, name, selected == Some(name), t)
         .debug_selector(move || format!("relation-{name}"))
         .aria_description(detail.clone())
@@ -218,9 +179,9 @@ fn relation(
         .when(stale, |s| s.child(Icon::Warning.render(14., t.chart[4])))
         .child(meta(format!("@{version}"), t).flex_none())
         .on_click(cx.listener(move |g, _, _, cx| {
-            g.story
-                .state::<Option<&'static str>>(cx)
-                .update(cx, |selection, _| *selection = Some(name));
+            g.story.state::<Inspector>(cx).update(cx, |state, _| {
+                state.selected.insert(source, name);
+            });
             g.story.log(format!("Selected {name}"));
             cx.notify();
         }));
@@ -232,14 +193,9 @@ fn relation(
         )
         .size(DropdownMenuSize::Small)
         .on_select(cx.listener(move |g, _, _, cx| {
-            g.story.set(name, 2);
             g.story
-                .state::<Option<&'static str>>(cx)
-                .update(cx, |selection, _| {
-                    if *selection == Some(name) {
-                        *selection = None;
-                    }
-                });
+                .state::<Inspector>(cx)
+                .update(cx, |state, _| state.remove(source, name));
             g.story.log(format!("Removed {name}"));
             cx.notify();
         }))
@@ -252,9 +208,14 @@ fn relation(
     tooltip.render(t, window, cx)
 }
 
-fn autonomy(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Div {
+fn autonomy(
+    g: &Gallery,
+    source: &'static str,
+    selected: usize,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
+) -> Div {
     let t = g.theme;
-    let selected = g.story.value("autonomy");
     let trigger = row("policy", "Agent autonomy", false, t)
         .flex_shrink_1()
         .aria_value(POLICIES[selected])
@@ -282,8 +243,10 @@ fn autonomy(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Div 
             align: OverlayAlign::End,
             ..Placement::new(OverlaySide::Bottom)
         })
-        .on_select(cx.listener(|g, index: &usize, _, cx| {
-            g.story.set("autonomy", *index);
+        .on_select(cx.listener(move |g, index: &usize, _, cx| {
+            g.story.state::<Inspector>(cx).update(cx, |state, _| {
+                state.autonomy.insert(source, *index);
+            });
             g.story
                 .log(format!("Agent autonomy · {}", POLICIES[*index]));
             cx.notify();
@@ -299,20 +262,30 @@ fn autonomy(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Div 
         .child(menu.ml_auto())
 }
 
-fn details(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> Stateful<Div> {
-    let mut body = stack().gap(px(8.)).child(autonomy(g, window, cx));
-    for (label, items) in [
-        ("Depends on", depends_on(g)),
-        ("Used by", vec![("Receipt", "a35f")]),
+fn details(
+    g: &Gallery,
+    data: Details,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
+) -> Stateful<Div> {
+    let source = data.document.name;
+    let mut body = stack()
+        .gap(px(8.))
+        .child(autonomy(g, source, data.autonomy, window, cx));
+    for (label, items, menu) in [
+        ("Depends on", data.depends_on, Some(data.available)),
+        ("Used by", data.used_by, None),
     ] {
-        let dependencies = label == "Depends on";
+        let dependencies = menu.is_some();
         let expanded = g.story.value_or(label, 1) != 0;
         let heading = group_heading(g, label, "", expanded, cx).flex_1();
         let header = div()
             .flex()
             .items_center()
             .child(heading)
-            .when(dependencies, |s| s.child(add_dependency(g, window, cx)));
+            .when_some(menu, |s, available| {
+                s.child(add_dependency(g, source, available, window, cx))
+            });
         body = body.child(
             stack()
                 .id(label)
@@ -327,11 +300,9 @@ fn details(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> State
                                 .line_height(px(22.)),
                         )
                     })
-                    .children(
-                        items
-                            .into_iter()
-                            .map(|item| relation(g, item, dependencies, window, cx)),
-                    )
+                    .children(items.into_iter().map(|item| {
+                        relation(g, source, data.selected, item, dependencies, window, cx)
+                    }))
                 }),
         );
     }
@@ -345,26 +316,58 @@ fn details(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> State
         .child(body)
 }
 
-fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
+pub(super) fn panel(
+    g: &Gallery,
+    path: &'static str,
+    window: &mut Window,
+    cx: &mut Context<Gallery>,
+) -> AnyElement {
     let t = g.theme;
-    let panel = div()
-        .id("right-sidebar")
-        .role(Role::Complementary)
-        .aria_label("Payment form")
-        .debug_selector(|| "sidebar-navigation".into())
-        .size_full()
-        .flex()
-        .flex_col()
-        .bg(t.sidebar)
-        .text_color(t.foreground)
-        .text_size(px(13.))
-        .line_height(px(18.))
-        .child(identity(g, window, cx))
-        .child(details(g, window, cx));
+    let name = path.rsplit('/').next().unwrap();
+    let standalone = g.story.definition.name == STORY.name;
+    let mut data = g
+        .story
+        .state::<Inspector>(cx)
+        .read(cx)
+        .details(name, !standalone || g.story.case == 0);
+    let id = ("right-sidebar".into(), path);
+    window.with_element_namespace(id.clone(), |window| {
+        div()
+            .id(id)
+            .role(Role::Complementary)
+            .aria_label(name)
+            .debug_selector(move || {
+                if standalone {
+                    "sidebar-navigation"
+                } else {
+                    "right-sidebar"
+                }
+                .into()
+            })
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(t.sidebar)
+            .text_color(t.foreground)
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .child(identity(
+                g,
+                data.document,
+                data.outdated_reason.take(),
+                window,
+                cx,
+            ))
+            .child(details(g, data, window, cx))
+            .into_any_element()
+    })
+}
+
+fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
     div()
         .size_full()
         .debug_selector(|| "sidebar-Right sidebar".into())
-        .child(panel)
+        .child(panel(g, "Design/Payment form", window, cx))
         .into_any_element()
 }
 
@@ -373,6 +376,13 @@ mod tests {
     use super::*;
     use crate::{catalog::StoryState, stories::left_sidebar::click, tests::focus_story};
     use gpui::{Modifiers, MouseButton, TestAppContext, size};
+
+    fn payment(g: &Gallery, cx: &mut Context<Gallery>) -> Details {
+        g.story
+            .state::<Inspector>(cx)
+            .read(cx)
+            .details("Payment form", g.story.case == 0)
+    }
 
     #[gpui::test]
     fn references_select_without_opening_and_groups_collapse_independently(
@@ -388,10 +398,7 @@ mod tests {
         click(cx, "relation-Checkout");
         assert_eq!(cx.debug_bounds("relation-Receipt"), Some(receipt));
         gallery.update(cx, |g, cx| {
-            assert_eq!(
-                *g.story.state::<Option<&'static str>>(cx).read(cx),
-                Some("Checkout")
-            );
+            assert_eq!(payment(g, cx).selected, Some("Checkout"));
         });
         click(cx, "group-Depends on");
         assert!(cx.debug_bounds("relation-Checkout").is_none());
@@ -438,16 +445,20 @@ mod tests {
         assert!(cx.debug_bounds("menu-0-row-0").is_some());
         click(cx, "menu-0-row-0");
         assert!(cx.debug_bounds("relation-Checkout").is_none());
-        gallery.update(cx, |g, cx| {
-            assert!(g.story.state::<Option<&'static str>>(cx).read(cx).is_none())
-        });
+        gallery.update(cx, |g, cx| assert!(payment(g, cx).selected.is_none()));
         click(cx, "group-Depends on");
         click(cx, "add-dependency");
         click(cx, "menu-0-row-1");
         assert!(cx.debug_bounds("relation-Checkout").is_some());
-        gallery.read_with(cx, |g, _| {
-            assert_eq!(recorded_version(g, "Checkout"), Some(CHECKOUT));
-            assert!(outdated_reason(g).is_some());
+        gallery.update(cx, |g, cx| {
+            let data = payment(g, cx);
+            let (checkout, version) = data
+                .depends_on
+                .iter()
+                .find(|(doc, _)| doc.name == "Checkout")
+                .unwrap();
+            assert_eq!(*version, checkout.version);
+            assert!(data.outdated_reason.is_some());
         });
     }
 
@@ -466,7 +477,7 @@ mod tests {
             assert!(cx.debug_bounds("status-Outdated").is_some());
         }
         assert!(cx.debug_bounds("relation-Receipt").is_some());
-        gallery.read_with(cx, |g, _| assert!(depends_on(g).is_empty()));
+        gallery.update(cx, |g, cx| assert!(payment(g, cx).depends_on.is_empty()));
         for (selector, item) in [
             ("relation-Design", "menu-0-row-0"),
             ("relation-Screen", "menu-0-row-0"),
@@ -532,13 +543,13 @@ mod tests {
         click(cx, "agent-autonomy");
         cx.simulate_keystrokes("end enter");
         assert!(cx.debug_bounds("menu-0").is_none());
-        assert_eq!(gallery.read_with(cx, |g, _| g.story.value("autonomy")), 2);
+        assert_eq!(gallery.update(cx, |g, cx| payment(g, cx).autonomy), 2);
         assert_eq!(
             cx.debug_bounds("agent-autonomy").unwrap().right(),
             trigger.right()
         );
         click(cx, "agent-autonomy");
         click(cx, "menu-0-row-0");
-        assert_eq!(gallery.read_with(cx, |g, _| g.story.value("autonomy")), 0);
+        assert_eq!(gallery.update(cx, |g, cx| payment(g, cx).autonomy), 0);
     }
 }
