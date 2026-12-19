@@ -11,14 +11,10 @@ mod tests;
 use catalog::{Section, Story, StoryState};
 use components::Theme;
 use gpui::{
-    App, Bounds, Context, FocusHandle, KeyDownEvent, QuitMode, ScrollHandle, TaskExt,
+    App, Bounds, Context, FocusHandle, KeyDownEvent, Pixels, QuitMode, ScrollHandle, Size, TaskExt,
     TitlebarOptions, Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
 };
-use std::{
-    cell::Cell,
-    collections::{HashMap, HashSet},
-    rc::Rc,
-};
+use std::collections::{HashMap, HashSet};
 
 struct Gallery {
     story: StoryState,
@@ -35,8 +31,10 @@ struct Gallery {
     query: String,
     changed_only: bool,
     changes: review::Changes,
+    build_status: review::BuildStatus,
     story_list: ScrollHandle,
-    stage_bounds: Rc<Cell<Bounds<gpui::Pixels>>>,
+    preview_size: Size<Option<Pixels>>,
+    preview_scroll: ScrollHandle,
     review: Option<review::Review>,
     picking: bool,
     picked: Option<picker::Target>,
@@ -67,8 +65,10 @@ impl Gallery {
             query: String::new(),
             changed_only: false,
             changes: review::Changes::default(),
+            build_status: review::BuildStatus::default(),
             story_list: ScrollHandle::new(),
-            stage_bounds: Rc::default(),
+            preview_size: Size::default(),
+            preview_scroll: ScrollHandle::new(),
             review: None,
             picking: false,
             picked: None,

@@ -1,47 +1,78 @@
 use super::{View, button, snapshot};
 use crate::{
     Gallery, StoryState,
-    catalog::Control,
+    catalog::{Control, Section},
     preview::{Tooltip, tool},
     stories::STORIES,
 };
 use anyhow::{Context as _, Result};
 use components::{Icon, Spinner, Theme};
-use gpui::{Bounds, Context, Div, Pixels, Task, Window, div, prelude::*};
+use gpui::{Bounds, Context, Div, Pixels, Role, Size, Stateful, Task, Window, div, prelude::*, px};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::HashMap, env, path::PathBuf, process::Command, time::Duration};
 
-// Both revisions are native Rust code. Only replace the running window after
-// Cargo succeeds, and let the reviewer decide when to discard live input.
-pub(super) enum Status {
+// Both rebuild buttons share one build, even if the user leaves comparison.
+#[derive(Default)]
+pub(crate) enum BuildStatus {
+    #[default]
     Current,
     Stale,
     Building,
     Failed(String),
 }
 
-impl Status {
-    pub fn button(&self, theme: Theme, cx: &Context<Gallery>) -> Div {
-        let bar = div().flex().flex_none().items_center().gap_2();
-        let refresh = match self {
-            Self::Current => tool(
+impl BuildStatus {
+    pub fn button(&self, theme: Theme, sidebar: bool, cx: &Context<Gallery>) -> Stateful<Div> {
+        let bar = div()
+            .id(if sidebar {
+                "sidebar-build"
+            } else {
+                "comparison-build"
+            })
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1()
+            .text_size(px(12.));
+        let rebuild = match self {
+            Self::Current if !sidebar => tool(
                 "Rebuild and reopen comparison",
                 Icon::ArrowClockwise,
                 theme,
                 false,
             ),
-            Self::Stale => button("Rebuild", Icon::ArrowClockwise, theme),
-            Self::Building => return bar.child(Spinner::new().render(theme)).child("Rebuilding…"),
+            Self::Current | Self::Stale => button("Rebuild", Icon::ArrowClockwise, theme),
+            Self::Building => {
+                return bar
+                    .role(Role::Status)
+                    .aria_label("Rebuilding")
+                    .child(Spinner::new().render(theme))
+                    .child("Rebuilding…");
+            }
             Self::Failed(message) => {
                 let detail =
                     gpui::SharedString::from(message.chars().take(360).collect::<String>());
-                button("Retry build", Icon::Warning, theme)
-                    .text_color(theme.destructive)
-                    .tooltip(move |_, cx| cx.new(|_| Tooltip(detail.clone(), theme)).into())
+                button(
+                    if sidebar { "Retry" } else { "Retry build" },
+                    Icon::Warning,
+                    theme,
+                )
+                .aria_label("Retry build")
+                .text_color(theme.destructive)
+                .tooltip(move |_, cx| cx.new(|_| Tooltip(detail.clone(), theme)).into())
             }
         };
-        bar.child(refresh.on_click(cx.listener(|g, _, window, cx| g.rebuild(window, cx))))
+        bar.child(
+            rebuild
+                .when(sidebar, |s| {
+                    s.debug_selector(|| "sidebar-rebuild".into())
+                        .px_1()
+                        .gap_1()
+                        .text_size(px(12.))
+                })
+                .on_click(cx.listener(|g, _, window, cx| g.rebuild(window, cx))),
+        )
     }
 }
 
@@ -74,8 +105,8 @@ impl Gallery {
                         .initial_revision
                         .is_some_and(|start| start != modified)
                         || storyboard_before::COMMIT.is_some_and(|commit| commit != head);
-                    if changed && let Some(review) = &mut g.review {
-                        review.reload = Status::Stale;
+                    if changed && matches!(g.build_status, BuildStatus::Current) {
+                        g.build_status = BuildStatus::Stale;
                         cx.notify();
                     }
                     changed
@@ -91,18 +122,21 @@ impl Gallery {
     }
 
     fn rebuild(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let Some(review) = &mut self.review else {
+        if matches!(self.build_status, BuildStatus::Building) {
             return;
-        };
-        review.reload = Status::Building;
-        review.task = cx.spawn_in(window, async move |this, cx| {
+        }
+        self.build_status = BuildStatus::Building;
+        cx.spawn_in(window, async move |this, cx| {
             let binary = cx.background_spawn(async { build() }).await;
             let _ = this.update_in(cx, |g, window, cx| {
-                let Some(review) = &g.review else { return };
-                let session = Session::capture(g, window, review.view, review.split);
                 let result = binary.and_then(|binary| {
+                    let session = Session::capture(g, window);
                     Command::new(binary)
-                        .arg("--compare")
+                        .arg(if session.view.is_some() {
+                            "--compare"
+                        } else {
+                            "--restore"
+                        })
                         .arg(serde_json::to_string(&session)?)
                         .spawn()
                         .context("Cannot reopen Storyboard")
@@ -110,12 +144,13 @@ impl Gallery {
                 match result {
                     Ok(_) => cx.quit(),
                     Err(error) => {
-                        g.review.as_mut().unwrap().reload = Status::Failed(format!("{error:#}"));
+                        g.build_status = BuildStatus::Failed(format!("{error:#}"));
                         cx.notify();
                     }
                 }
             });
-        });
+        })
+        .detach();
         cx.notify();
     }
 }
@@ -123,6 +158,8 @@ impl Gallery {
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Session {
     pub bounds: Bounds<Pixels>,
+    #[serde(default)]
+    preview_size: Size<Option<Pixels>>,
     story: String,
     case: Option<String>,
     controls: HashMap<String, Value>,
@@ -130,20 +167,23 @@ pub(crate) struct Session {
     grid: bool,
     expanded: bool,
     sidebar: bool,
-    view: View,
+    #[serde(default)]
+    changed_only: bool,
+    empty_section: Option<String>,
+    view: Option<View>,
     split: f32,
 }
 
 impl Session {
     pub fn from_args() -> Option<Self> {
         let mut args = env::args().skip(1);
-        if args.next()? != "--compare" {
+        if !matches!(args.next()?.as_str(), "--compare" | "--restore") {
             return None;
         }
         serde_json::from_str(&args.next()?).ok()
     }
 
-    fn capture(g: &Gallery, window: &Window, view: View, split: f32) -> Self {
+    fn capture(g: &Gallery, window: &Window) -> Self {
         let story = g.story.definition;
         let controls = story
             .controls
@@ -158,7 +198,15 @@ impl Session {
             })
             .collect();
         Self {
-            bounds: window.window_bounds().get_bounds(),
+            // macOS reports the whole frame but opens a window at the requested content size.
+            bounds: match window.window_bounds() {
+                #[cfg(target_os = "macos")]
+                gpui::WindowBounds::Windowed(frame) => {
+                    Bounds::new(frame.origin, window.viewport_size())
+                }
+                bounds => bounds.get_bounds(),
+            },
+            preview_size: g.preview_size,
             story: story.name.to_owned(),
             case: story.cases.get(g.story.case).map(|s| s.to_string()),
             controls,
@@ -166,8 +214,10 @@ impl Session {
             grid: g.grid,
             expanded: g.expanded,
             sidebar: g.show_sidebar,
-            view,
-            split,
+            changed_only: g.changed_only,
+            empty_section: g.empty_section.map(|s| s.name().to_owned()),
+            view: g.review.as_ref().map(|r| r.view),
+            split: g.review.as_ref().map_or(0.5, |r| r.split),
         }
     }
 
@@ -200,13 +250,21 @@ impl Session {
             Theme::light()
         };
         g.grid = self.grid;
+        g.preview_size = self.preview_size;
         g.expanded = self.expanded;
         g.show_sidebar = self.sidebar;
+        g.changed_only = self.changed_only;
         g.clear_search();
-        g.compare(window, cx);
-        if let Some(review) = &mut g.review {
-            review.view = self.view;
-            review.inspect_before = self.view == View::Before;
+        if let Some(section) = Section::ALL
+            .into_iter()
+            .find(|s| Some(s.name()) == self.empty_section.as_deref())
+        {
+            g.select_section(section, window, cx);
+        } else if let Some(view) = self.view {
+            g.compare(window, cx);
+            let review = g.review.as_mut().unwrap();
+            review.view = view;
+            review.inspect_before = view == View::Before;
             review.split = self.split.clamp(0.01, 0.99);
         }
     }
@@ -214,16 +272,73 @@ impl Session {
 
 #[cfg(test)]
 #[gpui::test]
+fn rebuild_restores_the_preview_without_entering_comparison(cx: &mut gpui::TestAppContext) {
+    let (gallery, window) = crate::tests::focus_story(cx, "Button");
+    let session = window.update(|window, cx| {
+        gallery.update(cx, |g, cx| {
+            g.expanded = false;
+            g.set_story(g.story.definition, 1, cx);
+            g.preview_size.height = Some(px(300.));
+            g.changed_only = true;
+            serde_json::to_string(&Session::capture(g, window)).unwrap()
+        })
+    });
+    let (restored, cx) = cx.add_window_view(|window, cx| {
+        let mut g = Gallery::new(window, cx);
+        serde_json::from_str::<Session>(&session)
+            .unwrap()
+            .restore(&mut g, window, cx);
+        g
+    });
+    cx.run_until_parked();
+    restored.read_with(cx, |g, _| {
+        assert!(g.review.is_none());
+        assert!(g.changed_only && g.show_sidebar && !g.expanded);
+        assert_eq!(g.story.definition.name, "Button");
+        assert_eq!(g.story.case, 1);
+        assert_eq!(g.stage_bounds().size.height, px(300.));
+    });
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn rebuilt_empty_section_can_scan_without_a_preview(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = cx.add_window_view(Gallery::new);
+    cx.update(|window, cx| {
+        gallery.update(cx, |g, cx| {
+            g.select_section(Section::Screens, window, cx);
+            let session = Session::capture(g, window);
+            let mut reopened = Gallery::new(window, cx);
+            session.restore(&mut reopened, window, cx);
+            assert!(reopened.empty_section == Some(Section::Screens));
+            assert!(reopened.review.is_none());
+            assert!(
+                reopened
+                    .stage_sizes(window)
+                    .iter()
+                    .all(|(_, size)| { size.width > px(0.) && size.height > px(0.) })
+            );
+        })
+    });
+}
+
+#[cfg(test)]
+#[gpui::test]
 fn reopened_comparison_restores_selection_and_controls(cx: &mut gpui::TestAppContext) {
     let (gallery, window) = crate::tests::focus_story(cx, "Button");
     let saved = window.update(|window, cx| {
-        gallery.update(cx, |g, _| {
+        gallery.update(cx, |g, cx| {
             g.story.set("Size", 3);
             g.story.set("Disabled", 1);
             g.story.log("Clicked");
             g.theme = Theme::dark();
+            g.preview_size.width = Some(gpui::px(320.));
             g.grid = true;
-            serde_json::to_string(&Session::capture(g, window, View::Before, 0.3)).unwrap()
+            g.compare(window, cx);
+            let review = g.review.as_mut().unwrap();
+            review.view = View::Before;
+            review.split = 0.3;
+            serde_json::to_string(&Session::capture(g, window)).unwrap()
         })
     });
     let session: Session = serde_json::from_str(&saved).unwrap();
@@ -235,6 +350,7 @@ fn reopened_comparison_restores_selection_and_controls(cx: &mut gpui::TestAppCon
     cx.run_until_parked();
     restored.read_with(cx, |g, cx| {
         assert!(g.theme.dark && g.grid && g.expanded);
+        assert_eq!(g.preview_size, gpui::size(Some(gpui::px(320.)), None));
         assert_eq!(g.story.definition.name, "Button");
         assert_eq!(g.story.value("Size"), 3);
         assert!(g.story.enabled("Disabled"));

@@ -9,7 +9,7 @@ use gpui::{
     AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, Stateful, Subscription,
     Window, div, prelude::*, px,
 };
-pub(super) use reload::Session;
+pub(super) use reload::{BuildStatus, Session};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use storyboard_before::Gallery as Before;
@@ -44,8 +44,7 @@ enum View {
 pub(super) struct Review {
     before: Option<Entity<Before>>,
     view: View,
-    reload: reload::Status,
-    task: gpui::Task<()>,
+    _watch: gpui::Task<()>,
     split: f32,
     dragging: bool,
     inspect_before: bool,
@@ -86,7 +85,7 @@ impl Gallery {
         if self.changes.scanning {
             return;
         }
-        if self.stage_bounds.get().size.width <= px(0.) {
+        if self.empty_section.is_none() && self.stage_bounds().size.width <= px(0.) {
             cx.on_next_frame(window, Self::scan_changes);
             return;
         }
@@ -185,8 +184,7 @@ impl Gallery {
         self.review = Some(Review {
             before: self.story.before(self.theme, self.grid, cx),
             view: View::Split,
-            reload: reload::Status::Current,
-            task: Self::watch(cx),
+            _watch: Self::watch(cx),
             split: 0.5,
             dragging: false,
             inspect_before: false,
@@ -313,7 +311,8 @@ impl Review {
         })
     }
 
-    pub fn toolbar(&self, t: Theme, cx: &Context<Gallery>) -> Div {
+    pub fn toolbar(&self, gallery: &Gallery, cx: &Context<Gallery>) -> Div {
+        let t = gallery.theme;
         let bar = div()
             .flex()
             .flex_1()
@@ -356,7 +355,7 @@ impl Review {
                 .child(label),
         )
         .child(div().flex_1())
-        .child(self.reload.button(t, cx))
+        .child(gallery.build_status.button(t, false, cx))
         .child(
             tool("Close comparison", Icon::Close, t, false).on_click(cx.listener(|g, _, w, cx| {
                 g.review = None;

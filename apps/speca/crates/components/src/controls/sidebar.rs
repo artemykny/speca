@@ -365,7 +365,7 @@ impl Sidebar {
                                 .line_height(px(16.))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.muted_foreground)
-                                .child(group.label)
+                                .child(div().min_w_0().truncate().child(group.label))
                                 .children(group.action),
                         )
                     })
@@ -396,12 +396,16 @@ impl Sidebar {
         };
         let nav = div()
             .id("navigation")
+            .debug_selector(|| "sidebar-navigation".into())
             .role(Role::Navigation)
             .flex()
             .flex_col()
-            .flex_none()
             .bg(theme.sidebar)
-            .w(px(width))
+            .when_else(
+                self.content.is_none() && !compact,
+                |s| s.flex_1().min_w_0(),
+                |s| s.flex_none().w(px(width)),
+            )
             .border_color(theme.border)
             .when(floating || inset, |s| s.m_2())
             .when(floating, |s| {

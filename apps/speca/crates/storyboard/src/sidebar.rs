@@ -43,7 +43,12 @@ impl Gallery {
             .find(|story| story.section == section && self.changes.reason(story.name).is_some())
     }
 
-    fn select_section(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn select_section(
+        &mut self,
+        section: Section,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.section() == section {
             self.show_sidebar = !self.show_sidebar || !self.query.is_empty();
             self.clear_search();
@@ -370,6 +375,28 @@ impl Gallery {
                         })
                         .child(count.to_string()),
                 )
+                .when(
+                    changed_only && self.changes.scanning && self.changes.error.is_none(),
+                    |s| {
+                        s.gap_1()
+                            .aria_label(format!("Changed ({count}) · Checking for changes"))
+                            .child(Spinner::new().size(12.).color(t.muted_foreground).render(t))
+                    },
+                )
+                .when_some(
+                    self.changes.error.as_ref().filter(|_| changed_only),
+                    |s, error| {
+                        let detail: gpui::SharedString =
+                            error.chars().take(240).collect::<String>().into();
+                        s.gap_1()
+                            .aria_label(format!("Changed ({count}) · Change check incomplete"))
+                            .child(Icon::Warning.render(12., t.destructive))
+                            .tooltip(move |_, cx| {
+                                cx.new(|_| crate::preview::Tooltip(detail.clone(), t))
+                                    .into()
+                            })
+                    },
+                )
                 .on_click(cx.listener(move |g, _, window, cx| {
                     g.changed_only = changed_only;
                     if changed_only
@@ -473,30 +500,6 @@ impl Gallery {
             .on_click(cx.listener(move |gallery, _, window, cx| gallery.select(story, window, cx)))
     }
 
-    fn scan_control(&self, cx: &Context<Self>) -> Stateful<Div> {
-        let t = self.theme;
-        if self.changes.scanning {
-            return div()
-                .id("scanning")
-                .role(Role::Status)
-                .aria_label("Checking for changes")
-                .px(px(7.))
-                .child(Spinner::new().color(t.muted_foreground).render(t));
-        }
-        let button = if let Some(error) = &self.changes.error {
-            let detail = error.chars().take(240).collect::<String>();
-            let hint = gpui::SharedString::from(format!("Click to retry. {detail}"));
-            action("retry-scan", "Change check incomplete. Retry", t)
-                .size(px(30.))
-                .justify_center()
-                .child(Icon::Warning.render(17., t.destructive))
-                .tooltip(move |_, cx| cx.new(|_| crate::preview::Tooltip(hint.clone(), t)).into())
-        } else {
-            crate::preview::tool("Refresh changes", Icon::ArrowClockwise, t, false)
-        };
-        button.on_click(cx.listener(|g, _, window, cx| g.scan_changes(window, cx)))
-    }
-
     pub fn sidebar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme;
         let rows = self.story_rows();
@@ -559,8 +562,8 @@ impl Gallery {
                     .h(px(54.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(16.))
-                    .child(title)
-                    .child(self.scan_control(cx)),
+                    .child(div().min_w_0().truncate().child(title))
+                    .child(self.build_status.button(t, true, cx)),
             )
             .child(self.search_box(window, cx))
             .child(self.filters(cx))

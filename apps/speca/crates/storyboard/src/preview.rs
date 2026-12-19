@@ -1,3 +1,5 @@
+mod sizing;
+
 use crate::{
     Gallery,
     catalog::{Control, Story},
@@ -5,7 +7,10 @@ use crate::{
     stories::STORIES,
 };
 use components::{Icon, Switch, Tabs, Theme};
-use gpui::{Context, Div, FontWeight, Pixels, Size, Stateful, Window, div, prelude::*, px, size};
+use gpui::{
+    Bounds, Context, Div, FontWeight, Pixels, Size, Stateful, Window, container_query, div,
+    prelude::*, px, size,
+};
 
 const PREVIEW_BAR: Pixels = px(45.);
 const INSPECTOR_MARGIN: Pixels = px(16.);
@@ -96,11 +101,12 @@ impl Gallery {
                 .child(self.picker_bar(t, cx))
                 .child(self.review_tools(cx));
         }
-        if let Some(review) = &self.review {
-            return bar.child(review.toolbar(t, cx));
-        }
         let compact =
             self.show_sidebar && !self.expanded && window.viewport_size().width < px(1000.);
+        let sizing = self.size_menu(compact, window, cx);
+        if let Some(review) = &self.review {
+            return bar.child(sizing).child(review.toolbar(self, cx));
+        }
         bar.when(!self.expanded, |s| {
             s.child(
                 tool("Toggle sidebar", Icon::PanelLeft, t, false).on_click(cx.listener(
@@ -129,6 +135,7 @@ impl Gallery {
                 .child(story.name),
         )
         .child(div().flex_1())
+        .child(sizing)
         .child(self.review_tools(cx))
         .child(div().h(px(18.)).w_px().bg(t.border))
         .child(
@@ -221,24 +228,53 @@ impl Gallery {
             )
     }
 
+    pub(crate) fn stage_bounds(&self) -> Bounds<Pixels> {
+        let mut stage = self.preview_scroll.bounds_for_item(0).unwrap_or_default();
+        stage.origin += self.preview_scroll.offset();
+        stage
+    }
+
     fn canvas(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme;
         let story = self.story.definition;
-        let bounds = self.stage_bounds.clone();
+        let requested = self.preview_size;
+        let custom = requested != Size::default();
+        let scroll = self.preview_scroll.clone();
         let content = div()
             .debug_selector(|| "story-stage".into())
             .flex()
             .flex_col()
-            .flex_1()
-            .min_h_0()
+            .flex_none()
+            .size_full()
+            .when_some(requested.width, |s, width| s.w(width))
+            .when_some(requested.height, |s, height| s.h(height))
+            .when(custom, |s| {
+                s.bg(t.background).shadow(vec![t.surface_ring()])
+            })
             .overflow_hidden()
             .child(self.preview_stage(window, cx));
+        let viewport = container_query(move |available, _, _| {
+            // Center only where the story fits so its top left stays reachable by scrolling.
+            div()
+                .id("preview-canvas")
+                .debug_selector(|| "preview-canvas".into())
+                .flex()
+                .size_full()
+                .overflow_scroll()
+                .track_scroll(&scroll)
+                .when(custom, |s| s.bg(t.secondary))
+                .when(requested.width.is_some_and(|w| w < available.width), |s| {
+                    s.justify_center()
+                })
+                .when(
+                    requested.height.is_some_and(|h| h < available.height),
+                    |s| s.items_center(),
+                )
+                .child(content)
+        })
+        .flex_1()
+        .min_h_0();
         div()
-            .on_children_prepainted(move |children, _, _| {
-                if let Some(stage) = children.last() {
-                    bounds.set(*stage);
-                }
-            })
             .flex()
             .flex_col()
             .flex_1()
@@ -248,7 +284,7 @@ impl Gallery {
             .border_color(t.border)
             .overflow_hidden()
             .when(has_preview_bar(story), |s| s.child(self.preview_bar(cx)))
-            .child(content)
+            .child(viewport)
     }
 
     fn control(&self, width: f32, control: &'static Control, cx: &mut Context<Self>) -> Div {
@@ -428,7 +464,12 @@ impl Gallery {
     // The first painted stage already accounts for all fixed spacing and navigation.
     // Only the wrapped heading, case bar and inspector vary across stories.
     pub(crate) fn stage_sizes(&self, window: &Window) -> Vec<(&'static str, Size<Pixels>)> {
-        let stage = self.stage_bounds.get().size;
+        // An empty section has no preview to measure when Storyboard reopens.
+        let stage = if self.empty_section.is_some() {
+            window.viewport_size()
+        } else {
+            self.preview_scroll.bounds().size
+        };
         let text_height = |text: &'static str, font_size, line_height, weight| {
             let mut run = window.text_style().to_run(text.len());
             run.font.weight = weight;
@@ -468,7 +509,13 @@ impl Gallery {
         for story in STORIES {
             for case in 0..story.cases.len().max(1) {
                 let height = window.pixel_snap(available - overhead(story, case));
-                sizes.push((story.name, size(stage.width, height)));
+                sizes.push((
+                    story.name,
+                    size(
+                        self.preview_size.width.unwrap_or(stage.width),
+                        self.preview_size.height.unwrap_or(height),
+                    ),
+                ));
             }
         }
         sizes
@@ -529,9 +576,19 @@ impl Gallery {
 #[gpui::test]
 fn startup_stage_sizes_match_rendered_cases(cx: &mut gpui::TestAppContext) {
     let (gallery, cx) = cx.add_window_view(Gallery::new);
-    for (width, height, scale) in [(1160., 780., 2.), (820., 600., 1.), (901., 651., 1.25)] {
+    for (width, height, scale, preview) in [
+        (1160., 780., 2., Size::default()),
+        (820., 600., 1., Size::default()),
+        (901., 651., 1.25, Size::default()),
+        (1160., 780., 2., size(Some(px(280.)), None)),
+        (1160., 780., 2., size(Some(px(1.)), Some(px(1.)))),
+    ] {
         cx.simulate_resize(size(px(width), px(height)));
         cx.simulate_scale_factor_change(scale);
+        gallery.update(cx, |g, cx| {
+            g.preview_size = preview;
+            cx.notify();
+        });
         cx.run_until_parked();
         let sizes = cx.update(|window, cx| gallery.read(cx).stage_sizes(window));
         let mut sizes = sizes.into_iter().map(|(_, size)| size);
@@ -542,7 +599,7 @@ fn startup_stage_sizes_match_rendered_cases(cx: &mut gpui::TestAppContext) {
                     cx.notify();
                 });
                 cx.run_until_parked();
-                let actual = gallery.read_with(cx, |g, _| g.stage_bounds.get().size);
+                let actual = gallery.read_with(cx, |g, _| g.stage_bounds().size);
                 assert_eq!(
                     sizes.next(),
                     Some(actual),

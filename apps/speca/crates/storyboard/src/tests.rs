@@ -279,6 +279,10 @@ fn sidebar_patterns_share_a_group_separate_from_the_component(cx: &mut TestAppCo
     for (story, panel) in stories {
         click(cx, story);
         assert!(cx.debug_bounds(panel).is_some(), "{panel}");
+        assert_eq!(
+            cx.debug_bounds("sidebar-navigation"),
+            cx.debug_bounds("story-stage")
+        );
         assert!(cx.debug_bounds("layout-activity-bar").is_none());
         assert!(cx.debug_bounds("layout-tabs").is_none());
     }
@@ -306,6 +310,97 @@ fn sidebar_patterns_share_a_group_separate_from_the_component(cx: &mut TestAppCo
         assert!(g.story.definition.section == Section::Components);
         assert_eq!(g.story.definition.name, "Sidebar");
     });
+    assert_eq!(
+        cx.debug_bounds("sidebar-navigation").unwrap().size.width,
+        px(256.)
+    );
+}
+
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn preview_dimensions_follow_the_canvas_independently(cx: &mut TestAppContext) {
+    let (gallery, cx) = focus_story(cx, "Workspace");
+    cx.simulate_resize(size(px(1160.), px(780.)));
+    cx.run_until_parked();
+    let canvas = cx.debug_bounds("preview-canvas").unwrap();
+    assert_eq!(cx.debug_bounds("sidebar-navigation"), Some(canvas));
+    click(cx, "preview-size");
+    click(cx, "preview-width");
+    cx.simulate_input("280");
+    let narrow = cx.debug_bounds("story-stage").unwrap();
+    assert_eq!(narrow.size, size(px(280.), canvas.size.height));
+    assert_eq!(narrow.center(), canvas.center());
+    assert_eq!(cx.debug_bounds("sidebar-navigation"), Some(narrow));
+    click(cx, "preview-height");
+    cx.simulate_input("360");
+    let fixed = cx.debug_bounds("story-stage").unwrap();
+    assert_eq!(fixed.size, size(px(280.), px(360.)));
+    assert_eq!(cx.debug_bounds("sidebar-navigation"), Some(fixed));
+    cx.simulate_keystrokes("escape");
+    cx.simulate_keystrokes("ctrl-k c h a n g e s enter");
+    assert_eq!(
+        cx.debug_bounds("sidebar-navigation").unwrap().size,
+        fixed.size
+    );
+    click(cx, "preview-size");
+    click(cx, "preview-width");
+    cx.simulate_keystrokes("ctrl-a backspace");
+    let wide = cx.debug_bounds("preview-canvas").unwrap();
+    let stage = cx.debug_bounds("story-stage").unwrap();
+    assert_eq!(stage.size, size(wide.size.width, px(360.)));
+    assert_eq!(cx.debug_bounds("sidebar-navigation"), Some(stage));
+    click(cx, "preview-height-slider");
+    assert!(
+        (cx.debug_bounds("story-stage").unwrap().size.height - wide.size.height * 0.5).abs()
+            <= px(1.)
+    );
+    click(cx, "reset-size");
+    assert_eq!(cx.debug_bounds("story-stage"), Some(wide));
+    assert_eq!(cx.debug_bounds("sidebar-navigation"), Some(wide));
+    gallery.read_with(cx, |g, _| assert_eq!(g.preview_size, Size::default()));
+}
+
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn larger_preview_scrolls_and_keeps_its_size_for_comparison(cx: &mut TestAppContext) {
+    let (gallery, cx) = focus_story(cx, "Workspace");
+    let dimensions = size(px(960.), px(800.));
+    cx.simulate_resize(size(px(820.), px(600.)));
+    gallery.update(cx, |g, cx| {
+        g.preview_size = dimensions.map(Some);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let canvas = cx.debug_bounds("preview-canvas").unwrap();
+    let stage = cx.debug_bounds("story-stage").unwrap();
+    assert_eq!(stage.origin, canvas.origin);
+    assert_eq!(stage.size, dimensions);
+    gallery.update(cx, |g, cx| {
+        let max = g.preview_scroll.max_offset();
+        assert_eq!(max.x, dimensions.width - canvas.size.width);
+        assert_eq!(max.y, dimensions.height - canvas.size.height);
+        g.preview_scroll.set_offset(-max);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "Compare");
+    gallery.read_with(cx, |g, _| {
+        assert_eq!(g.stage_bounds().bottom_right(), canvas.bottom_right());
+        assert_eq!(g.stage_bounds().size, dimensions);
+    });
+    assert_eq!(
+        cx.debug_bounds("sidebar-navigation").unwrap().size,
+        dimensions
+    );
+    if storyboard_before::COMMIT.is_some() {
+        let divider = cx.debug_bounds("comparison-divider").unwrap();
+        assert_eq!(
+            divider.center(),
+            cx.debug_bounds("story-stage").unwrap().center()
+        );
+        click(cx, "comparison-divider");
+        assert_eq!(cx.debug_bounds("comparison-divider"), Some(divider));
+    }
 }
 
 #[cfg(debug_assertions)]

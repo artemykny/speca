@@ -104,10 +104,10 @@ fn panel(stage: impl IntoElement, fraction: f32, left: bool) -> Div {
 
 impl Gallery {
     fn move_divider(&mut self, x: Pixels, cx: &mut Context<Self>) {
+        let bounds = self.stage_bounds();
         if let Some(review) = self.review.as_mut()
             && review.dragging
         {
-            let bounds = self.stage_bounds.get();
             review.split = ((x - bounds.left()) / bounds.size.width).clamp(0.01, 0.99);
             cx.notify();
         }

@@ -7,6 +7,33 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
 }
 
 #[gpui::test]
+fn rebuild_is_available_during_scans_and_shared_with_comparison(cx: &mut TestAppContext) {
+    let (gallery, cx) = cx.add_window_view(Gallery::new);
+    gallery.update(cx, |g, cx| {
+        g.changes.scanning = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("sidebar-rebuild").is_some());
+    click(cx, "Compare");
+    gallery.update(cx, |g, cx| {
+        g.build_status = BuildStatus::Building;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("sidebar-rebuild").is_none());
+    assert!(cx.debug_bounds("Rebuild").is_none());
+    gallery.update(cx, |g, cx| {
+        g.build_status = BuildStatus::Failed("Build failed".into());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("Retry build").is_some());
+    cx.simulate_keystrokes("escape");
+    assert!(cx.debug_bounds("sidebar-rebuild").is_some());
+}
+
+#[gpui::test]
 fn split_routes_clicks_to_each_revision_without_reflow(cx: &mut TestAppContext) {
     let (gallery, cx) = crate::tests::focus_story(cx, "Button");
     cx.simulate_resize(size(px(1160.), px(780.)));

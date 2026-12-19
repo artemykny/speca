@@ -114,6 +114,7 @@ fn sidebar(
         .pt(px(8.))
         .text_size(px(16.))
         .font_weight(FontWeight::SEMIBOLD)
+        .truncate()
         .child(name);
     let project = div()
         .flex()
@@ -123,9 +124,16 @@ fn sidebar(
         .child(Icon::Box.render(20., t.muted_foreground))
         .child(
             div()
-                .child(div().font_weight(FontWeight::MEDIUM).child("Storefront"))
+                .min_w_0()
                 .child(
                     div()
+                        .truncate()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child("Storefront"),
+                )
+                .child(
+                    div()
+                        .truncate()
                         .text_size(px(12.))
                         .text_color(t.muted_foreground)
                         .child(BRANCH),
@@ -151,7 +159,6 @@ fn sidebar(
     }
     sidebar
         .render(t, window, cx)
-        .justify_center()
         .debug_selector(move || format!("sidebar-{name}"))
         .into_any_element()
 }
