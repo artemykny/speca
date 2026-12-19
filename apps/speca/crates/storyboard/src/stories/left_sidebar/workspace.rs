@@ -16,6 +16,10 @@ pub(in crate::stories) const ENTRIES: &[&str] = &[
     "Product/",
     "Product/Cart",
     "Product/Checkout",
+    "Product/Checkout/Guest checkout",
+    "Product/Checkout/Delivery options",
+    "Product/Checkout/Payment rules",
+    "Product/Checkout/Delivery area",
     "Product/Orders",
     "Product/Emails/",
     "Product/Emails/Order emails",
@@ -23,10 +27,15 @@ pub(in crate::stories) const ENTRIES: &[&str] = &[
     "Design/",
     "Design/Cart drawer",
     "Design/Payment form",
+    "Design/Payment form/Card selector",
+    "Design/Payment form/Billing address",
+    "Design/Payment form/Inline errors",
+    "Design/Payment form/Payment progress",
     "Design/Receipt",
     "Entity types/",
     "Entity types/Feature",
     "Entity types/Screen",
+    "Entity types/Specification",
     "brief.md",
 ];
 
@@ -34,9 +43,11 @@ pub(in crate::stories) fn file_name(path: &'static str) -> &'static str {
     path.trim_end_matches('/').rsplit('/').next().unwrap()
 }
 
-pub(in crate::stories) fn file_icon(path: &str, t: Theme) -> (Icon, gpui::Hsla) {
+fn file_icon(path: &str, t: Theme) -> (Icon, gpui::Hsla) {
     if path.ends_with('/') {
         (Icon::Folder, t.chart[1])
+    } else if path.starts_with("Product/Checkout/") || path.starts_with("Design/Payment form/") {
+        (Icon::FileText, t.muted_foreground)
     } else if path.starts_with("Product/") {
         (Icon::Box, t.chart[2])
     } else if path.starts_with("Design/") {
@@ -48,6 +59,16 @@ pub(in crate::stories) fn file_icon(path: &str, t: Theme) -> (Icon, gpui::Hsla) 
     }
 }
 
+fn is_descendant(path: &str, ancestor: &str) -> bool {
+    path.trim_end_matches('/')
+        .strip_prefix(ancestor.trim_end_matches('/'))
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn has_children(path: &str) -> bool {
+    ENTRIES.iter().any(|entry| is_descendant(entry, path))
+}
+
 struct Explorer {
     collapsed: HashSet<&'static str>,
     scroll: ScrollHandle,
@@ -56,7 +77,12 @@ struct Explorer {
 impl Default for Explorer {
     fn default() -> Self {
         Self {
-            collapsed: HashSet::from(["Product/Emails/", "Entity types/"]),
+            collapsed: HashSet::from([
+                "Product/Checkout",
+                "Product/Emails/",
+                "Design/Payment form",
+                "Entity types/",
+            ]),
             scroll: ScrollHandle::new(),
         }
     }
@@ -71,12 +97,12 @@ impl Explorer {
                 !self
                     .collapsed
                     .iter()
-                    .any(|&folder| folder != path && path.starts_with(folder))
+                    .any(|parent| is_descendant(path, parent))
             })
             .map(|path| {
-                let expanded = path.ends_with('/').then(|| !self.collapsed.contains(path));
+                let expanded = has_children(path).then(|| !self.collapsed.contains(path));
                 let active = selected.is_some_and(|file| {
-                    file == path || (expanded == Some(false) && file.starts_with(path))
+                    file == path || (expanded == Some(false) && is_descendant(file, path))
                 });
                 Row {
                     path,
@@ -88,7 +114,7 @@ impl Explorer {
     }
 }
 
-fn toggle_folder(g: &mut Gallery, path: &'static str, all: bool, cx: &mut Context<Gallery>) {
+fn toggle(g: &mut Gallery, path: &'static str, all: bool, cx: &mut Context<Gallery>) {
     let expanded = g.story.state::<Explorer>(cx).update(cx, |state, _| {
         let collapsed = &mut state.collapsed;
         let expand = collapsed.contains(path);
@@ -96,7 +122,7 @@ fn toggle_folder(g: &mut Gallery, path: &'static str, all: bool, cx: &mut Contex
             if expand {
                 collapsed.clear();
             } else {
-                collapsed.extend(ENTRIES.iter().copied().filter(|entry| entry.ends_with('/')));
+                collapsed.extend(ENTRIES.iter().copied().filter(|entry| has_children(entry)));
             }
         } else if expand {
             collapsed.remove(path);
@@ -167,12 +193,12 @@ pub(super) fn tree(
                 ("home", _) => Some(0),
                 ("end", _) => Some(rows.len() - 1),
                 ("left", Some(true)) | ("right", Some(false)) => {
-                    toggle_folder(g, row.path, event.keystroke.modifiers.alt, cx);
+                    toggle(g, row.path, event.keystroke.modifiers.alt, cx);
                     None
                 }
                 ("left", _) => rows[..i]
                     .iter()
-                    .rposition(|r| r.expanded.is_some() && row.path.starts_with(r.path)),
+                    .rposition(|r| is_descendant(row.path, r.path)),
                 ("right", Some(true)) => Some(i + 1),
                 _ => return,
             };
@@ -204,6 +230,7 @@ impl Row {
             active,
         } = *self;
         let name = file_name(path);
+        let folder = path.ends_with('/');
         let depth = path.trim_end_matches('/').matches('/').count();
         let left = ROW_LEFT + depth as f32 * INDENT;
         let blue = if t.dark { t.chart[1] } else { t.ring };
@@ -211,7 +238,7 @@ impl Row {
         let label_color = if active {
             t.foreground
                 .blend(blue.opacity(if t.dark { 0.25 } else { 0.55 }))
-        } else if expanded.is_some() {
+        } else if folder {
             t.foreground
         } else {
             t.foreground.blend(t.muted_foreground.opacity(0.2))
@@ -260,27 +287,35 @@ impl Row {
                 } else {
                     Icon::ChevronRight
                 };
-                s.aria_expanded(open).child(
-                    caret
-                        .render(CARET_SIZE, t.muted_foreground.opacity(0.8))
-                        .group_hover("workspace-row", |s| s.text_color(t.foreground)),
-                )
+                let verb = if open { "Collapse" } else { "Expand" };
+                let disclosure = div()
+                    .id("disclosure")
+                    .debug_selector(move || format!("disclosure-{path}"))
+                    .role(Role::Button)
+                    .aria_label(format!("{verb} {name}"))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h_full()
+                    .child(
+                        caret
+                            .render(CARET_SIZE, t.muted_foreground.opacity(0.8))
+                            .group_hover("workspace-row", |s| s.text_color(t.foreground)),
+                    )
+                    .on_click(cx.listener(move |g, event: &gpui::ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        toggle(g, path, event.modifiers().alt, cx);
+                    }));
+                s.aria_expanded(open).child(disclosure)
             })
             .when(expanded.is_none(), |s| {
                 s.child(div().flex_none().w(px(CARET_SIZE)))
             })
-            .child(icon.render(
-                15.,
-                if active && expanded.is_none() {
-                    blue
-                } else {
-                    icon_color
-                },
-            ))
+            .child(icon.render(15., if active && !folder { blue } else { icon_color }))
             .child(div().min_w_0().truncate().child(name))
             .on_click(cx.listener(move |g, event: &gpui::ClickEvent, _, cx| {
-                if expanded.is_some() {
-                    toggle_folder(g, path, event.modifiers().alt, cx);
+                if folder || (expanded.is_some() && event.modifiers().alt) {
+                    toggle(g, path, event.modifiers().alt, cx);
                 } else {
                     select(g, path, cx);
                 }
@@ -313,6 +348,40 @@ fn workspace_shows_the_tree_without_filter_or_branch_picker(cx: &mut gpui::TestA
     assert!(cx.debug_bounds("file-Design/Payment form").is_none());
     cx.simulate_click(product.center(), alt);
     assert!(cx.debug_bounds("file-Product/Emails/Refunds").is_some());
+    assert!(
+        cx.debug_bounds("file-Product/Checkout/Payment rules")
+            .is_some()
+    );
+}
+
+#[cfg(all(test, debug_assertions))]
+#[gpui::test]
+fn checkout_opens_and_expands_independently(cx: &mut gpui::TestAppContext) {
+    use super::click;
+
+    let (gallery, cx) = crate::tests::focus_story(cx, super::WORKSPACE.name);
+    let child = "file-Product/Checkout/Guest checkout";
+    let disclosure = "disclosure-Product/Checkout";
+    assert!(cx.debug_bounds(child).is_none());
+    click(cx, disclosure);
+    assert!(cx.debug_bounds(child).is_some());
+    gallery.update(cx, |g, cx| assert_eq!(super::selection(g, cx), None));
+    click(cx, "file-Product/Checkout");
+    gallery.update(cx, |g, cx| {
+        assert_eq!(super::selection(g, cx), Some("Product/Checkout"))
+    });
+    click(cx, child);
+    click(cx, disclosure);
+    assert!(cx.debug_bounds(child).is_none());
+    gallery.update(cx, |g, cx| {
+        let selected = super::selection(g, cx);
+        assert_eq!(selected, Some("Product/Checkout/Guest checkout"));
+        let rows = g.story.state::<Explorer>(cx).read(cx).rows(selected);
+        assert!(
+            rows.iter()
+                .any(|row| row.path == "Product/Checkout" && row.active)
+        );
+    });
 }
 
 #[cfg(all(test, debug_assertions))]

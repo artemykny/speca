@@ -1,7 +1,7 @@
 mod version_control;
 mod workspace;
 
-pub(super) use workspace::{ENTRIES, file_icon, file_name};
+pub(super) use workspace::{ENTRIES, file_name};
 
 use crate::{
     Gallery,

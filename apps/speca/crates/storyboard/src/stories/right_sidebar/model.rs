@@ -1,14 +1,23 @@
 use std::collections::HashMap;
 
+use serde_json::Value;
+
 use super::super::left_sidebar::PRODUCT_ENTITIES;
 
 type Name = &'static str;
+
+#[derive(Copy, Clone, Debug, Hash, PartialEq, Eq)]
+pub enum Group {
+    Brief,
+    Content,
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Document {
     pub name: Name,
     pub kind: Name,
     pub version: u32,
+    child_field: Name,
     dependencies: &'static [Name],
 }
 
@@ -17,6 +26,7 @@ const fn doc(name: Name, kind: Name, version: u32, dependencies: &'static [Name]
         name,
         kind,
         version,
+        child_field: "Items",
         dependencies,
     }
 }
@@ -50,6 +60,40 @@ const DOCUMENTS: &[Document] = &[
         &["Product", "Feature", "Cart"],
     ),
     doc(
+        "Specification",
+        "Entity type",
+        0x5c28,
+        &["Entity types", "Entity type"],
+    ),
+    doc(
+        "Guest checkout",
+        "Specification",
+        0x65ef,
+        &["Checkout", "Specification"],
+    )
+    .in_field("Steps"),
+    doc(
+        "Delivery options",
+        "Specification",
+        0x429a,
+        &["Checkout", "Specification"],
+    )
+    .in_field("Steps"),
+    doc(
+        "Payment rules",
+        "Specification",
+        0xd780,
+        &["Checkout", "Specification"],
+    )
+    .in_field("Rules"),
+    doc(
+        "Delivery area",
+        "Specification",
+        0x19b0,
+        &["Checkout", "Specification"],
+    )
+    .in_field("Rules"),
+    doc(
         "Orders",
         "Feature",
         0x07bf,
@@ -67,6 +111,34 @@ const DOCUMENTS: &[Document] = &[
         0x8b16,
         &["Design", "Screen", "Checkout"],
     ),
+    doc(
+        "Card selector",
+        "Specification",
+        0x758f,
+        &["Payment form", "Specification"],
+    )
+    .in_field("Components"),
+    doc(
+        "Billing address",
+        "Specification",
+        0x3441,
+        &["Payment form", "Specification"],
+    )
+    .in_field("Components"),
+    doc(
+        "Inline errors",
+        "Specification",
+        0x9ca5,
+        &["Payment form", "Specification"],
+    )
+    .in_field("Design rules"),
+    doc(
+        "Payment progress",
+        "Specification",
+        0x734c,
+        &["Payment form", "Specification"],
+    )
+    .in_field("Design rules"),
     doc(
         "Receipt",
         "Screen",
@@ -95,6 +167,11 @@ fn document(name: Name) -> Document {
 }
 
 impl Document {
+    const fn in_field(mut self, field: Name) -> Self {
+        self.child_field = field;
+        self
+    }
+
     fn candidates(self) -> impl Iterator<Item = Name> {
         // Keep the add menu short and avoid offering references that can create a cycle.
         let choices: &[Name] = match self.name {
@@ -122,9 +199,8 @@ impl Document {
     }
 }
 
-#[derive(Default)]
 struct SavedField {
-    text: String,
+    value: Value,
     revision: u32,
 }
 
@@ -133,8 +209,7 @@ pub struct Inspector {
     pub(super) autonomy: HashMap<Name, usize>,
     pub(super) selected: HashMap<Name, Name>,
     edits: HashMap<(Name, Name), Option<u32>>,
-    fields: HashMap<Name, HashMap<Name, SavedField>>,
-    comments: HashMap<Name, Vec<String>>,
+    fields: HashMap<Name, HashMap<(Group, Name), SavedField>>,
 }
 
 pub(super) struct Details {
@@ -148,42 +223,37 @@ pub(super) struct Details {
 }
 
 impl Inspector {
-    pub fn text(&self, name: Name, field: Name, original: &'static str) -> &str {
+    pub fn saved(&self, name: Name, group: Group, field: Name) -> Option<&Value> {
         self.fields
-            .get(name)
-            .and_then(|fields| fields.get(field))
-            .map_or(original, |saved| &saved.text)
+            .get(name)?
+            .get(&(group, field))
+            .map(|saved| &saved.value)
     }
 
-    pub fn save(&mut self, name: Name, field: Name, text: String) {
+    pub fn save(&mut self, name: Name, group: Group, field: Name, value: Value) {
         let fields = self.fields.entry(name).or_default();
-        let saved = fields.entry(field).or_default();
-        saved.text = text;
-        saved.revision += 1;
-    }
-
-    pub fn comment(&mut self, name: Name, text: String) {
-        self.comments.entry(name).or_default().push(text);
-    }
-
-    pub fn comments(&self, name: Name) -> &[String] {
-        self.comments.get(name).map_or(&[], Vec::as_slice)
+        let key = (group, field);
+        let revision = match fields.get(&key) {
+            Some(saved) if saved.value == value => return,
+            Some(saved) => saved.revision + 1,
+            None => 1,
+        };
+        fields.insert(key, SavedField { value, revision });
     }
 
     pub fn kind(name: Name) -> Name {
         document(name).kind
     }
 
-    pub fn summary(&self, name: Name) -> (Name, Option<String>) {
-        let data = self.details(name, true);
-        (data.document.kind, data.outdated_reason)
+    pub fn child_field(name: Name) -> Name {
+        document(name).child_field
     }
 
     // Each content edit advances the entity revision once. References keep their recorded IDs.
     fn current(&self, mut doc: Document) -> Document {
         if let Some(fields) = self.fields.get(doc.name) {
-            for (&field, saved) in fields {
-                if field != "Intent" {
+            for (&(group, _), saved) in fields {
+                if group == Group::Content {
                     doc.version += saved.revision;
                 }
             }
@@ -240,11 +310,9 @@ impl Inspector {
             } else if self
                 .fields
                 .get(name)
-                .is_some_and(|fields| fields.contains_key("Intent"))
+                .is_some_and(|fields| fields.keys().any(|(group, _)| *group == Group::Brief))
             {
                 Some("The brief has changed since the last refresh.".into())
-            } else if !self.comments(name).is_empty() {
-                Some("Some comments are still unaddressed.".into())
             } else {
                 None
             };
@@ -269,38 +337,69 @@ impl Inspector {
 }
 
 #[test]
-fn brief_and_comments_affect_freshness_while_content_changes_the_revision() {
+fn brief_edits_affect_freshness_while_content_changes_the_revision() {
     let mut inspector = Inspector::default();
-    assert_eq!(inspector.summary("Cart"), ("Feature", None));
-    assert_eq!(inspector.text("Cart", "Summary", "Original"), "Original");
-    inspector.save("Cart", "Summary", "Updated".into());
-    assert_eq!(inspector.text("Cart", "Summary", "Original"), "Updated");
-    assert_eq!(inspector.summary("Cart").1, None);
+    assert_eq!(Inspector::kind("Cart"), "Feature");
+    assert_eq!(inspector.saved("Cart", Group::Content, "Summary"), None);
+    inspector.save("Cart", Group::Content, "Summary", "Updated".into());
+    assert_eq!(
+        inspector.saved("Cart", Group::Content, "Summary"),
+        Some(&Value::from("Updated"))
+    );
+    assert_eq!(inspector.details("Cart", true).outdated_reason, None);
     assert_eq!(inspector.details("Cart", true).document.version, 0x3c13);
     assert_eq!(
-        inspector.summary("Checkout").1.as_deref(),
+        inspector
+            .details("Checkout", true)
+            .outdated_reason
+            .as_deref(),
         Some("Cart changed from @3c12 to @3c13.")
     );
-    assert_eq!(inspector.summary("Orders").1, None);
+    assert_eq!(inspector.details("Orders", true).outdated_reason, None);
     inspector.remove("Checkout", "Cart");
     let cart = inspector.details("Cart", true).document;
     inspector.add("Checkout", cart);
-    inspector.save("Cart", "Summary", "Updated again".into());
+    inspector.save("Cart", Group::Content, "Summary", "Updated again".into());
     assert_eq!(
-        inspector.summary("Checkout").1.as_deref(),
+        inspector
+            .details("Checkout", true)
+            .outdated_reason
+            .as_deref(),
         Some("Cart changed from @3c13 to @3c14.")
     );
 
-    inspector.save("Orders", "Intent", "Include guest orders.".into());
-    assert!(inspector.summary("Orders").1.is_some());
+    inspector.save(
+        "Orders",
+        Group::Brief,
+        "Intent",
+        "Include guest orders.".into(),
+    );
+    assert!(inspector.details("Orders", true).outdated_reason.is_some());
     assert_eq!(inspector.details("Orders", true).document.version, 0x07bf);
-    assert_eq!(inspector.summary("Refunds").1, None);
+    assert_eq!(inspector.details("Refunds", true).outdated_reason, None);
+}
 
-    inspector.comment("Receipt", "Show the total.".into());
-    assert_eq!(inspector.comments("Receipt"), ["Show the total."]);
-    assert!(inspector.summary("Receipt").1.is_some());
-    assert_eq!(inspector.details("Receipt", true).document.version, 0xa35f);
-    assert_eq!(inspector.summary("Order emails").1, None);
+#[test]
+fn matching_field_names_in_each_group_keep_separate_values_and_revisions() {
+    let mut inspector = Inspector::default();
+    inspector.save("Cart", Group::Brief, "Options", Value::Null);
+    assert!(inspector.details("Cart", true).outdated_reason.is_some());
+    assert_eq!(inspector.details("Cart", true).document.version, 0x3c12);
+    assert_eq!(inspector.saved("Cart", Group::Content, "Options"), None);
+
+    let options = serde_json::json!({"gift": true, "quantities": [1, 2]});
+    inspector.save("Cart", Group::Content, "Options", options.clone());
+    inspector.save("Cart", Group::Content, "Options", options.clone());
+    assert_eq!(
+        inspector.saved("Cart", Group::Brief, "Options"),
+        Some(&Value::Null)
+    );
+    assert_eq!(
+        inspector.saved("Cart", Group::Content, "Options"),
+        Some(&options)
+    );
+    assert_eq!(inspector.details("Cart", true).document.version, 0x3c13);
+    assert_eq!(inspector.saved("Orders", Group::Content, "Options"), None);
 }
 
 #[test]

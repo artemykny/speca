@@ -1,41 +1,96 @@
+mod children;
+mod display;
+mod fields;
+mod inputs;
+mod markdown;
 mod sample;
+
+use std::collections::HashSet;
 
 use super::{
     left_sidebar::{self, ENTRIES, SelectFile, file_name},
-    right_sidebar::Inspector,
+    right_sidebar::{Group, Inspector},
 };
 use crate::{
     Gallery,
     catalog::{Section, Story},
 };
-use components::{
-    Button, ButtonSize, ButtonVariant, Dialog, DialogAction, Icon, OverlayAlign, OverlaySide,
-    Placement, Popover, Textarea, Theme,
-};
+use components::{Button, ButtonSize, ButtonVariant, Checkbox, Dialog, DialogAction, Icon, Theme};
+use display::Fields;
+use fields::{Field, Kind};
 use gpui::{
     AnyElement, Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px, relative,
 };
+use inputs::InputValue;
+use serde_json::Value;
 
 pub(super) const STORY: Story = Story::page(
     Section::Patterns,
     "Entity view",
     Icon::FileText,
-    "Edit brief and content fields, browse children and leave comments for the next refresh.",
+    "Edit content, review child briefs and open a child for details.",
     render,
 )
-.cases(&["Screen", "Feature", "Folder", "Entity type"]);
+.cases(&[
+    "Screen",
+    "Feature",
+    "Folder",
+    "Entity type",
+    "Invalid fields",
+]);
 
 #[derive(Default)]
 struct View {
     path: Option<&'static str>,
     draft: Option<Draft>,
+    expanded_briefs: HashSet<&'static str>,
 }
 
 #[derive(Clone)]
 struct Draft {
-    field: Option<&'static str>,
-    original: String,
-    text: String,
+    field: Field,
+    original: Option<Value>,
+    value: InputValue,
+    empty: bool,
+}
+
+impl Draft {
+    fn new(field: Field, original: Option<Value>) -> Self {
+        Self {
+            field,
+            value: InputValue::new(field.kind, original.as_ref()),
+            empty: field.optional && original.as_ref().is_some_and(Value::is_null),
+            original,
+        }
+    }
+
+    fn result(&self) -> Result<Value, String> {
+        if self.empty {
+            return Ok(Value::Null);
+        }
+        self.value.parse(self.field.kind)
+    }
+}
+
+pub(super) fn invalid_reason(
+    g: &Gallery,
+    name: &'static str,
+    cx: &mut Context<Gallery>,
+) -> Option<String> {
+    let data = g.story.state::<Inspector>(cx);
+    let fields = sample::fields(name, data.read(cx));
+    first_problem(&fields)
+}
+
+fn first_problem(fields: &[(Field, Option<Value>)]) -> Option<String> {
+    fields.iter().find_map(|(field, value)| {
+        let reason = field.problem(value.as_ref())?;
+        Some(format!(
+            "{} / {}. {reason}",
+            field.group.label(),
+            field.name
+        ))
+    })
 }
 
 fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyElement {
@@ -45,6 +100,7 @@ fn render(g: &Gallery, window: &mut Window, cx: &mut Context<Gallery>) -> AnyEle
             "Product/Checkout",
             "Design/",
             "Entity types/Screen",
+            "Design/Cart drawer",
         ][g.story.case],
     );
     panel(
@@ -66,8 +122,13 @@ fn parent(path: &'static str) -> Option<&'static str> {
     if path == "brief.md" {
         return None;
     }
-    let item = path.trim_end_matches('/');
-    Some(item.rfind('/').map_or("brief.md", |i| &item[..=i]))
+    let Some((parent, _)) = path.trim_end_matches('/').rsplit_once('/') else {
+        return Some("brief.md");
+    };
+    ENTRIES
+        .iter()
+        .copied()
+        .find(|entry| entry.trim_end_matches('/') == parent)
 }
 
 fn column() -> Div {
@@ -93,167 +154,55 @@ fn section(label: &'static str, t: Theme) -> Stateful<Div> {
         .gap(px(9.))
 }
 
-fn freshness(
-    reason: Option<String>,
-    t: Theme,
-    window: &mut Window,
-    cx: &mut Context<Gallery>,
-) -> Stateful<Div> {
-    let (label, icon, tint) = if reason.is_some() {
-        ("Outdated", Icon::Warning, t.chart[4])
-    } else {
-        ("Fresh", Icon::CheckCircle, t.chart[2])
-    };
-    let trigger = left_sidebar::row("freshness", label, false, t)
-        .debug_selector(move || format!("entity-{label}"))
-        .text_size(px(12.))
-        .text_color(t.muted_foreground)
-        .gap(px(5.))
-        .child(icon.render(14., tint))
-        .child(label)
-        .child(Icon::ChevronDown.render(12., t.muted_foreground));
-    let detail = div()
-        .p_3()
-        .text_size(px(13.))
-        .line_height(px(19.))
-        .child(reason.unwrap_or_else(|| "The brief and dependencies are up to date.".into()));
-    Popover::new("entity-freshness", trigger, detail)
-        .placement(Placement {
-            align: OverlayAlign::End,
-            ..Placement::new(OverlaySide::Bottom)
-        })
-        .compact(px(234.), "Entity freshness")
-        .render(t, window, cx)
-}
-
-fn edit(
-    field: Option<&'static str>,
-    value: &str,
-    t: Theme,
-    cx: &Context<Gallery>,
-) -> Stateful<Div> {
-    let (label, icon, action) = match field {
-        Some(name) => ("Edit", Icon::Pencil, format!("Edit {name}")),
-        None => ("Add comment", Icon::Plus, "Add comment".into()),
-    };
-    let value = value.to_owned();
-    Button::new(action.clone(), label)
+fn edit(field: Field, value: Option<Value>, t: Theme, cx: &Context<Gallery>) -> Stateful<Div> {
+    let action = format!("Edit {} {}", field.group.label(), field.name);
+    Button::new("edit", "Edit")
         .aria_label(action)
-        .icon(icon)
+        .icon(Icon::Pencil)
         .icon_color(t.muted_foreground)
         .variant(ButtonVariant::Ghost)
-        .size(ButtonSize::ExtraSmall)
+        .size(ButtonSize::IconExtraSmall)
         .on_click(cx.listener(move |g, _, _, cx| {
             g.story.state::<View>(cx).update(cx, |view, _| {
-                view.draft = Some(Draft {
-                    field,
-                    original: value.clone(),
-                    text: value.clone(),
-                });
+                view.draft = Some(Draft::new(field, value.clone()));
             });
             cx.notify();
         }))
         .render(t)
-        .text_color(t.muted_foreground)
-        .debug_selector(move || {
-            field.map_or_else(|| "add-comment".into(), |name| format!("edit-{name}"))
-        })
+        .debug_selector(move || format!("edit-{}", field.name))
 }
 
-fn field(
-    label: &'static str,
-    name: &'static str,
-    text: &str,
-    t: Theme,
-    cx: &Context<Gallery>,
-) -> Stateful<Div> {
-    let title = div()
-        .flex()
-        .items_center()
-        .gap(px(9.))
-        .child(heading(label))
-        .child(
-            div()
-                .text_size(px(13.))
-                .text_color(t.muted_foreground)
-                .child(name),
-        )
-        .child(edit(Some(name), text, t, cx).ml_auto());
-    section(label, t).child(title).child(
-        div()
-            .debug_selector(move || format!("field-{name}"))
-            .text_size(px(14.))
-            .line_height(px(22.))
-            .text_color(t.foreground.blend(t.muted_foreground.opacity(0.18)))
-            .when_else(
-                text.is_empty(),
-                |s| s.text_color(t.muted_foreground).child("Empty"),
-                |s| s.child(text.to_owned()),
-            ),
-    )
-}
-
-fn children(
+fn brief_toggle(
     path: &'static str,
-    open: SelectFile,
+    expanded: bool,
     t: Theme,
     cx: &Context<Gallery>,
 ) -> Stateful<Div> {
-    let mut items = ENTRIES
-        .iter()
-        .copied()
-        .filter(|entry| parent(entry) == Some(path))
-        .peekable();
-    let section = section("Children", t).child(heading("Children"));
-    if items.peek().is_none() {
-        return section.child(div().text_color(t.muted_foreground).child("No children"));
-    }
-    section.child(column().children(items.map(|child| {
-        let name = file_name(child);
-        let (icon, tint) = left_sidebar::file_icon(child, t);
-        left_sidebar::row(child, name, false, t)
-            .debug_selector(move || format!("child-{child}"))
-            .h(px(32.))
-            .gap(px(8.))
-            .child(icon.render(16., tint))
-            .child(left_sidebar::title(name))
-            .child(left_sidebar::meta(Inspector::kind(name), t))
-            .child(Icon::ChevronRight.render(13., t.muted_foreground))
-            .on_click(cx.listener(move |g, _, _, cx| open(g, child, cx)))
-    })))
-}
-
-fn comments(items: &[String], t: Theme, cx: &Context<Gallery>) -> Stateful<Div> {
-    section("Comments", t)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(heading("Comments"))
-                .child(edit(None, "", t, cx)),
-        )
-        .when(items.is_empty(), |s| {
-            s.child(
-                div()
-                    .text_color(t.muted_foreground)
-                    .child("No active comments"),
-            )
+    let icon = if expanded {
+        Icon::ChevronDown
+    } else {
+        Icon::ChevronRight
+    };
+    left_sidebar::row("brief", "Brief", false, t)
+        .debug_selector(|| "toggle-brief".into())
+        .aria_expanded(expanded)
+        .text_size(px(13.))
+        .text_color(if expanded {
+            t.foreground
+        } else {
+            t.muted_foreground
         })
-        .children(items.iter().enumerate().map(|(i, comment)| {
-            div()
-                .debug_selector(move || format!("comment-{i}"))
-                .flex()
-                .gap(px(8.))
-                .child(Icon::ChatCircle.render(15., t.muted_foreground).mt(px(3.)))
-                .child(
-                    div()
-                        .min_w_0()
-                        .flex_1()
-                        .text_size(px(14.))
-                        .line_height(px(21.))
-                        .child(comment.clone()),
-                )
+        .gap(px(4.))
+        .ml(px(-6.))
+        .child(icon.render(13., t.muted_foreground))
+        .child("Brief")
+        .on_click(cx.listener(move |g, _, _, cx| {
+            g.story.state::<View>(cx).update(cx, |view, _| {
+                if !view.expanded_briefs.remove(path) {
+                    view.expanded_briefs.insert(path);
+                }
+            });
+            cx.notify();
         }))
 }
 
@@ -264,65 +213,62 @@ fn editor(
     window: &mut Window,
     cx: &mut Context<Gallery>,
 ) -> AnyElement {
-    let (title, confirm, disabled) = match draft.field {
-        Some(field) => (
-            format!("Edit {field}"),
-            "Save",
-            draft.text == draft.original,
-        ),
-        None => (
-            "Add comment".into(),
-            "Save comment",
-            draft.text.trim().is_empty(),
-        ),
-    };
     let field = draft.field;
-    let input = Textarea::new("entity-text", draft.text)
-        .placeholder(if field.is_some() {
-            "Enter a value"
-        } else {
-            "What should change on the next refresh?"
-        })
-        .on_change(cx.listener(|g, text: &String, _, cx| {
-            g.story.state::<View>(cx).update(cx, |view, _| {
-                if let Some(draft) = &mut view.draft {
-                    draft.text.clone_from(text);
-                }
-            });
-            cx.notify();
-        }))
-        .render(t, window, cx)
-        .h(px(if matches!(field, Some("Body" | "Summary")) {
-            208.
-        } else {
-            100.
-        }))
-        .aria_label(field.unwrap_or("Comment"))
-        .debug_selector(|| "entity-editor".into());
-    Dialog::new("entity-dialog", title)
-        .description(name)
+    let label = field.name;
+    let result = draft.result();
+    let disabled = result
+        .as_ref()
+        .map_or(true, |value| draft.original.as_ref() == Some(value));
+    let mut body = column()
+        .gap(px(12.))
+        .child(draft.render_input(t, window, cx));
+    if field.optional {
+        body = body.child(
+            Checkbox::new("mark-empty", "Mark empty", draft.empty)
+                .on_click(cx.listener(|g, _, _, cx| {
+                    g.story.state::<View>(cx).update(cx, |view, _| {
+                        if let Some(draft) = &mut view.draft {
+                            draft.empty = !draft.empty;
+                        }
+                    });
+                    cx.notify();
+                }))
+                .render(t)
+                .debug_selector(|| "mark-empty".into()),
+        );
+    }
+    if let Err(message) = &result {
+        body = body.child(
+            div()
+                .debug_selector(|| "field-error".into())
+                .text_size(px(13.))
+                .text_color(t.destructive)
+                .child(message.clone()),
+        );
+    }
+    Dialog::new("entity-dialog", format!("Edit {label}"))
+        .description(format!(
+            "{name} · {} · {}",
+            field.group.label(),
+            field.kind.label()
+        ))
         .content_gap(16.)
-        .body(input)
+        .body(body)
         .cancel("Cancel")
-        .confirm(confirm)
+        .confirm("Save")
         .confirm_disabled(disabled)
         .on_action(cx.listener(move |g, action: &DialogAction, _, cx| {
-            let draft = g
-                .story
+            g.story
                 .state::<View>(cx)
-                .update(cx, |view, _| view.draft.take());
+                .update(cx, |view, _| view.draft = None);
             if *action == DialogAction::Confirm
-                && let Some(draft) = draft
+                && !disabled
+                && let Ok(value) = &result
             {
                 g.story.state::<Inspector>(cx).update(cx, |state, _| {
-                    if let Some(field) = draft.field {
-                        state.save(name, field, draft.text);
-                    } else {
-                        state.comment(name, draft.text.trim().into());
-                    }
+                    state.save(name, field.group, field.name, value.clone());
                 });
-                g.story
-                    .log(format!("Saved {} on {name}", field.unwrap_or("comment")));
+                g.story.log(format!("Saved {label} on {name}"));
             }
             cx.notify();
         }))
@@ -338,87 +284,59 @@ pub(super) fn panel(
 ) -> AnyElement {
     let name = file_name(path);
     let t = g.theme;
-    let draft = g.story.state::<View>(cx).read(cx).draft.clone();
+    let view = g.story.state::<View>(cx);
+    let draft = view.read(cx).draft.clone();
+    let expanded = view.read(cx).expanded_briefs.contains(path);
     let data = g.story.state::<Inspector>(cx);
-    let (kind, reason) = data.read(cx).summary(name);
     let id = ("entity".into(), path);
     window.with_element_namespace(id.clone(), |window| {
-        let mut trail = div().flex().items_center().justify_between().gap(px(6.));
-        if let Some(parent) = parent(path) {
-            let label = if parent == "brief.md" {
-                "Workspace"
-            } else {
-                file_name(parent)
-            };
-            trail = trail.child(
-                left_sidebar::row("parent", label, false, t)
-                    .debug_selector(|| "entity-parent".into())
-                    .aria_label(format!("Open {label}"))
-                    .ml(px(-6.))
-                    .text_color(t.muted_foreground)
-                    .text_size(px(12.))
-                    .child(Icon::Folder.render(15., t.muted_foreground))
-                    .child(div().truncate().child(label))
-                    .on_click(cx.listener(move |g, _, _, cx| open(g, parent, cx))),
-            );
+        let fields = sample::fields(name, data.read(cx));
+        let has_brief = fields.iter().any(|(field, _)| field.group == Group::Brief);
+        let actions = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .when(has_brief, |s| s.child(brief_toggle(path, expanded, t, cx)))
+            .when_some(parent(path), |s, parent| {
+                let label = if parent == "brief.md" {
+                    "Workspace"
+                } else {
+                    file_name(parent)
+                };
+                s.child(
+                    left_sidebar::row("parent", format!("Open parent {label}"), false, t)
+                        .debug_selector(|| "entity-parent".into())
+                        .ml_auto()
+                        .mr(px(-6.))
+                        .text_color(t.muted_foreground)
+                        .text_size(px(12.))
+                        .child(Icon::ArrowUp.render(13., t.muted_foreground))
+                        .child(div().truncate().child(label))
+                        .on_click(cx.listener(move |g, _, _, cx| open(g, parent, cx))),
+                )
+            });
+        let mut doc = column().gap(px(20.));
+        if Inspector::kind(name) == "Entity type" {
+            doc = doc.child(display::definition(name, t));
+        } else {
+            doc = doc
+                .children(display::group(Fields::Content, &fields, t, cx))
+                .children(children::tables(path, data.read(cx), open, t, cx));
         }
-        let status = freshness(reason, t, window, cx);
-        let mut doc = column()
+        let doc = column()
             .w_full()
             .max_w(px(620.))
-            .pt(px(22.))
+            .pt(px(14.))
             .pb(px(36.))
-            .gap(px(20.))
-            .child(
-                column()
-                    .gap(px(6.))
-                    .child(trail.child(status.ml_auto()))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(26.))
-                            .line_height(px(32.))
-                            .child(name),
-                    ),
-            );
-        let model = data.read(cx);
-        if kind == "Entity type" {
-            let (field, child) = sample::schema(name);
-            for (section_name, value) in [
-                ("Package", "Workspace"),
-                ("Brief fields", "Intent"),
-                ("Content fields", field),
-                ("Child types", child),
-            ] {
-                doc = doc.child(
-                    section(section_name, t)
-                        .child(heading(section_name))
-                        .child(value),
-                );
-            }
-        } else {
-            let (intent, content) = sample::fields(name);
-            doc = doc.child(field(
-                "Brief",
-                "Intent",
-                model.text(name, "Intent", intent),
-                t,
-                cx,
-            ));
-            if let Some(text) = content {
-                let (label, _) = sample::schema(kind);
-                doc = doc.child(field(
-                    "Content",
-                    label,
-                    model.text(name, label, text),
-                    t,
-                    cx,
-                ));
-            }
-            doc =
-                doc.child(children(path, open, t, cx))
-                    .child(comments(model.comments(name), t, cx));
-        }
+            .gap(px(14.))
+            .child(actions)
+            .when(expanded, |s| {
+                s.children(
+                    display::group(Fields::Brief, &fields, t, cx)
+                        .map(|brief| brief.pb(px(14.)).border_b_1().border_color(t.border)),
+                )
+            })
+            .child(doc);
         div()
             .id(id)
             .debug_selector(move || format!("entity-{path}"))

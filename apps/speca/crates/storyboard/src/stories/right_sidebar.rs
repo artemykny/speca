@@ -13,8 +13,8 @@ use gpui::{
     AnyElement, Context, Div, FontWeight, Hsla, Role, Stateful, Window, div, prelude::*, px,
 };
 
-pub(super) use model::Inspector;
 use model::{Details, Document};
+pub(super) use model::{Group, Inspector};
 
 pub(super) const STORY: Story = Story::page(
     Section::Patterns,
@@ -33,7 +33,7 @@ fn document_icon(doc: Document, t: Theme) -> (Icon, Hsla) {
         "Folder" => (Icon::Folder, t.muted_foreground),
         "Entity type" => (Icon::Tag, t.chart[3]),
         "Screen" => (Icon::Layers, t.chart[3]),
-        "Brief" => (Icon::FileText, t.muted_foreground),
+        "Brief" | "Specification" => (Icon::FileText, t.muted_foreground),
         _ => (Icon::Box, t.chart[2]),
     }
 }
@@ -45,14 +45,16 @@ fn tip(text: String) -> Div {
 fn identity(
     g: &Gallery,
     doc: Document,
+    invalid_reason: Option<String>,
     outdated_reason: Option<String>,
     window: &mut Window,
     cx: &mut Context<Gallery>,
 ) -> Div {
     let t = g.theme;
-    let (status, icon, tint, reason) = match outdated_reason {
-        Some(reason) => ("Outdated", Icon::Warning, t.chart[4], reason),
-        None => (
+    let (status, icon, tint, reason) = match (invalid_reason, outdated_reason) {
+        (Some(reason), _) => ("Invalid", Icon::XCircle, t.destructive, reason),
+        (_, Some(reason)) => ("Outdated", Icon::Warning, t.chart[4], reason),
+        (None, None) => (
             "Fresh",
             Icon::CheckCircle,
             t.chart[2],
@@ -326,6 +328,11 @@ pub(super) fn panel(
     let t = g.theme;
     let name = file_name(path);
     let standalone = g.story.definition.name == STORY.name;
+    let invalid_reason = if standalone {
+        None
+    } else {
+        super::entity_view::invalid_reason(g, name, cx)
+    };
     let mut data = g
         .story
         .state::<Inspector>(cx)
@@ -355,6 +362,7 @@ pub(super) fn panel(
             .child(identity(
                 g,
                 data.document,
+                invalid_reason,
                 data.outdated_reason.take(),
                 window,
                 cx,
