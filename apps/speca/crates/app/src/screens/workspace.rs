@@ -1,0 +1,164 @@
+mod layout;
+
+use crate::{
+    session::BranchSession,
+    views::{Activity, agentic_chat::ChatClient, left_sidebar::Sidebar},
+};
+use components::Theme;
+use gpui::{AnyElement, App, Context, FocusHandle, KeyDownEvent, Window, div, prelude::*, px};
+use std::{collections::HashMap, rc::Rc};
+
+type Panel = dyn Fn(&WorkspaceScreen, &mut Window, &mut Context<WorkspaceScreen>) -> AnyElement;
+
+pub struct WorkspaceScreen {
+    pub theme: Theme,
+    pub focus: FocusHandle,
+    embedded: bool,
+    panel: Option<Box<Panel>>,
+    client: Option<Rc<dyn ChatClient>>,
+    pub branch: usize,
+    pub activity: Activity,
+    pub sidebar: Sidebar,
+    pub left_width: Option<f32>,
+    pub right_width: Option<f32>,
+    expanded: HashMap<&'static str, bool>,
+    sessions: HashMap<usize, BranchSession>,
+}
+
+impl WorkspaceScreen {
+    pub fn new(
+        sidebar: Sidebar,
+        branch: usize,
+        client: Option<Rc<dyn ChatClient>>,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let sessions: HashMap<_, _> = sidebar
+            .branches(cx)
+            .into_iter()
+            .map(|(id, tabs)| {
+                (
+                    id,
+                    BranchSession::new(tabs, sidebar.catalog.clone(), client.clone(), cx),
+                )
+            })
+            .collect();
+        assert!(sessions.contains_key(&branch), "Missing active branch");
+        Self {
+            theme,
+            focus: cx.focus_handle(),
+            embedded: false,
+            panel: None,
+            client,
+            branch,
+            activity: Activity::Workspace,
+            sidebar,
+            left_width: None,
+            right_width: None,
+            expanded: HashMap::new(),
+            sessions,
+        }
+    }
+
+    /// Let a parent view handle the window theme and keyboard focus.
+    pub fn embedded(mut self) -> Self {
+        self.embedded = true;
+        self
+    }
+
+    pub fn set_content(
+        &mut self,
+        render: impl Fn(&Self, &mut Window, &mut Context<Self>) -> AnyElement + 'static,
+    ) {
+        self.panel = Some(Box::new(render));
+    }
+
+    pub fn bind_window(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        cx.on_focus_lost(window, |app, window, cx| {
+            window.focus(&app.focus, cx);
+        })
+        .detach();
+    }
+
+    pub(crate) fn standalone(&self) -> bool {
+        self.panel.is_some()
+    }
+
+    pub fn session(&self) -> &BranchSession {
+        self.session_for(self.branch)
+    }
+
+    pub fn session_mut(&mut self) -> &mut BranchSession {
+        self.session_for_mut(self.branch)
+    }
+
+    pub fn session_for(&self, branch: usize) -> &BranchSession {
+        &self.sessions[&branch]
+    }
+
+    pub fn session_for_mut(&mut self, branch: usize) -> &mut BranchSession {
+        self.sessions.get_mut(&branch).expect("known branch")
+    }
+
+    pub(crate) fn add_branch(&mut self, branch: usize, cx: &mut App) {
+        self.sessions.insert(
+            branch,
+            BranchSession::new(&[], self.sidebar.catalog.clone(), self.client.clone(), cx),
+        );
+    }
+
+    pub(crate) fn remove_branch(&mut self, branch: usize) {
+        self.sessions.remove(&branch);
+    }
+
+    pub(crate) fn expanded(&self, label: &'static str, initial: bool) -> bool {
+        self.expanded.get(label).copied().unwrap_or(initial)
+    }
+
+    pub fn set_expanded(&mut self, label: &'static str, open: bool) {
+        self.expanded.insert(label, open);
+    }
+
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let key = &event.keystroke;
+        match key.key.as_str() {
+            "tab" if key.modifiers.shift => window.focus_prev(cx),
+            "tab" => window.focus_next(cx),
+            "escape" => window.focus(&self.focus, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+        window.prevent_default();
+        cx.notify();
+    }
+}
+
+impl Render for WorkspaceScreen {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.embedded {
+            self.theme = Theme::from_appearance(window.appearance());
+        }
+        // Keep window-local inputs and popovers separate when switching branches.
+        let id = ("branch", self.branch);
+        let body = window.with_element_namespace(id, |window| match &self.panel {
+            Some(panel) => panel(self, window, cx),
+            None => layout::render(self, cx),
+        });
+        div()
+            .id(id)
+            .debug_selector(|| "speca".into())
+            .when(!self.embedded, |root| {
+                root.track_focus(&self.focus)
+                    .on_key_down(cx.listener(Self::key_down))
+            })
+            .size_full()
+            .overflow_hidden()
+            .font_family(components::FONT_FAMILY)
+            .bg(self.theme.background)
+            .text_color(self.theme.foreground)
+            .text_size(px(14.))
+            .line_height(px(20.))
+            .child(body)
+    }
+}

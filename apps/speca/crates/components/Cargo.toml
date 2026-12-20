@@ -9,5 +9,8 @@ gpui.workspace = true
 chrono = "0.4"
 unicode-segmentation = "1"
 
+[dev-dependencies]
+gpui_platform = { workspace = true, features = ["test-support"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDictionary", "NSObject", "NSString", "NSUserDefaults", "NSValue"] }

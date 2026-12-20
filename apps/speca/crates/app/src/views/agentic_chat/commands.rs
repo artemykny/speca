@@ -1,0 +1,113 @@
+use super::{Action, Chat, Icon, Mode, Panel, Phase, Query, ReplyState};
+use crate::entities::file_name;
+use components::{Command, Dialog, SelectOption};
+use gpui::{AnyElement, Context, Window};
+
+impl Chat {
+    pub(super) fn commands(&self, mode: Mode) -> Vec<(&'static str, Icon, &'static str)> {
+        let mut items = Vec::new();
+        if self.workspace.as_ref().unwrap().path.is_some() {
+            items.extend([
+                ("/summarize", Icon::FileText, "Summarize this entity"),
+                ("/dependencies", Icon::Layers, "Check dependencies"),
+            ]);
+        }
+        items.push(("/new", Icon::Chat, "Start a new conversation"));
+        if self.history.len() > 1 {
+            items.push(("/history", Icon::Clock, "Open or restore a conversation"));
+        }
+        items.push(("/attach", Icon::Paperclip, "Attach files"));
+        if self.conversation().busy() {
+            items.push(("/stop", Icon::Stop, "Stop this reply"));
+        } else if self
+            .conversation()
+            .runs
+            .last()
+            .is_some_and(|run| run.phase == Phase::Stopped)
+        {
+            items.push(("/resume", Icon::ArrowRight, "Resume this reply"));
+        }
+        if mode != Mode::Popup {
+            items.push(("/popup", Icon::Collapse, "Return to popup"));
+        }
+        if mode != Mode::Tab {
+            items.push(("/tab", Icon::ArrowSquareOut, "Open chat in a tab"));
+        }
+        items
+    }
+
+    pub(super) fn run_command(
+        &mut self,
+        command: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.draft.prompt.clear();
+        match command {
+            "/summarize" | "/dependencies" => {
+                let Some(path) = self.workspace.as_ref().unwrap().path else {
+                    return;
+                };
+                let name = file_name(path);
+                let (message, query) = if command == "/summarize" {
+                    (format!("Summarize {name}"), Query::Summary)
+                } else {
+                    (format!("What does {name} depend on?"), Query::Dependencies)
+                };
+                self.draft.prompt = message;
+                self.send_query(query, cx);
+            }
+            "/new" => {
+                self.start_conversation();
+                self.update_sidebar(cx);
+            }
+            "/history" => self.panel = Some(Panel::History),
+            "/attach" => self.attach(cx),
+            "/stop" => self.apply(Action::Stop, cx),
+            "/resume" => self.apply(Action::Resume, cx),
+            "/popup" => self.show(Mode::Popup, window, cx),
+            "/tab" => self.show(Mode::Tab, window, cx),
+            _ => return,
+        }
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    pub(super) fn history_dialog(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let (ids, options): (Vec<_>, Vec<_>) = self
+            .history
+            .iter()
+            .rev()
+            .filter(|&(&id, _)| id != self.active)
+            .map(|(&id, entry)| {
+                let option = SelectOption::new(entry.name.clone());
+                let option = if entry.archived {
+                    option.shortcut("Restore")
+                } else if entry.busy() {
+                    option.shortcut("Working")
+                } else if entry.reply == ReplyState::Unread {
+                    option.shortcut("New reply")
+                } else {
+                    option
+                };
+                (id, option)
+            })
+            .unzip();
+        let list = Command::new("chat-history", options)
+            .placeholder("Search conversations…")
+            .on_select(cx.listener(move |chat, index: &usize, window, cx| {
+                chat.switch_to(ids[*index]);
+                chat.update_sidebar(cx);
+                window.focus(&chat.focus, cx);
+                cx.notify();
+            }))
+            .render(self.theme, window, cx);
+        Dialog::new("agent-history", "Conversation history")
+            .body(list)
+            .on_action(cx.listener(|chat, _, _, cx| {
+                chat.panel = None;
+                cx.notify();
+            }))
+            .render(self.theme, window, cx)
+    }
+}

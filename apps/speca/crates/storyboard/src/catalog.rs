@@ -1,5 +1,6 @@
 use crate::Gallery;
 use components::Icon;
+use fixtures::{Example, ExampleState};
 use gpui::{AnyElement, AnyEntity, App, AppContext, Context, Entity, Window};
 use std::any::TypeId;
 use std::cell::RefCell;
@@ -10,17 +11,17 @@ type RenderStory = fn(&Gallery, &mut Window, &mut Context<Gallery>) -> AnyElemen
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Section {
     Components,
-    Patterns,
+    Views,
     Screens,
 }
 
 impl Section {
-    pub const ALL: [Self; 3] = [Self::Components, Self::Patterns, Self::Screens];
+    pub const ALL: [Self; 3] = [Self::Components, Self::Views, Self::Screens];
 
     pub const fn name(self) -> &'static str {
         match self {
             Self::Components => "Components",
-            Self::Patterns => "Patterns",
+            Self::Views => "Views",
             Self::Screens => "Screens",
         }
     }
@@ -28,10 +29,15 @@ impl Section {
     pub fn icon(self) -> Icon {
         match self {
             Self::Components => Icon::Box,
-            Self::Patterns => Icon::Grid,
+            Self::Views => Icon::Grid,
             Self::Screens => Icon::Sidebar,
         }
     }
+}
+
+pub enum Preview {
+    Component(RenderStory),
+    Application(Example),
 }
 
 pub struct Story {
@@ -41,7 +47,7 @@ pub struct Story {
     pub name: &'static str,
     pub icon: Icon,
     pub description: &'static str,
-    pub render: RenderStory,
+    pub preview: Preview,
     pub cases: &'static [&'static str],
     pub controls: &'static [Control],
     pub full: bool,
@@ -50,41 +56,79 @@ pub struct Story {
 
 impl Story {
     #[track_caller]
+    const fn new(
+        section: Section,
+        name: &'static str,
+        icon: Icon,
+        description: &'static str,
+        preview: Preview,
+    ) -> Self {
+        Self {
+            source_file: std::panic::Location::caller().file(),
+            section,
+            group: section.name(),
+            name,
+            icon,
+            description,
+            preview,
+            cases: &[],
+            controls: &[],
+            full: !matches!(section, Section::Components),
+            interactive: true,
+        }
+    }
+
+    #[track_caller]
     pub const fn component(
         name: &'static str,
         icon: Icon,
         description: &'static str,
         render: RenderStory,
     ) -> Self {
-        Self {
-            source_file: std::panic::Location::caller().file(),
-            section: Section::Components,
-            group: Section::Components.name(),
+        Self::new(
+            Section::Components,
             name,
             icon,
             description,
-            render,
-            cases: &[],
-            controls: &[],
-            full: false,
-            interactive: true,
-        }
+            Preview::Component(render),
+        )
     }
 
     #[track_caller]
-    pub const fn page(
-        section: Section,
+    pub const fn view(
         name: &'static str,
         icon: Icon,
         description: &'static str,
-        render: RenderStory,
+        example: Example,
     ) -> Self {
-        Self {
-            section,
-            group: section.name(),
-            full: true,
-            ..Self::component(name, icon, description, render)
-        }
+        Self::new(
+            Section::Views,
+            name,
+            icon,
+            description,
+            Preview::Application(example),
+        )
+    }
+
+    #[track_caller]
+    pub const fn screen(
+        name: &'static str,
+        icon: Icon,
+        description: &'static str,
+        example: Example,
+    ) -> Self {
+        Self::new(
+            Section::Screens,
+            name,
+            icon,
+            description,
+            Preview::Application(example),
+        )
+    }
+
+    pub const fn full(mut self) -> Self {
+        self.full = true;
+        self
     }
 
     pub const fn group(mut self, name: &'static str) -> Self {
@@ -142,8 +186,8 @@ pub struct StoryState {
     pub case: usize,
     pub actions: VecDeque<String>,
     values: HashMap<&'static str, usize>,
-    scope: usize,
-    entities: RefCell<HashMap<(usize, TypeId), AnyEntity>>,
+    pub example: ExampleState,
+    entities: RefCell<HashMap<TypeId, AnyEntity>>,
 }
 
 impl StoryState {
@@ -153,27 +197,9 @@ impl StoryState {
             case,
             actions: VecDeque::new(),
             values: definition.controls.iter().map(Control::initial).collect(),
-            scope: 0,
+            example: ExampleState::default(),
             entities: RefCell::default(),
         }
-    }
-
-    /// Switch between independent sets of preview models while sharing the story controls.
-    pub fn set_scope(&mut self, scope: usize) {
-        self.scope = scope;
-    }
-
-    pub fn scope(&self) -> usize {
-        self.scope
-    }
-
-    pub fn existing_state<T: 'static>(&self, scope: usize) -> Option<Entity<T>> {
-        self.entities
-            .borrow()
-            .get(&(scope, TypeId::of::<T>()))?
-            .clone()
-            .downcast::<T>()
-            .ok()
     }
 
     /// Keep a story's model alive until the case changes or the preview resets.
@@ -182,22 +208,9 @@ impl StoryState {
     }
 
     pub fn state_with<T: 'static>(&self, cx: &mut App, init: impl FnOnce() -> T) -> Entity<T> {
-        self.state_with_in(self.scope, cx, init)
-    }
-
-    pub fn state_in<T: Default + 'static>(&self, scope: usize, cx: &mut App) -> Entity<T> {
-        self.state_with_in(scope, cx, T::default)
-    }
-
-    pub(crate) fn state_with_in<T: 'static>(
-        &self,
-        scope: usize,
-        cx: &mut App,
-        init: impl FnOnce() -> T,
-    ) -> Entity<T> {
         self.entities
             .borrow_mut()
-            .entry((scope, TypeId::of::<T>()))
+            .entry(TypeId::of::<T>())
             .or_insert_with(|| cx.new(|_| init()).into_any())
             .clone()
             .downcast::<T>()
@@ -241,6 +254,9 @@ mod tests {
                 !story.full || story.controls.is_empty(),
                 "Full pages have no control panel"
             );
+            if let Preview::Application(example) = story.preview {
+                assert_eq!(example.count(), story.cases.len().max(1), "{}", story.name);
+            }
             let mut cases = HashSet::new();
             for case in story.cases {
                 assert!(cases.insert(case), "Duplicate case in {}", story.name);

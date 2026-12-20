@@ -1,0 +1,560 @@
+use super::Activity;
+use crate::WorkspaceScreen;
+use crate::entities::file_name;
+use components::{Button, Icon, OverlaySide, Placement, Resizable, Tabs, Theme, Tooltip, UiText};
+use gpui::{
+    AnyElement, Context, Div, Pixels, Role, SharedString, Size, Stateful, Transformation, Window,
+    container_query, div, prelude::*, px, radians, rgb,
+};
+
+const MIN_LEFT: f32 = 184.;
+const MIN_RIGHT: f32 = 220.;
+const MIN_WORKSPACE: f32 = 320.;
+pub const ACTIVITY_BAR_WIDTH: f32 = 36.;
+pub const LEFT: &str = "Left sidebar";
+pub const RIGHT: &str = "Right sidebar";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tab {
+    File(&'static str),
+    Untitled(usize),
+    Agent,
+}
+
+impl Tab {
+    fn name(self) -> SharedString {
+        match self {
+            Self::File(path) => file_name(path).into(),
+            Self::Untitled(id) => format!("Untitled {id}").into(),
+            Self::Agent => "Agent".into(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Navigation {
+    tabs: Vec<Tab>,
+    history: Vec<Tab>,
+    position: usize,
+    next_id: usize,
+}
+
+impl Navigation {
+    pub fn new(paths: &[&'static str]) -> Self {
+        Self {
+            tabs: paths.iter().copied().map(Tab::File).collect(),
+            history: paths.first().copied().map(Tab::File).into_iter().collect(),
+            ..Self::default()
+        }
+    }
+
+    fn current(&self) -> Option<Tab> {
+        self.history.get(self.position).copied()
+    }
+
+    fn path(&self) -> Option<&'static str> {
+        match self.current()? {
+            Tab::File(path) => Some(path),
+            Tab::Untitled(_) => None,
+            // The agent keeps the workspace selection and inspector in context.
+            Tab::Agent => self.history[..self.position]
+                .iter()
+                .rev()
+                .find_map(|tab| match tab {
+                    Tab::File(path) => Some(*path),
+                    _ => None,
+                }),
+        }
+    }
+
+    fn visit(&mut self, tab: Tab) {
+        if !self.tabs.contains(&tab) {
+            self.tabs.push(tab);
+        }
+        if self.current() != Some(tab) {
+            self.history.truncate(self.position + 1);
+            self.position = self.history.len();
+            self.history.push(tab);
+        }
+    }
+
+    fn add(&mut self) {
+        self.next_id += 1;
+        self.visit(Tab::Untitled(self.next_id));
+    }
+
+    fn close(&mut self, index: usize) {
+        let id = self.tabs.remove(index);
+        // Removing the agent from history restores the prior document, or
+        // the next visit when the agent was the first entry.
+        let restore_visit = id == Tab::Agent && self.history.len() > 1;
+        if self.current() == Some(id)
+            && !restore_visit
+            && let Some(&next) = self.tabs.get(index).or_else(|| self.tabs.last())
+        {
+            self.visit(next);
+        }
+        // Removing a tab can leave two visits to the same tab next to each other.
+        let mut history = Vec::new();
+        for (i, &entry) in self.history.iter().enumerate() {
+            if entry != id && history.last() != Some(&entry) {
+                history.push(entry);
+            }
+            if i == self.position {
+                self.position = history.len().saturating_sub(1);
+            }
+        }
+        self.history = history;
+    }
+}
+
+fn navigate(
+    g: &WorkspaceScreen,
+    cx: &mut Context<WorkspaceScreen>,
+    change: impl FnOnce(&mut Navigation),
+) {
+    g.session().navigation.update(cx, |nav, _| change(nav));
+    cx.notify();
+}
+
+pub(super) fn clear_tabs(g: &WorkspaceScreen, branch: usize, cx: &mut Context<WorkspaceScreen>) {
+    g.session_for(branch)
+        .navigation
+        .update(cx, |nav, _| *nav = Navigation::default());
+    cx.notify();
+}
+
+pub fn active_path(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) -> Option<&'static str> {
+    g.session().navigation.read(cx).path()
+}
+
+pub(super) fn agent_is_tab(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) -> bool {
+    g.session().navigation.read(cx).tabs.contains(&Tab::Agent)
+}
+
+pub(super) fn agent_is_current(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) -> bool {
+    g.session().navigation.read(cx).current() == Some(Tab::Agent)
+}
+
+pub(super) fn open_agent(g: &mut WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) {
+    navigate(g, cx, |nav| nav.visit(Tab::Agent));
+}
+
+pub(super) fn dock_agent(g: &mut WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) {
+    navigate(g, cx, |nav| {
+        if let Some(index) = nav.tabs.iter().position(|tab| *tab == Tab::Agent) {
+            nav.close(index);
+        }
+    });
+}
+
+pub fn open_file(g: &mut WorkspaceScreen, path: &'static str, cx: &mut Context<WorkspaceScreen>) {
+    navigate(g, cx, |nav| {
+        let untitled = nav.current().filter(|tab| matches!(tab, Tab::Untitled(_)));
+        nav.visit(Tab::File(path));
+        if let Some(index) = untitled.and_then(|tab| nav.tabs.iter().position(|&item| item == tab))
+        {
+            nav.close(index);
+        }
+    });
+}
+
+fn column() -> Div {
+    div().size_full().flex().flex_col()
+}
+
+fn header(t: Theme) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(38.))
+        .px(px(8.))
+        .pt(px(1.))
+        .border_b_1()
+        .border_color(t.border.opacity(0.6))
+}
+
+fn set_panel(g: &mut WorkspaceScreen, label: &'static str, open: bool, compact: bool) {
+    g.set_expanded(label, open);
+    if compact {
+        g.set_expanded(if label == RIGHT { LEFT } else { RIGHT }, false);
+    }
+}
+
+fn activity_bar(
+    selected: Option<Activity>,
+    compact: bool,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> impl IntoElement {
+    div()
+        .id("activity-bar")
+        .debug_selector(|| "layout-activity-bar".into())
+        .role(Role::Navigation)
+        .aria_label("Activity bar")
+        .flex()
+        .flex_col()
+        .flex_none()
+        .items_center()
+        .w(px(ACTIVITY_BAR_WIDTH))
+        .pt(px(5.))
+        .gap(px(5.))
+        .border_r_1()
+        .border_color(t.border.opacity(0.6))
+        .children(Activity::ALL.into_iter().map(|activity| {
+            let name = activity.name();
+            let icon = activity.icon();
+            let active = selected == Some(activity);
+            let color = if active {
+                t.foreground
+            } else {
+                t.muted_foreground
+            };
+            let item = Button::icon_action(name, name, icon.render(16., color))
+                .on_click(cx.listener(move |g, _, _, cx| {
+                    g.activity = activity;
+                    set_panel(g, LEFT, !active, compact);
+                    cx.notify();
+                }))
+                .render(t)
+                .debug_selector(move || format!("activity-{name}"))
+                .aria_expanded(active)
+                .size(px(26.))
+                .when(active, |s| s.bg(t.accent));
+            Tooltip::new(name, item, name)
+                .placement(Placement::new(OverlaySide::Right))
+                .render(t, window, cx)
+        }))
+}
+
+fn panel_toggle(
+    label: &'static str,
+    open: bool,
+    compact: bool,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> Stateful<Div> {
+    let button = Button::icon_action(label, label, panel_icon(label, 16., t))
+        .on_click(cx.listener(move |g, _, _, cx| {
+            set_panel(g, label, !open, compact);
+            cx.notify();
+        }))
+        .render(t)
+        .debug_selector(move || format!("toggle-{label}"))
+        .aria_expanded(open);
+    let verb = if open { "Hide" } else { "Show" };
+    let panel = label.to_lowercase();
+    Tooltip::new(label, button, format!("{verb} {panel}"))
+        .placement(Placement::new(OverlaySide::Bottom))
+        .render(t, window, cx)
+}
+
+// The macOS window buttons sit one point above the toolbar icons.
+fn window_controls(
+    toggle: Stateful<Div>,
+    nav: &Navigation,
+    collapsed: bool,
+    narrow: bool,
+    t: Theme,
+    cx: &Context<WorkspaceScreen>,
+) -> Div {
+    let mut controls = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .when(cfg!(target_os = "macos") && !narrow, |s| {
+            s.child(
+                div()
+                    .debug_selector(|| "window-buttons".into())
+                    .flex()
+                    .flex_none()
+                    .ml(px(8.))
+                    .mr(px(14.))
+                    .mb(px(2.))
+                    .gap(px(9.))
+                    .children(
+                        [0xff6058, 0xffbd44, 0x28c840]
+                            .map(|color| div().size(px(14.)).rounded_full().bg(rgb(color))),
+                    ),
+            )
+        })
+        .child(toggle)
+        .when(!collapsed, |s| s.flex_1().child(div().flex_1()));
+    if !narrow {
+        for (name, icon, destination) in [
+            ("Back", Icon::ChevronLeft, nav.position.checked_sub(1)),
+            (
+                "Forward",
+                Icon::ChevronRight,
+                (nav.position + 1 < nav.history.len()).then_some(nav.position + 1),
+            ),
+        ] {
+            let arrow = Button::icon_action(name, name, icon.render(14., t.muted_foreground))
+                .disabled(destination.is_none());
+            controls = controls.child(if let Some(index) = destination {
+                arrow
+                    .on_click(cx.listener(move |g, _, _, cx| {
+                        navigate(g, cx, |nav| nav.position = index);
+                    }))
+                    .render(t)
+                    .debug_selector(move || name.into())
+            } else {
+                arrow.render(t).opacity(0.35)
+            });
+        }
+    }
+    controls
+}
+
+fn tab_strip(
+    tabs: &[Tab],
+    current: Option<Tab>,
+    available: f32,
+    t: Theme,
+    cx: &Context<WorkspaceScreen>,
+) -> Div {
+    const ADD_SPACE: f32 = 36.;
+    const GAP: f32 = 3.;
+    let add = Button::icon_action(
+        "new-tab",
+        "New tab",
+        Icon::Plus.render(16., t.muted_foreground),
+    )
+    .on_click(cx.listener(|g, _, _, cx| navigate(g, cx, Navigation::add)))
+    .render(t)
+    .debug_selector(|| "new-tab".into())
+    .rounded_full();
+    div()
+        .flex()
+        .h_full()
+        .items_center()
+        .min_w_0()
+        .gap(px(GAP))
+        .debug_selector(|| "layout-tabs".into())
+        .when_some(
+            tabs.iter().position(|&id| Some(id) == current),
+            |s, selected| {
+                let documents = tabs.iter().map(|&id| {
+                    let icon = match id {
+                        Tab::File(path) if path.ends_with('/') => Icon::Folder,
+                        Tab::Agent => Icon::Chat,
+                        _ => Icon::FileText,
+                    };
+                    (id.name(), icon)
+                });
+                s.child(
+                    Tabs::documents(
+                        "documents",
+                        documents,
+                        selected,
+                        available - ADD_SPACE - GAP,
+                        cx.listener(|g, index: &usize, _, cx| {
+                            navigate(g, cx, |nav| nav.close(*index))
+                        }),
+                    )
+                    .on_select(cx.listener(|g, index: &usize, _, cx| {
+                        navigate(g, cx, |nav| nav.visit(nav.tabs[*index]))
+                    }))
+                    .render(t)
+                    .aria_label("Open tabs"),
+                )
+            },
+        )
+        .child(add)
+}
+
+pub fn panel_icon(label: &str, size: f32, t: Theme) -> gpui::Svg {
+    Icon::PanelLeft
+        .render(size, t.muted_foreground)
+        .when(label == RIGHT, |s| {
+            s.with_transformation(Transformation::rotate(radians(std::f32::consts::PI)))
+        })
+}
+
+fn sidebar(label: &'static str, header: Div, content: impl IntoElement) -> Div {
+    column()
+        .debug_selector(move || format!("pane-{label}"))
+        .child(header)
+        .child(content)
+}
+
+pub enum Pane {
+    Left {
+        activity: Activity,
+        path: Option<&'static str>,
+    },
+    Center(Page),
+    Right(Option<&'static str>),
+}
+
+pub enum Page {
+    Entity(&'static str),
+    Empty(SharedString),
+    Agent,
+}
+
+// Position floating windows relative to the document, above all three panes.
+type RenderOverlay = fn(
+    &WorkspaceScreen,
+    Size<Pixels>,
+    std::ops::Range<Pixels>,
+    &mut Context<WorkspaceScreen>,
+) -> Option<AnyElement>;
+
+type RenderPane =
+    fn(&WorkspaceScreen, Pane, &mut Window, &mut Context<WorkspaceScreen>) -> AnyElement;
+
+pub fn render_with(
+    left_width: Option<f32>,
+    render_pane: RenderPane,
+    overlay: Option<RenderOverlay>,
+    cx: &mut Context<WorkspaceScreen>,
+) -> AnyElement {
+    let root = cx.entity();
+    container_query(move |size, window, cx| {
+        root.update(cx, |g, cx| {
+            let (body, document) =
+                layout(g, size.width.into(), left_width, render_pane, window, cx);
+            body.relative()
+                .children(overlay.and_then(|render| render(g, size, document, cx)))
+        })
+    })
+    .into_any_element()
+}
+
+fn layout(
+    g: &WorkspaceScreen,
+    width: f32,
+    left_width: Option<f32>,
+    render_pane: RenderPane,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> (Div, std::ops::Range<Pixels>) {
+    let t = g.theme;
+    let compact = width < MIN_LEFT + MIN_WORKSPACE + MIN_RIGHT;
+    let left_open = g.expanded(LEFT, true);
+    let right_open = g.expanded(RIGHT, true) && !(compact && left_open);
+    let center_min = if compact { 256. } else { MIN_WORKSPACE };
+    let left = if left_open {
+        let limit = width - center_min - if right_open { MIN_RIGHT } else { 0. };
+        let initial = left_width.unwrap_or_else(|| (width * 0.2).round().min(232.));
+        g.left_width.unwrap_or(initial).max(MIN_LEFT).min(limit)
+    } else {
+        0.
+    };
+    let remaining = width - left;
+    let right = if right_open {
+        let initial = (width * 0.26).round().min(432.);
+        g.right_width
+            .unwrap_or(initial)
+            .max(MIN_RIGHT)
+            .min(remaining - center_min)
+    } else {
+        0.
+    };
+    let center = remaining - right;
+    let left_toggle = panel_toggle(LEFT, left_open, compact, t, window, cx);
+    let right_toggle = panel_toggle(RIGHT, right_open, compact, t, window, cx);
+    let pages = g.session().navigation.read(cx);
+    let current = pages.current();
+    let tabs = pages.tabs.clone();
+    let controls = window_controls(
+        left_toggle,
+        pages,
+        !left_open,
+        center < 380. && !left_open,
+        t,
+        cx,
+    );
+    let mut title = header(t).gap(px(6.));
+    let path = pages.path();
+    let page = match current {
+        Some(Tab::File(path)) => Page::Entity(path),
+        Some(Tab::Agent) => Page::Agent,
+        Some(Tab::Untitled(_)) | None => Page::Empty(
+            current
+                .map(Tab::name)
+                .unwrap_or_else(|| "No open tabs".into()),
+        ),
+    };
+    let document = render_pane(g, Pane::Center(page), window, cx);
+    // Keep the bar under the window controls whichever pane holds them.
+    let activity = left_open.then_some(g.activity);
+    let with_bar = div()
+        .flex()
+        .flex_1()
+        .min_h_0()
+        .child(activity_bar(activity, compact, t, window, cx));
+    let (left_panel, document) = if let Some(activity) = activity {
+        let panel = with_bar.child(render_pane(g, Pane::Left { activity, path }, window, cx));
+        (
+            Some(sidebar(LEFT, header(t).child(controls), panel)),
+            document,
+        )
+    } else {
+        title = title.child(controls);
+        (None, with_bar.child(document).into_any_element())
+    };
+    let root = cx.entity();
+    title = title.child(
+        container_query(move |size, _, cx| {
+            root.update(cx, |_, cx| {
+                tab_strip(&tabs, current, size.width.into(), t, cx)
+            })
+        })
+        .flex_1()
+        .min_w_0(),
+    );
+    let right_panel = if right_open {
+        Some(sidebar(
+            RIGHT,
+            header(t).justify_end().child(right_toggle),
+            render_pane(g, Pane::Right(path), window, cx),
+        ))
+    } else {
+        title = title.child(right_toggle);
+        None
+    };
+    let mut body = column().child(title).child(document).into_any_element();
+    let rule = Theme {
+        border: t.border.opacity(0.6),
+        ..t
+    };
+    if let Some(panel) = right_panel {
+        body = Resizable::new("right-split", 1. - right / remaining, body, panel)
+            .minimums(center_min / remaining, MIN_RIGHT / remaining)
+            .on_resize(cx.listener(move |g, fraction: &f32, _, cx| {
+                g.right_width = Some(((1. - fraction) * remaining).round());
+                cx.notify();
+            }))
+            .render(rule, window, cx)
+            .size_full()
+            .into_any_element();
+    }
+    if let Some(panel) = left_panel {
+        body = Resizable::new("left-split", left / width, panel, body)
+            .minimums(MIN_LEFT / width, (center_min + right) / width)
+            .on_resize(cx.listener(move |g, fraction: &f32, _, cx| {
+                g.left_width = Some((fraction * width).round());
+                cx.notify();
+            }))
+            .render(rule, window, cx)
+            .size_full()
+            .into_any_element();
+    }
+    let start = if left_open { left } else { ACTIVITY_BAR_WIDTH };
+    (
+        column()
+            .bg(t.background)
+            .text_color(t.foreground)
+            .ui_text()
+            .child(body),
+        px(start)..px(width - right),
+    )
+}
+
+#[cfg(test)]
+mod tests;

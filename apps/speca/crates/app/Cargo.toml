@@ -8,6 +8,7 @@ publish.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 components.workspace = true
+serde_json = "1"
 
 [[bin]]
 name = "speca"

@@ -245,10 +245,10 @@ fn activity_bar_restores_the_last_story_in_a_section(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("story-Agentic chat").is_none());
     for (selector, expected) in [
         ("story-Colors", "Colors"),
-        ("section-Patterns", "Agentic chat"),
+        ("section-Views", "Agentic chat"),
         ("story-Window layout", "Window layout"),
         ("section-Components", "Colors"),
-        ("section-Patterns", "Window layout"),
+        ("section-Views", "Window layout"),
     ] {
         click(cx, selector);
         gallery.read_with(cx, |g, _| assert_eq!(g.story.definition.name, expected));
@@ -258,7 +258,7 @@ fn activity_bar_restores_the_last_story_in_a_section(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("story-Workspace screen").is_some());
     assert!(cx.debug_bounds("sidebar-Workspace").is_some());
     assert!(cx.debug_bounds("filter-All").is_some());
-    click(cx, "section-Patterns");
+    click(cx, "section-Views");
     assert!(cx.debug_bounds("layout-tabs").is_some());
     click(cx, "section-Screens");
     cx.simulate_keystrokes("ctrl-k p l a n enter");
@@ -267,10 +267,10 @@ fn activity_bar_restores_the_last_story_in_a_section(cx: &mut TestAppContext) {
 
 #[cfg(debug_assertions)]
 #[gpui::test]
-fn sidebar_search_finds_only_the_grouped_patterns(cx: &mut TestAppContext) {
+fn sidebar_search_finds_only_the_grouped_views(cx: &mut TestAppContext) {
     let (gallery, cx) = cx.add_window_view(Gallery::new);
     cx.run_until_parked();
-    click(cx, "section-Patterns");
+    click(cx, "section-Views");
     let stories = [
         ("story-Workspace", "sidebar-Workspace"),
         ("story-Plan", "sidebar-Plan"),
@@ -303,14 +303,14 @@ fn sidebar_search_finds_only_the_grouped_patterns(cx: &mut TestAppContext) {
     }
     click(cx, "story-Changes");
     gallery.read_with(cx, |g, _| {
-        assert!(g.story.definition.section == Section::Patterns);
+        assert!(g.story.definition.section == Section::Views);
         assert_eq!(g.story.definition.group, "Sidebar");
         assert_eq!(g.story.definition.name, "Changes");
     });
     assert!(cx.debug_bounds("story-Plan").is_some());
     cx.simulate_keystrokes("ctrl-k s i d e b a r enter");
     gallery.read_with(cx, |g, _| {
-        assert!(g.story.definition.section == Section::Patterns);
+        assert!(g.story.definition.section == Section::Views);
         assert_eq!(g.story.definition.name, "Workspace");
     });
     assert_eq!(
@@ -395,7 +395,7 @@ fn larger_preview_scrolls_and_keeps_its_size_for_comparison(cx: &mut TestAppCont
         cx.debug_bounds("sidebar-navigation").unwrap().size,
         dimensions
     );
-    if storyboard_before::COMMIT.is_some() {
+    if baseline_render::COMMIT.is_some() {
         let divider = cx.debug_bounds("comparison-divider").unwrap();
         assert_eq!(
             divider.center(),
@@ -417,7 +417,7 @@ fn toggling_the_story_list_keeps_the_preview_and_activity_bar(cx: &mut TestAppCo
             keystroke: gpui::Keystroke::parse("enter").unwrap(),
         });
         assert_eq!(cx.debug_bounds("story-Button").is_some(), visible);
-        assert!(cx.debug_bounds("section-Patterns").is_some());
+        assert!(cx.debug_bounds("section-Views").is_some());
         gallery.read_with(cx, |g, _| assert!(g.story.enabled("Disabled")));
     }
 }
@@ -458,7 +458,7 @@ fn changed_filter_combines_sources_and_previews_across_sections(cx: &mut TestApp
     cx.run_until_parked();
     for (selector, story, visible) in [
         ("filter-Changed", "story-Button", true),
-        ("section-Patterns", "story-Window layout", true),
+        ("section-Views", "story-Window layout", true),
         ("story-Changes", "story-Agentic chat", false),
         ("section-Components", "story-Accordion", false),
     ] {

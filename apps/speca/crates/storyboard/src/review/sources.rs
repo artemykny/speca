@@ -1,17 +1,24 @@
 use super::snapshot::run;
-use crate::stories::STORIES;
+use crate::{catalog::Section, stories::STORIES};
 use anyhow::Result;
 use std::{collections::HashSet, path::Path, process::Command};
 
 const CONTROLS: &str = "crates/components/src/controls/";
-const PREVIEWS: &str = "crates/storyboard/src/stories/";
+const PREVIEWS: &str = "crates/storyboard/fixtures/src/previews/";
+const VIEWS: &str = "crates/app/src/views/";
+const SCREENS: &str = "crates/app/src/screens/";
+const REGISTRATIONS: &str = "crates/storyboard/src/stories/";
 
 pub(super) fn changed(root: &Path, head: &str) -> Result<HashSet<String>> {
     let paths = |args: &[&str]| {
-        run(Command::new("git")
-            .current_dir(root)
-            .args(args)
-            .args(["--", CONTROLS, PREVIEWS]))
+        run(Command::new("git").current_dir(root).args(args).args([
+            "--",
+            CONTROLS,
+            PREVIEWS,
+            VIEWS,
+            SCREENS,
+            REGISTRATIONS,
+        ]))
     };
     let mut files = paths(&[
         "diff",
@@ -29,6 +36,9 @@ pub(super) fn changed(root: &Path, head: &str) -> Result<HashSet<String>> {
     ])?);
     let controls = modules(&files, CONTROLS);
     let previews = modules(&files, PREVIEWS);
+    let views = modules(&files, VIEWS);
+    let screens = modules(&files, SCREENS);
+    let registrations = modules(&files, REGISTRATIONS);
     Ok(STORIES
         .iter()
         .filter(|story| {
@@ -42,7 +52,16 @@ pub(super) fn changed(root: &Path, head: &str) -> Result<HashSet<String>> {
                 Some("mod") | None => &name,
                 Some(module) => module,
             };
-            previews.contains(preview) || (!story.full && controls.contains(name.as_str()))
+            // App registrations share their module name with the implementation.
+            registrations.contains(preview)
+                || match story.section {
+                    Section::Components => {
+                        previews.contains(preview)
+                            || (!story.full && controls.contains(name.as_str()))
+                    }
+                    Section::Views => views.contains(preview),
+                    Section::Screens => screens.contains(preview),
+                }
         })
         .map(|story| story.name.to_owned())
         .collect())
@@ -77,7 +96,7 @@ mod tests {
             fs::write(path, text)
         };
         write(CONTROLS, "button.rs", "before")?;
-        write(PREVIEWS, "window_layout.rs", "before")?;
+        write(REGISTRATIONS, "window_layout.rs", "before")?;
         run(Command::new("git")
             .current_dir(repo.path())
             .args(["init", "-q"]))?;
@@ -87,11 +106,14 @@ mod tests {
 
         write(CONTROLS, "button.rs", "staged")?;
         git(&["add", "."])?;
-        write(PREVIEWS, "window_layout.rs", "unstaged")?;
-        write(PREVIEWS, "agentic_chat/run.rs", "new")?;
-        write(PREVIEWS, "selection.rs", "shared")?;
+        write(REGISTRATIONS, "window_layout.rs", "unstaged")?;
+        write(VIEWS, "agentic_chat/workspace.rs", "new")?;
+        write(VIEWS, "left_sidebar.rs", "shared")?;
+        write(SCREENS, "workspace.rs", "new")?;
+        write(REGISTRATIONS, "selection.rs", "shared")?;
         write(PREVIEWS, "foundations.rs", "shared")?;
-        write(PREVIEWS, "mod.rs", "registry")?;
+        write(PREVIEWS, "tabs.rs", "preview")?;
+        write(REGISTRATIONS, "mod.rs", "registry")?;
         write(CONTROLS, "input/editor.rs", "new")?;
         fs::write(root.join(".gitignore"), "slider.rs")?;
         write(CONTROLS, "slider.rs", "ignored")?;
@@ -99,8 +121,15 @@ mod tests {
             changed(&root, &head)?,
             [
                 "Button",
+                "Tabs",
                 "Window layout",
                 "Agentic chat",
+                "Workspace",
+                "Plan",
+                "Changes",
+                "Commit",
+                "Branches",
+                "Workspace screen",
                 "Checkbox",
                 "Switch",
                 "Colors",

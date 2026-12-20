@@ -67,7 +67,7 @@ pub use accordion::{Accordion, AccordionItem};
 pub use alert::{Alert, AlertVariant};
 pub use alert_dialog::AlertDialog;
 pub use aspect_ratio::AspectRatio;
-pub use attachment::{Attachment, AttachmentSize, AttachmentState};
+pub use attachment::{Attachment, AttachmentFile, AttachmentSize, AttachmentState, pick_files};
 pub use avatar::{Avatar, AvatarGroup, AvatarSize};
 pub use badge::{Badge, BadgeVariant};
 pub use breadcrumb::Breadcrumb;
@@ -139,6 +139,20 @@ use gpui::{
 use crate::Theme;
 
 type Listener<T> = dyn Fn(&T, &mut Window, &mut App);
+
+/// Keep the same tab stop for a control and its external label across renders.
+pub fn control_focus(
+    id: impl Into<ElementId>,
+    window: &mut Window,
+    cx: &mut App,
+) -> gpui::FocusHandle {
+    window
+        .use_keyed_state(id, cx, |_, cx| {
+            cx.focus_handle().tab_index(0).tab_stop(true)
+        })
+        .read(cx)
+        .clone()
+}
 
 #[track_caller]
 fn interactive(id: ElementId, role: Role, theme: Theme, disabled: bool) -> Stateful<Div> {

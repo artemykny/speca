@@ -79,7 +79,7 @@ fn scan(
                 .and_then(|sizes| sizes.get(case))
                 .map_or(viewport, |&[w, h]| size(px(w), px(h)));
             for &theme in themes {
-                let before = storyboard_before::Gallery::new(
+                let before = baseline_render::Gallery::new(
                     story.name,
                     story.cases.get(case).copied(),
                     theme.dark,
@@ -119,7 +119,7 @@ fn scan(
 
 fn main() -> Result<()> {
     ensure!(
-        storyboard_before::COMMIT.is_some(),
+        baseline_render::COMMIT.is_some(),
         "Cannot find the committed catalog."
     );
     let mut settings: Value =

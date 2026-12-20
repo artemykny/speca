@@ -4,6 +4,7 @@ mod snapshot;
 mod sources;
 
 use crate::{Gallery, Story, StoryState, catalog::Control, preview::tool, sidebar::action};
+use baseline_render::Gallery as Before;
 use components::{Icon, Tabs, Theme};
 use gpui::{
     AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, Stateful, Subscription,
@@ -12,7 +13,6 @@ use gpui::{
 pub(super) use reload::{BuildStatus, Session};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use storyboard_before::Gallery as Before;
 
 #[derive(Default)]
 pub(super) struct Changes {
@@ -320,7 +320,7 @@ impl Review {
             .items_center()
             .gap_2()
             .text_size(px(13.));
-        let label = match storyboard_before::COMMIT {
+        let label = match baseline_render::COMMIT {
             None => "Git HEAD unavailable · Working tree".to_string(),
             Some(commit) if self.before.is_none() => {
                 format!("New since {} · Working tree", &commit[..7])

@@ -1,6 +1,6 @@
 use gpui::{
-    AnyElement, App, ClickEvent, Div, ElementId, FontWeight, Role, SharedString, Stateful, Window,
-    div, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, Div, ElementId, FontWeight, PathPromptOptions, Role,
+    SharedString, Stateful, Window, div, prelude::*, px,
 };
 
 use super::{Listener, interactive, trace::activity_title};
@@ -310,4 +310,65 @@ impl Attachment {
                 )
             })
     }
+}
+
+#[derive(Clone)]
+pub struct AttachmentFile {
+    pub name: String,
+    pub size: u64,
+}
+
+impl AttachmentFile {
+    pub fn chip(&self, index: usize) -> Attachment {
+        Attachment::new(index, self.name.clone())
+            .size(AttachmentSize::Small)
+            .icon(Icon::FileText)
+            .max_content_width(160.)
+            .description(format!("{} KB", (self.size as f64 / 1024.).round().max(1.)))
+    }
+}
+
+/// Report the names and sizes of selected files. Cancelling skips `finish`.
+pub fn pick_files<T: 'static>(
+    cx: &mut Context<T>,
+    finish: impl FnOnce(&mut T, Result<Vec<AttachmentFile>, &'static str>, &mut Context<T>) + 'static,
+) {
+    let paths = cx.prompt_for_paths(PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: true,
+        prompt: Some("Attach".into()),
+    });
+    cx.spawn(async move |view, cx| {
+        let result = match paths.await {
+            Ok(Ok(None)) => return,
+            Ok(Ok(Some(paths))) => {
+                cx.background_executor()
+                    .spawn(async move {
+                        paths
+                            .into_iter()
+                            .map(|path| {
+                                let name = path
+                                    .file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .into_owned();
+                                let size = path
+                                    .metadata()
+                                    .map_err(|_| "Could not read the file metadata")?
+                                    .len();
+                                Ok(AttachmentFile { name, size })
+                            })
+                            .collect()
+                    })
+                    .await
+            }
+            _ => Err("Could not open the file picker"),
+        };
+        _ = view.update(cx, |view, cx| {
+            finish(view, result, cx);
+            cx.notify();
+        });
+    })
+    .detach();
 }

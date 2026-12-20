@@ -1,11 +1,11 @@
 # Workspace design plan
 
-Prototype the remaining interactions in the [Workspace screen](../../apps/speca/crates/storyboard/src/stories/workspace_screen.rs). Use the same checkout project and [shared controls](../../apps/speca/crates/components/) across [Storyboard iterations](README.md#design-in-small-iterations). Keep file comparisons and approvals in the main view.
+Prototype the remaining interactions in the [Workspace screen](../../apps/speca/crates/app/src/screens/workspace.rs). Use the same checkout project and [shared controls](../../apps/speca/crates/components/) across [Storyboard iterations](README.md#design-in-small-iterations). Keep file comparisons and approvals in the main view.
 
 ## Branches and editing
 
 1. Design [inspection and activation of inactive branches](../product/version-control/branches.md#activation). Make it clear when users can plan, edit or apply changes.
-2. Show which branch each [agent conversation](../../apps/speca/crates/storyboard/src/stories/agentic_chat.rs) belongs to. Let users [resume agents after a restart](../specification/workspace/session-restoration.md).
+2. Show which branch each [agent conversation](../../apps/speca/crates/app/src/views/agentic_chat.rs) belongs to. Let users [resume agents after a restart](../specification/workspace/session-restoration.md).
 3. Mark [unsaved files](../specification/workspace/direct-editing.md) in tabs. Let users save affected files from a paused review.
 
 ## Plan and review a change

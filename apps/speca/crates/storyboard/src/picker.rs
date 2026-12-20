@@ -28,6 +28,7 @@ impl Target {
         for element in &ids[root + 1..] {
             match element {
                 ElementId::View(_) | ElementId::FocusHandle(_) => continue,
+                ElementId::NamedInteger(name, _) if name == "branch" => continue,
                 ElementId::Name(s) if s == "component-viewport" => continue,
                 // GPUI inserts the Rust type of each RenderOnce wrapper into the path.
                 ElementId::Name(s) if s.starts_with("components::controls::") => continue,
@@ -297,7 +298,7 @@ mod tests {
         cx.simulate_click(position, Modifiers::none());
         let path = cx.read_from_clipboard().unwrap().text().unwrap();
         assert!(path.starts_with(
-            "Patterns / Window layout / Sidebars open / left-split / right-split / documents / tab-1 / Checkout\napps/speca/crates/components/src/controls/tabs.rs:"
+            "Views / Window layout / Sidebars open / left-split / right-split / documents / tab-1 / Checkout\napps/speca/crates/components/src/controls/tabs.rs:"
         ), "{path}");
         assert!(cx.debug_bounds("Cart").is_some());
     }

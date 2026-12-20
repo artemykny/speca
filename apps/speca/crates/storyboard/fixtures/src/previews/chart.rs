@@ -1,0 +1,23 @@
+use super::Host;
+use components::{Chart, ChartSeries};
+use gpui::{AnyElement, Context, Window, prelude::*, px};
+
+pub fn render<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+
+    let mut chart = Chart::new("weekly", ["Mon", "Tue", "Wed", "Thu", "Fri"])
+        .series(ChartSeries::new("Changes", [8., 12., 6., 15., 10.]));
+    if host.enabled("Compare") {
+        chart = chart
+            .series(ChartSeries::new("Reviews", [6., 9., 8., 12., 7.]))
+            .legend(true);
+    }
+    chart
+        .render(t)
+        .aria_label("Changes by day")
+        .w(px(512.))
+        .max_w_full()
+        .h(px(256.))
+        .max_h_full()
+        .into_any_element()
+}

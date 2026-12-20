@@ -26,7 +26,6 @@ mod dropdown_menu;
 mod empty;
 mod entity_view;
 mod field;
-mod foundations;
 mod hover_card;
 mod input;
 mod input_group;
@@ -67,29 +66,30 @@ mod tooltip;
 mod trace;
 mod tree;
 mod window_layout;
-mod workspace_screen;
+mod workspace;
 
-use crate::catalog::{Section, Story};
+use crate::catalog::Story;
 use components::Icon;
+use fixtures::previews::foundations;
 
 pub static DEFAULT: &Story = &button::STORY;
 
 pub static STORIES: &[Story] = &[
-    Story::page(
-        Section::Components,
+    Story::component(
         "Colors",
         Icon::Colors,
         "Select a swatch to copy its hex value.",
         foundations::colors,
     )
+    .full()
     .group("Foundations"),
-    Story::page(
-        Section::Components,
+    Story::component(
         "Typography",
         Icon::Type,
         "Text styles for headings, interface labels and reading.",
         foundations::typography,
     )
+    .full()
     .group("Foundations"),
     accordion::STORY,
     alert::STORY,
@@ -164,5 +164,5 @@ pub static STORIES: &[Story] = &[
     left_sidebar::COMMIT,
     left_sidebar::BRANCHES,
     right_sidebar::STORY,
-    workspace_screen::STORY,
+    workspace::STORY,
 ];

@@ -1,15 +1,23 @@
-# Add a GPUI component
+# Add a GPUI story
 
-1. Use the shared [theme](crates/components/src/theme.rs) and [icons](crates/components/src/icon.rs).
-2. Implement the control in `crates/components/src/controls/<name>.rs`. Declare its module and export its public types in [controls.rs](crates/components/src/controls.rs). Keep application data and sample content out of the control.
-3. Add `crates/storyboard/src/stories/<name>.rs` following the [tabs example](crates/storyboard/src/stories/tabs.rs). Define a `pub(super) const STORY` with `Story::component` and render the exported control. Use `.passive()` for displays without actions.
-4. Declare `mod <name>;` and add `<name>::STORY` to `STORIES` in the [registry](crates/storyboard/src/stories/mod.rs). Give each story a unique name.
+Use the shared [theme](crates/components/src/theme.rs) and [icons](crates/components/src/icon.rs). Keep `crates/storyboard/src/stories/` for registration only.
 
-## Wire the preview
+## Build the preview
 
-Use `Control::Choice` with a zero-based default index or `Control::Toggle` with a boolean. Read the same label through `gallery.story.value` or `enabled`. In event handlers, update the value with `set`, record the action with `log` and call `cx.notify()`.
+For a reusable component, implement the control in `crates/components/src/controls/<name>.rs` and export its public types in [controls.rs](crates/components/src/controls.rs). Keep application data and sample content out of the control. Render the [preview](crates/storyboard/fixtures/src/previews/tabs.rs) in `crates/storyboard/fixtures/src/previews/<name>.rs` and declare its module in [previews.rs](crates/storyboard/fixtures/src/previews.rs).
 
-Use [cases](crates/storyboard/src/stories/button.rs) for side-by-side comparisons. The first case owns the controls. Switching cases or resetting the preview restores the defaults.
+Implement [views](crates/app/src/views/) and [screens](crates/app/src/screens/) in the app. Configure their sample state and variants in [examples.rs](crates/storyboard/fixtures/src/examples.rs).
+
+## Register the story
+
+1. Define a `pub(super) const STORY` in `crates/storyboard/src/stories/<name>.rs`. Match the implementation's module name and give the story a unique name. Use [`Story::component`](crates/storyboard/src/stories/tabs.rs), [`Story::view`](crates/storyboard/src/stories/agentic_chat.rs) or [`Story::screen`](crates/storyboard/src/stories/workspace.rs).
+2. Declare `mod <name>;` and add `<name>::STORY` to `STORIES` in the [registry](crates/storyboard/src/stories/mod.rs).
+
+## Wire component controls
+
+Use `Control::Choice` with a zero-based default index or `Control::Toggle` with a boolean. Read the same label through `host.value` or `host.enabled`. In event handlers, update the value with `host.set`, record the action with `host.log` and call `cx.notify()`. Use `.passive()` for displays without actions.
+
+Use [cases](crates/storyboard/src/stories/button.rs) to show variants. Only the first case shows controls. Switching cases or resetting the preview restores the defaults.
 
 ## Verify the change
 
