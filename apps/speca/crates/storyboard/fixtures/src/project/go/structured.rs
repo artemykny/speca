@@ -12,12 +12,12 @@ use app::{
     entities::file_name,
     views::{entity_view::inline_description, window_layout::open_file},
 };
-use components::{Icon, Input, Theme, UiText};
+use components::{Icon, Orientation, ScrollArea, TextInput, Theme, UiText};
 use gpui::{Context, Div, HighlightStyle, Role, Stateful, StyledText, Window, div, prelude::*, px};
 use std::{collections::HashMap, ops::Range};
 
 const HEIGHT: f32 = 21.;
-const FONT: &str = if cfg!(target_os = "macos") {
+pub(super) const FONT: &str = if cfg!(target_os = "macos") {
     "Menlo"
 } else {
     "monospace"
@@ -287,7 +287,7 @@ fn row(t: Theme) -> Div {
         .hover(|s| s.bg(t.muted.opacity(0.65)))
 }
 
-fn description(
+fn description<const WRAP: bool>(
     g: &WorkspaceScreen,
     owner: Name,
     index: usize,
@@ -314,7 +314,7 @@ fn description(
     if !focused {
         colors.foreground = t.muted_foreground;
     }
-    let input = Input::new((owner, index), value.to_owned())
+    let input = TextInput::<WRAP>::new((owner, index), value.to_owned())
         .focus_handle(&focus)
         .bordered(false)
         .placeholder("Add description")
@@ -328,12 +328,24 @@ fn description(
         .aria_label(format!("Description for {}.{name}", file_name(owner)))
         .debug_selector(move || selector)
         .px(px(5.))
-        .h(px(20.))
+        .when_else(WRAP, |s| s.min_h_0().py(px(2.)), |s| s.h(px(20.)))
         .rounded(px(4.))
         .meta_text()
         .hover(|s| s.bg(t.muted))
         .when(focused, |s| s.bg(t.muted).shadow(vec![t.focus_ring(0.35)]));
-    div().ml(px(12.)).w(px(350.)).flex_none().child(input)
+    div()
+        .when_else(
+            WRAP,
+            |s| {
+                s.pl(px(26.))
+                    .flex_grow(1.)
+                    .flex_basis(px(238.))
+                    .max_w(px(365.))
+                    .min_w_0()
+            },
+            |s| s.ml(px(12.)).w(px(350.)).flex_none(),
+        )
+        .child(input)
 }
 
 impl Code {
@@ -358,7 +370,14 @@ impl Code {
         for (index, line) in text.lines().enumerate() {
             if let Some(members) = code.layout.descriptions.get(&index) {
                 let width = widths.entry(members[0].0).or_insert(244.);
-                *width = width.max(line.chars().count() as f32 * self.advance);
+                // Include the click target beside linked field types in the common width.
+                let padding =
+                    if peek.is_some() && g.sidebar.catalog.kind(members[0].0) == "Go struct" {
+                        input::TYPE_PADDING
+                    } else {
+                        0.
+                    };
+                *width = width.max(line.chars().count() as f32 * self.advance + padding);
             }
         }
         let mut body = column()
@@ -367,9 +386,11 @@ impl Code {
             .w_full()
             .items_start()
             .when(peek.is_none(), |s| {
-                s.border_t_1().border_color(t.border).py(px(12.))
+                s.border_t_1()
+                    .border_color(t.border)
+                    .py(px(12.))
+                    .overflow_x_scroll()
             })
-            .overflow_x_scroll()
             .restrict_scroll_to_axis();
         let mut offset = 0;
         let mut skip = 0;
@@ -389,10 +410,11 @@ impl Code {
                         "Go struct" | "Go interface" | "Go type" | "Go type alias"
                     ))
             {
-                let input = inline_description(g, owner, super::super::fields::INTENT, window, cx)
-                    .font_family(FONT)
-                    .text_size(px(13.))
-                    .line_height(px(HEIGHT));
+                let input =
+                    inline_description::<false>(g, owner, super::super::fields::INTENT, window, cx)
+                        .font_family(FONT)
+                        .text_size(px(13.))
+                        .line_height(px(HEIGHT));
                 body = body.child(
                     row(t)
                         .w_full()
@@ -454,18 +476,58 @@ impl Code {
                             .map(|i| number(i, t).h(px(HEIGHT)).line_height(px(HEIGHT))),
                     ),
                 )
-                .child(gutter)
-                .child(content.when_some(descriptions, |s, items| s.min_w(px(widths[items[0].0]))));
+                .child(gutter);
             if let Some(members) = descriptions {
-                for &(owner, index) in members {
-                    line = line.child(description(g, owner, index, window, cx));
+                let width = px(widths[members[0].0]);
+                let content = content.min_w(width);
+                if peek.is_some() {
+                    // Keep the source gutter with the field when its notes need a second line.
+                    let fields = div()
+                        .flex()
+                        .flex_wrap()
+                        .items_start()
+                        .flex_1()
+                        .min_w(width)
+                        .child(content)
+                        .children(members.iter().map(|&(owner, index)| {
+                            description::<true>(g, owner, index, window, cx)
+                        }));
+                    line = line
+                        .w_full()
+                        .min_w(width + px(50.))
+                        .h_auto()
+                        .min_h(px(HEIGHT))
+                        .items_start()
+                        .child(fields);
+                } else {
+                    line =
+                        line.child(content)
+                            .children(members.iter().map(|&(owner, index)| {
+                                description::<false>(g, owner, index, window, cx)
+                            }));
                 }
+            } else {
+                line = line.child(content);
             }
             body = body.child(line);
             if let Some(error) = piece.error {
                 body = body.child(input::warning(error, t));
             }
         }
-        body
+        if peek.is_none() {
+            return body;
+        }
+        let handle = window
+            .use_keyed_state("snippet-scroll", cx, |_, _| gpui::ScrollHandle::new())
+            .read(cx)
+            .clone();
+        ScrollArea::new("snippet", &handle)
+            .orientation(Orientation::Horizontal)
+            .auto_hide(true)
+            .render_with_viewport(body.pb(px(10.)), t, window, cx)
+            .tab_stop(handle.max_offset().x > px(0.))
+            .aria_label(format!("Source of {}", file_name(path)))
+            .w_full()
+            .flex_none()
     }
 }

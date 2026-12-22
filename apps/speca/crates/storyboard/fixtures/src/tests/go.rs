@@ -662,6 +662,113 @@ fn package_layers_cover_private_and_test_declarations_and_peek_independently(
 }
 
 #[gpui::test]
+fn filtering_a_package_reveals_matches_and_restores_folds(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, View::Entity(CHECKOUT));
+    const FILE: &str = "go-group-Code/shop/internal/checkout/service.go";
+    const METHOD: &str = "go-peek-Code/shop/internal/checkout/service.go/Service.PlaceOrder";
+    const DETAIL: &str = "go-detail-Code/shop/internal/checkout/service.go/Service.PlaceOrder";
+    const OTHER: &str = "go-peek-Code/shop/internal/checkout/service.go/Service.CancelOrder";
+    const PAYMENT_FILE: &str = "go-group-Code/shop/internal/checkout/payment.go";
+    click(cx, METHOD);
+    click(cx, FILE);
+    assert!(cx.debug_bounds(DETAIL).is_none());
+    click(cx, "go-filter");
+    cx.simulate_input("SERVICE.placeOrder");
+    assert!(cx.debug_bounds(DETAIL).is_some());
+    assert!(cx.debug_bounds(OTHER).is_none());
+    assert!(cx.debug_bounds(PAYMENT_FILE).is_none());
+    cx.simulate_keystrokes("escape");
+    assert!(cx.debug_bounds(METHOD).is_none());
+    assert!(cx.debug_bounds(PAYMENT_FILE).is_some());
+    click(cx, "go-filter");
+    cx.simulate_input("service.go");
+    assert!(cx.debug_bounds(OTHER).is_some());
+    assert!(cx.debug_bounds(PAYMENT_FILE).is_none());
+    cx.simulate_input("x");
+    assert!(cx.debug_bounds("go-no-matches").is_some());
+    click(cx, "go-filter-clear");
+    assert!(cx.debug_bounds("go-no-matches").is_none());
+    click(cx, FILE);
+    assert!(cx.debug_bounds(DETAIL).is_some());
+    assert!(cx.debug_bounds(OTHER).is_some());
+}
+
+#[gpui::test]
+fn wide_signatures_scroll_independently_of_the_package(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, View::Entity(CHECKOUT));
+    cx.simulate_resize(size(px(750.), px(840.)));
+    cx.run_until_parked();
+    const METHOD: &str = "go-peek-Code/shop/internal/checkout/service.go/Service.PlaceOrder";
+    const LOGIC: &str = "go-logic-Code/shop/internal/checkout/service.go/Service.PlaceOrder";
+    const NAME: &str = "go-declaration-Code/shop/internal/checkout/service.go/Service.PlaceOrder";
+    click(cx, METHOD);
+    let original = cx.debug_bounds(NAME).unwrap();
+    cx.simulate_mouse_move(original.center(), None, Default::default());
+    cx.run_until_parked();
+    let track = cx.debug_bounds("scrollbar").unwrap();
+    assert!(track.top() >= original.bottom());
+    cx.simulate_click(
+        gpui::point(track.right() - px(8.), track.center().y),
+        Default::default(),
+    );
+    let shifted = cx.debug_bounds(NAME).unwrap();
+    assert!(shifted.left() < original.left());
+    assert_eq!(shifted.top(), original.top());
+    cx.simulate_click(
+        gpui::point(track.left() + px(8.), track.center().y),
+        Default::default(),
+    );
+    assert_eq!(cx.debug_bounds(NAME), Some(original));
+    let before = cx.debug_bounds(LOGIC).unwrap();
+    cx.simulate_event(gpui::ScrollEvent {
+        position: original.center(),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-90.))),
+        ..Default::default()
+    });
+    let after = cx.debug_bounds(LOGIC).unwrap();
+    assert_eq!(after.left(), before.left());
+    assert!(after.top() < before.top());
+}
+
+#[gpui::test]
+fn package_briefs_wrap_and_stay_editable_beside_the_code(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, View::Entity(CHECKOUT));
+    const BRIEF: &str = "description-Code/shop/internal/checkout/service.go/Service";
+    const NAME: &str = "go-peek-Code/shop/internal/checkout/service.go/Service";
+    const FIELD: &str = "go-member-Code/shop/internal/checkout/service.go/Service/orders";
+    const NOTES: &str = "description-Code/shop/internal/checkout/service.go/Service/orders";
+    cx.simulate_resize(size(px(1150.), px(840.)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds(NAME).unwrap().right() <= cx.debug_bounds(BRIEF).unwrap().left());
+    cx.simulate_resize(size(px(750.), px(840.)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds(NAME).unwrap().bottom() <= cx.debug_bounds(BRIEF).unwrap().top());
+    click(cx, NAME);
+    assert!(cx.debug_bounds(FIELD).unwrap().bottom() <= cx.debug_bounds(NOTES).unwrap().top());
+    click(cx, BRIEF);
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Service runs checkout.");
+    app.read_with(cx, |g, cx| {
+        let model = g.session().inspector.read(cx);
+        assert_eq!(
+            model.value(STRUCT, Brief, "Intent"),
+            Some(&json!("Service runs checkout."))
+        );
+        assert!(
+            model
+                .value(SERVICE, Content, "Source")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .contains("// Service runs checkout.\ntype Service struct {")
+        );
+    });
+    click(cx, "tab-0");
+    assert!(cx.debug_bounds(FIELD).is_none());
+    assert!(cx.debug_bounds(BRIEF).is_some());
+}
+
+#[gpui::test]
 fn go_package_and_individual_tests_have_independent_outputs(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, View::Entity(CHECKOUT));
     cx.simulate_resize(size(px(980.), px(2220.)));

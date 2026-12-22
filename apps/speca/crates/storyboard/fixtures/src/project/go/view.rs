@@ -12,7 +12,7 @@ pub(super) fn column() -> Div {
     div().flex().flex_col().min_w_0().flex_none()
 }
 
-fn text(model: &Inspector, path: Name, field: Name) -> &str {
+pub(super) fn text(model: &Inspector, path: Name, field: Name) -> &str {
     model
         .value(path, Group::Content, field)
         .and_then(|v| v.as_str())
@@ -96,6 +96,9 @@ pub(super) fn render(
                     .child(format!("Go {}", text(model, path, "Go version"))),
             )
         });
+    if kind == "Go package" {
+        return super::layers::render(g, path, toolbar, window, cx).into_any_element();
+    }
     let mut body = column().gap(px(14.)).child(toolbar);
     match kind {
         "Go module" => {
@@ -134,12 +137,6 @@ pub(super) fn render(
                         .child(entity_view::field_input(g, path, field, window, cx)),
                 )
                 .child(self::packages(&packages, g, cx));
-        }
-        "Go package" => {
-            let files = catalog.members(path, "Files").collect::<Vec<_>>();
-            body = body
-                .child(div().child(text(model, path, "Documentation").to_owned()))
-                .child(super::layers::render(g, path, &files, window, cx));
         }
         _ => {
             let code = super::structured::Code::load(g, source::file(path), window, cx);

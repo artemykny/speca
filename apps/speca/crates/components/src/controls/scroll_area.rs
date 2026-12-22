@@ -103,6 +103,17 @@ impl ScrollArea {
     }
 
     pub fn render(self, t: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        self.render_with_viewport(div().id("viewport").size_full(), t, window, cx)
+    }
+
+    /// Use the caller's layout and scroll policy for the viewport.
+    pub fn render_with_viewport(
+        self,
+        viewport: Stateful<Div>,
+        t: Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
         let vertical = self.orientation == Orientation::Vertical;
         let handle = self.handle;
         let metrics = Metrics::read(&handle, vertical);
@@ -111,9 +122,7 @@ impl ScrollArea {
         let (position, length) = metrics.thumb();
         let keys = handle.clone();
         let track = handle.clone();
-        let viewport = div()
-            .id("viewport")
-            .size_full()
+        let viewport = viewport
             .when_else(
                 vertical,
                 |s| s.overflow_y_scroll(),

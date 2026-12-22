@@ -12,6 +12,8 @@ use gpui::{
 };
 use std::ops::Range;
 
+pub(super) const TYPE_PADDING: f32 = 20.;
+
 struct Draft {
     focus: FocusHandle,
     original: Option<String>,
@@ -131,7 +133,7 @@ impl Code {
             .max()
             .unwrap_or_default();
         let padding = match kind {
-            Kind::Type | Kind::Value => 20.,
+            Kind::Type | Kind::Value => TYPE_PADDING,
             _ if MULTI => 14.,
             _ => 3.,
         };

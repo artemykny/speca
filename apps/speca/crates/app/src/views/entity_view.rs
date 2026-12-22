@@ -203,7 +203,7 @@ pub fn field_input(
     })
 }
 
-pub fn inline_description(
+pub fn inline_description<const MULTILINE: bool>(
     g: &WorkspaceScreen,
     entity: &'static str,
     field: Field,
@@ -225,7 +225,7 @@ pub fn inline_description(
     if !focused {
         input_theme.foreground = t.muted_foreground;
     }
-    components::Input::new(("description".into(), entity), value)
+    components::TextInput::<MULTILINE>::new(("description".into(), entity), value)
         .bordered(false)
         .focus_handle(&focus)
         .placeholder("Add brief")
@@ -238,7 +238,7 @@ pub fn inline_description(
         .aria_label(format!("Description for {}", file_name(entity)))
         .debug_selector(move || format!("description-{entity}"))
         .px(px(5.))
-        .h(px(20.))
+        .when_else(MULTILINE, |s| s.py_0().min_h_0(), |s| s.h(px(20.)))
         .rounded(px(4.))
         .meta_text()
         .hover(|s| s.bg(t.muted))
