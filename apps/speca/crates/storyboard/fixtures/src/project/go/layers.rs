@@ -155,10 +155,7 @@ pub(super) fn render(
         .filter_map(|file| {
             let all = query.is_empty() || matches(file_name(file));
             let rows = catalog
-                .entries
-                .iter()
-                .copied()
-                .filter(|&p| catalog.parent(p) == Some(file))
+                .children(file)
                 .filter(|&p| all || matches(file_name(p)) || matches(catalog.kind(p)))
                 .collect::<Vec<_>>();
             (all || !rows.is_empty()).then_some((file, rows))

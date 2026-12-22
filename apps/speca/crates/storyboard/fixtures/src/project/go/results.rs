@@ -63,7 +63,11 @@ pub(super) fn actions(
     let t = g.theme;
     let catalog = &g.sidebar.catalog;
     let kind = catalog.kind(path);
-    let ty = catalog.custom_type(kind).unwrap();
+    let operations = if catalog.document(path).external_source.is_some() {
+        &["find_usages"][..]
+    } else {
+        catalog.custom_type(kind).unwrap().operations
+    };
     let mut bar = div()
         .ml_auto()
         .flex()
@@ -71,7 +75,7 @@ pub(super) fn actions(
         .items_center()
         .gap(px(6.))
         .debug_selector(|| "go-actions".into());
-    for &op in ty.operations {
+    for &op in operations {
         let action = Action::new(op, kind);
         let variant = if matches!(op, "test" | "fuzz" | "example" | "benchmark") {
             ButtonVariant::Default

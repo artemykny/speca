@@ -18,6 +18,186 @@ const STRUCT: &str = "Code/shop/internal/checkout/service.go/Service";
 const PROCESS_PAYMENT: &str = "Code/shop/internal/checkout/payment.go/Service.processPayment";
 const PAYMENT: &str = "Code/shop/internal/checkout/payment.go";
 const TIMEOUT: &str = "Code/shop/internal/checkout/payment.go/PaymentTimeout";
+const TIME: &str = "Go/time/time.go/Time";
+
+#[test]
+fn external_go_references_have_versions_and_only_workspace_usages() {
+    let c = catalog();
+    let mut model = Inspector::new(c.clone());
+    let context = c.document(CONTEXT);
+    assert_eq!(context.kind, "Go interface");
+    assert!(
+        !c.entries
+            .iter()
+            .any(|&p| c.document(c.key(p)).external_source.is_some())
+    );
+    assert!(model.value(CONTEXT, Brief, "Intent").is_none());
+    assert!(
+        model
+            .details(PLACE_ORDER, true)
+            .depends_on
+            .iter()
+            .any(|(doc, version)| doc.name == CONTEXT && *version == context.version)
+    );
+    let usages: HashSet<_> = model
+        .details(CONTEXT, true)
+        .used_by
+        .into_iter()
+        .map(|(doc, _)| doc.name)
+        .collect();
+    assert_eq!(
+        usages,
+        HashSet::from([
+            PLACE_ORDER,
+            PROCESS_PAYMENT,
+            "Code/shop/internal/checkout/payment.go/PaymentGateway",
+            "Code/shop/internal/checkout/service_test.go/mockGateway.Charge",
+            "Code/shop/internal/payment/gateway.go/Gateway.Charge",
+        ])
+    );
+    assert!(model.details(TIME, true).used_by.is_empty());
+    let mut previous = context;
+    previous.version -= 1;
+    model.add(PLACE_ORDER, previous);
+    assert!(model.details(PLACE_ORDER, true).outdated_reason.is_some());
+    model.add(PLACE_ORDER, context);
+    assert!(model.details(PLACE_ORDER, true).outdated_reason.is_none());
+    model.change(CONTEXT, Content, "Name", json!("Updated"));
+    model.remove(CONTEXT, TIME);
+    model.set_autonomy(CONTEXT, 2);
+    assert!(model.changed(CONTEXT, Content, "Name").is_none());
+    let details = model.details(CONTEXT, true);
+    assert_eq!(details.autonomy, 0);
+    assert_eq!(details.depends_on[0].0.name, TIME);
+}
+
+#[gpui::test]
+fn external_go_interface_is_read_only_and_links_back_to_usages(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, View::Entity(PLACE_ORDER));
+    cx.simulate_resize(size(px(1120.), px(780.)));
+    cx.run_until_parked();
+    click(cx, "go-reference-Go/context/context.go/Context");
+    for selector in [
+        "external-source",
+        "structured-go",
+        "tab-Context",
+        "relation-Go/time/time.go/Time",
+    ] {
+        assert!(cx.debug_bounds(selector).is_some(), "{selector}");
+    }
+    for selector in [
+        "toggle-brief",
+        "agent-autonomy",
+        "add-dependency",
+        "status-Fresh",
+        "status-Invalid",
+        "status-Outdated",
+        "go-operation-implementations",
+        "go-member-Go/context/context.go/Context/Deadline",
+        "go-signature-Go/context/context.go/Context-0",
+        "description-Go/context/context.go/Context/Deadline",
+    ] {
+        assert!(cx.debug_bounds(selector).is_none(), "{selector}");
+    }
+    click(cx, "go-copy");
+    let copied = cx.read_from_clipboard().unwrap().text().unwrap();
+    assert!(copied.starts_with("// Context carries"));
+    assert!(copied.contains("type Context interface {"));
+    assert!(copied.contains("Deadline() (deadline time.Time, ok bool)"));
+    assert!(!copied.contains("func Background"));
+    click(cx, "go-reference-Go/time/time.go/Time");
+    assert!(cx.debug_bounds("entity-Go/time/time.go/Time").is_some());
+    click(cx, "tab-Context");
+    click(cx, "go-operation-find_usages");
+    assert!(
+        cx.debug_bounds("go-link-Usages-Go/context/context.go/Background")
+            .is_none()
+    );
+    click(
+        cx,
+        "go-link-Usages-Code/shop/internal/checkout/service.go/Service.PlaceOrder",
+    );
+    assert!(cx.debug_bounds("toggle-brief").is_some());
+    click(cx, "relation-Go/context/context.go/Context");
+    click(
+        cx,
+        "relation-Code/shop/internal/checkout/payment.go/Service.processPayment",
+    );
+    assert!(
+        cx.debug_bounds("go-reference-Go/context/context.go/WithTimeout")
+            .is_some()
+    );
+    app.update(cx, |g, cx| reset(g, View::Entity(CONTEXT), cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("external-source").is_some());
+    assert!(cx.debug_bounds("tab-Context").is_none());
+}
+
+#[gpui::test]
+fn external_go_parents_are_read_only(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, View::Entity(CONTEXT));
+    click(cx, "entity-parent");
+    assert!(cx.debug_bounds("entity-Go/context/context.go").is_some());
+    assert!(cx.debug_bounds("go-operation-format").is_none());
+    assert!(
+        cx.debug_bounds("go-imports-Go/context/context.go-0")
+            .is_none()
+    );
+    click(cx, "entity-parent");
+    assert!(cx.debug_bounds("entity-Go/context").is_some());
+    assert!(cx.debug_bounds("go-operation-test").is_none());
+    assert!(cx.debug_bounds("entity-parent").is_none());
+    click(cx, "go-link-Declarations-Go/context/context.go/Context");
+    assert!(
+        cx.debug_bounds("entity-Go/context/context.go/Context")
+            .is_some()
+    );
+}
+
+#[gpui::test]
+fn workspace_reveals_external_imports_in_their_own_tree(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, View::GoShop);
+    cx.simulate_resize(size(px(1150.), px(780.)));
+    cx.run_until_parked();
+    click(cx, "go-reference-Go/context");
+    click(cx, "go-link-Declarations-Go/context/context.go/Context");
+    let external = cx.debug_bounds("sidebar-files").unwrap();
+    assert!(
+        external.contains(
+            &cx.debug_bounds("tree-item-Go/context/context.go/Context")
+                .unwrap()
+                .center()
+        )
+    );
+    assert!(
+        cx.debug_bounds("tree-item-Code/shop/internal/checkout/service.go")
+            .is_some()
+    );
+    click(cx, "go-copy");
+    // The fold button and declaration precede the first linked type.
+    cx.simulate_keystrokes("tab tab tab enter");
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("enter").unwrap(),
+    });
+    assert!(cx.debug_bounds("entity-Go/time/time.go/Time").is_some());
+    let active = cx.debug_bounds("tab-Time").unwrap();
+    assert!(active.right() <= cx.debug_bounds("new-tab").unwrap().left());
+    click(cx, "Back");
+    assert!(
+        cx.debug_bounds("entity-Go/context/context.go/Context")
+            .is_some()
+    );
+    click(cx, "tab-Context");
+    cx.simulate_keystrokes("home");
+    assert!(
+        cx.debug_bounds("entity-Code/shop/internal/checkout/service.go")
+            .is_some()
+    );
+    assert!(
+        cx.debug_bounds("tab-service.go").unwrap().left()
+            >= cx.debug_bounds("layout-tabs").unwrap().left()
+    );
+}
 
 #[test]
 fn go_code_package_covers_the_shop_and_resolves_dependencies() {

@@ -8,6 +8,7 @@ const fn doc(name: Name, kind: Name, version: u32, dependencies: &'static [Name]
         name,
         kind,
         version,
+        external_source: None,
         child_field: "Items",
         dependencies,
         choices: &[],

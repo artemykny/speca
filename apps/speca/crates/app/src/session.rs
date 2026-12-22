@@ -30,9 +30,9 @@ impl BranchSession {
         Self {
             navigation: cx.new(|_| Navigation::new(tabs)),
             editor: cx.new(|_| EntityState::default()),
+            sidebar: BranchSidebar::new(&catalog, cx),
             inspector: cx.new(|_| Inspector::new(catalog)),
             agent: Agent::new(client, cx),
-            sidebar: BranchSidebar::new(cx),
         }
     }
 }

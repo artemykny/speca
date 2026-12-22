@@ -30,6 +30,7 @@ pub struct CustomType {
 /// Immutable definitions and original field values shared by the branches of one workspace.
 #[derive(Clone, Default)]
 pub struct Catalog {
+    /// Workspace paths in display order. External entities have a separate hierarchy.
     pub entries: &'static [Name],
     pub(crate) documents: &'static [Document],
     schemas: &'static [Schema],
@@ -40,8 +41,10 @@ pub struct Catalog {
 #[derive(Default)]
 struct Index {
     documents: HashMap<Name, Document>,
+    external: Vec<Name>,
     paths: HashMap<Name, Name>,
     parents: HashMap<Name, Name>,
+    children: HashMap<Name, Vec<Name>>,
     values: HashMap<Name, Value>,
 }
 
@@ -57,23 +60,14 @@ impl Catalog {
             values: values.into_iter().collect(),
             ..Index::default()
         };
-        let paths: HashMap<_, _> = entries
+        index.add_paths(entries.iter().copied(), Some("brief.md"));
+        let external: Vec<_> = documents
             .iter()
-            .map(|&p| (p.trim_end_matches('/'), p))
+            .filter(|doc| doc.external_source.is_some())
+            .map(|doc| doc.name)
             .collect();
-        for &path in entries {
-            let key = index.key(path);
-            index.paths.insert(key, path);
-            if path != "brief.md" {
-                let parent = path
-                    .trim_end_matches('/')
-                    .rsplit_once('/')
-                    .map_or("brief.md", |(p, _)| p);
-                if let Some(&parent) = paths.get(parent) {
-                    index.parents.insert(path, parent);
-                }
-            }
-        }
+        index.add_paths(external.iter().copied(), None);
+        index.external = external;
         Self {
             entries,
             documents,
@@ -140,14 +134,42 @@ impl Catalog {
         self.index.parents.get(path).copied()
     }
 
+    pub fn external_entries(&self) -> &[Name] {
+        &self.index.external
+    }
+
+    pub fn children(&self, path: Name) -> impl Iterator<Item = Name> {
+        self.index.children.get(path).into_iter().flatten().copied()
+    }
+
     pub fn members(&self, path: Name, field: Name) -> impl Iterator<Item = Name> {
-        self.entries.iter().copied().filter(move |&entry| {
-            self.parent(entry) == Some(path) && self.document(self.key(entry)).child_field == field
-        })
+        self.children(path)
+            .filter(move |&entry| self.document(self.key(entry)).child_field == field)
     }
 }
 
 impl Index {
+    fn add_paths(&mut self, paths: impl Iterator<Item = Name> + Clone, root: Option<Name>) {
+        let by_name: HashMap<_, _> = paths
+            .clone()
+            .map(|p| (p.trim_end_matches('/'), p))
+            .collect();
+        for path in paths {
+            self.paths.insert(self.key(path), path);
+            let parent = path
+                .trim_end_matches('/')
+                .rsplit_once('/')
+                .map(|(p, _)| p)
+                .or(root);
+            if Some(path) != root
+                && let Some(&parent) = parent.and_then(|p| by_name.get(p))
+            {
+                self.parents.insert(path, parent);
+                self.children.entry(parent).or_default().push(path);
+            }
+        }
+    }
+
     fn key(&self, path: Name) -> Name {
         if self.documents.contains_key(path) {
             path

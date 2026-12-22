@@ -52,6 +52,43 @@ fn workspace_shows_active_branches_above_the_unfiltered_tree(cx: &mut gpui::Test
 }
 
 #[gpui::test]
+fn external_groups_follow_files_and_fold_independently(cx: &mut gpui::TestAppContext) {
+    let (root, cx) = open(cx, View::Sidebar(Activity::Workspace));
+    cx.simulate_resize(gpui::size(px(360.), px(900.)));
+    cx.run_until_parked();
+    let before = cx.debug_bounds("heading-External entities").unwrap();
+    let product = cx.debug_bounds("tree-item-Product/").unwrap();
+    cx.simulate_click(
+        product.center(),
+        gpui::Modifiers {
+            alt: true,
+            ..Default::default()
+        },
+    );
+    let after = cx.debug_bounds("heading-External entities").unwrap();
+    let last = cx.debug_bounds("tree-item-brief.md").unwrap();
+    assert!(after.top() < before.top());
+    assert!(after.top() >= last.bottom() && after.top() < last.bottom() + px(12.));
+    let source = "tree-item-Go 1.22 source code";
+    assert!(cx.debug_bounds(source).unwrap().top() >= after.bottom());
+    click(cx, source);
+    assert!(cx.debug_bounds("tree-item-Go/context").is_none());
+    click(cx, source);
+    click(cx, "disclosure-Go/context");
+    click(cx, "disclosure-Go/context/context.go");
+    click(cx, "tree-item-Go/context/context.go/Context");
+    root.read_with(cx, |g, _| {
+        assert_eq!(
+            g.session().sidebar.selection(Activity::Workspace),
+            Some(crate::project::go::CONTEXT)
+        );
+    });
+    assert!(cx.debug_bounds("tree-item-Product/Cart").is_none());
+    assert!(cx.debug_bounds("tree-item-Go/errors").is_some());
+    assert!(cx.debug_bounds("tree-item-Go/time").is_some());
+}
+
+#[gpui::test]
 fn checkout_opens_and_expands_independently(cx: &mut gpui::TestAppContext) {
     let (root, cx) = open(cx, View::Sidebar(Activity::Workspace));
     let child = "tree-item-Product/Checkout/Guest checkout";

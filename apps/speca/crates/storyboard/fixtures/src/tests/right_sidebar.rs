@@ -21,8 +21,8 @@ fn standalone_sidebar_marks_the_extension_point(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn references_select_without_opening_and_groups_collapse_independently(cx: &mut TestAppContext) {
-    let (app, cx) = open(cx, View::RightSidebar { outdated: true });
+fn sidebar_follows_references_and_groups_collapse_independently(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, View::RightSidebar { outdated: true });
     let receipt = cx.debug_bounds("relation-Receipt").unwrap();
     let checkout = cx.debug_bounds("relation-Checkout").unwrap();
     assert_eq!(checkout.size.height, px(22.));
@@ -30,15 +30,32 @@ fn references_select_without_opening_and_groups_collapse_independently(cx: &mut 
     cx.simulate_mouse_move(checkout.center(), None, Modifiers::none());
     assert!(cx.debug_bounds("tooltip").is_some());
     click(cx, "relation-Checkout");
+    assert!(cx.debug_bounds("relation-Cart").is_some());
+    click(cx, "relation-Payment form");
     assert_eq!(cx.debug_bounds("relation-Receipt"), Some(receipt));
-    app.read_with(cx, |g, cx| {
-        assert_eq!(payment(g, true, cx).selected, Some("Checkout"));
-    });
     click(cx, "group-Depends on");
     assert!(cx.debug_bounds("relation-Checkout").is_none());
     assert!(cx.debug_bounds("relation-Receipt").is_some());
     click(cx, "group-Depends on");
     assert!(cx.debug_bounds("relation-Checkout").is_some());
+}
+
+#[gpui::test]
+fn used_by_and_depends_on_open_entities_in_workspace_history(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, View::Workspace);
+    let card = "entity-Design/Payment form/Card selector";
+    click(cx, "relation-Card selector");
+    assert!(cx.debug_bounds("tab-Card selector").is_some());
+    assert!(cx.debug_bounds(card).is_some());
+    click(cx, "relation-Payment form");
+    assert!(cx.debug_bounds("entity-Design/Payment form").is_some());
+    click(cx, "Back");
+    assert!(cx.debug_bounds(card).is_some());
+    click(cx, "Forward");
+    click(cx, "relation-Screen");
+    assert!(cx.debug_bounds("entity-Entity types/Screen").is_some());
+    click(cx, "relation-Entity type");
+    assert!(cx.debug_bounds("entity-Entity type").is_some());
 }
 
 fn right_click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
@@ -50,10 +67,8 @@ fn right_click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
 #[gpui::test]
 fn dependency_has_one_tab_stop_and_a_keyboard_context_menu(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, View::RightSidebar { outdated: true });
-    click(cx, "relation-Screen");
-    let away = cx.debug_bounds("group-Used by").unwrap().center();
-    cx.simulate_mouse_move(away, None, Modifiers::none());
-    cx.simulate_keystrokes("tab");
+    click(cx, "group-Used by");
+    cx.simulate_keystrokes("shift-tab");
     assert!(cx.debug_bounds("tooltip").is_some());
     cx.simulate_keystrokes("shift-f10");
     assert!(cx.debug_bounds("menu-0-row-0").is_some());
@@ -74,12 +89,10 @@ fn remove_only_the_targeted_dependency_and_re_add_its_current_version(cx: &mut T
         checkout.size,
         cx.debug_bounds("relation-Design").unwrap().size
     );
-    click(cx, "relation-Checkout");
     right_click(cx, "relation-Checkout");
     assert!(cx.debug_bounds("menu-0-row-0").is_some());
     click(cx, "menu-0-row-0");
     assert!(cx.debug_bounds("relation-Checkout").is_none());
-    app.read_with(cx, |g, cx| assert!(payment(g, true, cx).selected.is_none()));
     click(cx, "group-Depends on");
     click(cx, "add-dependency");
     click(cx, "menu-0-row-1");

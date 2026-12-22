@@ -11,6 +11,7 @@ pub fn catalog() -> Catalog {
     static PATHS: LazyLock<Vec<&str>> = LazyLock::new(|| {
         let mut paths = ENTRIES.to_vec();
         let (definitions, code): (Vec<_>, Vec<_>) = go::entries()
+            .filter(|(_, doc, _)| doc.external_source.is_none())
             .map(|(path, ..)| path)
             .partition(|p| p.starts_with("Entity types/"));
         let types = paths.iter().position(|&p| p == "Entity types/").unwrap();

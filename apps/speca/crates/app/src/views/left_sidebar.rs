@@ -104,8 +104,9 @@ impl Sidebar {
         if path.ends_with('/') {
             return (Icon::Folder, theme.chart[1]);
         }
-        if self.catalog.entries.contains(&path) {
-            let kind = self.catalog.kind(self.catalog.key(path));
+        let key = self.catalog.key(path);
+        if self.catalog.path(key) == Some(path) {
+            let kind = self.catalog.kind(key);
             match kind {
                 "Feature" | "Screen" => return self.catalog.icon(kind, theme),
                 "Entity type" => return (Icon::Type, theme.chart[2]),
@@ -128,13 +129,13 @@ pub struct BranchSidebar {
 }
 
 impl BranchSidebar {
-    pub(crate) fn new(cx: &mut App) -> Self {
+    pub(crate) fn new(catalog: &Catalog, cx: &mut App) -> Self {
         Self {
             repository: cx.new(|_| Repository::default()),
             focus: cx.focus_handle().tab_index(0).tab_stop(true),
             version_control: version_control::State::default(),
             selections: [None; Activity::ALL.len()],
-            explorer: cx.new(|_| workspace::Explorer::default()),
+            explorer: cx.new(|_| workspace::Explorer::new(catalog)),
         }
     }
 
@@ -209,13 +210,18 @@ pub(crate) fn panel(
             let files = workspace::tree(g, file, on_select, window, cx);
             panel
                 .child(
-                    tree_section("Active branches", branches, t)
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_h_0()
+                        .child(tree_heading("Active branches", t))
+                        .child(branches.aria_label("Active branches"))
                         .flex_none()
                         .max_h(relative(0.48))
                         .border_b_1()
                         .border_color(t.border.opacity(0.65)),
                 )
-                .child(tree_section("Files", files, t).flex_1())
+                .child(files)
         }
         Activity::Branches => {
             let root = cx.entity();
@@ -239,8 +245,8 @@ pub(crate) fn panel(
         .into_any_element()
 }
 
-fn tree_section(label: &'static str, tree: Stateful<Div>, t: Theme) -> Div {
-    let heading = div()
+fn tree_heading(label: &'static str, t: Theme) -> Stateful<Div> {
+    div()
         .id(label)
         .role(Role::Heading)
         .aria_level(2)
@@ -252,13 +258,7 @@ fn tree_section(label: &'static str, tree: Stateful<Div>, t: Theme) -> Div {
         .meta_text()
         .font_weight(FontWeight::MEDIUM)
         .text_color(t.muted_foreground)
-        .child(label);
-    div()
-        .flex()
-        .flex_col()
-        .min_h_0()
-        .child(heading)
-        .child(tree.aria_label(label))
+        .child(label)
 }
 
 pub(super) fn stack() -> Div {

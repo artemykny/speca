@@ -151,7 +151,9 @@ impl Code {
             })
             .on_click(cx.listener(move |g, _, window, cx| {
                 open_file(g, target, cx);
-                if let Some(index) = member {
+                if let Some(index) = member
+                    && g.sidebar.catalog.document(target).external_source.is_none()
+                {
                     let focus = g.session().editor.update(cx, |state, cx| {
                         state.set_collapsed(target, target, false);
                         state.item_focus(target, Some(index), cx)

@@ -35,14 +35,13 @@ fn tip(text: String) -> Div {
     div().max_w(px(174.)).child(text)
 }
 
-fn identity(
+fn freshness(
     g: &WorkspaceScreen,
-    doc: Document,
     invalid_reason: Option<String>,
     outdated_reason: Option<String>,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
-) -> Div {
+) -> AnyElement {
     let t = g.theme;
     let (status, icon, tint, reason) = match (invalid_reason, outdated_reason) {
         (Some(reason), _) => ("Invalid", Icon::XCircle, t.destructive, reason),
@@ -68,6 +67,13 @@ fn identity(
         .focus_visible(|s| s.shadow(vec![t.focus_ring(1.)]))
         .child(icon.render(13., tint))
         .child(meta(status, t));
+    Tooltip::new("freshness-tip", indicator, tip(reason))
+        .render(t, window, cx)
+        .into_any_element()
+}
+
+fn identity(g: &WorkspaceScreen, doc: Document, status: AnyElement) -> Div {
+    let t = g.theme;
     let (symbol, tint) = g.sidebar.catalog.icon(doc.kind, t);
     stack()
         .px(px(12.))
@@ -98,7 +104,7 @@ fn identity(
                 .pl(px(22.))
                 .gap(px(4.))
                 .child(meta(doc.kind, t).flex_1())
-                .child(Tooltip::new("freshness-tip", indicator, tip(reason)).render(t, window, cx)),
+                .child(status),
         )
 }
 
@@ -144,8 +150,7 @@ fn add_dependency(
 
 fn relation(
     g: &WorkspaceScreen,
-    source: &'static str,
-    selected: Option<&'static str>,
+    source: Document,
     (related, recorded): (Document, u32),
     dependency: bool,
     window: &mut Window,
@@ -153,6 +158,8 @@ fn relation(
 ) -> Stateful<Div> {
     let t = g.theme;
     let name = related.name;
+    // Built-in types have a catalog name but no entry in the file tree.
+    let path = g.sidebar.catalog.path(name).unwrap_or(name);
     let (icon, tint) = g.sidebar.catalog.icon(related.kind, t);
     let version = if dependency {
         recorded
@@ -161,28 +168,27 @@ fn relation(
     };
     let stale = dependency && version != related.version;
     let detail = match related.kind {
-        _ if !dependency => format!("{name} uses {source}@{recorded:04x}"),
+        _ if !dependency => format!("{name} uses {}@{recorded:04x}", source.name),
         "Folder" => format!("Parent · {name}@{version:04x}"),
         "Entity type" => format!("Type definition · {name}@{version:04x}"),
         _ => format!("Uses @{version:04x} · Current @{:04x}", related.version),
     };
     let mut item = Item::compact(file_name(name), icon, tint);
+    if related.external_source.is_some() {
+        item = item.action(Icon::Lock.render(13., t.muted_foreground));
+    }
     if stale {
         item = item.action(Icon::Warning.render(14., t.chart[4]));
     }
     let trigger = item
         .action(meta(format!("@{version:04x}"), t))
-        .render_selectable(name, selected == Some(name), t)
+        .render_selectable(name, false, t)
         .debug_selector(move || format!("relation-{name}"))
+        .aria_label(format!("Open {name}"))
         .aria_description(detail.clone())
         .pl(px(CHILD_PADDING))
-        .on_click(cx.listener(move |g, _, _, cx| {
-            g.session().inspector.update(cx, |state, _| {
-                state.select(source, name);
-            });
-            cx.notify();
-        }));
-    let tooltip = if dependency {
+        .on_click(cx.listener(move |g, _, _, cx| super::window_layout::open_file(g, path, cx)));
+    let tooltip = if dependency && source.external_source.is_none() {
         let menu = ContextMenu::new(
             ("dependency".into(), name),
             trigger,
@@ -192,7 +198,7 @@ fn relation(
         .on_select(cx.listener(move |g, _, _, cx| {
             g.session()
                 .inspector
-                .update(cx, |state, _| state.remove(source, name));
+                .update(cx, |state, _| state.remove(source.name, name));
             cx.notify();
         }))
         .render(t, window, cx)
@@ -264,7 +270,8 @@ fn details(
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
-    let source = data.document.name;
+    let source = data.document;
+    let external = source.external_source.is_some();
     let mut body = stack()
         .gap(px(8.))
         .when_some(extension, |s, extension| {
@@ -278,20 +285,25 @@ fn details(
                     .border_color(g.theme.border),
             )
         })
-        .child(autonomy(g, source, data.autonomy, window, cx));
+        .when(!external, |s| {
+            s.child(autonomy(g, source.name, data.autonomy, window, cx))
+        });
     for (label, items, menu) in [
         ("Depends on", data.depends_on, Some(data.available)),
         ("Used by", data.used_by, None),
     ] {
         let dependencies = menu.is_some();
+        if external && dependencies && items.is_empty() {
+            continue;
+        }
         let expanded = g.expanded(label, true);
         let heading = group_heading(g, label, "", expanded, cx).flex_1();
         let header = div()
             .flex()
             .items_center()
             .child(heading)
-            .when_some(menu, |s, available| {
-                s.child(add_dependency(g, source, available, window, cx))
+            .when_some(menu.filter(|_| !external), |s, available| {
+                s.child(add_dependency(g, source.name, available, window, cx))
             });
         body = body.child(
             stack()
@@ -307,9 +319,11 @@ fn details(
                                 .line_height(px(22.)),
                         )
                     })
-                    .children(items.into_iter().map(|item| {
-                        relation(g, source, data.selected, item, dependencies, window, cx)
-                    }))
+                    .children(
+                        items
+                            .into_iter()
+                            .map(|item| relation(g, source, item, dependencies, window, cx)),
+                    )
                 }),
         );
     }
@@ -344,18 +358,24 @@ fn sidebar(
 ) -> Stateful<Div> {
     let t = g.theme;
     let name = g.sidebar.catalog.key(path);
-    let model = g.session().inspector.read(cx);
-    let invalid_reason = fields::first_problem(&fields::values(name, model), model.catalog());
-    let mut data = model.details(name, outdated);
     let id = ("right-sidebar".into(), path);
     window.with_element_namespace(id.clone(), |window| {
-        let extension = g
-            .sidebar
-            .catalog
-            .custom_type(data.document.kind)
-            .and_then(|ty| ty.sidebar)
-            .and_then(|render| render(g, path, window, cx))
-            .or(placeholder);
+        let model = g.session().inspector.read(cx);
+        let mut data = model.details(name, outdated);
+        let (status, extension) = if data.document.external_source.is_some() {
+            (meta("External", t).into_any_element(), None)
+        } else {
+            let invalid = fields::first_problem(&fields::values(name, model), model.catalog());
+            let status = freshness(g, invalid, data.outdated_reason.take(), window, cx);
+            let extension = g
+                .sidebar
+                .catalog
+                .custom_type(data.document.kind)
+                .and_then(|ty| ty.sidebar)
+                .and_then(|render| render(g, path, window, cx))
+                .or(placeholder);
+            (status, extension)
+        };
         div()
             .id(id)
             .role(Role::Complementary)
@@ -366,14 +386,7 @@ fn sidebar(
             .bg(t.sidebar)
             .text_color(t.foreground)
             .compact_text()
-            .child(identity(
-                g,
-                data.document,
-                invalid_reason,
-                data.outdated_reason.take(),
-                window,
-                cx,
-            ))
+            .child(identity(g, data.document, status))
             .child(details(g, data, extension, window, cx))
     })
 }

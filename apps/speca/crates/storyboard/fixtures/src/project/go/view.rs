@@ -19,14 +19,14 @@ pub(super) fn text(model: &Inspector, path: Name, field: Name) -> &str {
         .unwrap_or_default()
 }
 
-fn packages(
+fn links(
+    title: Name,
     entries: &[Name],
     g: &WorkspaceScreen,
     cx: &Context<WorkspaceScreen>,
 ) -> gpui::Stateful<Div> {
     let t = g.theme;
     let catalog = &g.sidebar.catalog;
-    let title = "Packages";
     let model = g.session().inspector.read(cx);
     column()
         .gap(px(4.))
@@ -48,9 +48,13 @@ fn packages(
             let key = catalog.key(path);
             let kind = catalog.kind(key);
             let (icon, tint) = catalog.icon(kind, t);
-            let name = &path[MODULE.len() + 1..];
+            let (name, description) = if kind == "Go package" {
+                (&path[MODULE.len() + 1..], text(model, key, "Documentation"))
+            } else {
+                (file_name(path), kind)
+            };
             Item::compact(name, icon, tint)
-                .description(text(model, key, "Documentation").to_owned())
+                .description(description.to_owned())
                 .action(Icon::ChevronRight.render(13., t.muted_foreground))
                 .render_selectable(path, false, t)
                 .debug_selector(move || format!("go-link-{title}-{path}"))
@@ -71,10 +75,15 @@ pub(super) fn render(
     let ty = catalog.custom_type(kind).unwrap();
     let actions = super::results::actions(g, path, window, cx);
     let model = g.session().inspector.read(cx);
+    let external = catalog.document(path).external_source.is_some();
     let title = match kind {
-        "Go package" => text(model, path, "Name"),
-        "Go module" => text(model, path, "Module path"),
-        _ => file_name(path),
+        "Go package" => text(model, path, "Name").to_owned(),
+        "Go module" => text(model, path, "Module path").to_owned(),
+        _ if external && source::file(path) != path => {
+            let package = catalog.parent(source::file(path)).unwrap();
+            format!("{}.{}", text(model, package, "Name"), file_name(path))
+        }
+        _ => file_name(path).to_owned(),
     };
     let toolbar = div()
         .flex()
@@ -86,7 +95,7 @@ pub(super) fn render(
             div()
                 .heading_text()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(title.to_owned()),
+                .child(title),
         )
         .child(div().meta_text().text_color(t.muted_foreground).child(kind))
         .when(kind == "Go module", |s| {
@@ -98,11 +107,21 @@ pub(super) fn render(
             )
         })
         .child(actions);
-    if kind == "Go package" {
+    if kind == "Go package" && !external {
         return super::layers::render(g, path, toolbar, window, cx).into_any_element();
     }
     let mut body = column().gap(px(14.)).child(toolbar);
     match kind {
+        "Go package" => {
+            let files = catalog.members(path, "Files").collect::<Vec<_>>();
+            let declarations = files
+                .iter()
+                .flat_map(|&file| catalog.children(file))
+                .collect::<Vec<_>>();
+            body = body
+                .child(links("Source files", &files, g, cx))
+                .child(links("Declarations", &declarations, g, cx));
+        }
         "Go module" => {
             let field = *ty
                 .schema
@@ -138,7 +157,7 @@ pub(super) fn render(
                         })
                         .child(entity_view::field_input(g, path, field, window, cx)),
                 )
-                .child(self::packages(&packages, g, cx));
+                .child(links("Packages", &packages, g, cx));
         }
         _ => {
             let code = super::structured::Code::load(g, source::file(path), window, cx);

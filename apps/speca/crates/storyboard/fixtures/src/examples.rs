@@ -127,7 +127,7 @@ impl View {
                     .into_any_element();
                 right_sidebar::render(
                     app,
-                    "Design/Payment form",
+                    active_path(app, cx).unwrap_or("Design/Payment form"),
                     outdated,
                     Some(placeholder),
                     window,
@@ -224,6 +224,7 @@ pub const ENTITIES: Example = Example::new(
         View::Entity("Code/shop/internal/checkout/service.go/NewService"),
         View::Entity(go::PLACE_ORDER),
         View::Entity(go::RETRY_TEST),
+        View::Entity(go::CONTEXT),
     ],
 );
 

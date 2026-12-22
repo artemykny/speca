@@ -16,6 +16,8 @@ pub struct Document {
     pub name: Name,
     pub kind: Name,
     pub version: u32,
+    /// The integration supplies the origin for read-only, external entities.
+    pub external_source: Option<Name>,
     pub child_field: Name,
     pub dependencies: &'static [Name],
     pub choices: &'static [Name],
@@ -72,7 +74,6 @@ struct Changes {
 pub struct Inspector {
     catalog: Catalog,
     autonomy: HashMap<Name, usize>,
-    selected: HashMap<Name, Name>,
     edits: HashMap<(Name, Name), Option<u32>>,
     changes: HashMap<Name, Changes>,
 }
@@ -80,7 +81,6 @@ pub struct Inspector {
 pub struct Details {
     pub document: Document,
     pub autonomy: usize,
-    pub selected: Option<Name>,
     pub depends_on: Vec<(Document, u32)>,
     pub used_by: Vec<(Document, u32)>,
     pub available: Vec<Document>,
@@ -100,11 +100,9 @@ impl Inspector {
     }
 
     pub fn set_autonomy(&mut self, source: Name, selected: usize) {
-        self.autonomy.insert(source, selected);
-    }
-
-    pub fn select(&mut self, source: Name, name: Name) {
-        self.selected.insert(source, name);
+        if self.catalog.document(source).external_source.is_none() {
+            self.autonomy.insert(source, selected);
+        }
     }
 
     pub fn changed(&self, name: Name, group: Group, field: Name) -> Option<&Value> {
@@ -117,6 +115,9 @@ impl Inspector {
     }
 
     pub fn change(&mut self, name: Name, group: Group, field: Name, value: Value) {
+        if self.catalog.document(name).external_source.is_some() {
+            return;
+        }
         let changes = self.changes.entry(name).or_default();
         let key = (group, field);
         if changes.fields.get(&key) == Some(&value) {
@@ -156,17 +157,18 @@ impl Inspector {
     }
 
     pub fn add(&mut self, source: Name, target: Document) {
+        if self.catalog.document(source).external_source.is_some() {
+            return;
+        }
         self.edits
             .insert((source, target.name), Some(target.version));
     }
 
     pub fn remove(&mut self, source: Name, target: Name) {
-        self.edits.insert((source, target), None);
-        for (from, to) in [(source, target), (target, source)] {
-            if self.selected.get(from) == Some(&to) {
-                self.selected.remove(from);
-            }
+        if self.catalog.document(source).external_source.is_some() {
+            return;
         }
+        self.edits.insert((source, target), None);
     }
 
     pub fn details(&self, name: Name, outdated: bool) -> Details {
@@ -217,13 +219,13 @@ impl Inspector {
             .catalog
             .documents
             .iter()
+            .filter(|source| source.external_source.is_none())
             .filter_map(|&source| {
                 reference(source, active).map(|version| (self.current(source), version))
             })
             .collect();
         Details {
             document: self.current(active),
-            selected: self.selected.get(name).copied(),
             autonomy: self.autonomy.get(name).copied().unwrap_or_default(),
             depends_on,
             used_by,

@@ -4,7 +4,7 @@ use components::Icon;
 pub(super) const STORY: Story = Story::view(
     "Entity view",
     Icon::FileText,
-    "Edit fields or explore the Go code package. Build and test results are simulated.",
+    "Edit workspace entities or follow Go references into the read-only standard library sample. Build and test results are simulated.",
     fixtures::ENTITIES,
 )
 .cases(&[
@@ -21,4 +21,5 @@ pub(super) const STORY: Story = Story::view(
     "Go function",
     "Go method",
     "Go test",
+    "External Go interface",
 ]);

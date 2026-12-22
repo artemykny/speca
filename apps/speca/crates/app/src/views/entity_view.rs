@@ -322,18 +322,33 @@ pub(crate) fn panel(
     }
     let catalog = &g.sidebar.catalog;
     let name = catalog.key(path);
-    let expanded = session.editor.read(cx).expanded_briefs.contains(path);
+    let external = catalog.document(name).external_source;
+    let expanded = external.is_none() && session.editor.read(cx).expanded_briefs.contains(path);
     let scroll = session
         .editor
         .update(cx, |state, _| state.scroll.entry(path).or_default().clone());
     let id = ("entity".into(), path);
     window.with_element_namespace(id.clone(), |window| {
-        let fields = fields::values(name, session.inspector.read(cx));
+        let fields = if external.is_some() {
+            Vec::new()
+        } else {
+            fields::values(name, session.inspector.read(cx))
+        };
         let has_brief = fields.iter().any(|(field, _)| field.group == Group::Brief);
         let actions = div()
             .flex()
             .items_center()
             .gap(px(8.))
+            .when_some(external, |s, source| {
+                s.h(px(26.))
+                    .meta_text()
+                    .text_color(t.muted_foreground)
+                    .debug_selector(|| "external-source".into())
+                    .child(Icon::Lock.render(14., t.muted_foreground))
+                    .child("Read-only")
+                    .child("·")
+                    .child(source)
+            })
             .when(has_brief, |s| s.child(brief_toggle(path, expanded, t, cx)))
             .when_some(catalog.parent(path), |s, parent| {
                 let label = if parent == "brief.md" {

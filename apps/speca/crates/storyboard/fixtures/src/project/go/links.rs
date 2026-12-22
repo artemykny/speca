@@ -1,5 +1,5 @@
 use super::{
-    Name, SHOP, source,
+    Name, all_entries, source,
     syntax::{self, children},
 };
 use app::models::inspector::{Group::Content, Inspector};
@@ -45,7 +45,7 @@ impl Layout {
 // including methods declared in a different file from their receiver.
 static PACKAGES: LazyLock<HashMap<Name, HashMap<Name, Name>>> = LazyLock::new(|| {
     let mut packages = HashMap::<_, HashMap<_, _>>::new();
-    for entry in SHOP.iter() {
+    for entry in all_entries() {
         let path = entry.key();
         if let Some((source, name)) = path.split_once(".go/") {
             let package = source.rsplit_once('/').unwrap().0;
@@ -54,6 +54,74 @@ static PACKAGES: LazyLock<HashMap<Name, HashMap<Name, Name>>> = LazyLock::new(||
     }
     packages
 });
+
+fn package_for(path: &str) -> Option<Name> {
+    PACKAGES
+        .keys()
+        .copied()
+        .find(|p| p.strip_prefix("Code/").or_else(|| p.strip_prefix("Go/")) == Some(path))
+}
+
+fn imports(values: &serde_json::Value) -> impl Iterator<Item = (&str, Name)> {
+    values.as_array().unwrap().iter().filter_map(|import| {
+        let path = import["Path"].as_str()?;
+        let alias = import["Alias"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| path.rsplit('/').next().unwrap());
+        Some((alias, package_for(path)?))
+    })
+}
+
+fn resolve(package: Name, imports: &HashMap<&str, Name>, name: &str) -> Option<Name> {
+    let (package, symbol) = match name.split_once('.') {
+        Some((alias, symbol)) => (*imports.get(alias)?, symbol),
+        None => (package, name),
+    };
+    PACKAGES.get(package)?.get(symbol).copied()
+}
+
+/// Record each imported declaration once per referring entity, even for repeated calls.
+pub(super) fn imported_references() -> HashMap<Name, Vec<Name>> {
+    let mut references = HashMap::<Name, Vec<Name>>::new();
+    for file in all_entries().filter(|e| e.kind == "Go source file") {
+        let package = file.key().rsplit_once('/').unwrap().0;
+        let content = &file.values["Content"];
+        let mut aliases = HashMap::new();
+        for (alias, target) in imports(&content["Imports"]) {
+            aliases.insert(alias, target);
+            references.entry(file.key()).or_default().push(target);
+        }
+        let source = content["Source"].as_str().unwrap();
+        let tree = syntax::parse(source);
+        for decl in syntax::declarations_in(source, file.path.ends_with("_test.go"), &tree).unwrap()
+        {
+            let owner = PACKAGES[package][decl.path.as_str()];
+            let root = tree
+                .root_node()
+                .named_descendant_for_byte_range(decl.range.start, decl.range.end)
+                .unwrap();
+            let mut nodes = vec![root];
+            while let Some(node) = nodes.pop() {
+                if matches!(
+                    node.kind(),
+                    "qualified_type" | "selector_expression" | "type_identifier"
+                ) && let Some(target) = resolve(package, &aliases, &source[node.byte_range()])
+                    && target.starts_with("Go/")
+                    && target != owner
+                {
+                    let targets = references.entry(owner).or_default();
+                    if !targets.contains(&target) {
+                        targets.push(target);
+                    }
+                } else {
+                    nodes.extend(children(node));
+                }
+            }
+        }
+    }
+    references
+}
 
 struct Symbols<'a> {
     model: &'a Inspector,
@@ -73,34 +141,14 @@ pub(super) fn layout(model: &Inspector, file: Name, code: &str, tree: &Tree) -> 
         imports: HashMap::new(),
         locals: HashMap::new(),
     };
-    let package_for = |path: &str| {
-        PACKAGES
-            .keys()
-            .copied()
-            .find(|p| p.strip_prefix("Code/") == Some(path))
-    };
-    for entry in SHOP.iter().filter(|e| e.kind == "Go source file") {
+    for entry in all_entries().filter(|e| e.kind == "Go source file") {
         let key = entry.key();
-        for import in model
-            .value(key, Content, "Imports")
-            .unwrap()
-            .as_array()
-            .unwrap()
-        {
-            let path = import["Path"].as_str().unwrap();
-            if let Some(target) = package_for(path) {
-                let alias = import["Alias"]
-                    .as_str()
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| path.rsplit('/').next().unwrap());
-                symbols
-                    .imports
-                    .entry(key)
-                    .or_default()
-                    .insert(alias, target);
-            }
-        }
+        symbols.imports.insert(
+            key,
+            imports(model.value(key, Content, "Imports").unwrap()).collect(),
+        );
     }
+    let external = model.catalog().document(file).external_source.is_some();
     let mut result = Layout::default();
     for (span, import) in syntax::imports(code, tree) {
         if let Some(target) = package_for(import["Path"].as_str().unwrap()) {
@@ -114,15 +162,18 @@ pub(super) fn layout(model: &Inspector, file: Name, code: &str, tree: &Tree) -> 
         let start = row(decl.range.start);
         let end = row(decl.range.end);
         let target = PACKAGES[symbols.package][decl.path.as_str()];
-        result.regions.declaration(target, code, &decl);
         result.ranges.insert(target, decl.range.clone());
-        let comment = decl.comment.map(|r| (row(r.start), Some(row(r.end))));
-        let (before, last) = comment.unwrap_or((start, None));
-        result.comments.insert(before, (target, last));
         if end > start {
             result.folds.insert(start, (end, target));
         }
-        result.link(decl.symbol, target, true, None);
+        result.link(decl.symbol.clone(), target, true, None);
+        if external {
+            continue;
+        }
+        result.regions.declaration(target, code, &decl);
+        let comment = decl.comment.map(|r| (row(r.start), Some(row(r.end))));
+        let (before, last) = comment.unwrap_or((start, None));
+        result.comments.insert(before, (target, last));
         for (index, span) in decl.members.into_iter().enumerate() {
             result
                 .descriptions
@@ -137,7 +188,7 @@ pub(super) fn layout(model: &Inspector, file: Name, code: &str, tree: &Tree) -> 
 
     let mut import_index = 0;
     for node in children(tree.root_node()) {
-        if node.kind() == "import_declaration" {
+        if !external && node.kind() == "import_declaration" {
             result
                 .regions
                 .imports(file, import_index, code, node.byte_range());
@@ -174,11 +225,11 @@ impl<'a> Symbols<'a> {
 
     fn lookup_in(&self, file: Name, name: &str) -> Option<Name> {
         let name = name.trim_start_matches(['*', '[', ']']);
-        let (package, symbol) = match name.split_once('.') {
-            Some((alias, symbol)) => (*self.imports.get(file)?.get(alias)?, symbol),
-            None => (self.model.catalog().parent(file)?, name),
-        };
-        PACKAGES.get(package)?.get(symbol).copied()
+        resolve(
+            self.model.catalog().parent(file)?,
+            self.imports.get(file)?,
+            name,
+        )
     }
 
     fn field_index(&self, owner: Name, field: &str) -> Option<usize> {

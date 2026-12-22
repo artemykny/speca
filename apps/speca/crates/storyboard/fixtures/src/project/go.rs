@@ -1,4 +1,5 @@
 mod briefs;
+mod external;
 mod layers;
 mod links;
 mod regions;
@@ -20,6 +21,7 @@ pub(crate) const MODULE: Name = "Code/shop";
 pub(crate) const CHECKOUT: Name = "Code/shop/internal/checkout";
 pub(crate) const SERVICE: Name = "Code/shop/internal/checkout/service.go";
 pub(crate) const PLACE_ORDER: Name = "Code/shop/internal/checkout/service.go/Service.PlaceOrder";
+pub(crate) const CONTEXT: Name = "Go/context/context.go/Context";
 pub(crate) const RETRY_TEST: Name =
     "Code/shop/internal/checkout/service_test.go/TestRetryDoesNotChargeTwice";
 
@@ -27,6 +29,7 @@ struct Entry {
     path: String,
     kind: Name,
     values: Value,
+    external_source: Option<Name>,
 }
 
 impl Entry {
@@ -35,6 +38,7 @@ impl Entry {
             path: path.into(),
             kind,
             values: json!({"Brief":{"Intent":intent},"Content":content}),
+            external_source: None,
         }
     }
 
@@ -224,6 +228,10 @@ static SHOP: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     entries
 });
 
+fn all_entries() -> impl Iterator<Item = &'static Entry> {
+    SHOP.iter().chain(external::LIBRARY.iter())
+}
+
 fn dependencies(entry: &'static Entry) -> Vec<Name> {
     let id = entry.key();
     let path = entry.path.trim_end_matches('/');
@@ -249,16 +257,6 @@ fn dependencies(entry: &'static Entry) -> Vec<Name> {
             })
             .expect("method receiver");
         deps.push(receiver.key());
-    }
-    if let Some(imports) = contents["Imports"].as_array() {
-        for import in imports {
-            if let Some(package) = SHOP
-                .iter()
-                .find(|e| e.path.strip_prefix("Code/") == import["Path"].as_str())
-            {
-                deps.push(package.key());
-            }
-        }
     }
     // These are the relationships exercised by the shop's review scenarios.
     let symbol = id.split_once(".go/").map_or(id, |(_, symbol)| symbol);
@@ -349,13 +347,28 @@ fn dependencies(entry: &'static Entry) -> Vec<Name> {
 }
 
 pub(super) fn entries() -> impl Iterator<Item = (Name, Document, &'static Value)> {
-    static LINKS: LazyLock<Vec<Vec<Name>>> =
-        LazyLock::new(|| SHOP.iter().map(dependencies).collect());
-    SHOP.iter().enumerate().map(|(i, entry)| {
+    static LINKS: LazyLock<Vec<Vec<Name>>> = LazyLock::new(|| {
+        let references = links::imported_references();
+        all_entries()
+            .map(|entry| {
+                let mut deps = if entry.external_source.is_some() {
+                    Vec::new()
+                } else {
+                    dependencies(entry)
+                };
+                if let Some(targets) = references.get(entry.key()) {
+                    deps.extend_from_slice(targets);
+                }
+                deps
+            })
+            .collect()
+    });
+    all_entries().enumerate().map(|(i, entry)| {
         let doc = Document {
             name: entry.key(),
             kind: entry.kind,
             version: 0xb000 + i as u32,
+            external_source: entry.external_source,
             child_field: entry.collection(),
             dependencies: &LINKS[i],
             ..Document::default()

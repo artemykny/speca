@@ -105,11 +105,9 @@ fn edits_follow_their_document_and_update_reverse_references() {
     };
     assert_eq!(payment_version(&inspector), Some(0xc4e7));
     inspector.set_autonomy("Payment form", 2);
-    inspector.select("Checkout", "Payment form");
     inspector.remove("Payment form", "Checkout");
     assert_eq!(payment_version(&inspector), None);
     let checkout = inspector.details("Checkout", true);
-    assert_eq!(checkout.selected, None);
     assert_eq!(checkout.autonomy, 0);
     assert!(checkout.used_by.iter().any(|(doc, _)| doc.name == "Orders"));
     inspector.add("Payment form", checkout.document);

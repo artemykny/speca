@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, ElementId, FocusHandle, Hsla, Modifiers, Role, ScrollHandle, SharedString, Stateful,
-    Window, div, prelude::*, px,
+    AnyElement, App, Div, ElementId, FocusHandle, Hsla, Modifiers, Role, ScrollHandle,
+    SharedString, Stateful, Window, div, prelude::*, px,
 };
 
 use super::Listener;
@@ -233,6 +233,7 @@ pub struct Tree {
     id: ElementId,
     scroll: ScrollHandle,
     items: Vec<TreeItem>,
+    headings: Vec<(usize, AnyElement)>,
 }
 
 impl Tree {
@@ -246,6 +247,27 @@ impl Tree {
             id: id.into(),
             scroll: scroll.clone(),
             items: items.into_iter().collect(),
+            headings: Vec::new(),
+        }
+    }
+
+    /// Sections share scrolling and keyboard navigation. Headings are never tab stops.
+    pub fn section(
+        mut self,
+        heading: impl IntoElement,
+        items: impl IntoIterator<Item = TreeItem>,
+    ) -> Self {
+        let start = self.items.len();
+        self.items.extend(items);
+        if self.items.len() > start {
+            self.headings.push((start, heading.into_any_element()));
+        }
+        self
+    }
+
+    pub fn reveal_selected(&self) {
+        if let Some(index) = self.items.iter().position(|item| item.selected) {
+            self.scroll.scroll_to_item(index);
         }
     }
 
@@ -267,21 +289,35 @@ impl Tree {
             .position(|handle| handle.is_focused(window))
             .or_else(|| self.items.iter().position(|item| item.selected))
             .unwrap_or(0);
+        let mut headings = self.headings.into_iter().peekable();
         div()
             .id(self.id)
             .role(Role::Tree)
             .flex()
             .flex_col()
             .min_h_0()
-            .py_1()
+            .when(headings.peek().is_none(), |s| s.py_1())
             .compact_text()
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
             .children(self.items.iter().enumerate().map(|(i, item)| {
                 let focus_visible =
                     handles[i].is_focused(window) && window.last_input_was_keyboard();
-                item.render(t, focus_visible)
-                    .track_focus(&handles[i].clone().tab_stop(i == stop))
+                let row = item
+                    .render(t, focus_visible)
+                    .track_focus(&handles[i].clone().tab_stop(i == stop));
+                // Keep one scroll target per item, including the first row of each section.
+                if let Some((_, heading)) = headings.next_if(|(index, _)| *index == i) {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_none()
+                        .child(heading)
+                        .child(row)
+                        .into_any_element()
+                } else {
+                    row.into_any_element()
+                }
             }))
             .on_key_down(move |event, window, cx| {
                 let Some(i) = handles.iter().position(|h| h.is_focused(window)) else {

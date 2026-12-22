@@ -128,6 +128,9 @@ pub(super) fn describe_member(model: &mut Inspector, owner: Name, index: usize, 
 // Keep the fixture's identities stable. Parse the entire proposed file before
 // publishing any revisions so an invalid draft never changes sibling entities.
 pub(super) fn save(model: &mut Inspector, path: Name, edited: &str) -> Result<(), Name> {
+    if model.catalog().document(path).external_source.is_some() {
+        return Err("External entities are read-only.");
+    }
     let file = file(path);
     let previous = source(model, file);
     let old_declarations = syntax::declarations(previous, file.ends_with("_test.go")).unwrap();
