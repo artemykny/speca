@@ -1,12 +1,12 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Div, ElementId, FocusHandle, FontWeight, Role, SharedString, Stateful, Window, div,
-    prelude::*, px, transparent_black,
+    App, Div, ElementId, FocusHandle, FontWeight, Role, ScrollHandle, SharedString, Stateful,
+    Window, div, prelude::*, px, transparent_black,
 };
 
 use super::{Listener, interactive};
-use crate::{Button, DropdownMenu, Icon, MenuItem, Orientation, Theme, UiText};
+use crate::{Button, Icon, Orientation, Theme, UiText};
 
 // Tabs and grouped toggles move focus independently of activation by Space or Enter.
 pub(super) fn group_focus(
@@ -73,7 +73,7 @@ enum Items {
 struct Documents {
     entries: Vec<(SharedString, Icon)>,
     width: f32,
-    picker: bool,
+    viewport: Option<f32>,
     on_close: Rc<Listener<usize>>,
 }
 
@@ -96,7 +96,7 @@ impl Tabs {
         }
     }
 
-    /// Closable tabs that switch to a picker when the available width runs out.
+    /// Closable tabs that scroll horizontally when the available width runs out.
     pub fn documents(
         id: impl Into<ElementId>,
         entries: impl IntoIterator<Item = (SharedString, Icon)>,
@@ -109,18 +109,14 @@ impl Tabs {
         let entries = entries.into_iter().collect::<Vec<_>>();
         let count = entries.len().max(1) as f32;
         let width = ((available + DOCUMENT_GAP) / count - DOCUMENT_GAP).floor();
-        let picker = entries.len() > 1 && width < MIN_WIDTH;
-        // The picker also needs room for a chevron and its gap.
-        let width = if picker {
-            available.floor().min(MAX_WIDTH + 19.)
-        } else {
-            width.min(MAX_WIDTH)
-        };
+        let available = available.floor().max(24.);
+        let width = width.clamp(MIN_WIDTH, MAX_WIDTH).min(available);
+        let total = count * (width + DOCUMENT_GAP) - DOCUMENT_GAP;
         Self {
             items: Items::Documents(Documents {
                 entries,
-                width: width.max(24.),
-                picker,
+                width,
+                viewport: (total > available).then_some(available),
                 on_close: Rc::new(on_close),
             }),
             ..Self::new(id, &[], selected)
@@ -143,7 +139,12 @@ impl Tabs {
             .role(Role::TabList)
             .flex()
             .items_center()
-            .justify_center()
+            .map(|s| match &self.items {
+                Items::Labels(_) => s.justify_center(),
+                Items::Documents(docs) => {
+                    s.when_some(docs.viewport, |s, width| s.w(px(width)).min_w_0())
+                }
+            })
             .h(px(if matches!(self.items, Items::Documents(_)) {
                 Theme::SMALL_CONTROL_HEIGHT
             } else {
@@ -178,15 +179,11 @@ impl RenderOnce for TabTriggers {
             .iter()
             .position(|handle| handle.is_focused(window))
             .unwrap_or(tabs.selected);
-        let picker = docs.is_some_and(|d| d.picker);
         let mut list = div()
             .flex()
             .gap(px(if docs.is_some() { DOCUMENT_GAP } else { 2. }));
         for index in 0..count {
             let selected = tabs.selected == index;
-            if picker && !selected {
-                continue;
-            }
             let color = if selected {
                 theme.foreground
             } else {
@@ -196,34 +193,25 @@ impl RenderOnce for TabTriggers {
                 Some(docs) => docs.entries[index].0.clone().into(),
                 None => index.into(),
             };
-            let trigger = interactive(
-                id,
-                if picker { Role::Button } else { Role::Tab },
-                theme,
-                false,
+            let trigger = focus_with_selection(
+                interactive(id, Role::Tab, theme, false),
+                &handles,
+                index,
+                index == current,
+                Orientation::Horizontal,
+                docs.and(tabs.on_select.clone()),
             )
             .relative()
             .h(px(Theme::SMALL_CONTROL_HEIGHT))
             .rounded(px(Theme::RADIUS_LG))
             .whitespace_nowrap()
             .text_color(color)
-            .when(!picker, |s| {
-                let activate = docs.and(tabs.on_select.clone());
-                focus_with_selection(
-                    s,
-                    &handles,
-                    index,
-                    index == current,
-                    Orientation::Horizontal,
-                    activate,
-                )
-                .aria_selected(selected)
-                .when_some(tabs.on_select.clone(), |s, listener| {
-                    s.on_click(move |_, window, cx| listener(&index, window, cx))
-                })
+            .aria_selected(selected)
+            .when_some(tabs.on_select.clone(), |s, listener| {
+                s.on_click(move |_, window, cx| listener(&index, window, cx))
             });
             let item = match &tabs.items {
-                Items::Documents(docs) => self.document(docs, index, trigger, color, window, cx),
+                Items::Documents(docs) => self.document(docs, index, trigger, color),
                 Items::Labels(labels) => trigger
                     .aria_label(labels[index])
                     .debug_selector(|| format!("tab-{index}"))
@@ -251,7 +239,24 @@ impl RenderOnce for TabTriggers {
             };
             list = list.child(item);
         }
-        list
+        let Some(viewport) = docs.and_then(|docs| docs.viewport) else {
+            return list.into_any_element();
+        };
+        let state =
+            window.use_keyed_state("document-scroll", cx, |_, _| (ScrollHandle::new(), None));
+        let scroll = state.update(cx, |(scroll, previous), _| {
+            // Leave manual scrolling alone until selection or layout changes.
+            let layout = (tabs.selected, count, viewport);
+            if previous.replace(layout) != Some(layout) {
+                scroll.scroll_to_item(tabs.selected);
+            }
+            scroll.clone()
+        });
+        list.id("component-viewport")
+            .w_full()
+            .overflow_x_scroll()
+            .track_scroll(&scroll)
+            .into_any_element()
     }
 }
 
@@ -262,8 +267,6 @@ impl TabTriggers {
         index: usize,
         trigger: Stateful<Div>,
         color: gpui::Hsla,
-        window: &mut Window,
-        cx: &mut App,
     ) -> Stateful<Div> {
         let tabs = &self.0;
         let theme = self.1;
@@ -277,21 +280,6 @@ impl TabTriggers {
             .focus_visible(|s| s.shadow(vec![theme.focus_ring(0.5)]))
             .child(icon.render(15., color))
             .child(div().min_w_0().flex_1().truncate().child(label.clone()));
-        let trigger = if docs.picker {
-            let items = docs
-                .entries
-                .iter()
-                .enumerate()
-                .map(|(i, (label, _))| MenuItem::new(i, label.clone()));
-            let trigger = trigger.child(Icon::ChevronDown.render(12., color));
-            let mut menu = DropdownMenu::new("tab-picker", trigger, items);
-            if let Some(select) = tabs.on_select.clone() {
-                menu = menu.on_select(move |i, window, cx| select(i, window, cx));
-            }
-            menu.render(theme, window, cx)
-        } else {
-            trigger
-        };
         let close = docs.on_close.clone();
         let close = Button::icon_action(
             "close",

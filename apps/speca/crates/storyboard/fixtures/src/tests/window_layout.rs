@@ -220,7 +220,7 @@ fn closing_tabs_keeps_selection_and_history_valid(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn narrow_window_keeps_both_toggles_and_the_tab_picker_accessible(cx: &mut TestAppContext) {
+fn narrow_window_scrolls_document_tabs_and_keeps_both_toggles_accessible(cx: &mut TestAppContext) {
     let (root, cx) = crate::tests::open(
         cx,
         crate::examples::View::WindowLayout {
@@ -245,10 +245,13 @@ fn narrow_window_keeps_both_toggles_and_the_tab_picker_accessible(cx: &mut TestA
     let add = cx.debug_bounds("new-tab").unwrap();
     assert_eq!(add.size, size(px(28.), px(28.)));
     assert!(left.right() <= tabs.left() && tabs.right() <= add.left());
+    assert!(cx.debug_bounds("tab-Cart").unwrap().left() < tabs.left());
     assert!(add.right() <= cx.debug_bounds("pane-Right sidebar").unwrap().left() - px(6.));
     click(cx, "tab-Untitled 1");
-    cx.simulate_keystrokes("home enter");
+    cx.simulate_keystrokes("home");
     assert!(cx.debug_bounds("Cart").is_some());
+    let first = cx.debug_bounds("tab-Cart").unwrap();
+    assert!(left.right() <= first.left() && first.right() <= add.left());
     click(cx, "close-Cart");
     assert!(cx.debug_bounds("Checkout").is_some());
     click(cx, "toggle-Right sidebar");
