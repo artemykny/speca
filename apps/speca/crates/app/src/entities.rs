@@ -10,6 +10,8 @@ use std::{collections::HashMap, sync::Arc};
 type Name = &'static str;
 pub type EntityRenderer =
     fn(&WorkspaceScreen, Name, &mut Window, &mut Context<WorkspaceScreen>) -> AnyElement;
+pub type SidebarRenderer =
+    fn(&WorkspaceScreen, Name, &mut Window, &mut Context<WorkspaceScreen>) -> Option<AnyElement>;
 
 /// A package supplies its own presentation inside the shared entity panel.
 pub struct CustomType {
@@ -22,7 +24,7 @@ pub struct CustomType {
     pub brief_changed: fn(&mut crate::models::inspector::Inspector, Name),
     pub render: EntityRenderer,
     /// Optional controls and relationships contributed to the active inspector.
-    pub sidebar: Option<EntityRenderer>,
+    pub sidebar: Option<SidebarRenderer>,
 }
 
 /// Immutable definitions and original field values shared by the branches of one workspace.

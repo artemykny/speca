@@ -6,6 +6,7 @@ use gpui::{
     AnyElement, Context, Div, Pixels, Role, SharedString, Size, Stateful, Transformation, Window,
     container_query, div, prelude::*, px, radians, rgb,
 };
+use std::{collections::HashMap, rc::Rc};
 
 const MIN_LEFT: f32 = 184.;
 const MIN_RIGHT: f32 = 220.;
@@ -17,6 +18,11 @@ pub const RIGHT: &str = "Right sidebar";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
     File(&'static str),
+    Result {
+        id: usize,
+        source: &'static str,
+        title: &'static str,
+    },
     Untitled(usize),
     Agent,
 }
@@ -25,10 +31,19 @@ impl Tab {
     fn name(self) -> SharedString {
         match self {
             Self::File(path) => file_name(path).into(),
+            Self::Result { id, title, .. } => format!("{title} #{id}").into(),
             Self::Untitled(id) => format!("Untitled {id}").into(),
             Self::Agent => "Agent".into(),
         }
     }
+}
+
+type RenderResult =
+    dyn Fn(&WorkspaceScreen, usize, &mut Window, &mut Context<WorkspaceScreen>) -> AnyElement;
+
+struct ResultPage {
+    render: Rc<RenderResult>,
+    scroll: gpui::ScrollHandle,
 }
 
 #[derive(Default)]
@@ -37,6 +52,8 @@ pub struct Navigation {
     history: Vec<Tab>,
     position: usize,
     next_id: usize,
+    next_result: usize,
+    results: HashMap<usize, ResultPage>,
 }
 
 impl Navigation {
@@ -54,14 +71,14 @@ impl Navigation {
 
     fn path(&self) -> Option<&'static str> {
         match self.current()? {
-            Tab::File(path) => Some(path),
+            Tab::File(path) | Tab::Result { source: path, .. } => Some(path),
             Tab::Untitled(_) => None,
             // The agent keeps the workspace selection and inspector in context.
             Tab::Agent => self.history[..self.position]
                 .iter()
                 .rev()
                 .find_map(|tab| match tab {
-                    Tab::File(path) => Some(*path),
+                    Tab::File(path) | Tab::Result { source: path, .. } => Some(*path),
                     _ => None,
                 }),
         }
@@ -85,9 +102,11 @@ impl Navigation {
 
     fn close(&mut self, index: usize) {
         let id = self.tabs.remove(index);
-        // Removing the agent from history restores the prior document, or
-        // the next visit when the agent was the first entry.
-        let restore_visit = id == Tab::Agent && self.history.len() > 1;
+        if let Tab::Result { id, .. } = id {
+            self.results.remove(&id);
+        }
+        // Closing a result or the agent returns to the previous visit.
+        let restore_visit = matches!(id, Tab::Agent | Tab::Result { .. }) && self.history.len() > 1;
         if self.current() == Some(id)
             && !restore_visit
             && let Some(&next) = self.tabs.get(index).or_else(|| self.tabs.last())
@@ -126,6 +145,49 @@ pub(super) fn clear_tabs(g: &WorkspaceScreen, branch: usize, cx: &mut Context<Wo
 
 pub fn active_path(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) -> Option<&'static str> {
     g.session().navigation.read(cx).path()
+}
+
+/// Each launch owns a page. Its source remains selected in the tree and inspector.
+pub fn open_result(
+    g: &WorkspaceScreen,
+    source: &'static str,
+    title: &'static str,
+    render: impl Fn(&WorkspaceScreen, usize, &mut Window, &mut Context<WorkspaceScreen>) -> AnyElement
+    + 'static,
+    cx: &mut Context<WorkspaceScreen>,
+) {
+    navigate(g, cx, move |nav| {
+        nav.next_result += 1;
+        let id = nav.next_result;
+        nav.results.insert(
+            id,
+            ResultPage {
+                render: Rc::new(render),
+                scroll: gpui::ScrollHandle::new(),
+            },
+        );
+        nav.visit(Tab::Result { id, source, title });
+    });
+}
+
+pub(super) fn result_page(
+    g: &WorkspaceScreen,
+    path: &'static str,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> Option<(usize, gpui::ScrollHandle, AnyElement)> {
+    let nav = g.session().navigation.read(cx);
+    let Tab::Result { id, source, .. } = nav.current()? else {
+        return None;
+    };
+    if source != path {
+        return None;
+    }
+    let page = &nav.results[&id];
+    let scroll = page.scroll.clone();
+    let render = page.render.clone();
+    let content = window.with_element_namespace(("result", id), |window| render(g, id, window, cx));
+    Some((id, scroll, content))
 }
 
 pub(super) fn agent_is_tab(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) -> bool {
@@ -347,6 +409,7 @@ fn tab_strip(
                             .custom_type(catalog.kind(catalog.key(path)))
                             .map_or(Icon::FileText, |ty| ty.icon),
                         Tab::Agent => Icon::Chat,
+                        Tab::Result { .. } => Icon::Table,
                         _ => Icon::FileText,
                     };
                     let name = id.name();
@@ -406,7 +469,8 @@ fn document_tabs(
 /// Keep linked entities reachable when the panel is shown without the workspace chrome.
 pub fn entity_tabs(g: &WorkspaceScreen, cx: &Context<WorkspaceScreen>) -> Option<Div> {
     let nav = g.session().navigation.read(cx);
-    (nav.tabs.len() > 1).then(|| header(g.theme).child(document_tabs(nav, false, cx)))
+    (nav.tabs.len() > 1 || matches!(nav.current(), Some(Tab::Result { .. })))
+        .then(|| header(g.theme).child(document_tabs(nav, false, cx)))
 }
 
 pub fn panel_icon(label: &str, size: f32, t: Theme) -> gpui::Svg {
@@ -514,7 +578,7 @@ fn layout(
     let mut title = header(t).gap(px(6.));
     let path = pages.path();
     let page = match current {
-        Some(Tab::File(path)) => Page::Entity(path),
+        Some(Tab::File(path) | Tab::Result { source: path, .. }) => Page::Entity(path),
         Some(Tab::Agent) => Page::Agent,
         Some(Tab::Untitled(_)) | None => Page::Empty(
             current

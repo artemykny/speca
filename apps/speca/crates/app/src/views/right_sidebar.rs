@@ -354,7 +354,7 @@ fn sidebar(
             .catalog
             .custom_type(data.document.kind)
             .and_then(|ty| ty.sidebar)
-            .map(|render| render(g, path, window, cx))
+            .and_then(|render| render(g, path, window, cx))
             .or(placeholder);
         div()
             .id(id)

@@ -122,8 +122,8 @@ fn keyboard_follows_the_package_link_in_source(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, View::Entity(SERVICE));
     click(cx, "toggle-brief");
     click(cx, "toggle-brief");
-    // Parent and the package name in the first line.
-    cx.simulate_keystrokes("tab tab enter");
+    // Parent, format, copy, then the package name in the first line.
+    cx.simulate_keystrokes("tab tab tab tab enter");
     cx.simulate_event(gpui::KeyUpEvent {
         keystroke: gpui::Keystroke::parse("enter").unwrap(),
     });
@@ -459,9 +459,10 @@ fn go_shop_navigates_between_the_receiver_and_declaring_files(cx: &mut TestAppCo
     cx.simulate_resize(size(px(1400.), px(1240.)));
     cx.run_until_parked();
     let panel = cx.debug_bounds("right-sidebar").unwrap();
-    let extension = cx.debug_bounds("sidebar-extension").unwrap();
-    assert!(panel.contains(&extension.center()));
-    assert!(extension.contains(&cx.debug_bounds("go-operation-format").unwrap().center()));
+    assert!(cx.debug_bounds("sidebar-extension").is_none());
+    let actions = cx.debug_bounds("go-actions").unwrap();
+    assert!(actions.right() <= panel.left());
+    assert!(actions.contains(&cx.debug_bounds("go-operation-format").unwrap().center()));
     assert!(cx.debug_bounds("extension-placeholder").is_none());
     click(
         cx,
@@ -494,6 +495,8 @@ fn go_shop_navigates_between_the_receiver_and_declaring_files(cx: &mut TestAppCo
         "go-declaration-Code/shop/internal/checkout/payment.go/PaymentGateway",
     );
     click(cx, "go-operation-implementations");
+    assert!(cx.debug_bounds("result-1").is_some());
+    assert!(cx.debug_bounds("go-console-toggle").is_none());
     click(
         cx,
         "go-link-Implementations-Code/shop/internal/payment/gateway.go/Gateway",
@@ -771,19 +774,81 @@ fn package_briefs_wrap_and_stay_editable_beside_the_code(cx: &mut TestAppContext
 #[gpui::test]
 fn go_package_and_individual_tests_have_independent_outputs(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, View::Entity(CHECKOUT));
-    cx.simulate_resize(size(px(980.), px(2220.)));
+    cx.simulate_resize(size(px(1100.), px(890.)));
     cx.run_until_parked();
     click(cx, "go-operation-test");
     assert!(cx.debug_bounds("go-output").is_some());
-    click(
-        cx,
-        "go-link-Source files-Code/shop/internal/checkout/service_test.go",
+    assert!(cx.debug_bounds("tab-Tests #1").is_some());
+    assert!(cx.debug_bounds("table-header-go-results-Status").is_some());
+    assert!(
+        cx.debug_bounds("table-header-go-results-Duration")
+            .is_some()
     );
+    const GUEST: &str =
+        "go-link-Tests-Code/shop/internal/checkout/service_test.go/TestGuestCheckout";
+    assert!(cx.debug_bounds(GUEST).is_some());
+    assert!(
+        cx.debug_bounds(
+            "go-link-Tests-Code/shop/internal/checkout/service_test.go/BenchmarkPlaceOrder"
+        )
+        .is_none()
+    );
+    click(cx, "go-console-toggle");
+    assert!(cx.debug_bounds("go-console-log").is_some());
     click(
         cx,
-        "go-declaration-Code/shop/internal/checkout/service_test.go/TestRetryDoesNotChargeTwice",
+        "go-link-Tests-Code/shop/internal/checkout/service_test.go/TestRetryDoesNotChargeTwice",
     );
     assert!(cx.debug_bounds("go-output").is_none());
     click(cx, "go-operation-test");
-    assert!(cx.debug_bounds("go-output").is_some());
+    assert!(cx.debug_bounds("tab-Test #2").is_some());
+    assert!(
+        cx.debug_bounds(
+            "go-link-Test-Code/shop/internal/checkout/service_test.go/TestRetryDoesNotChargeTwice"
+        )
+        .is_some()
+    );
+    assert!(
+        cx.debug_bounds(
+            "go-link-Test-Code/shop/internal/checkout/service_test.go/TestGuestCheckout"
+        )
+        .is_none()
+    );
+    click(cx, "go-rerun");
+    assert!(cx.debug_bounds("result-3").is_some());
+    click(cx, "close-Test #3");
+    assert!(cx.debug_bounds("result-2").is_some());
+    click(cx, "tab-Tests #1");
+    assert!(cx.debug_bounds(GUEST).is_some());
+    assert!(cx.debug_bounds("go-console-log").is_some());
+    click(cx, "go-result-source");
+    assert!(cx.debug_bounds("go-layers").is_some());
+}
+
+#[gpui::test]
+fn module_build_lists_packages_and_keeps_source_tabs(cx: &mut TestAppContext) {
+    let (app, cx) = open(cx, View::Entity(MODULE));
+    click(cx, "go-operation-build");
+    assert!(cx.debug_bounds("tab-Build #1").is_some());
+    assert!(
+        cx.debug_bounds("go-link-Build-Code/shop/cmd/shop")
+            .is_some()
+    );
+    click(cx, "go-link-Build-Code/shop/internal/checkout");
+    assert!(cx.debug_bounds("go-layers").is_some());
+    click(cx, "go-operation-build");
+    assert!(cx.debug_bounds("result-2").is_some());
+    assert!(
+        cx.debug_bounds("go-link-Build-Code/shop/cmd/shop")
+            .is_none()
+    );
+    assert!(
+        cx.debug_bounds("go-link-Build-Code/shop/internal/checkout")
+            .is_some()
+    );
+    click(cx, "close-Build #2");
+    assert!(cx.debug_bounds("go-layers").is_some());
+    app.update(cx, |g, cx| reset(g, View::Entity(MODULE), cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tab-Build #1").is_none());
 }

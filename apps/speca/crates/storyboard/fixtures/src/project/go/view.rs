@@ -69,6 +69,7 @@ pub(super) fn render(
     let catalog = &g.sidebar.catalog;
     let kind = catalog.kind(path);
     let ty = catalog.custom_type(kind).unwrap();
+    let actions = super::results::actions(g, path, window, cx);
     let model = g.session().inspector.read(cx);
     let title = match kind {
         "Go package" => text(model, path, "Name"),
@@ -95,7 +96,8 @@ pub(super) fn render(
                     .text_color(t.muted_foreground)
                     .child(format!("Go {}", text(model, path, "Go version"))),
             )
-        });
+        })
+        .child(actions);
     if kind == "Go package" {
         return super::layers::render(g, path, toolbar, window, cx).into_any_element();
     }

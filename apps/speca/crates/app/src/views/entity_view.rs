@@ -313,6 +313,13 @@ pub(crate) fn panel(
 ) -> AnyElement {
     let t = g.theme;
     let session = g.session();
+    if let Some((id, scroll, content)) = super::window_layout::result_page(g, path, window, cx) {
+        return document(("result", id), t, &scroll)
+            .debug_selector(move || format!("result-{id}"))
+            .aria_label(format!("Action result {id}"))
+            .child(page_content(bottom_inset).child(content))
+            .into_any_element();
+    }
     let catalog = &g.sidebar.catalog;
     let name = catalog.key(path);
     let expanded = session.editor.read(cx).expanded_briefs.contains(path);
@@ -367,12 +374,7 @@ pub(crate) fn panel(
                 .children(display::group(name, Group::Content, &fields, g, window, cx))
                 .children(children::tables(path, open, g, cx));
         }
-        let doc = column()
-            .w_full()
-            .max_w(px(840.))
-            .pt(px(14.))
-            .pb(px(36. + bottom_inset))
-            .gap(px(14.))
+        let doc = page_content(bottom_inset)
             .child(actions)
             .when(expanded, |s| {
                 s.children(
@@ -381,22 +383,35 @@ pub(crate) fn panel(
                 )
             })
             .child(doc);
-        div()
-            .id(id)
+        document(id, t, &scroll)
             .debug_selector(move || format!("entity-{path}"))
-            .role(Role::Document)
             .aria_label(file_name(path))
-            .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .bg(t.background)
-            .text_color(t.foreground)
-            .ui_text()
-            .px(relative(0.045))
-            .overflow_y_scroll()
-            .track_scroll(&scroll)
             .child(doc)
             .into_any_element()
     })
+}
+
+fn page_content(bottom_inset: f32) -> Div {
+    column()
+        .w_full()
+        .max_w(px(840.))
+        .pt(px(14.))
+        .pb(px(36. + bottom_inset))
+        .gap(px(14.))
+}
+
+fn document(id: impl Into<gpui::ElementId>, t: Theme, scroll: &ScrollHandle) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Document)
+        .size_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .bg(t.background)
+        .text_color(t.foreground)
+        .ui_text()
+        .px(relative(0.045))
+        .overflow_y_scroll()
+        .track_scroll(scroll)
 }

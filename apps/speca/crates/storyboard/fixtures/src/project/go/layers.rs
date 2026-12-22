@@ -171,20 +171,19 @@ pub(super) fn render(
         if count == 1 { "entity" } else { "entities" },
         if files == 1 { "file" } else { "files" }
     );
-    let heading = column()
-        .gap(px(3.))
-        .child(
-            heading.child(
-                div()
-                    .ml_auto()
-                    .meta_text()
-                    .text_color(t.muted_foreground)
-                    .child(stats),
-            ),
-        )
-        .child(div().text_color(t.muted_foreground).child(
-            super::view::text(g.session().inspector.read(cx), package, "Documentation").to_owned(),
-        ));
+    let heading = column().gap(px(3.)).child(heading).child(
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .text_color(t.muted_foreground)
+            .child(
+                super::view::text(g.session().inspector.read(cx), package, "Documentation")
+                    .to_owned(),
+            )
+            .child(div().ml_auto().meta_text().child(stats)),
+    );
     let mut list = column()
         .gap(px(12.))
         .child(heading)
