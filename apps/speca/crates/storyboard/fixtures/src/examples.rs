@@ -7,9 +7,7 @@ use crate::{
 };
 use app::{
     WorkspaceScreen,
-    models::chat::Conversation,
     views::{
-        agentic_chat::workspace::Mode,
         entity_view, left_sidebar, right_sidebar,
         window_layout::{Navigation, active_path, entity_tabs, open_file},
     },
@@ -49,11 +47,6 @@ impl View {
                 app.session().navigation.update(cx, |nav, _| {
                     *nav = Navigation::new(&[go::SERVICE, go::CHECKOUT, go::MODULE]);
                 });
-                app.session_mut().agent.restore(
-                    Conversation::new("Workspace agent".into()),
-                    Mode::Minimized,
-                    cx,
-                );
                 sidebar::focus_checkout(&app, cx);
             }
             Self::AgenticChat(state) => {

@@ -24,9 +24,9 @@ const MIN_TRANSCRIPT_HEIGHT: f32 = 220.;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    #[default]
     Popup,
     Wide,
+    #[default]
     Minimized,
     Tab,
 }

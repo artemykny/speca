@@ -32,7 +32,7 @@ impl Agent {
     pub(crate) fn new(client: Option<Rc<dyn ChatClient>>, cx: &mut App) -> Self {
         Self {
             chat: cx.new(|cx| Chat::new(client, cx)),
-            mode: Mode::Popup,
+            mode: Mode::default(),
             sizing: cx.new(|_| workspace::Sizing::default()),
             detached_path: None,
         }

@@ -6,6 +6,7 @@ fn workspace(cx: &mut TestAppContext, width: f32, height: f32) -> &mut VisualTes
     let (_, cx) = open(cx, View::Workspace);
     cx.simulate_resize(size(px(width), px(height)));
     cx.run_until_parked();
+    click(cx, "agent-restore");
     cx
 }
 
@@ -23,6 +24,8 @@ fn assert_text(cx: &mut VisualTestContext, field: &'static str, text: &str) {
 #[gpui::test]
 fn popup_fits_the_document_and_can_resize_over_the_workspace(cx: &mut TestAppContext) {
     let (_, cx) = open(cx, View::Workspace);
+    assert!(cx.debug_bounds("agent-popup").is_none());
+    click(cx, "agent-restore");
     for (width, height) in [(1300., 820.), (820., 560.)] {
         cx.simulate_resize(size(px(width), px(height)));
         cx.run_until_parked();

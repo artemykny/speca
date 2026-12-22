@@ -27,6 +27,7 @@ fn workspace(
     let (root, cx) = open(cx, View::Workspace);
     cx.simulate_resize(size(px(1400.), px(820.)));
     cx.run_until_parked();
+    click(cx, "agent-restore");
     let chat = root.read_with(cx, |g, _| g.session().agent.chat());
     (root, chat, cx)
 }

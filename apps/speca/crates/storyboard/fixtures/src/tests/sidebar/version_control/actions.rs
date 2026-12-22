@@ -187,6 +187,7 @@ fn a_running_agent_blocks_both_sides_of_a_merge(cx: &mut TestAppContext) {
     cx.simulate_accessibility_activation();
     click(cx, "activity-Branches");
     click(cx, "tree-item-local-order-emails");
+    click(cx, "agent-restore");
     click(cx, "prompt-editor");
     cx.simulate_input("Review the order summary");
     cx.simulate_keystrokes("enter");
