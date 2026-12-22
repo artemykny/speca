@@ -3,11 +3,8 @@
 #![cfg(not(test))]
 #![allow(dead_code)]
 
-#[path = "../src/catalog.rs"]
 mod catalog;
-#[path = "../src/stage.rs"]
 mod stage;
-#[path = "../src/stories/mod.rs"]
 mod stories;
 
 use anyhow::{Context as _, Result, ensure};
@@ -79,7 +76,7 @@ fn scan(
                 .and_then(|sizes| sizes.get(case))
                 .map_or(viewport, |&[w, h]| size(px(w), px(h)));
             for &theme in themes {
-                let before = baseline_render::Gallery::new(
+                let before = baseline::Gallery::new(
                     story.name,
                     story.cases.get(case).copied(),
                     theme.dark,
@@ -119,7 +116,7 @@ fn scan(
 
 fn main() -> Result<()> {
     ensure!(
-        baseline_render::COMMIT.is_some(),
+        baseline::COMMIT.is_some(),
         "Cannot find the committed catalog."
     );
     let mut settings: Value =

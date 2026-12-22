@@ -40,7 +40,7 @@ fn split_routes_clicks_to_each_revision_without_reflow(cx: &mut TestAppContext) 
     cx.run_until_parked();
     let button = cx.debug_bounds("example-button-0").unwrap();
     click(cx, "Compare");
-    if baseline_render::COMMIT.is_none() {
+    if baseline::COMMIT.is_none() {
         assert!(cx.debug_bounds("comparison-divider").is_none());
         click(cx, "example-button-0");
         gallery.read_with(cx, |g, _| assert_eq!(g.story.actions.len(), 1));
@@ -79,7 +79,7 @@ fn split_routes_clicks_to_each_revision_without_reflow(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn editors_retain_independent_text_across_comparison_tabs(cx: &mut TestAppContext) {
-    if baseline_render::COMMIT.is_none() {
+    if baseline::COMMIT.is_none() {
         return;
     }
     let (gallery, cx) = crate::tests::focus_story(cx, "Input");
@@ -112,7 +112,7 @@ fn editors_retain_independent_text_across_comparison_tabs(cx: &mut TestAppContex
 
 #[gpui::test]
 fn controls_and_reset_apply_to_both_revisions(cx: &mut TestAppContext) {
-    if baseline_render::COMMIT.is_none() {
+    if baseline::COMMIT.is_none() {
         return;
     }
     let (gallery, cx) = crate::tests::focus_story(cx, "Checkbox");
@@ -153,7 +153,7 @@ fn controls_and_reset_apply_to_both_revisions(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn keyboard_focus_selects_the_active_log_and_divider(cx: &mut TestAppContext) {
-    if baseline_render::COMMIT.is_none() {
+    if baseline::COMMIT.is_none() {
         return;
     }
     let (gallery, cx) = crate::tests::focus_story(cx, "Input");
@@ -195,7 +195,7 @@ fn changed_story_matches_options_by_label_and_keeps_new_cases_live(cx: &mut Test
     gallery.update(cx, |g, cx| g.set_story(&MODIFIED, 0, cx));
     cx.run_until_parked();
     click(cx, "Compare");
-    if baseline_render::COMMIT.is_some() {
+    if baseline::COMMIT.is_some() {
         click(cx, "tab-0");
         assert!(cx.debug_bounds("save").is_none());
         click(cx, "example-button-0");
@@ -218,7 +218,7 @@ fn changed_story_matches_options_by_label_and_keeps_new_cases_live(cx: &mut Test
 
 #[gpui::test]
 fn dragging_a_slider_across_the_split_keeps_its_original_target(cx: &mut TestAppContext) {
-    if baseline_render::COMMIT.is_none() {
+    if baseline::COMMIT.is_none() {
         return;
     }
     let (gallery, cx) = crate::tests::focus_story(cx, "Slider");

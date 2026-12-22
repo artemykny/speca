@@ -104,7 +104,7 @@ impl Gallery {
                         .changes
                         .initial_revision
                         .is_some_and(|start| start != modified)
-                        || baseline_render::COMMIT.is_some_and(|commit| commit != head);
+                        || baseline::COMMIT.is_some_and(|commit| commit != head);
                     if changed && matches!(g.build_status, BuildStatus::Current) {
                         g.build_status = BuildStatus::Stale;
                         cx.notify();
@@ -365,7 +365,7 @@ fn reopened_comparison_restores_selection_and_controls(cx: &mut gpui::TestAppCon
         assert!(g.story.actions.is_empty());
         let review = g.review.as_ref().unwrap();
         assert_eq!(review.split, 0.3);
-        if baseline_render::COMMIT.is_some() {
+        if baseline::COMMIT.is_some() {
             let before = g.inspected_before().unwrap().read(cx);
             assert_eq!(before.choice("Size"), Some("Large"));
             assert_eq!(before.enabled("Disabled"), Some(true));

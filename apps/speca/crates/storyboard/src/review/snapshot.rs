@@ -93,7 +93,13 @@ pub(super) fn cargo(command: &str) -> Command {
 
 pub(super) fn changed_previews(requests: Value) -> Result<HashSet<String>> {
     let names = run(cargo("run")
-        .args(["--example", "snapshot", "--"])
+        .args([
+            "--bin",
+            "storyboard-snapshot",
+            "--features",
+            "gpui_platform/test-support",
+            "--",
+        ])
         .arg(requests.to_string()))?;
     Ok(serde_json::from_str(&names)?)
 }

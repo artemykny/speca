@@ -3,10 +3,17 @@ name = "storyboard"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+default-run = "storyboard"
+
+[[bin]]
+name = "storyboard-snapshot"
+path = "src/snapshot.rs"
+required-features = ["gpui_platform/test-support"]
+test = false
 
 [dependencies]
 anyhow = "1"
-baseline_render = { path = "baseline_render" }
+baseline = { path = "baseline" }
 components.workspace = true
 fixtures = { path = "fixtures" }
 gpui = { workspace = true, features = ["inspector"] }

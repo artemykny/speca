@@ -395,7 +395,7 @@ fn larger_preview_scrolls_and_keeps_its_size_for_comparison(cx: &mut TestAppCont
         cx.debug_bounds("sidebar-navigation").unwrap().size,
         dimensions
     );
-    if baseline_render::COMMIT.is_some() {
+    if baseline::COMMIT.is_some() {
         let divider = cx.debug_bounds("comparison-divider").unwrap();
         assert_eq!(
             divider.center(),
