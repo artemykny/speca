@@ -1,7 +1,7 @@
 use crate::WorkspaceScreen;
 use crate::views::{
     agentic_chat::workspace,
-    entity_view, left_sidebar, right_sidebar,
+    entity_view, left_sidebar, plan_review, right_sidebar,
     window_layout::{self, Page, Pane},
 };
 use components::{Empty, Icon};
@@ -23,6 +23,9 @@ fn pane(
             left_sidebar::panel(g, activity, path, window_layout::open_file, window, cx)
         }
         Pane::Center(Page::Agent) => workspace::tab(cx),
+        Pane::Center(Page::Plan(plan)) => {
+            plan_review::render(g, plan, workspace::mode(g, cx).inset(g, cx), window, cx)
+        }
         Pane::Center(Page::Entity(file)) => entity_view::panel(
             g,
             file,
@@ -38,6 +41,7 @@ fn pane(
             .size_full()
             .debug_selector(move || label.to_string())
             .into_any_element(),
+        Pane::PlanOutline(plan) => plan_review::outline(g, plan, false, window, cx),
         Pane::Right(path) => match path {
             Some(path) => right_sidebar::panel(g, path, window, cx),
             None => div().size_full().bg(g.theme.sidebar).into_any_element(),

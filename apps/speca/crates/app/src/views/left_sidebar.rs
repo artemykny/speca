@@ -159,6 +159,14 @@ pub(crate) type SelectFile = fn(&mut WorkspaceScreen, &'static str, &mut Context
 fn select(g: &mut WorkspaceScreen, item: &'static str, cx: &mut Context<WorkspaceScreen>) {
     let index = g.activity as usize;
     g.session_mut().sidebar.selections[index] = Some(item);
+    if g.activity == Activity::Plan
+        && !g.standalone()
+        && branches::current(g, cx)
+            .plan
+            .is_some_and(|plan| plan.name == item)
+    {
+        super::window_layout::open_plan(g, cx);
+    }
     cx.notify();
 }
 
@@ -337,9 +345,10 @@ fn plans(g: &WorkspaceScreen, selected: Option<&str>, cx: &mut Context<Workspace
     let active = local
         .iter()
         .filter(|&(&id, _)| g.standalone() || id == g.branch)
-        .filter_map(|(_, branch)| branch.plan)
-        .map(|plan| {
-            let (name, detail, icon, color) = plan.row(t);
+        .filter_map(|(&id, branch)| branch.plan.map(|plan| (id, plan)))
+        .map(|(id, plan)| {
+            let (name, detail, icon, color) =
+                plan.row(g.session_for(id).plan.open_questions(plan), t);
             item(name, detail, icon, color)
         })
         .collect::<Vec<_>>();

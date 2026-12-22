@@ -1,9 +1,9 @@
 mod repository;
 
-use crate::project::go;
+use crate::{plans, project::go};
 use app::{
     WorkspaceScreen,
-    models::branches::{Branch, Branches, Plan},
+    models::branches::{Branch, Branches},
     views::left_sidebar::Sidebar,
 };
 use gpui::{App, Context};
@@ -14,10 +14,7 @@ pub(crate) fn sidebar(cx: &mut App) -> Sidebar {
     let samples = [
         Branch {
             tabs: &["Design/Payment form", "Product/Checkout", "Design/Receipt"],
-            plan: Some(Plan {
-                name: "Guest checkout",
-                questions: 0,
-            }),
+            plan: Some(plans::GUEST_CHECKOUT),
             review: &[
                 ("Payment form", "Guest payment fields"),
                 ("Cart drawer", "Guest checkout link"),
@@ -28,10 +25,7 @@ pub(crate) fn sidebar(cx: &mut App) -> Sidebar {
         },
         Branch {
             tabs: &["Product/Cart", "Design/Cart drawer"],
-            plan: Some(Plan {
-                name: "Save a cart",
-                questions: 2,
-            }),
+            plan: Some(plans::SAVE_CART),
             ..Branch::new("saved-carts", true)
         },
         Branch {

@@ -2,11 +2,7 @@ use std::collections::BTreeMap;
 
 use gpui::SharedString;
 
-#[derive(Clone, Copy)]
-pub struct Plan {
-    pub name: &'static str,
-    pub questions: usize,
-}
+pub use super::plan::Plan;
 
 type Refresh = (&'static str, &'static str);
 

@@ -237,7 +237,7 @@ fn styled(line: &str, t: Theme) -> StyledText {
         .with_font_family_overrides(doc.fonts)
 }
 
-pub(super) fn preview(text: &str, t: Theme) -> Div {
+pub(in crate::views) fn preview(text: &str, t: Theme) -> Div {
     let mut body = div()
         .flex()
         .flex_col()

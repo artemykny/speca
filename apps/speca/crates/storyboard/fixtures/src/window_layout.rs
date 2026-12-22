@@ -61,12 +61,19 @@ pub(crate) fn render(
                     Icon::Chat.render(24., t.muted_foreground),
                     t,
                 ),
+                Pane::Center(Page::Plan(plan)) => region(
+                    plan.name.into(),
+                    Icon::Pencil.render(24., t.muted_foreground),
+                    t,
+                ),
                 Pane::Center(Page::Entity(path)) => region(
                     file_name(path).into(),
                     Icon::FileText.render(24., t.muted_foreground),
                     t,
                 ),
-                Pane::Right(_) => region(RIGHT.into(), panel_icon(RIGHT, 24., t), t),
+                Pane::Right(_) | Pane::PlanOutline(_) => {
+                    region(RIGHT.into(), panel_icon(RIGHT, 24., t), t)
+                }
             }
             .into_any_element()
         },

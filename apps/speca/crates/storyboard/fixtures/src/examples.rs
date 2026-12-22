@@ -1,15 +1,16 @@
 use crate::{
     Activity,
     chat::{self, ChatState},
-    files,
+    files, plans,
     project::go,
     sidebar, window_layout,
 };
 use app::{
     WorkspaceScreen,
+    models::plan::Plan,
     views::{
-        entity_view, left_sidebar, right_sidebar,
-        window_layout::{Navigation, active_path, entity_tabs, open_file},
+        entity_view, left_sidebar, plan_review, right_sidebar,
+        window_layout::{Navigation, active_path, entity_tabs, open_file, open_plan},
     },
 };
 use components::{Icon, Theme, UiText};
@@ -29,10 +30,12 @@ pub(crate) enum View {
     AgenticChat(ChatState),
     WindowLayout { sidebars_open: bool },
     Entity(&'static str),
+    PlanReview { plan: Plan, expanded: bool },
     Sidebar(Activity),
     RightSidebar { outdated: bool },
     Workspace,
     GoShop,
+    CheckoutPlan,
 }
 
 impl View {
@@ -43,6 +46,16 @@ impl View {
         chat::seed_reply(&mut app, 1, cx);
         match self {
             Self::Workspace => {}
+            Self::CheckoutPlan => {
+                app.activity = Activity::Plan;
+                open_plan(&app, cx);
+            }
+            Self::PlanReview { plan, expanded } => {
+                if expanded {
+                    plan_review::expand_diffs(&mut app, plan);
+                }
+                app.set_content(move |_, _, cx| plan_review::standalone(plan, cx));
+            }
             Self::GoShop => {
                 app.session().navigation.update(cx, |nav, _| {
                     *nav = Navigation::new(&[go::SERVICE, go::CHECKOUT, go::MODULE]);
@@ -233,4 +246,23 @@ pub const RIGHT_SIDEBAR: Example = Example::new(
     &[View::RightSidebar { outdated: false }],
 );
 
-pub const WORKSPACE: Example = Example::new(View::Workspace, &[View::GoShop]);
+pub(crate) const RPMGUARD: View = View::PlanReview {
+    plan: plans::RPMGUARD,
+    expanded: false,
+};
+pub(crate) const IACGENIE: View = View::PlanReview {
+    plan: plans::IACGENIE,
+    expanded: true,
+};
+pub const PLAN_REVIEW: Example = Example::new(
+    RPMGUARD,
+    &[
+        IACGENIE,
+        View::PlanReview {
+            plan: plans::SAVE_CART,
+            expanded: false,
+        },
+    ],
+);
+
+pub const WORKSPACE: Example = Example::new(View::Workspace, &[View::GoShop, View::CheckoutPlan]);

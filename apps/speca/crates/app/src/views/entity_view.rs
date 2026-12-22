@@ -3,6 +3,7 @@ mod display;
 mod inputs;
 mod markdown;
 pub use markdown::plain_text;
+pub(super) use markdown::preview as markdown_preview;
 
 use std::collections::{HashMap, HashSet};
 

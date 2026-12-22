@@ -5,6 +5,7 @@ use crate::{
         agentic_chat::{Agent, ChatClient},
         entity_view::EntityState,
         left_sidebar::BranchSidebar,
+        plan_review,
         window_layout::Navigation,
     },
 };
@@ -18,6 +19,7 @@ pub struct BranchSession {
     pub inspector: Entity<Inspector>,
     pub agent: Agent,
     pub sidebar: BranchSidebar,
+    pub(crate) plan: plan_review::State,
 }
 
 impl BranchSession {
@@ -31,6 +33,7 @@ impl BranchSession {
             navigation: cx.new(|_| Navigation::new(tabs)),
             editor: cx.new(|_| EntityState::default()),
             sidebar: BranchSidebar::new(&catalog, cx),
+            plan: plan_review::State::default(),
             inspector: cx.new(|_| Inspector::new(catalog)),
             agent: Agent::new(client, cx),
         }

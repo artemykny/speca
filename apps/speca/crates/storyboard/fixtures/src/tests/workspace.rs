@@ -94,6 +94,11 @@ fn activity_switches_keep_both_sidebar_states_and_active_tab(cx: &mut TestAppCon
         click(cx, activity);
         assert_eq!(cx.debug_bounds(panel), Some(bounds));
         click(cx, item);
+        if activity == "activity-Plan" {
+            assert_eq!(cx.debug_bounds("plan-outline"), Some(right));
+            assert!(cx.debug_bounds("plan-Guest checkout").is_some());
+            click(cx, "close-Plan");
+        }
         assert_eq!(cx.debug_bounds("right-sidebar"), Some(right));
         assert!(cx.debug_bounds("status-Outdated").is_some());
         assert!(cx.debug_bounds("relation-Checkout").is_none());

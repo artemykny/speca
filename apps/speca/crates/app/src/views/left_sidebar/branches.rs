@@ -17,8 +17,8 @@ pub(super) struct BranchTree {
 }
 
 impl Plan {
-    pub(super) fn row(self, t: Theme) -> (&'static str, String, Icon, Hsla) {
-        if self.questions == 0 {
+    pub(super) fn row(self, open: usize, t: Theme) -> (&'static str, String, Icon, Hsla) {
+        if open == 0 {
             (
                 self.name,
                 "Ready for review".into(),
@@ -28,7 +28,11 @@ impl Plan {
         } else {
             (
                 self.name,
-                format!("{} open questions", self.questions),
+                if open == 1 {
+                    "1 open question".into()
+                } else {
+                    format!("{open} open questions")
+                },
                 Icon::ChatCircle,
                 t.chart[4],
             )
@@ -46,7 +50,7 @@ pub(super) fn tabs(g: &WorkspaceScreen, cx: &Context<WorkspaceScreen>) -> &'stat
 
 enum Update {
     Reply(workspace::Reply),
-    Plan(Plan),
+    Plan(Plan, usize),
     Review(&'static str),
     Completed(&'static str),
 }
@@ -56,7 +60,7 @@ impl Update {
         match self {
             Self::Reply(reply) => reply.complete,
             Self::Completed(_) => true,
-            Self::Plan(_) | Self::Review(_) => false,
+            Self::Plan(..) | Self::Review(_) => false,
         }
     }
 
@@ -69,6 +73,7 @@ impl Update {
         index: usize,
         branch: &str,
         tree: &BranchTree,
+        viewing_plan: bool,
         t: Theme,
         cx: &Context<WorkspaceScreen>,
     ) -> TreeItem {
@@ -83,11 +88,11 @@ impl Update {
                     t.muted_foreground
                 },
             ),
-            Self::Plan(plan) => {
-                let (status, tint) = if plan.questions == 0 {
-                    ("Plan ready".into(), t.blue())
-                } else {
-                    (format!("{} questions", plan.questions), t.chart[4])
+            Self::Plan(plan, open) => {
+                let (status, tint) = match open {
+                    0 => ("Plan ready".into(), t.blue()),
+                    1 => ("1 question".into(), t.chart[4]),
+                    _ => (format!("{open} questions"), t.chart[4]),
                 };
                 (plan.name, status, Icon::Pencil, tint)
             }
@@ -109,12 +114,16 @@ impl Update {
         }
         .into();
         let selection = id.clone();
+        let plan = matches!(self, Self::Plan(..));
         let row = TreeItem::new(id.clone(), name.to_owned(), 1)
             .detail(status)
             .icon(icon, tint)
-            .selected(tree.selected.as_ref() == Some(&id))
+            .selected(tree.selected.as_ref() == Some(&id) || (plan && viewing_plan))
             .on_activate(cx.listener(move |g, _, _, cx| {
-                if let Some(conversation) = reply
+                if plan && !g.standalone() {
+                    switch(g, index, cx);
+                    window_layout::open_plan(g, cx);
+                } else if let Some(conversation) = reply
                     && !g.standalone()
                 {
                     switch(g, index, cx);
@@ -193,7 +202,11 @@ pub(super) fn selector(
                 .into_iter()
                 .map(Update::Reply),
         );
-        updates.extend(branch.plan.map(Update::Plan));
+        updates.extend(
+            branch
+                .plan
+                .map(|plan| Update::Plan(plan, g.session_for(index).plan.open_questions(plan))),
+        );
         updates.extend(branch.review.iter().map(|&(name, _)| Update::Review(name)));
         if let Some((name, _)) = branch.completed
             && !tree.closed_refreshes.contains(&(index, name))
@@ -203,6 +216,10 @@ pub(super) fn selector(
         let pending = updates.iter().filter(|update| update.pending()).count();
 
         let expanded = !tree.collapsed.contains(&index);
+        let viewing_plan = selected
+            && expanded
+            && tree.selected.is_none()
+            && window_layout::plan_is_current(g, cx);
         let mut row = TreeItem::new(format!("branch-{name}"), name.clone(), 0)
             .icon(
                 Icon::Branch,
@@ -212,7 +229,7 @@ pub(super) fn selector(
                     t.muted_foreground
                 },
             )
-            .selected(selected && tree.selected.is_none())
+            .selected(selected && tree.selected.is_none() && !viewing_plan)
             .on_activate(cx.listener(move |g, _, _, cx| switch(g, index, cx)));
         if !updates.is_empty() {
             row = row.branch(
@@ -235,7 +252,7 @@ pub(super) fn selector(
             items.extend(
                 updates
                     .into_iter()
-                    .map(|update| update.row(index, name, tree, t, cx)),
+                    .map(|update| update.row(index, name, tree, viewing_plan, t, cx)),
             );
         }
     }
