@@ -1,6 +1,6 @@
 # Entity refresh
 
-Only [valid entities](../entities/validity.md) can refresh. On an [active branch](../version-control/branches.md#activation), users can start a standalone refresh even if the entity is fresh.
+Only [valid workspace entities](../entities/validity.md) can refresh. On an [active branch](../version-control/branches.md#activation), users can start a standalone refresh even if the entity is fresh.
 
 The [Refresher](../agents/roles.md) checks the entity’s content against its context. It can edit the content, create or [delete](../entities/deletion.md) children, update their [briefs](../entities/brief.md#permissions) and [dependencies](../entities/dependencies.md), and validate the proposed changes.
 

@@ -6,4 +6,4 @@ Each field in an entity’s brief or content has its own version ID, which chang
 
 ## Version history
 
-Speca extracts committed revisions from Git. Revision IDs are distinct from commit hashes. Each entity’s history retains at least the ID of every revision.
+Speca extracts committed revisions of workspace entities from Git. Revision IDs are distinct from commit hashes. Each workspace entity’s history retains at least the ID of every revision.

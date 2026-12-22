@@ -1,12 +1,12 @@
 # Change propagation
 
-Users can propagate direct edits or changes from an approved plan. Propagation brings affected entities up to date in dependency order.
+Users can propagate direct edits, changes from an approved plan, or version changes to [external entities](../entities/external-entities.md). Propagation brings affected entities up to date in dependency order.
 
 ## Eligibility
 
-During propagation, only [outdated](../entities/freshness.md) entities are eligible for [refresh](refresh.md).
+During propagation, only [outdated](../entities/freshness.md) workspace entities are eligible for [refresh](refresh.md).
 
-An eligible entity is ready for an iteration when it is [valid](../entities/validity.md) and all its direct and indirect dependencies are valid and fresh. Users can see which entities are ready before starting propagation.
+An eligible entity is ready for an iteration when it is [valid](../entities/validity.md) and all its direct and indirect workspace dependencies are valid and fresh. Users can see which entities are ready before starting propagation.
 
 ## Iterations
 

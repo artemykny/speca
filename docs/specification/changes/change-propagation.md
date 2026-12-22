@@ -10,6 +10,7 @@
 - [Entity and field versions](../../product/entities/versions.md)
 - [Field changes](../../product/entity-types/fields.md#field-changes)
 - [Branch activation](../../product/version-control/branches.md#activation)
+- [External entities](../../product/entities/external-entities.md#workspace-changes)
 
 ## Scenarios
 
@@ -29,6 +30,29 @@
 | `main` | No propagation starts. |
 | `checkout` | No propagation starts. `checkout` stays inactive. |
 | `billing` | The first iteration refreshes `invoice` on `billing` only. |
+
+### Propagate an external version change
+
+**Given**
+
+- On an active branch, workspace entity `A` depends on external entity `X`. Workspace entity `B` depends on `A`.
+- `X` advanced to `v2`. All workspace entities are valid and only `A` is outdated.
+
+**When** the user propagates the version change
+
+**Then**
+
+- The first iteration refreshes `A` using `X` at `v2`.
+- No iteration refreshes `X`.
+
+**When** the first iteration completes with `A` fresh
+
+**Then**
+
+| Result of refreshing `A` | Expected result for `B` |
+| --- | --- |
+| Only the recorded version of `X` changes | `B` stays fresh. Propagation finishes. |
+| The content of `A` changes | `B` becomes outdated. The next iteration refreshes it. |
 
 ### Refresh in dependency order
 

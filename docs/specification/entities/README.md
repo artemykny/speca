@@ -7,6 +7,7 @@
 - [Brief editing](brief-editing.md) — who can edit child and root briefs.
 - [Agent autonomy](agent-autonomy.md) — inherited settings and overrides.
 - [Entity operations](entity-operations.md) — type-specific actions and integrations.
+- [External entity discovery](external-entity-discovery.md) — shared identities and version checks after a restart.
 - [Version tracking](version-tracking.md) — entity and field revisions.
 - [Structure validation](structure-validation.md) — field values, named children, and collections.
 - [Dependency editing](dependency-editing.md) — parent, type, and field references.

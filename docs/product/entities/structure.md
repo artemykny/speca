@@ -1,6 +1,6 @@
 # Entity structure
 
-An entity is an item in the workspace tree. Its structure has four parts.
+A workspace entity is an item in the workspace tree. Its structure has four parts.
 
 - [Identity and metadata](#identity-and-metadata) — how Speca tracks the entity and its current state.
 - [Brief](brief.md) — what the entity should cover.

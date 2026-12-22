@@ -4,6 +4,7 @@
 
 - [Entity validity](../../product/entities/validity.md)
 - [Entity dependencies](../../product/entities/dependencies.md)
+- [External entities](../../product/entities/external-entities.md)
 
 ## Scenarios
 
@@ -37,6 +38,7 @@
 | `Feature` definition | Workspace root | Rejected. The definition would depend directly on the root. |
 | `Feature` definition | `features` | Rejected. The definition would depend on the root through `features`. |
 | `sign-in-tests` | `login.intent` | Rejected. A brief field cannot be a dependency. |
+| A workspace entity | External entity `X` at `v1` | Accepted. The reference records `v1`. |
 | `sign-in-tests` | Missing entity `billing` | Rejected. The entity does not resolve. |
 | `sign-in-tests` | Missing field `login.region` | Rejected. The field does not resolve. |
 | `sign-in-tests` | Another content field `login.owner` | Accepted. Both field references resolve. |

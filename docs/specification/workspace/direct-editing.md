@@ -3,6 +3,7 @@
 ## Sources
 
 - [Direct edits](../../product/workspace/configuration.md#direct-edits)
+- [External entities](../../product/entities/external-entities.md#workspace-changes)
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Plan proposals](../../product/changes/plan.md#proposals)
 - [Plan approval](../../product/changes/plan.md#approval)
@@ -28,6 +29,25 @@
 | Default branch | The field is read-only and still contains `Payments`. |
 | Inactive non-default branch | The field stays at `Payments` and the branch stays inactive. |
 | Active branch | The editor shows `Orders`. The worktree still contains `Payments`. |
+
+### Keep the external target read-only on an active branch
+
+**Given**
+
+- On an active branch, workspace entity `A` refers to external entity `X`.
+
+**When** the user tries to edit the content of `X`
+
+**Then**
+
+- `X` stays read-only.
+- `A` remains editable.
+
+**When** an agent tries to edit `X`
+
+**Then**
+
+- The external content stays unchanged.
 
 ### Save an edit while a proposal awaits approval
 

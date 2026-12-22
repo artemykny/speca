@@ -5,6 +5,8 @@
 - [Propagation eligibility](../../product/changes/propagation.md#eligibility)
 - [Entity refresh](../../product/changes/refresh.md)
 - [Entity freshness](../../product/entities/freshness.md)
+- [Graph constraints](../../product/entities/validity.md#graph-constraints)
+- [External entities](../../product/entities/external-entities.md#workspace-changes)
 - [Default dependencies](../../product/entities/dependencies.md#default-dependencies)
 - [Field changes](../../product/entity-types/fields.md#field-changes)
 
@@ -23,6 +25,21 @@
 **Then**
 
 - The user sees only `checkout`, `cart`, `receipt`, and `tax` ready for refresh.
+
+### Check an external dependency
+
+**Given**
+
+- Workspace entity `A` is outdated and depends on external entity `X`. All other readiness checks pass.
+
+**When** Speca checks whether `A` is ready for propagation
+
+**Then**
+
+| Reference to `X` | Expected result for `A` |
+| --- | --- |
+| Resolves | Ready without a freshness check on `X`. |
+| Unresolved | Invalid and blocked from refresh. |
 
 ### Repair an entity after its type changes
 

@@ -4,6 +4,8 @@
 
 - [Entity freshness](../../product/entities/freshness.md)
 - [Entity dependencies](../../product/entities/dependencies.md)
+- [External entities](../../product/entities/external-entities.md)
+- [Entity and field versions](../../product/entities/versions.md)
 - [Refresh results](../../product/changes/refresh.md#result)
 - [Refresh retries](../../product/changes/refresh.md#retries)
 - [Propagation iterations](../../product/changes/propagation.md#iterations)
@@ -96,6 +98,27 @@
 | A reference to `login.owner` is added | Outdated |
 | The reference to `auth-policy` is removed | Outdated |
 | The user leaves one unaddressed comment | Outdated |
+
+### Check each dependent of an external entity
+
+**Given**
+
+- Workspace entities `A` and `B` are fresh. Their last completed refreshes used external entity `X` at `v1`.
+
+**When** the version of `X` changes to `v2`
+
+**Then**
+
+- Both `A` and `B` become outdated.
+- Both references still record `v1`.
+- The version IDs of `A` and `B` stay unchanged.
+
+**When** a refresh of `A` completes using `X` at `v2` without changing the content of `A`
+
+**Then**
+
+- `A` records `v2` for `X` and becomes fresh.
+- `B` still records `v1` and remains outdated.
 
 ### Restore a dependency before refreshing
 

@@ -20,8 +20,8 @@ During setup, the user configures the available entity types before choosing the
 
 ## Direct edits
 
-Users can edit entities directly on an [active branch](../version-control/branches.md#activation). Speca writes their edits to disk only when they save the file. Unsaved edits in an affected file pause plan or refresh approval and remain in the editor. After the user saves, Speca checks the saved version before applying the proposal.
+Users can edit workspace entities directly on an [active branch](../version-control/branches.md#activation). Speca writes their edits to disk only when they save the file. Unsaved edits in an affected file pause plan or refresh approval and remain in the editor. After the user saves, Speca checks the saved version before applying the proposal.
 
 ## Shared and local data
 
-Git tracks each entity’s ID, type, path, brief, content, dependencies, and [freshness baseline](../entities/freshness.md). Speca keeps [autonomy overrides](../entities/agent-autonomy.md) and comments local to each user and branch.
+Git tracks each workspace entity’s ID, type, path, brief, content, dependencies, and [freshness baseline](../entities/freshness.md). Speca keeps [autonomy overrides](../entities/agent-autonomy.md) and comments local to each user and branch.

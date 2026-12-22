@@ -3,6 +3,7 @@
 ## Sources
 
 - [Shared and local data](../../product/workspace/configuration.md#shared-and-local-data)
+- [External entity discovery and persistence](../../product/entities/external-entities.md#discovery-and-persistence)
 - [Agent autonomy](../../product/entities/agent-autonomy.md)
 - [Entity freshness](../../product/entities/freshness.md)
 - [Refresh results](../../product/changes/refresh.md#result)
@@ -32,6 +33,26 @@
 | Teammate in a fresh clone | `billing` | Inherited autonomy, no comments | Fresh |
 | Original user | New branch from that commit | Inherited autonomy, no comments | Fresh |
 | Original user | Back on `billing` | **Act independently** and `Cover expired codes` | Outdated |
+
+### Share an external dependency by reference
+
+**Given**
+
+- Workspace entity `A` depends on external entity `X` at `v1`. The external source places `X` under `Y`.
+
+**When** the author commits the dependency
+
+**Then**
+
+- The commit records the ID of `X` and version ID `v1` in the dependencies of `A`.
+- The commit contains no copy of the external content or hierarchy.
+
+**When** a teammate follows the reference to `X` in a fresh clone with access to the source
+
+**Then**
+
+- The integration resolves the saved ID to `X` without the author’s cache.
+- The integration reconstructs the relationship between `Y` and `X` from the source.
 
 ### Share a refresh that required no content edits
 

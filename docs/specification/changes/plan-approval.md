@@ -13,6 +13,7 @@
 - [Field changes](../../product/entity-types/fields.md#field-changes)
 - [Removing a type](../../product/entity-types/definition.md#removing-a-type)
 - [Entity dependencies](../../product/entities/dependencies.md)
+- [External entities](../../product/entities/external-entities.md)
 - [Entity and field versions](../../product/entities/versions.md)
 
 ## Scenarios
@@ -78,6 +79,7 @@
 
 - A ready plan changes `login` and `checkout`. All feedback has been sent.
 - The proposal uses `checkout` at `v4`, its brief field `intent` at `v2`, and its dependency `tax` at `v3`.
+- It also uses `v1` of `checkout`’s external dependency `X`.
 - `login` is unchanged.
 
 **When** the user approves the plan
@@ -95,6 +97,7 @@
 | The brief gains an `audience` field | No |
 | The brief loses `intent` | No |
 | `tax` advances to `v4` | No |
+| `X` advances to `v2` while the worktree stays unchanged | No |
 | `fees` at `v3` replaces `tax` | No |
 | The user adds a dependency on `fees` | No |
 | The user removes the dependency on `tax` | No |

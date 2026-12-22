@@ -40,4 +40,4 @@ Speca records the following for each entity the plan would change.
 - The entities, fields, and references each proposed deletion would remove.
 - Whether a [type proposed for removal](../entity-types/definition.md#removing-a-type) is in use.
 
-Once [affected files are saved](../workspace/configuration.md#direct-edits), Speca compares every recorded item with the target branch’s [worktree](../version-control/worktrees.md). If all items match, Speca applies the approved plan only to that worktree. Any mismatch starts a new planning iteration without applying any edits.
+Once [affected files are saved](../workspace/configuration.md#direct-edits), Speca compares the recorded items with the target branch’s [worktree](../version-control/worktrees.md) and the current versions of any [external dependencies](../entities/external-entities.md). If all items match, Speca applies the approved plan only to that worktree. Any mismatch starts a new planning iteration without applying any edits.
