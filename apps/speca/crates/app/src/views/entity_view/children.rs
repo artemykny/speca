@@ -2,7 +2,7 @@ use super::{
     Field, Group, Inspector, Kind, SelectFile, WorkspaceScreen, column, display, fields, file_name,
     markdown,
 };
-use crate::entities::kind_icon;
+use crate::entities::Catalog;
 use components::{
     Badge, BadgeVariant, Collapsible, Icon, Table, TableColumn, TableRow, Theme, UiText,
 };
@@ -20,11 +20,12 @@ struct Child {
 
 impl Child {
     fn new(path: Name, model: &Inspector) -> Self {
-        let mut brief = fields::values(file_name(path), model);
+        let key = model.catalog().key(path);
+        let mut brief = fields::values(key, model);
         brief.retain(|(field, _)| field.group == Group::Brief);
         Self {
             path,
-            kind: model.catalog().kind(file_name(path)),
+            kind: model.catalog().kind(key),
             brief,
         }
     }
@@ -61,24 +62,19 @@ pub(super) fn tables(
     let session = g.session();
     let t = g.theme;
     let catalog = &g.sidebar.catalog;
-    let kind = catalog.kind(file_name(path));
+    let kind = catalog.kind(catalog.key(path));
     let mut sections = Vec::new();
     for field in catalog.schema(kind).children {
         let title = field.name;
-        let key = (path, title);
         let paths: Vec<_> = catalog.members(path, title).collect();
         if paths.is_empty() {
             continue;
         }
-        let expanded = !session.editor.read(cx).collapsed_tables.contains(&key);
+        let expanded = !session.editor.read(cx).collapsed(path, title);
         let toggle = Collapsible::new("heading", title, expanded)
             .on_change(cx.listener(move |g, open: &bool, _, cx| {
                 g.session().editor.update(cx, |view, _| {
-                    if *open {
-                        view.collapsed_tables.remove(&key);
-                    } else {
-                        view.collapsed_tables.insert(key);
-                    }
+                    view.set_collapsed(path, title, !open);
                 });
                 cx.notify();
             }))
@@ -105,7 +101,7 @@ pub(super) fn tables(
                         .into_iter()
                         .map(|p| Child::new(p, session.inspector.read(cx)))
                         .collect::<Vec<_>>();
-                    s.child(table(title, &rows, open, t, cx))
+                    s.child(table(title, &rows, open, catalog, t, cx))
                 }),
         );
     }
@@ -116,6 +112,7 @@ fn table(
     title: Name,
     rows: &[Child],
     open: SelectFile,
+    catalog: &Catalog,
     t: Theme,
     cx: &Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
@@ -133,7 +130,7 @@ fn table(
     for child in rows {
         let path = child.path;
         let name = file_name(path);
-        let (icon, tint) = kind_icon(child.kind, t);
+        let (icon, tint) = catalog.icon(child.kind, t);
         let mut row = TableRow::new()
             .id(path)
             .aria_label(format!("Open {name}"))

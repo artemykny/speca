@@ -4,7 +4,7 @@ mod workspace;
 
 use crate::{
     WorkspaceScreen,
-    entities::{Catalog, file_name, kind_icon},
+    entities::Catalog,
     models::{branches::Branches, repository::Repository},
 };
 use components::{Collapsible, Icon, Item, Theme, Tooltip, UiText};
@@ -105,10 +105,13 @@ impl Sidebar {
             return (Icon::Folder, theme.chart[1]);
         }
         if self.catalog.entries.contains(&path) {
-            let kind = self.catalog.kind(file_name(path));
+            let kind = self.catalog.kind(self.catalog.key(path));
             match kind {
-                "Feature" | "Screen" => return kind_icon(kind, theme),
+                "Feature" | "Screen" => return self.catalog.icon(kind, theme),
                 "Entity type" => return (Icon::Type, theme.chart[2]),
+                _ if self.catalog.custom_type(kind).is_some() => {
+                    return self.catalog.icon(kind, theme);
+                }
                 _ => {}
             }
         }

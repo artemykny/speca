@@ -1,5 +1,5 @@
 use super::{Draft, Field, Group, Kind, column, heading, markdown, section};
-use crate::{WorkspaceScreen, models::fields::Schema};
+use crate::{WorkspaceScreen, entities::CustomType, models::fields::Schema};
 use components::{Button, ButtonSize, ButtonVariant, FieldSet, Icon, Label, Theme, Tooltip};
 use gpui::{Context, Div, Stateful, Window, div, prelude::*, px, relative};
 use serde_json::Value;
@@ -17,7 +17,6 @@ pub(super) fn group(
         .filter(|(field, _)| field.group == group)
         .peekable();
     items.peek()?;
-    let state = &g.session().editor;
     Some(
         FieldSet::group(group.label(), group.label())
             .flex_none()
@@ -25,13 +24,7 @@ pub(super) fn group(
             .children(items.enumerate().map(|(index, (field, value))| {
                 let lead =
                     group == Group::Content && index == 0 && matches!(field.kind, Kind::Markdown);
-                let key = (entity, group, field.name);
-                let draft = state.update(cx, |view, cx| {
-                    view.drafts
-                        .entry(key)
-                        .or_insert_with(|| Draft::new(entity, *field, value.clone(), cx))
-                        .clone()
-                });
+                let draft = Draft::load(g, entity, *field, cx);
                 window.with_element_namespace((group.label().into(), field.name), |window| {
                     let problem = draft.result(&g.sidebar.catalog).err().or_else(|| {
                         field
@@ -197,13 +190,23 @@ pub(super) fn preview(kind: Kind, value: &Value, t: Theme) -> Div {
     }
 }
 
-pub(super) fn definition(schema: &Schema, t: Theme) -> Div {
+pub(super) fn definition(schema: &Schema, custom: Option<&CustomType>, t: Theme) -> Div {
     let mut doc = column().gap(px(20.)).child(
         section("Package", t)
             .border_t_0()
             .pt_0()
             .child(heading("Package"))
-            .child("Workspace"),
+            .child(custom.map_or_else(
+                || "Workspace".to_owned(),
+                |ty| format!("{} · Rust SDK", ty.package),
+            ))
+            .when_some(custom, |s, ty| {
+                s.child(format!("Type ID · {}", ty.id))
+                    .child(format!("View · {}", ty.view))
+                    .when(!ty.operations.is_empty(), |s| {
+                        s.child(format!("Operations · {}", ty.operations.join(", ")))
+                    })
+            }),
     );
     for (group, title) in [
         (Group::Brief, "Brief fields"),

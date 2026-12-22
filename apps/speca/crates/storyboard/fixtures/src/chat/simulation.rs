@@ -23,7 +23,7 @@ pub(super) fn agent_summary(
 ) -> String {
     let name = file_name(path);
     let data = &g.session().inspector;
-    let fields = fields::values(name, data.read(cx));
+    let fields = fields::values(g.sidebar.catalog.key(path), data.read(cx));
     let mut lines = Vec::new();
     for (field, value) in fields {
         if let (Kind::Markdown, Some(Value::String(text))) = (field.kind, value)
@@ -41,7 +41,12 @@ pub(super) fn agent_summary(
 
 pub(crate) fn dependency_summary(inspector: &Inspector, name: &'static str) -> String {
     let details = inspector.details(name, true);
-    let names: Vec<_> = details.depends_on.iter().map(|(doc, _)| doc.name).collect();
+    let name = file_name(name);
+    let names: Vec<_> = details
+        .depends_on
+        .iter()
+        .map(|(doc, _)| file_name(doc.name))
+        .collect();
     let mut summary = match names.as_slice() {
         [] => format!("{name} has no dependencies."),
         [only] => format!("{name} depends on {only}."),
@@ -79,9 +84,10 @@ impl ChatClient for Client {
         let response = match request.entity {
             Some(path) => match request.query {
                 Query::Message | Query::Summary => agent_summary(screen, path, cx),
-                Query::Dependencies => {
-                    dependency_summary(screen.session().inspector.read(cx), file_name(path))
-                }
+                Query::Dependencies => dependency_summary(
+                    screen.session().inspector.read(cx),
+                    screen.sidebar.catalog.key(path),
+                ),
             },
             None => "Select an entity in the workspace so I can read its brief and content.".into(),
         };

@@ -1,0 +1,105 @@
+use super::syntax::Declaration;
+
+pub(super) fn intent(decl: &Declaration) -> String {
+    let name = decl.path.as_str();
+    description(name).to_owned()
+}
+
+pub(super) fn description(name: &str) -> &'static str {
+    match name {
+        "main" => "Start the shop on the local HTTP port.",
+        "NewHandler" => {
+            "Connect checkout to the payment simulator, order store and receipt outbox."
+        }
+        "Handler" => "Handle guest checkout over HTTP.",
+        "Handler/Service" => "Places orders from incoming requests",
+        "Handler.ServeHTTP" => "Accept a checkout request and return the saved order as JSON.",
+        "TestCheckoutHandler" => "Check that a successful request produces a receipt.",
+        "Cart" => "Keep all items the shopper plans to buy together.",
+        "Cart/Items" => "Products and quantities in the cart",
+        "Cart.Add" => "Combine repeated purchases of the same product on one line.",
+        "Cart.Total" => "Sum all line subtotals in cents.",
+        "Item" => "Describe one product in the cart.",
+        "Item/SKU" => "Identifies the selected product variant",
+        "Item/Price" => "Unit price in cents",
+        "Item/Quantity" => "Number of units in the cart",
+        "Item.Subtotal" => "Multiply the unit price by the quantity.",
+        "TestCartTotal" => "Check that merging identical products preserves their total price.",
+        "Service" => "Coordinate payments, orders and receipts.",
+        "Service/orders" => "Stores and retrieves orders",
+        "Service/payments" => "Processes charges and refunds",
+        "Service/notifier" => "Sends order confirmations",
+        "OrderRepository" => "Keep orders available for retries and cancellations.",
+        "PaymentGateway" => "Let checkout charge and refund payments through any provider.",
+        "Notifier" => "Deliver receipts independently of the payment provider.",
+        "NewService" => "Supply checkout with its storage, payment and notification providers.",
+        "Service.PlaceOrder" => "Place the order once, even if a shopper retries payment.",
+        "Service.CancelOrder" => "Refund a paid order before marking it cancelled.",
+        "Service.processPayment" => "Retry a timeout with the original payment ID.",
+        "Request" | "guest" => "Collect checkout details without requiring an account.",
+        "Request/ID" => "Identifies the order across retries",
+        "Request/Cart" => "Items being purchased",
+        "Request/Email" | "Order/Email" => "Address for the order confirmation",
+        "Request/PaymentToken" => "Token for the selected payment method",
+        "Request.Validate" => "Check the cart and email before charging the shopper.",
+        "PaymentID" => "Reuse the order ID across payment attempts.",
+        "PaymentGateway/Charge" => "Charge once per order",
+        "PaymentGateway/Refund" => "Reverse a charge",
+        "Gateway.Charge" => "Accept at most one charge per order ID.",
+        "Gateway.Refund" => "Reverse an existing charge.",
+        "MaxPaymentAttempts" => "Limit how many times checkout tries the same payment.",
+        "PaymentTimeout" => "Bound the wait for each payment attempt.",
+        "ErrPaymentDeclined" | "ErrDeclined" => "Distinguish a declined card from a timeout.",
+        "MaxEmailLength" => "Limit the length of the receipt address.",
+        "ErrEmptyEmail" => "Tell the shopper when the receipt address is missing.",
+        "ErrInvalidEmail" => "Tell the shopper when the receipt address is malformed.",
+        "ValidateEmail" => "Accept a single email address for the receipt.",
+        "TestGuestCheckout" => "Verify the order total and payment status for a guest.",
+        "TestPaymentDeclined" => "Avoid retrying a declined card.",
+        "TestRetryDoesNotChargeTwice" => {
+            "Prove that repeating checkout only charges the card once."
+        }
+        "BenchmarkPlaceOrder" => "Measure the cost of placing one new order.",
+        "TestEmptyEmail" => "Reject a missing address.",
+        "TestInvalidEmail" => "Reject an address without a domain.",
+        "FuzzValidateEmail" => "Exercise the address length limit with generated inputs.",
+        "ExampleValidateEmail" => "Show the error for an incomplete address.",
+        "mockGateway" | "testService" => "Exercise checkout without a payment provider.",
+        "mockGateway.Charge" => "Count charge attempts in checkout tests.",
+        "mockGateway/charges" => "Number of charge attempts in this test",
+        "mockGateway/err" => "Error returned by the simulated charge",
+        "mockGateway.Refund" => "Simulate a successful refund.",
+        "Order" => "Record a purchase for later lookup.",
+        "ID" => "Identify an order across payment, storage and delivery.",
+        "Order/ID" => "Order identifier used for lookup and refunds",
+        "Order/Total" => "Amount charged in cents",
+        "Status" => "Track an order through payment and cancellation.",
+        "Order/Status" => "Current payment or cancellation state",
+        "Pending" => "Mark an order awaiting payment.",
+        "Paid" => "Mark an order with a successful charge.",
+        "Cancelled" => "Mark an order after a refund.",
+        "Status.CanTransitionTo" => {
+            "Allow payment of pending orders and cancellation of paid orders."
+        }
+        "Repository" | "NewRepository" => "Store orders by ID for the lifetime of the shop.",
+        "Repository/orders" => "Saved orders indexed by order ID",
+        "Repository/mu" => "Protects concurrent access to saved orders",
+        "Gateway/mu" => "Protects concurrent access to charges",
+        "OrderRepository/Save" => "Save the current order state",
+        "OrderRepository/FindByID" => "Look up a saved order",
+        "Repository.Save" => "Save the current state of an order.",
+        "Repository.FindByID" => "Look up a previous purchase by its order ID.",
+        "TestSaveOrder" => "Verify that a saved order can be read back unchanged.",
+        "Gateway" | "NewGateway" => "Simulate payments with an in-memory record of charges.",
+        "ErrUnknownPayment" => "Report attempts to refund a missing charge.",
+        "TestRefund" => "Ensure a payment can only be refunded once.",
+        "Gateway/charges" => "Amount charged in cents for each order ID",
+        "Email" => "Preview messages locally without sending email.",
+        "Email/Outbox" => "Destination for simulated receipts",
+        "Notifier/SendReceipt" => "Send the order confirmation",
+        "Email.SendReceipt" => "Send the receipt to the address on the order.",
+        "Receipt" => "Show the order number and paid amount in dollars and cents.",
+        "TestReceipt" => "Preserve leading zeroes when displaying cents.",
+        _ => panic!("missing brief for {name}"),
+    }
+}

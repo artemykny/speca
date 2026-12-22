@@ -1,5 +1,6 @@
 mod repository;
 
+use crate::project::go;
 use app::{
     WorkspaceScreen,
     models::branches::{Branch, Branches, Plan},
@@ -57,9 +58,33 @@ pub(crate) fn populate(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) {
                 "Product/Checkout",
                 "Product/Emails/",
                 "Design/Payment form",
-                "Entity types/",
-            ],
+                go::MODULE,
+            ]
+            .into_iter()
+            .chain(collapsed(g)),
             cx,
         );
     }
+}
+
+fn collapsed(g: &WorkspaceScreen) -> impl Iterator<Item = &'static str> {
+    let catalog = &g.sidebar.catalog;
+    catalog.entries.iter().copied().filter(|&p| {
+        matches!(
+            p,
+            "Entity types/" | "Entity types/Go code" | "Code/shop/cmd/"
+        ) || matches!(
+            catalog.kind(catalog.key(p)),
+            "Go package" | "Go source file"
+        )
+    })
+}
+
+pub(crate) fn focus_checkout(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) {
+    g.session().sidebar.set_collapsed_folders(
+        ["Product/", "Design/"]
+            .into_iter()
+            .chain(collapsed(g).filter(|&p| p != go::CHECKOUT && p != go::SERVICE)),
+        cx,
+    );
 }

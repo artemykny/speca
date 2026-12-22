@@ -1,10 +1,7 @@
 use crate::project::catalog;
-use app::{
-    entities::file_name,
-    models::{
-        fields::{first_problem, values},
-        inspector::{Group, Inspector},
-    },
+use app::models::{
+    fields::{first_problem, values},
+    inspector::{Group, Inspector},
 };
 
 #[test]
@@ -31,19 +28,20 @@ fn branch_edits_leave_the_catalog_and_other_workspaces_unchanged() {
 }
 
 #[test]
-fn each_workspace_entry_has_a_schema_and_a_unique_name() {
+fn each_workspace_entry_has_a_schema_and_a_unique_key() {
     let model = Inspector::new(catalog());
     let catalog = model.catalog();
     let mut names = std::collections::HashSet::new();
     for &path in catalog.entries {
-        let name = file_name(path);
-        assert!(names.insert(name), "Duplicate entity name {name}");
+        let name = catalog.key(path);
+        assert!(names.insert(name), "Duplicate entity key {name}");
+        assert_eq!(catalog.path(name), Some(path));
         if let Some(parent) = catalog.parent(path) {
             assert!(
                 catalog.entries.contains(&parent),
                 "Missing parent for {path}"
             );
-            let fields = catalog.schema(catalog.kind(file_name(parent))).children;
+            let fields = catalog.schema(catalog.kind(catalog.key(parent))).children;
             let mut matching = fields
                 .iter()
                 .filter(|field| catalog.members(parent, field.name).any(|p| p == path));

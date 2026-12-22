@@ -17,17 +17,60 @@ use crate::{
 };
 use components::{Button, ButtonSize, ButtonVariant, Collapsible, FieldSet, Icon, Theme, UiText};
 use gpui::{
-    AnyElement, Context, Div, FocusHandle, FontWeight, Role, Stateful, Window, div, prelude::*, px,
-    relative,
+    AnyElement, Context, Div, FocusHandle, FontWeight, Role, ScrollHandle, Stateful, Window, div,
+    prelude::*, px, relative,
 };
 use inputs::InputValue;
 use serde_json::Value;
 
 #[derive(Default)]
 pub struct EntityState {
+    custom: HashMap<(&'static str, std::any::TypeId), gpui::AnyEntity>,
     drafts: HashMap<DraftKey, Draft>,
     expanded_briefs: HashSet<&'static str>,
-    collapsed_tables: HashSet<(&'static str, &'static str)>,
+    collapsed: HashSet<(&'static str, &'static str)>,
+    scroll: HashMap<&'static str, ScrollHandle>,
+    item_focus: HashMap<(&'static str, Option<usize>), FocusHandle>,
+}
+
+impl EntityState {
+    /// Keep a custom view's state with its branch while other tabs are visible.
+    pub fn view_state<T: Default + 'static>(
+        &mut self,
+        entity: &'static str,
+        cx: &mut Context<Self>,
+    ) -> gpui::Entity<T> {
+        self.custom
+            .entry((entity, std::any::TypeId::of::<T>()))
+            .or_insert_with(|| cx.new(|_| T::default()).into_any())
+            .clone()
+            .downcast::<T>()
+            .unwrap()
+    }
+
+    pub fn item_focus(
+        &mut self,
+        entity: &'static str,
+        index: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> FocusHandle {
+        self.item_focus
+            .entry((entity, index))
+            .or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true))
+            .clone()
+    }
+
+    pub fn collapsed(&self, path: &'static str, section: &'static str) -> bool {
+        self.collapsed.contains(&(path, section))
+    }
+
+    pub fn set_collapsed(&mut self, path: &'static str, section: &'static str, collapsed: bool) {
+        if collapsed {
+            self.collapsed.insert((path, section));
+        } else {
+            self.collapsed.remove(&(path, section));
+        }
+    }
 }
 
 type DraftKey = (&'static str, Group, &'static str);
@@ -44,6 +87,45 @@ struct Draft {
 }
 
 impl Draft {
+    fn load(
+        g: &WorkspaceScreen,
+        entity: &'static str,
+        field: Field,
+        cx: &mut Context<WorkspaceScreen>,
+    ) -> Self {
+        let session = g.session();
+        session.editor.update(cx, |state, cx| {
+            let model = session.inspector.read(cx);
+            let current = model.value(entity, field.group, field.name).cloned();
+            let draft = state
+                .drafts
+                .entry((entity, field.group, field.name))
+                .or_insert_with(|| Self::new(entity, field, current.clone(), cx));
+            // A custom editor can also change the brief by saving its source.
+            if field.group == Group::Brief
+                && matches!(field.kind, Kind::Markdown)
+                && g.sidebar
+                    .catalog
+                    .custom_type(g.sidebar.catalog.kind(entity))
+                    .is_some()
+                && let Some(value) = current.as_ref().and_then(Value::as_str)
+                && let InputValue::Text(text) = &mut draft.value
+            {
+                if text != value {
+                    *text = value.to_owned();
+                    draft.cursor = None;
+                }
+                draft.original = g
+                    .sidebar
+                    .catalog
+                    .values(entity)
+                    .and_then(|v| v.get("Brief")?.get(field.name))
+                    .cloned();
+            }
+            draft.clone()
+        })
+    }
+
     fn new(
         entity: &'static str,
         field: Field,
@@ -85,6 +167,11 @@ impl Draft {
                 } else {
                     model.change(entity, group, name, value);
                 }
+                if group == Group::Brief
+                    && let Some(ty) = model.catalog().custom_type(model.catalog().kind(entity))
+                {
+                    (ty.brief_changed)(model, entity);
+                }
             });
         }
         cx.notify();
@@ -100,6 +187,62 @@ impl Draft {
         }
         self.value.parse(self.field.kind, catalog)
     }
+}
+
+/// Custom views share edits with the standard brief and content editors.
+pub fn field_input(
+    g: &WorkspaceScreen,
+    entity: &'static str,
+    field: Field,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> AnyElement {
+    let draft = Draft::load(g, entity, field, cx);
+    window.with_element_namespace((entity.into(), field.name), |window| {
+        draft.render_input(g, window, cx)
+    })
+}
+
+pub fn inline_description(
+    g: &WorkspaceScreen,
+    entity: &'static str,
+    field: Field,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> Stateful<Div> {
+    let draft = Draft::load(g, entity, field, cx);
+    let key = draft.key();
+    let t = g.theme;
+    let InputValue::Text(value) = draft.value else {
+        unreachable!("Expected a text field")
+    };
+    let focus = g
+        .session()
+        .editor
+        .update(cx, |state, cx| state.item_focus(entity, None, cx));
+    let focused = focus.is_focused(window);
+    let mut input_theme = t;
+    if !focused {
+        input_theme.foreground = t.muted_foreground;
+    }
+    components::Input::new(("description".into(), entity), value)
+        .bordered(false)
+        .focus_handle(&focus)
+        .placeholder("Add brief")
+        .on_change(cx.listener(move |g, value: &String, _, cx| {
+            Draft::update(g, key, cx, |draft| {
+                draft.value = InputValue::Text(value.clone())
+            });
+        }))
+        .render(input_theme, window, cx)
+        .aria_label(format!("Description for {}", file_name(entity)))
+        .debug_selector(move || format!("description-{entity}"))
+        .px(px(5.))
+        .h(px(20.))
+        .rounded(px(4.))
+        .meta_text()
+        .hover(|s| s.bg(t.muted))
+        .when(focused, |s| s.bg(t.muted).shadow(vec![t.focus_ring(0.35)]))
 }
 
 pub fn render(
@@ -168,11 +311,14 @@ pub(crate) fn panel(
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> AnyElement {
-    let name = file_name(path);
     let t = g.theme;
     let session = g.session();
     let catalog = &g.sidebar.catalog;
+    let name = catalog.key(path);
     let expanded = session.editor.read(cx).expanded_briefs.contains(path);
+    let scroll = session
+        .editor
+        .update(cx, |state, _| state.scroll.entry(path).or_default().clone());
     let id = ("entity".into(), path);
     window.with_element_namespace(id.clone(), |window| {
         let fields = fields::values(name, session.inspector.read(cx));
@@ -209,7 +355,13 @@ pub(crate) fn panel(
             });
         let mut doc = column().gap(px(20.));
         if catalog.kind(name) == "Entity type" {
-            doc = doc.child(display::definition(catalog.schema(name), t));
+            doc = doc.child(display::definition(
+                catalog.schema(name),
+                catalog.custom_type(name),
+                t,
+            ));
+        } else if let Some(ty) = catalog.custom_type(catalog.kind(name)) {
+            doc = doc.child((ty.render)(g, path, window, cx));
         } else {
             doc = doc
                 .children(display::group(name, Group::Content, &fields, g, window, cx))
@@ -233,7 +385,7 @@ pub(crate) fn panel(
             .id(id)
             .debug_selector(move || format!("entity-{path}"))
             .role(Role::Document)
-            .aria_label(name)
+            .aria_label(file_name(path))
             .size_full()
             .flex()
             .flex_col()
@@ -243,6 +395,7 @@ pub(crate) fn panel(
             .ui_text()
             .px(relative(0.045))
             .overflow_y_scroll()
+            .track_scroll(&scroll)
             .child(doc)
             .into_any_element()
     })

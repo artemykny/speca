@@ -111,6 +111,11 @@ impl Inspector {
         self.changes.get(name)?.fields.get(&(group, field))
     }
 
+    pub fn value(&self, name: Name, group: Group, field: Name) -> Option<&Value> {
+        self.changed(name, group, field)
+            .or_else(|| self.catalog.values(name)?.get(group.label())?.get(field))
+    }
+
     pub fn change(&mut self, name: Name, group: Group, field: Name, value: Value) {
         let changes = self.changes.entry(name).or_default();
         let key = (group, field);

@@ -6,4 +6,5 @@ pub(super) const STORY: Story = Story::screen(
     Icon::Sidebar,
     "Edit entities and ask the workspace agent in a popup or tab. Responses are simulated.",
     fixtures::WORKSPACE,
-);
+)
+.cases(&["Shop design", "Go shop"]);

@@ -23,6 +23,13 @@ pub(super) const DOCUMENTS: &[Document] = &[
     doc("Entity types", "Folder", 0xac8b, &[]),
     doc("Entity type", "Entity type", 0x48fa, &[]),
     doc(
+        "Entity type package",
+        "Entity type",
+        0x75b3,
+        &["Entity type"],
+    ),
+    doc("Folder", "Entity type", 0x6a11, &["Entity type"]),
+    doc(
         "Feature",
         "Entity type",
         0xf921,

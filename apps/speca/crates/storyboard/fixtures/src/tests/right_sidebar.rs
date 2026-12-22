@@ -13,6 +13,14 @@ fn payment(g: &WorkspaceScreen, outdated: bool, cx: &gpui::App) -> Details {
 }
 
 #[gpui::test]
+fn standalone_sidebar_marks_the_extension_point(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, View::RightSidebar { outdated: false });
+    assert!(cx.debug_bounds("sidebar-extension").is_some());
+    assert!(cx.debug_bounds("extension-placeholder").is_some());
+    assert!(cx.debug_bounds("go-sidebar").is_none());
+}
+
+#[gpui::test]
 fn references_select_without_opening_and_groups_collapse_independently(cx: &mut TestAppContext) {
     let (app, cx) = open(cx, View::RightSidebar { outdated: true });
     let receipt = cx.debug_bounds("relation-Receipt").unwrap();

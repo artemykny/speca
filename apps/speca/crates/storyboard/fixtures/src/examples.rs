@@ -1,17 +1,21 @@
 use crate::{
     Activity,
     chat::{self, ChatState},
-    files, sidebar, window_layout,
+    files,
+    project::go,
+    sidebar, window_layout,
 };
 use app::{
     WorkspaceScreen,
+    models::chat::Conversation,
     views::{
+        agentic_chat::workspace::Mode,
         entity_view, left_sidebar, right_sidebar,
-        window_layout::{active_path, open_file},
+        window_layout::{Navigation, active_path, entity_tabs, open_file},
     },
 };
-use components::Theme;
-use gpui::{AnyElement, App, AppContext, Context, Entity, IntoElement};
+use components::{Icon, Theme, UiText};
+use gpui::{AnyElement, App, AppContext, Context, Entity, div, prelude::*, px, relative};
 use std::cell::OnceCell;
 
 pub fn file_names() -> impl Iterator<Item = &'static str> {
@@ -30,6 +34,7 @@ pub(crate) enum View {
     Sidebar(Activity),
     RightSidebar { outdated: bool },
     Workspace,
+    GoShop,
 }
 
 impl View {
@@ -40,6 +45,17 @@ impl View {
         chat::seed_reply(&mut app, 1, cx);
         match self {
             Self::Workspace => {}
+            Self::GoShop => {
+                app.session().navigation.update(cx, |nav, _| {
+                    *nav = Navigation::new(&[go::SERVICE, go::CHECKOUT, go::MODULE]);
+                });
+                app.session_mut().agent.restore(
+                    Conversation::new("Workspace agent".into()),
+                    Mode::Minimized,
+                    cx,
+                );
+                sidebar::focus_checkout(&app, cx);
+            }
             Self::AgenticChat(state) => {
                 chat::init(&mut app, state, cx);
                 app.set_content(chat::render);
@@ -49,10 +65,46 @@ impl View {
                 app.set_content(window_layout::render);
             }
             Self::Entity(path) => {
-                open_file(&mut app, path, cx);
+                let catalog = &app.sidebar.catalog;
+                let tabbed = catalog
+                    .custom_type(catalog.kind(catalog.key(path)))
+                    .is_some();
+                if tabbed {
+                    app.session()
+                        .navigation
+                        .update(cx, |nav, _| *nav = Navigation::new(&[path]));
+                } else {
+                    open_file(&mut app, path, cx);
+                }
                 app.set_content(move |app, window, cx| {
                     let path = active_path(app, cx).unwrap_or(path);
-                    entity_view::render(app, path, window, cx)
+                    let panel = entity_view::render(app, path, window, cx);
+                    if !tabbed {
+                        return panel;
+                    }
+                    let sidebar = right_sidebar::render(app, path, true, None, window, cx);
+                    div()
+                        .size_full()
+                        .flex()
+                        .flex_col()
+                        .children(entity_tabs(app, cx))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_1()
+                                .min_h_0()
+                                .child(div().flex_1().min_w_0().overflow_hidden().child(panel))
+                                .child(
+                                    div()
+                                        .w(relative(0.26))
+                                        .min_w(px(220.))
+                                        .max_w(px(320.))
+                                        .border_l_1()
+                                        .border_color(app.theme.border)
+                                        .child(sidebar),
+                                ),
+                        )
+                        .into_any_element()
                 })
             }
             Self::Sidebar(activity) => {
@@ -62,7 +114,32 @@ impl View {
                 })
             }
             Self::RightSidebar { outdated } => app.set_content(move |app, window, cx| {
-                right_sidebar::render(app, "Design/Payment form", outdated, window, cx)
+                let t = app.theme;
+                let placeholder = div()
+                    .h(px(66.))
+                    .mx(px(6.))
+                    .rounded(px(7.))
+                    .border_1()
+                    .border_color(t.border)
+                    .bg(t.muted.opacity(0.5))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(6.))
+                    .meta_text()
+                    .text_color(t.muted_foreground)
+                    .child(Icon::Layers.render(14., t.muted_foreground))
+                    .child("Extension point")
+                    .debug_selector(|| "extension-placeholder".into())
+                    .into_any_element();
+                right_sidebar::render(
+                    app,
+                    "Design/Payment form",
+                    outdated,
+                    Some(placeholder),
+                    window,
+                    cx,
+                )
             }),
         };
         app
@@ -146,6 +223,14 @@ pub const ENTITIES: Example = Example::new(
         View::Entity("Design/"),
         View::Entity("Entity types/Screen"),
         View::Entity("Design/Cart drawer"),
+        View::Entity(go::MODULE),
+        View::Entity(go::CHECKOUT),
+        View::Entity(go::SERVICE),
+        View::Entity("Code/shop/internal/checkout/service.go/Service"),
+        View::Entity("Code/shop/internal/checkout/payment.go/PaymentGateway"),
+        View::Entity("Code/shop/internal/checkout/service.go/NewService"),
+        View::Entity(go::PLACE_ORDER),
+        View::Entity(go::RETRY_TEST),
     ],
 );
 
@@ -154,4 +239,4 @@ pub const RIGHT_SIDEBAR: Example = Example::new(
     &[View::RightSidebar { outdated: false }],
 );
 
-pub const WORKSPACE: Example = Example::new(View::Workspace, &[]);
+pub const WORKSPACE: Example = Example::new(View::Workspace, &[View::GoShop]);

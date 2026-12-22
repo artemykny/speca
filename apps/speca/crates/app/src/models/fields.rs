@@ -1,5 +1,5 @@
 use super::inspector::{Group, Inspector};
-use crate::entities::{Catalog, file_name};
+use crate::entities::Catalog;
 use serde_json::Value;
 
 impl Group {
@@ -43,7 +43,7 @@ impl Kind {
             Self::Entity(kind) => catalog
                 .entries
                 .iter()
-                .map(|&path| file_name(path))
+                .map(|&path| catalog.key(path))
                 .filter(|&name| catalog.kind(name) == kind)
                 .collect(),
             _ => Vec::new(),
@@ -127,16 +127,11 @@ pub struct Schema {
 
 pub fn values(name: &'static str, model: &Inspector) -> Vec<(Field, Option<Value>)> {
     let catalog = model.catalog();
-    let source = catalog.values(name);
     catalog
         .schema(catalog.kind(name))
         .fields
         .iter()
-        .map(|&field| {
-            let changed = model.changed(name, field.group, field.name);
-            let value = changed.or_else(|| source?.get(field.group.label())?.get(field.name));
-            (field, value.cloned())
-        })
+        .map(|&field| (field, model.value(name, field.group, field.name).cloned()))
         .collect()
 }
 

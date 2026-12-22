@@ -4,7 +4,7 @@ use app::models::{
 };
 use serde_json::{Value, json};
 
-const INTENT: Field = Field::new(Brief, "Intent", Markdown);
+pub(super) const INTENT: Field = Field::new(Brief, "Intent", Markdown);
 const FEATURE_REF: Field = Field::new(Brief, "Feature", Entity("Feature"));
 const BODY: Field = Field::new(Content, "Body", Markdown);
 const COMPONENT: &[Field] = &[INTENT, FEATURE_REF, BODY];
@@ -38,7 +38,7 @@ const FEATURE: &[Field] = &[
     Field::new(Content, "Labels", Map(&Text)).optional(),
 ];
 
-const fn collection(name: &'static str, kind: &'static str) -> ChildField {
+pub(super) const fn collection(name: &'static str, kind: &'static str) -> ChildField {
     ChildField {
         name,
         kind: Some(kind),
@@ -57,7 +57,7 @@ const fn schema(
     }
 }
 
-const ITEMS: &[ChildField] = &[ChildField {
+pub(super) const ITEMS: &[ChildField] = &[ChildField {
     name: "Items",
     kind: None,
 }];
@@ -83,6 +83,11 @@ pub(super) const SCHEMAS: &[Schema] = &[
     schema("Design rule", DESIGN_RULE, &[]),
     schema("Specification", &[INTENT, BODY], &[]),
     schema("Folder", &[INTENT], ITEMS),
+    schema(
+        "Entity type package",
+        &[INTENT],
+        &[collection("Types", "Entity type")],
+    ),
     schema("Brief", &[INTENT], ITEMS),
 ];
 

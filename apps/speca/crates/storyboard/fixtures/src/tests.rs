@@ -3,6 +3,7 @@ mod branch;
 mod chat;
 mod entity_view;
 mod fields;
+mod go;
 mod inspector;
 mod right_sidebar;
 mod sidebar;

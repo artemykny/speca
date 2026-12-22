@@ -2,7 +2,7 @@ use super::{
     Action, Button, ButtonSize, ButtonVariant, COLUMN_INSET, COLUMN_WIDTH, Chat, Icon, Mode, Phase,
     Tooltip, Workspace, click, column, file_name, row, window_layout,
 };
-use crate::{entities::kind_icon, models::chat::Run, views::agentic_chat::button};
+use crate::{models::chat::Run, views::agentic_chat::button};
 use components::{Bubble, BubbleVariant, Empty, Message, MessageAlign, MessageScroller};
 use gpui::{AnyElement, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
 
@@ -74,8 +74,8 @@ impl Chat {
                 .render(t);
         };
         let name = file_name(path);
-        let kind = workspace.catalog.kind(name);
-        let (icon, tint) = kind_icon(kind, t);
+        let kind = workspace.catalog.kind(workspace.catalog.key(path));
+        let (icon, tint) = workspace.catalog.icon(kind, t);
         let mut empty = Empty::new(name).compact(compact);
         if !compact {
             empty = empty.media(icon.render(30., tint)).description(format!(
@@ -159,7 +159,9 @@ impl Chat {
     ) -> AnyElement {
         let t = self.theme;
         let name = file_name(path);
-        let (icon, tint) = kind_icon(workspace.catalog.kind(name), t);
+        let (icon, tint) = workspace
+            .catalog
+            .icon(workspace.catalog.kind(workspace.catalog.key(path)), t);
         if workspace.standalone {
             return row()
                 .gap(px(5.))

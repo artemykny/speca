@@ -1,7 +1,7 @@
 use super::left_sidebar::{CHILD_PADDING, group_heading, meta, stack};
 use crate::{
     WorkspaceScreen,
-    entities::{file_name, kind_icon},
+    entities::file_name,
     models::{
         fields,
         inspector::{Details, Document},
@@ -14,6 +14,22 @@ use components::{
 use gpui::{AnyElement, Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px};
 
 const POLICIES: [&str; 3] = ["Inherit · Ask first", "Ask first", "Act independently"];
+
+/// Custom entity sections use the inspector's disclosure and spacing.
+pub fn section(
+    g: &WorkspaceScreen,
+    label: &'static str,
+    content: impl IntoElement,
+    cx: &Context<WorkspaceScreen>,
+) -> Stateful<Div> {
+    let expanded = g.expanded(label, true);
+    stack()
+        .id(label)
+        .role(Role::Group)
+        .aria_label(label)
+        .child(group_heading(g, label, "", expanded, cx))
+        .when(expanded, |s| s.child(content))
+}
 
 fn tip(text: String) -> Div {
     div().max_w(px(174.)).child(text)
@@ -52,7 +68,7 @@ fn identity(
         .focus_visible(|s| s.shadow(vec![t.focus_ring(1.)]))
         .child(icon.render(13., tint))
         .child(meta(status, t));
-    let (symbol, tint) = kind_icon(doc.kind, t);
+    let (symbol, tint) = g.sidebar.catalog.icon(doc.kind, t);
     stack()
         .px(px(12.))
         .pt(px(12.))
@@ -69,7 +85,7 @@ fn identity(
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(doc.name)
+                        .child(file_name(doc.name))
                         .text_size(px(14.))
                         .font_weight(FontWeight::MEDIUM),
                 )
@@ -106,10 +122,9 @@ fn add_dependency(
     if available.is_empty() {
         return trigger;
     }
-    let items = available
-        .iter()
-        .enumerate()
-        .map(|(index, &doc)| MenuItem::new(index, doc.name).icon(kind_icon(doc.kind, t).0));
+    let items = available.iter().enumerate().map(|(index, &doc)| {
+        MenuItem::new(index, file_name(doc.name)).icon(g.sidebar.catalog.icon(doc.kind, t).0)
+    });
     DropdownMenu::new("available-dependencies", trigger, items)
         .size(DropdownMenuSize::Small)
         .placement(Placement {
@@ -138,7 +153,7 @@ fn relation(
 ) -> Stateful<Div> {
     let t = g.theme;
     let name = related.name;
-    let (icon, tint) = kind_icon(related.kind, t);
+    let (icon, tint) = g.sidebar.catalog.icon(related.kind, t);
     let version = if dependency {
         recorded
     } else {
@@ -151,7 +166,7 @@ fn relation(
         "Entity type" => format!("Type definition · {name}@{version:04x}"),
         _ => format!("Uses @{version:04x} · Current @{:04x}", related.version),
     };
-    let mut item = Item::compact(name, icon, tint);
+    let mut item = Item::compact(file_name(name), icon, tint);
     if stale {
         item = item.action(Icon::Warning.render(14., t.chart[4]));
     }
@@ -245,12 +260,24 @@ fn autonomy(
 fn details(
     g: &WorkspaceScreen,
     data: Details,
+    extension: Option<AnyElement>,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
     let source = data.document.name;
     let mut body = stack()
         .gap(px(8.))
+        .when_some(extension, |s, extension| {
+            s.child(
+                stack()
+                    .id("entity-extension")
+                    .debug_selector(|| "sidebar-extension".into())
+                    .child(extension)
+                    .pb(px(10.))
+                    .border_b_1()
+                    .border_color(g.theme.border),
+            )
+        })
         .child(autonomy(g, source, data.autonomy, window, cx));
     for (label, items, menu) in [
         ("Depends on", data.depends_on, Some(data.available)),
@@ -302,7 +329,7 @@ pub(crate) fn panel(
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> AnyElement {
-    sidebar(g, path, true, window, cx)
+    sidebar(g, path, true, None, window, cx)
         .debug_selector(|| "right-sidebar".into())
         .into_any_element()
 }
@@ -311,20 +338,28 @@ fn sidebar(
     g: &WorkspaceScreen,
     path: &'static str,
     outdated: bool,
+    placeholder: Option<AnyElement>,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
     let t = g.theme;
-    let name = file_name(path);
+    let name = g.sidebar.catalog.key(path);
     let model = g.session().inspector.read(cx);
     let invalid_reason = fields::first_problem(&fields::values(name, model), model.catalog());
     let mut data = model.details(name, outdated);
     let id = ("right-sidebar".into(), path);
     window.with_element_namespace(id.clone(), |window| {
+        let extension = g
+            .sidebar
+            .catalog
+            .custom_type(data.document.kind)
+            .and_then(|ty| ty.sidebar)
+            .map(|render| render(g, path, window, cx))
+            .or(placeholder);
         div()
             .id(id)
             .role(Role::Complementary)
-            .aria_label(name)
+            .aria_label(file_name(name))
             .size_full()
             .flex()
             .flex_col()
@@ -339,7 +374,7 @@ fn sidebar(
                 window,
                 cx,
             ))
-            .child(details(g, data, window, cx))
+            .child(details(g, data, extension, window, cx))
     })
 }
 
@@ -347,6 +382,7 @@ pub fn render(
     g: &WorkspaceScreen,
     path: &'static str,
     outdated: bool,
+    placeholder: Option<AnyElement>,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> AnyElement {
@@ -354,7 +390,8 @@ pub fn render(
         .size_full()
         .debug_selector(|| "sidebar-Right sidebar".into())
         .child(
-            sidebar(g, path, outdated, window, cx).debug_selector(|| "sidebar-navigation".into()),
+            sidebar(g, path, outdated, placeholder, window, cx)
+                .debug_selector(|| "sidebar-navigation".into()),
         )
         .into_any_element()
 }

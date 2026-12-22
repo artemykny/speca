@@ -313,11 +313,14 @@ fn tab_strip(
     tabs: &[Tab],
     current: Option<Tab>,
     available: f32,
-    t: Theme,
+    allow_new: bool,
+    g: &WorkspaceScreen,
     cx: &Context<WorkspaceScreen>,
 ) -> Div {
     const ADD_SPACE: f32 = 36.;
     const GAP: f32 = 3.;
+    let t = g.theme;
+    let catalog = &g.sidebar.catalog;
     let add = Button::icon_action(
         "new-tab",
         "New tab",
@@ -340,17 +343,34 @@ fn tab_strip(
                 let documents = tabs.iter().map(|&id| {
                     let icon = match id {
                         Tab::File(path) if path.ends_with('/') => Icon::Folder,
+                        Tab::File(path) => catalog
+                            .custom_type(catalog.kind(catalog.key(path)))
+                            .map_or(Icon::FileText, |ty| ty.icon),
                         Tab::Agent => Icon::Chat,
                         _ => Icon::FileText,
                     };
-                    (id.name(), icon)
+                    let name = id.name();
+                    if let Tab::File(path) = id
+                        && tabs
+                            .iter()
+                            .any(|&other| other != id && other.name() == name)
+                        && let Some(parent) = catalog.parent(path)
+                    {
+                        (format!("{} / {name}", file_name(parent)).into(), icon)
+                    } else {
+                        (name, icon)
+                    }
                 });
                 s.child(
                     Tabs::documents(
                         "documents",
                         documents,
                         selected,
-                        available - ADD_SPACE - GAP,
+                        if allow_new {
+                            available - ADD_SPACE - GAP
+                        } else {
+                            available
+                        },
                         cx.listener(|g, index: &usize, _, cx| {
                             navigate(g, cx, |nav| nav.close(*index))
                         }),
@@ -363,7 +383,30 @@ fn tab_strip(
                 )
             },
         )
-        .child(add)
+        .when(allow_new, |s| s.child(add))
+}
+
+fn document_tabs(
+    nav: &Navigation,
+    allow_new: bool,
+    cx: &Context<WorkspaceScreen>,
+) -> impl IntoElement + use<> {
+    let root = cx.entity();
+    let current = nav.current();
+    let tabs = nav.tabs.clone();
+    container_query(move |size, _, cx| {
+        root.update(cx, |g, cx| {
+            tab_strip(&tabs, current, size.width.into(), allow_new, g, cx)
+        })
+    })
+    .flex_1()
+    .min_w_0()
+}
+
+/// Keep linked entities reachable when the panel is shown without the workspace chrome.
+pub fn entity_tabs(g: &WorkspaceScreen, cx: &Context<WorkspaceScreen>) -> Option<Div> {
+    let nav = g.session().navigation.read(cx);
+    (nav.tabs.len() > 1).then(|| header(g.theme).child(document_tabs(nav, false, cx)))
 }
 
 pub fn panel_icon(label: &str, size: f32, t: Theme) -> gpui::Svg {
@@ -460,7 +503,6 @@ fn layout(
     let right_toggle = panel_toggle(RIGHT, right_open, compact, t, window, cx);
     let pages = g.session().navigation.read(cx);
     let current = pages.current();
-    let tabs = pages.tabs.clone();
     let controls = window_controls(
         left_toggle,
         pages,
@@ -498,16 +540,7 @@ fn layout(
         title = title.child(controls);
         (None, with_bar.child(document).into_any_element())
     };
-    let root = cx.entity();
-    title = title.child(
-        container_query(move |size, _, cx| {
-            root.update(cx, |_, cx| {
-                tab_strip(&tabs, current, size.width.into(), t, cx)
-            })
-        })
-        .flex_1()
-        .min_w_0(),
-    );
+    title = title.child(document_tabs(g.session().navigation.read(cx), true, cx));
     let right_panel = if right_open {
         Some(sidebar(
             RIGHT,
