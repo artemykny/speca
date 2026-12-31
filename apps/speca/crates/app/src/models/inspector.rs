@@ -99,6 +99,21 @@ impl Inspector {
         &self.catalog
     }
 
+    pub(crate) fn has_edits(&self) -> bool {
+        self.changes
+            .values()
+            .any(|change| !change.fields.is_empty())
+            || self.edits.iter().any(|(&(source, target), &version)| {
+                let source = self.catalog.document(source);
+                source.initial_version(self.catalog.document(target), true) != version
+            })
+    }
+
+    pub(crate) fn discard_edits(&mut self) {
+        self.changes.clear();
+        self.edits.clear();
+    }
+
     pub fn set_autonomy(&mut self, source: Name, selected: usize) {
         if self.catalog.document(source).external_source.is_none() {
             self.autonomy.insert(source, selected);

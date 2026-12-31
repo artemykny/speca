@@ -155,7 +155,9 @@ pub(super) fn render(
                                     .child("Standard library only"),
                             )
                         })
-                        .child(entity_view::field_input(g, path, field, window, cx)),
+                        .when(!empty || g.can_edit(path, cx), |s| {
+                            s.child(entity_view::field_input(g, path, field, window, cx))
+                        }),
                 )
                 .child(links("Packages", &packages, g, cx));
         }

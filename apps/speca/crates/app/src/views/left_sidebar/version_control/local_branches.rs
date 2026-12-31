@@ -1,9 +1,12 @@
 use super::{WorkspaceScreen, actions, branches, heading, history::history, stack};
-use crate::models::branches::Branch;
+use crate::{models::branches::Branch, views::window_layout};
 use components::{
-    Button, Dialog, DialogAction, Field, Icon, Input, Label, Select, Tooltip, TreeItem, UiText,
+    Button, ButtonSize, ButtonVariant, Dialog, DialogAction, Field, Icon, Input, Label,
+    OverlaySide, Placement, Popover, Select, Tooltip, TreeItem, UiText,
 };
-use gpui::{AnyElement, Context, Div, Pixels, Role, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, Div, FontWeight, Pixels, Role, Stateful, Window, div, prelude::*, px,
+};
 
 #[derive(Clone, Default)]
 pub(in crate::views::left_sidebar) struct Draft {
@@ -18,6 +21,8 @@ fn set_draft(g: &mut WorkspaceScreen, value: Option<Draft>, cx: &mut Context<Wor
 
 fn create(g: &mut WorkspaceScreen, draft: &Draft, cx: &mut Context<WorkspaceScreen>) {
     let name = draft.name.trim();
+    let inspected = window_layout::active_path(g, cx)
+        .filter(|_| draft.source == g.branch && !branches::current(g, cx).active);
     let repository = g
         .session_for(draft.source)
         .sidebar
@@ -34,6 +39,9 @@ fn create(g: &mut WorkspaceScreen, draft: &Draft, cx: &mut Context<WorkspaceScre
         .update(cx, |repo, _| *repo = repository);
     g.set_expanded("History", true);
     branches::switch(g, index, cx);
+    if let Some(path) = inspected {
+        window_layout::open_file(g, path, cx);
+    }
 }
 
 fn new_branch_dialog(
@@ -113,13 +121,14 @@ fn new_branch_dialog(
         Label::new("Start from").for_control(&source_focus),
         select,
     );
-    let source_field = if let Some(tip) = base.read(cx).history.last() {
+    let tip = base.read(cx).history.last();
+    let source_field = if let Some(tip) = tip {
         source_field.description(match tip.short_id {
             Some(hash) => format!("{hash} · {}", tip.subject),
             None => tip.subject.clone(),
         })
     } else {
-        source_field
+        source_field.description("This branch has no commits.")
     };
     Some(
         Dialog::new("new-branch-dialog", "New branch")
@@ -133,7 +142,7 @@ fn new_branch_dialog(
             )
             .cancel("Cancel")
             .confirm("Create and switch")
-            .confirm_disabled(error.is_some())
+            .confirm_disabled(error.is_some() || tip.is_none())
             .confirm_on_enter(&focus)
             .on_action(cx.listener(move |g, action, _, cx| {
                 if *action == DialogAction::Confirm {
@@ -145,6 +154,88 @@ fn new_branch_dialog(
     )
 }
 
+fn activation_error(
+    g: &WorkspaceScreen,
+    index: usize,
+    error: &'static str,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> Stateful<Div> {
+    let t = g.theme;
+    let mut trigger = Button::icon_action(
+        "show-activation-error",
+        "Activation failed",
+        Icon::Warning
+            .render(14., t.destructive)
+            .group_hover("button", |s| {
+                s.text_color(t.destructive.blend(t.foreground.opacity(0.2)))
+            }),
+    )
+    .hover_bg(gpui::transparent_black())
+    .render(t)
+    .debug_selector(|| "show-activation-error".into())
+    .size(px(20.))
+    .rounded(px(4.));
+    // The branch row already supplies the selection highlight.
+    trigger.style().background = None;
+    let retry = Button::new("retry-activation", "Retry")
+        .variant(ButtonVariant::Ghost)
+        .size(ButtonSize::ExtraSmall)
+        .icon(Icon::ArrowClockwise)
+        .disabled(!branches::can_activate(g, index, cx))
+        .on_click(cx.listener(move |g, _, _, cx| {
+            cx.stop_propagation();
+            branches::activate(g, index, cx);
+        }))
+        .render(t)
+        .debug_selector(|| "retry-activation".into())
+        .justify_start()
+        .w_full();
+    let content = div()
+        .flex()
+        .flex_col()
+        .p_1()
+        .gap_1()
+        .child(
+            div()
+                .id("activation-error")
+                .debug_selector(|| "activation-error".into())
+                .role(Role::Alert)
+                .aria_label(error)
+                .flex()
+                .flex_col()
+                .px_2()
+                .py_1()
+                .gap_1()
+                .compact_text()
+                .child(
+                    div()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child("Activation failed"),
+                )
+                .child(
+                    div()
+                        .meta_text()
+                        .text_color(t.muted_foreground)
+                        .child(error),
+                ),
+        )
+        .child(div().h_px().bg(t.border))
+        .child(retry);
+    Popover::new(("activation-failed", index), trigger, content)
+        .compact(px(226.), "Activation failed")
+        .default_open(index == g.branch)
+        .open_on_hover()
+        .placement(Placement {
+            offset: 16.,
+            ..Placement::new(OverlaySide::Right)
+        })
+        .render(t, window, cx)
+        .ml_auto()
+        .mr(px(3.))
+        .on_click(|_, _, cx| cx.stop_propagation())
+}
+
 pub(in crate::views::left_sidebar) fn branch_panel(
     g: &WorkspaceScreen,
     width: Pixels,
@@ -153,12 +244,16 @@ pub(in crate::views::left_sidebar) fn branch_panel(
 ) -> Div {
     let t = g.theme;
     let list = &g.sidebar.branches;
-    let selected = g.sidebar.inspecting.unwrap_or(g.branch);
+    let selected = g.branch;
+    let primary = list.read(cx).primary;
+    let show_label = selected == primary && width >= px(226.);
+    let no_commits = g.session().sidebar.repository.read(cx).history.is_empty();
     let plus = Button::icon_action(
         "new-branch",
         "New branch",
         Icon::Plus.render(15., t.muted_foreground),
     )
+    .disabled(no_commits)
     .hover_bg(t.border)
     .on_click(cx.listener(move |g, _, _, cx| {
         cx.stop_propagation();
@@ -174,9 +269,19 @@ pub(in crate::views::left_sidebar) fn branch_panel(
     }))
     .render(t)
     .debug_selector(|| "new-branch".into())
-    .size(px(22.))
+    .h(px(22.))
+    .when_else(
+        show_label,
+        |s| s.w_auto().px(px(4.)).meta_text().child("New branch"),
+        |s| s.w(px(22.)),
+    )
     .rounded(px(4.));
-    let plus = Tooltip::new("new-branch", plus, "New branch").render(t, window, cx);
+    let hint = if no_commits {
+        "Create the first commit before branching."
+    } else {
+        "New branch"
+    };
+    let plus = Tooltip::new("new-branch", plus, hint).render(t, window, cx);
     let expanded = g.expanded("Local branches", true);
     let header = heading(
         "Local branches",
@@ -202,11 +307,18 @@ pub(in crate::views::left_sidebar) fn branch_panel(
             .collect::<Vec<_>>();
         local_branches.sort_by_key(|(_, item)| !item.active);
         for (index, item) in local_branches {
-            let current = index == g.branch;
-            let status = if item.active { "Active" } else { "Inactive" };
+            let current = index == selected;
+            let error = item.activation_error;
+            let status = if index == primary {
+                "Default"
+            } else if item.active {
+                "Active"
+            } else {
+                "Inactive"
+            };
             let narrow = width < px(210.);
             let mut item_row = TreeItem::new(format!("local-{}", item.name), item.name.clone(), 0)
-                .selected(index == selected)
+                .selected(current)
                 .icon(
                     Icon::Branch,
                     if current {
@@ -218,7 +330,7 @@ pub(in crate::views::left_sidebar) fn branch_panel(
                 .on_activate(cx.listener(move |g, _, _, cx| {
                     branches::switch(g, index, cx);
                 }));
-            if !narrow {
+            if !narrow && error.is_none() {
                 item_row = item_row.detail(status);
             }
             let row = item_row
@@ -226,7 +338,10 @@ pub(in crate::views::left_sidebar) fn branch_panel(
                 .w_full()
                 .aria_level(2)
                 .aria_description(status)
-                .when(narrow, |s| {
+                .when_some(error, |s, error| {
+                    s.child(activation_error(g, index, error, window, cx))
+                })
+                .when(narrow && error.is_none(), |s| {
                     s.child(
                         div()
                             .ml_auto()
@@ -241,13 +356,15 @@ pub(in crate::views::left_sidebar) fn branch_panel(
                             ),
                     )
                 });
-            let title = format!("{} · {status}", item.name);
             let menu = actions::menu(g, index, row, window, cx);
-            rows = rows.child(
+            rows = rows.child(if error.is_some() {
+                menu
+            } else {
+                let title = format!("{} · {status}", item.name);
                 Tooltip::new(("local-branch", index), menu, title)
                     .for_child()
-                    .render(t, window, cx),
-            );
+                    .render(t, window, cx)
+            });
         }
         local = local.child(rows);
     }

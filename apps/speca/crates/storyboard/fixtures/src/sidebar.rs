@@ -9,6 +9,7 @@ use app::{
 use gpui::{App, Context};
 
 pub(crate) const MAIN: usize = 3;
+pub(crate) const DELIVERY: usize = 4;
 
 pub(crate) fn sidebar(cx: &mut App) -> Sidebar {
     let samples = [
@@ -31,8 +32,14 @@ pub(crate) fn sidebar(cx: &mut App) -> Sidebar {
             completed: Some(("Order emails", "Added the order summary")),
             ..Branch::new("order-emails", true)
         },
-        Branch::new("main", false),
-        Branch::new("delivery-estimates", false),
+        Branch {
+            tabs: &["Product/Checkout"],
+            ..Branch::new("main", false)
+        },
+        Branch {
+            tabs: &["Design/Payment form", "Product/Checkout/Delivery options"],
+            ..Branch::new("delivery-estimates", false)
+        },
     ];
 
     let branches = Branches::new(MAIN, samples.into_iter().enumerate().collect());

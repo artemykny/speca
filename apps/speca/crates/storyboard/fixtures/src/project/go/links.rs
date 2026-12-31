@@ -132,7 +132,13 @@ struct Symbols<'a> {
     locals: HashMap<&'a str, Name>,
 }
 
-pub(super) fn layout(model: &Inspector, file: Name, code: &str, tree: &Tree) -> Layout {
+pub(super) fn layout(
+    model: &Inspector,
+    file: Name,
+    code: &str,
+    tree: &Tree,
+    editable: bool,
+) -> Layout {
     let mut symbols = Symbols {
         model,
         code,
@@ -148,7 +154,6 @@ pub(super) fn layout(model: &Inspector, file: Name, code: &str, tree: &Tree) -> 
             imports(model.value(key, Content, "Imports").unwrap()).collect(),
         );
     }
-    let external = model.catalog().document(file).external_source.is_some();
     let mut result = Layout::default();
     for (span, import) in syntax::imports(code, tree) {
         if let Some(target) = package_for(import["Path"].as_str().unwrap()) {
@@ -167,7 +172,7 @@ pub(super) fn layout(model: &Inspector, file: Name, code: &str, tree: &Tree) -> 
             result.folds.insert(start, (end, target));
         }
         result.link(decl.symbol.clone(), target, true, None);
-        if external {
+        if !editable {
             continue;
         }
         result.regions.declaration(target, code, &decl);
@@ -188,7 +193,7 @@ pub(super) fn layout(model: &Inspector, file: Name, code: &str, tree: &Tree) -> 
 
     let mut import_index = 0;
     for node in children(tree.root_node()) {
-        if !external && node.kind() == "import_declaration" {
+        if editable && node.kind() == "import_declaration" {
             result
                 .regions
                 .imports(file, import_index, code, node.byte_range());
@@ -392,7 +397,7 @@ mod tests {
         let model = Inspector::new(c.clone());
         for &path in c.entries.iter().filter(|p| c.kind(p) == "Go source file") {
             let code = source::source(&model, path);
-            let layout = layout(&model, path, code, &syntax::parse(code));
+            let layout = layout(&model, path, code, &syntax::parse(code), true);
             let mut end = 0;
             for (&start, link) in &layout.links {
                 assert!(start >= end && start < link.end, "{path}");
@@ -490,7 +495,7 @@ mod tests {
             ),
         ] {
             let code = source::source(&model, file);
-            let layout = layout(&model, file, code, &syntax::parse(code));
+            let layout = layout(&model, file, code, &syntax::parse(code), true);
             for &(token, target) in expected {
                 assert!(
                     layout.links.iter().any(|(&start, link)| {

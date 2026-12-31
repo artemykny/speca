@@ -2,17 +2,10 @@ use super::property;
 use crate::sidebar::MAIN;
 use crate::{
     examples::View,
-    tests::{click, open},
+    tests::{click, menu_for, open},
 };
 use app::views::Activity;
-use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
-
-fn menu_for(cx: &mut VisualTestContext, selector: &'static str) {
-    let position = cx.debug_bounds(selector).expect(selector).center();
-    cx.simulate_mouse_down(position, MouseButton::Right, Modifiers::none());
-    cx.simulate_mouse_up(position, MouseButton::Right, Modifiers::none());
-    assert!(cx.debug_bounds("menu-0").is_some());
-}
+use gpui::{TestAppContext, VisualTestContext};
 
 fn focus_dialog(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.simulate_next_frame(cx));
@@ -59,6 +52,62 @@ fn deactivate_current_and_reactivate_without_reopening_tabs(cx: &mut TestAppCont
     assert!(cx.debug_bounds("entity-Product/Cart").is_none());
     click(cx, "activity-Workspace");
     assert!(cx.debug_bounds("tree-item-branch-saved-carts").is_some());
+}
+
+#[gpui::test]
+fn activation_is_disabled_before_the_first_commit(cx: &mut TestAppContext) {
+    let (screen, cx) = open(cx, View::Inspection { failed: false });
+    screen.update(cx, |g, cx| {
+        g.session()
+            .sidebar
+            .repository
+            .update(cx, |repo, _| repo.history.clear());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    menu_for(cx, "tree-item-local-delivery-estimates");
+    click(cx, "menu-0-row-0");
+    assert!(cx.debug_bounds("menu-0").is_some());
+    assert!(cx.debug_bounds("branch-inspection").is_some());
+    assert!(cx.debug_bounds("editor-Primary action").is_none());
+}
+
+#[gpui::test]
+fn closing_after_activation_requires_confirmation_to_discard_edits(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, View::Inspection { failed: false });
+    let row = "tree-item-local-delivery-estimates";
+    menu_for(cx, row);
+    click(cx, "menu-0-row-0");
+    click(cx, "editor-Primary action");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Place order");
+    menu_for(cx, row);
+    click(cx, "menu-0-row-0");
+    focus_dialog(cx);
+    cx.simulate_keystrokes("escape");
+    click(cx, "editor-Primary action");
+    cx.simulate_keystrokes("ctrl-a ctrl-c");
+    assert_eq!(
+        cx.read_from_clipboard().unwrap().text().as_deref(),
+        Some("Place order")
+    );
+    menu_for(cx, row);
+    click(cx, "menu-0-row-0");
+    focus_dialog(cx);
+    confirm(cx);
+    click(cx, row);
+    click(cx, "activity-Workspace");
+    click(cx, "tree-item-Design/Payment form");
+    assert!(cx.debug_bounds("editor-Primary action").is_none());
+    click(cx, "activity-Branches");
+    menu_for(cx, row);
+    click(cx, "menu-0-row-0");
+    click(cx, "editor-Primary action");
+    cx.simulate_keystrokes("ctrl-a ctrl-c");
+    assert_eq!(
+        cx.read_from_clipboard().unwrap().text().as_deref(),
+        Some("Pay now")
+    );
 }
 
 #[gpui::test]
@@ -167,8 +216,9 @@ fn cancel_preserves_edits_then_merge_only_committed_changes(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn deleting_the_inspected_branch_returns_to_current_history(cx: &mut TestAppContext) {
-    let (_, cx) = open(cx, View::Sidebar(Activity::Branches));
+fn deleting_the_selected_inactive_branch_returns_to_default(cx: &mut TestAppContext) {
+    let (root, cx) = open(cx, View::Workspace);
+    click(cx, "activity-Branches");
     click(cx, "tree-item-local-delivery-estimates");
     menu_for(cx, "tree-item-local-delivery-estimates");
     click(cx, "menu-0-row-3");
@@ -178,7 +228,9 @@ fn deleting_the_inspected_branch_returns_to_current_history(cx: &mut TestAppCont
         cx.debug_bounds("tree-item-local-delivery-estimates")
             .is_none()
     );
-    assert!(cx.debug_bounds("history-Allow guest orders").is_some());
+    root.read_with(cx, |g, _| assert_eq!(g.branch, MAIN));
+    assert!(cx.debug_bounds("history-Show cart totals").is_some());
+    assert!(cx.debug_bounds("branch-inspection").is_some());
 }
 
 #[gpui::test]

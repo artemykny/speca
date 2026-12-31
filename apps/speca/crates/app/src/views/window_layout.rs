@@ -466,6 +466,34 @@ fn document_tabs(
     .min_w_0()
 }
 
+fn branch_status(
+    g: &WorkspaceScreen,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> Option<Stateful<Div>> {
+    let branch = &g.sidebar.branches.read(cx).local[&g.branch];
+    if branch.active {
+        return None;
+    }
+    let t = g.theme;
+    let status = div()
+        .id("branch-status")
+        .debug_selector(|| "branch-inspection".into())
+        .role(Role::Status)
+        .aria_label(format!("{} · Read-only", branch.name))
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(px(28.))
+        .child(Icon::Lock.render(15., t.muted_foreground));
+    Some(
+        Tooltip::new("branch-status-tip", status, "This branch is read-only.")
+            .placement(Placement::new(OverlaySide::Bottom))
+            .render(t, window, cx)
+            .flex_none(),
+    )
+}
+
 /// Keep linked entities reachable when the panel is shown without the workspace chrome.
 pub fn entity_tabs(g: &WorkspaceScreen, cx: &Context<WorkspaceScreen>) -> Option<Div> {
     let nav = g.session().navigation.read(cx);
@@ -604,7 +632,9 @@ fn layout(
         title = title.child(controls);
         (None, with_bar.child(document).into_any_element())
     };
-    title = title.child(document_tabs(g.session().navigation.read(cx), true, cx));
+    title = title
+        .child(document_tabs(g.session().navigation.read(cx), true, cx))
+        .children(branch_status(g, window, cx));
     let right_panel = if right_open {
         Some(sidebar(
             RIGHT,

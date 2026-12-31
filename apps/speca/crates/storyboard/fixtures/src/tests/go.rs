@@ -1,4 +1,4 @@
-use super::{click, open, reset};
+use super::{click, menu_for, open, reset};
 use crate::{
     examples::View,
     project::{catalog, go::*},
@@ -150,6 +150,28 @@ fn external_go_parents_are_read_only(cx: &mut TestAppContext) {
     click(cx, "go-link-Declarations-Go/context/context.go/Context");
     assert!(
         cx.debug_bounds("entity-Go/context/context.go/Context")
+            .is_some()
+    );
+}
+
+#[gpui::test]
+fn inspecting_go_source_keeps_links_but_disables_edits(cx: &mut TestAppContext) {
+    let (root, cx) = open(cx, View::Inspection { failed: false });
+    root.update(cx, |g, cx| {
+        app::views::window_layout::open_file(g, SERVICE, cx)
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("go-reference-Go/context").is_some());
+    assert!(cx.debug_bounds("go-operation-format").is_none());
+    assert!(
+        cx.debug_bounds("go-imports-Code/shop/internal/checkout/service.go-0")
+            .is_none()
+    );
+    menu_for(cx, "tree-item-local-delivery-estimates");
+    click(cx, "menu-0-row-0");
+    assert!(cx.debug_bounds("go-operation-format").is_some());
+    assert!(
+        cx.debug_bounds("go-imports-Code/shop/internal/checkout/service.go-0")
             .is_some()
     );
 }

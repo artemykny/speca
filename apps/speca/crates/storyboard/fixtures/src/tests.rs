@@ -13,7 +13,7 @@ mod workspace;
 use crate::examples::View;
 use app::WorkspaceScreen;
 use components::Theme;
-use gpui::{Context, Entity, TestAppContext, VisualTestContext};
+use gpui::{Context, Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext};
 
 pub(crate) fn open(
     cx: &mut TestAppContext,
@@ -30,7 +30,14 @@ pub(crate) fn open(
 
 pub(crate) fn click(cx: &mut VisualTestContext, label: &'static str) {
     let target = cx.debug_bounds(label).expect(label).center();
-    cx.simulate_click(target, gpui::Modifiers::none());
+    cx.simulate_click(target, Modifiers::none());
+}
+
+fn menu_for(cx: &mut VisualTestContext, selector: &'static str) {
+    let position = cx.debug_bounds(selector).expect(selector).center();
+    cx.simulate_mouse_down(position, MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(position, MouseButton::Right, Modifiers::none());
+    assert!(cx.debug_bounds("menu-0").is_some());
 }
 
 pub(crate) fn reset(app: &mut WorkspaceScreen, view: View, cx: &mut Context<WorkspaceScreen>) {

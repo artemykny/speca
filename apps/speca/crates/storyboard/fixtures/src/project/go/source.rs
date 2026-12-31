@@ -255,7 +255,8 @@ mod tests {
             .unwrap();
         assert_eq!(methods[0]["Results"], "error");
         assert_eq!(methods[1]["Name"], "Remove");
-        let layout = super::super::links::layout(&model, SERVICE, &text, &syntax::parse(&text));
+        let layout =
+            super::super::links::layout(&model, SERVICE, &text, &syntax::parse(&text), true);
         assert_eq!(
             layout.links[&text.find("basket.Cart").unwrap()].target,
             "Code/shop/internal/cart/cart.go/Cart"

@@ -50,7 +50,6 @@ impl Activity {
 pub struct Sidebar {
     pub branches: Entity<Branches>,
     tree: branches::BranchTree,
-    inspecting: Option<usize>,
     pending: Option<version_control::Pending>,
     draft: Option<version_control::Draft>,
     pub catalog: Catalog,
@@ -61,7 +60,6 @@ impl Sidebar {
         Self {
             branches: cx.new(|_| branches),
             tree: branches::BranchTree::default(),
-            inspecting: None,
             pending: None,
             draft: None,
             catalog,

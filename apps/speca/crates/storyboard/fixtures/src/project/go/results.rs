@@ -76,6 +76,9 @@ pub(super) fn actions(
         .gap(px(6.))
         .debug_selector(|| "go-actions".into());
     for &op in operations {
+        if op == "format" && !g.can_edit(path, cx) {
+            continue;
+        }
         let action = Action::new(op, kind);
         let variant = if matches!(op, "test" | "fuzz" | "example" | "benchmark") {
             ButtonVariant::Default

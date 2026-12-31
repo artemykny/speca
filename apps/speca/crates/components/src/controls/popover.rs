@@ -2,9 +2,9 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 
 use crate::{Theme, UiText};
 use gpui::{
-    Anchor, Anchored, AnyElement, App, Bounds, Context, Div, ElementId, FocusHandle, FontWeight,
-    Pixels, Role, SharedString, Stateful, Task, Window, anchored, deferred, div, point, prelude::*,
-    px,
+    Anchor, Anchored, AnyElement, App, Bounds, Context, DispatchPhase, Div, ElementId, Entity,
+    FocusHandle, FontWeight, MouseMoveEvent, Pixels, Role, SharedString, Stateful, Task, Window,
+    anchored, canvas, deferred, div, point, prelude::*, px,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -128,6 +128,7 @@ struct PopupState {
     popup: FocusHandle,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     open: bool,
+    preview: bool,
     keyboard_focus: bool,
     dismissed: bool,
     focus_on_open: Cell<bool>,
@@ -136,6 +137,13 @@ struct PopupState {
 
 impl PopupState {
     fn hover(&mut self, over: bool, mode: Trigger, cx: &mut Context<Self>) {
+        if mode == Trigger::Click {
+            if over && !self.open && !self.preview {
+                self.preview = true;
+                cx.notify();
+            }
+            return;
+        }
         self.transition = None;
         if over {
             self.dismissed = false;
@@ -162,9 +170,38 @@ impl PopupState {
     fn dismiss(&mut self, cx: &mut Context<Self>) {
         self.transition = None;
         self.open = false;
+        self.preview = false;
+        self.focus_on_open.set(false);
         self.dismissed = true;
         cx.notify();
     }
+}
+
+// Observe the gap without putting a hitbox over the controls underneath it.
+fn track_preview(target: Bounds<Pixels>, state: Entity<PopupState>) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |popup, _, window, _| {
+            let area = target.union(&popup);
+            let gap_x = target.right().min(popup.right())..target.left().max(popup.left());
+            let gap_y = target.bottom().min(popup.bottom())..target.top().max(popup.top());
+            // Allow diagonal movement just past the corner of a small trigger.
+            let target = target.dilate(px(4.));
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                let p = event.position;
+                if phase != DispatchPhase::Capture || target.contains(&p) || popup.contains(&p) {
+                    return;
+                }
+                if area.contains(&p) && (gap_x.contains(&p.x) || gap_y.contains(&p.y)) {
+                    return;
+                }
+                state.update(cx, PopupState::dismiss);
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
+    .size_full()
 }
 
 pub struct Popover {
@@ -175,6 +212,8 @@ pub struct Popover {
     placement: Placement,
     title: Option<SharedString>,
     description: Option<SharedString>,
+    default_open: bool,
+    open_on_hover: bool,
     initial_focus: Option<FocusHandle>,
     compact: Option<(Pixels, SharedString)>,
 }
@@ -193,6 +232,8 @@ impl Popover {
             placement: Placement::new(OverlaySide::Bottom),
             title: None,
             description: None,
+            default_open: false,
+            open_on_hover: false,
             initial_focus: None,
             compact: None,
         }
@@ -210,6 +251,17 @@ impl Popover {
 
     pub fn placement(mut self, placement: Placement) -> Self {
         self.placement = placement;
+        self
+    }
+
+    pub fn default_open(mut self, open: bool) -> Self {
+        self.default_open = open;
+        self
+    }
+
+    /// Preview without moving focus. A click keeps the popover open until dismissed.
+    pub fn open_on_hover(mut self) -> Self {
+        self.open_on_hover = true;
         self
     }
 
@@ -239,10 +291,11 @@ impl Popover {
             trigger: cx.focus_handle().tab_index(0).tab_stop(!self.child_focus),
             popup: cx.focus_handle().tab_index(0).tab_stop(false),
             bounds: Rc::default(),
-            open: false,
+            open: self.default_open,
+            preview: false,
             keyboard_focus: false,
             dismissed: false,
-            focus_on_open: Cell::new(false),
+            focus_on_open: Cell::new(self.default_open),
             transition: None,
         });
         let focused = if self.child_focus {
@@ -267,12 +320,17 @@ impl Popover {
         let data = state.read(cx);
         let bounds = data.bounds.clone();
         let target = bounds.get();
-        let hover = mode != Trigger::Click;
-        let open = data.open || (mode == Trigger::Tooltip && !data.dismissed && keyboard_focus);
-        if open && data.focus_on_open.take() {
+        let clickable = mode == Trigger::Click;
+        let open = data.open
+            || data.preview
+            || (mode == Trigger::Tooltip && !data.dismissed && keyboard_focus);
+        // An initially open popover needs its trigger's first layout before it can anchor.
+        let visible = open && !target.is_empty();
+        if visible && data.focus_on_open.take() {
+            let state = state.clone();
             let popup = data.popup.clone();
             window.on_next_frame(move |window, cx| {
-                if popup.is_rendered(window) {
+                if state.read(cx).open && popup.is_rendered(window) {
                     if let Some(handle) = self.initial_focus
                         && handle.is_rendered(window)
                     {
@@ -296,18 +354,21 @@ impl Popover {
         let trigger = self
             .trigger
             .track_focus(&data.trigger)
-            .when(hover, |s| s.on_hover(hover_listener.clone()))
+            .when(!clickable || self.open_on_hover, |s| {
+                s.on_hover(hover_listener.clone())
+            })
             .when(mode == Trigger::Tooltip && !self.child_focus, |s| {
                 let state = state.clone();
                 s.on_click(move |_, _, cx| state.update(cx, PopupState::dismiss))
             })
-            .when(!hover, |s| {
+            .when(clickable, |s| {
                 let state = state.clone();
                 s.aria_expanded(open)
                     .when(open, |s| expanded_trigger(s, theme))
                     .on_click(move |_, _, cx| {
                         state.update(cx, |state, cx| {
                             state.open = !state.open;
+                            state.preview = false;
                             state.dismissed = false;
                             state.focus_on_open.set(state.open);
                             cx.notify();
@@ -341,7 +402,7 @@ impl Popover {
                 s.capture_any_mouse_down(move |_, _, cx| pointer.update(cx, PopupState::dismiss))
                     .capture_key_down(move |_, _, cx| keyboard.update(cx, PopupState::dismiss))
             })
-            .when(open, |s| {
+            .when(visible, |s| {
                 let mut placement = self.placement;
                 let popup = if mode == Trigger::Tooltip {
                     div()
@@ -404,8 +465,11 @@ impl Popover {
                     s.w(width).p_0().aria_label(label)
                 })
                 .child(self.content)
+                .when(data.preview, |s| {
+                    s.child(track_preview(target, state.clone()))
+                })
                 .when(mode == Trigger::Hover, |s| s.on_hover(hover_listener))
-                .when(!hover, |s| {
+                .when(clickable, |s| {
                     let state = state.clone();
                     s.tab_group()
                         .track_focus(&data.popup)
@@ -425,7 +489,7 @@ impl Popover {
                                 }
                                 state.update(cx, PopupState::dismiss);
                                 cx.stop_propagation();
-                            } else if event.keystroke.key == "tab" && !hover {
+                            } else if event.keystroke.key == "tab" && clickable {
                                 let state = state.clone();
                                 window.on_next_frame(move |window, cx| {
                                     if !state.read(cx).popup.contains_focused(window, cx) {

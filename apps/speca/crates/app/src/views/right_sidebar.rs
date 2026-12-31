@@ -188,7 +188,7 @@ fn relation(
         .aria_description(detail.clone())
         .pl(px(CHILD_PADDING))
         .on_click(cx.listener(move |g, _, _, cx| super::window_layout::open_file(g, path, cx)));
-    let tooltip = if dependency && source.external_source.is_none() {
+    let tooltip = if dependency && g.can_edit(source.name, cx) {
         let menu = ContextMenu::new(
             ("dependency".into(), name),
             trigger,
@@ -272,6 +272,7 @@ fn details(
 ) -> Stateful<Div> {
     let source = data.document;
     let external = source.external_source.is_some();
+    let editable = g.can_edit(source.name, cx);
     let mut body = stack()
         .gap(px(8.))
         .when_some(extension, |s, extension| {
@@ -285,7 +286,7 @@ fn details(
                     .border_color(g.theme.border),
             )
         })
-        .when(!external, |s| {
+        .when(editable, |s| {
             s.child(autonomy(g, source.name, data.autonomy, window, cx))
         });
     for (label, items, menu) in [
@@ -302,7 +303,7 @@ fn details(
             .flex()
             .items_center()
             .child(heading)
-            .when_some(menu.filter(|_| !external), |s, available| {
+            .when_some(menu.filter(|_| editable), |s, available| {
                 s.child(add_dependency(g, source.name, available, window, cx))
             });
         body = body.child(

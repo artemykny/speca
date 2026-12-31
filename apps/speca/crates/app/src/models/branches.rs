@@ -8,6 +8,7 @@ type Refresh = (&'static str, &'static str);
 pub struct Branch {
     pub name: SharedString,
     pub active: bool,
+    pub activation_error: Option<&'static str>,
     pub tabs: &'static [&'static str],
     pub review: &'static [Refresh],
     pub completed: Option<Refresh>,
@@ -32,8 +33,11 @@ pub struct Branches {
 }
 
 impl Branches {
-    pub fn new(primary: usize, local: BTreeMap<usize, Branch>) -> Self {
-        assert!(local.contains_key(&primary), "Missing primary branch");
+    pub fn new(primary: usize, mut local: BTreeMap<usize, Branch>) -> Self {
+        local
+            .get_mut(&primary)
+            .expect("Missing primary branch")
+            .active = false;
         let next_id = local.keys().next_back().map_or(0, |id| id + 1);
         Self {
             primary,

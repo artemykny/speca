@@ -13,6 +13,24 @@ fn open_dialog(cx: &mut gpui::VisualTestContext) {
 }
 
 #[gpui::test]
+fn keyboard_activation_follows_the_selected_branch_in_a_narrow_sidebar(cx: &mut TestAppContext) {
+    let (screen, cx) = open(cx, View::Sidebar(Activity::Branches));
+    cx.simulate_resize(size(px(148.), px(560.)));
+    cx.run_until_parked();
+    click(cx, "tree-item-local-delivery-estimates");
+    cx.simulate_keystrokes("shift-f10");
+    assert!(cx.debug_bounds("menu-0-row-0").is_some());
+    assert!(cx.debug_bounds("tooltip").is_none());
+    cx.simulate_keystrokes("enter");
+    screen.read_with(cx, |g, cx| {
+        let selected = &g.sidebar.branches.read(cx).local[&g.branch];
+        assert_eq!(selected.name.as_ref(), "delivery-estimates");
+        assert!(selected.active);
+    });
+    assert!(cx.debug_bounds("menu-0").is_none());
+}
+
+#[gpui::test]
 fn inspect_an_inactive_branch_then_create_from_its_history(cx: &mut TestAppContext) {
     let (root, cx) = open(cx, View::Workspace);
     cx.simulate_resize(size(px(1160.), px(780.)));

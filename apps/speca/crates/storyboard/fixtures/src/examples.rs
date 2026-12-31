@@ -33,6 +33,7 @@ pub(crate) enum View {
     RightSidebar { outdated: bool },
     Workspace,
     GoShop,
+    Inspection { failed: bool },
 }
 
 impl View {
@@ -43,6 +44,20 @@ impl View {
         chat::seed_reply(&mut app, 1, cx);
         match self {
             Self::Workspace => {}
+            Self::Inspection { failed } => {
+                app.branch = sidebar::DELIVERY;
+                app.activity = Activity::Branches;
+                if failed {
+                    app.sidebar.branches.update(cx, |branches, _| {
+                        branches
+                            .local
+                            .get_mut(&sidebar::DELIVERY)
+                            .unwrap()
+                            .activation_error =
+                            Some("Couldn’t restore your changes. They’re still in the stash.");
+                    });
+                }
+            }
             Self::GoShop => {
                 app.session().navigation.update(cx, |nav, _| {
                     *nav = Navigation::new(&[go::SERVICE, go::CHECKOUT, go::MODULE]);
@@ -233,4 +248,11 @@ pub const RIGHT_SIDEBAR: Example = Example::new(
     &[View::RightSidebar { outdated: false }],
 );
 
-pub const WORKSPACE: Example = Example::new(View::Workspace, &[View::GoShop]);
+pub const WORKSPACE: Example = Example::new(
+    View::Workspace,
+    &[
+        View::GoShop,
+        View::Inspection { failed: false },
+        View::Inspection { failed: true },
+    ],
+);

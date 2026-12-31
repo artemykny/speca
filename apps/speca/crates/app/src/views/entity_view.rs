@@ -34,6 +34,10 @@ pub struct EntityState {
 }
 
 impl EntityState {
+    pub(crate) fn has_incomplete_input(&self) -> bool {
+        self.drafts.values().any(|draft| draft.incomplete)
+    }
+
     /// Keep a custom view's state with its branch while other tabs are visible.
     pub fn view_state<T: Default + 'static>(
         &mut self,
@@ -84,6 +88,7 @@ struct Draft {
     cursor: Option<usize>,
     value: InputValue,
     empty: bool,
+    incomplete: bool,
 }
 
 impl Draft {
@@ -142,6 +147,7 @@ impl Draft {
             cursor: None,
             value: InputValue::new(field.kind, original.as_ref()),
             empty: field.optional && original.as_ref().is_some_and(Value::is_null),
+            incomplete: false,
             original,
         }
     }
@@ -152,11 +158,16 @@ impl Draft {
         cx: &mut Context<WorkspaceScreen>,
         apply: impl FnOnce(&mut Self),
     ) {
+        if !g.can_edit(key.0, cx) {
+            return;
+        }
         let change = g.session().editor.update(cx, |view, _| {
             let draft = view.drafts.get_mut(&key)?;
             draft.cursor = None;
             apply(draft);
-            let value = draft.result(&g.sidebar.catalog).ok()?;
+            let result = draft.result(&g.sidebar.catalog);
+            draft.incomplete = result.is_err();
+            let value = result.ok()?;
             Some((draft.original.as_ref() == Some(&value), value))
         });
         if let Some((original, value)) = change {
@@ -197,6 +208,15 @@ pub fn field_input(
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> AnyElement {
+    if !g.can_edit(entity, cx) {
+        let value = g
+            .session()
+            .inspector
+            .read(cx)
+            .value(entity, field.group, field.name);
+        return display::preview(field.kind, value.unwrap_or(&Value::Null), g.theme)
+            .into_any_element();
+    }
     let draft = Draft::load(g, entity, field, cx);
     window.with_element_namespace((entity.into(), field.name), |window| {
         draft.render_input(g, window, cx)
@@ -210,6 +230,18 @@ pub fn inline_description<const MULTILINE: bool>(
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
+    if !g.can_edit(entity, cx) {
+        let value = g
+            .session()
+            .inspector
+            .read(cx)
+            .value(entity, field.group, field.name);
+        return div()
+            .id(("description".into(), entity))
+            .meta_text()
+            .text_color(g.theme.muted_foreground)
+            .child(value.and_then(Value::as_str).unwrap_or_default().to_owned());
+    }
     let draft = Draft::load(g, entity, field, cx);
     let key = draft.key();
     let t = g.theme;

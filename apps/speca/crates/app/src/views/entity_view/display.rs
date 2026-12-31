@@ -17,6 +17,7 @@ pub(super) fn group(
         .filter(|(field, _)| field.group == group)
         .peekable();
     items.peek()?;
+    let editable = g.can_edit(entity, cx);
     Some(
         FieldSet::group(group.label(), group.label())
             .flex_none()
@@ -24,14 +25,30 @@ pub(super) fn group(
             .children(items.enumerate().map(|(index, (field, value))| {
                 let lead =
                     group == Group::Content && index == 0 && matches!(field.kind, Kind::Markdown);
-                let draft = Draft::load(g, entity, *field, cx);
-                window.with_element_namespace((group.label().into(), field.name), |window| {
-                    let problem = draft.result(&g.sidebar.catalog).err().or_else(|| {
-                        field
-                            .problem(value.as_ref(), &g.sidebar.catalog)
-                            .map(str::to_owned)
-                    });
-                    field_row(&draft, lead, g, window, cx).when_some(problem, |s, error| {
+                let draft = editable.then(|| Draft::load(g, entity, *field, cx));
+                let name = field.name;
+                window.with_element_namespace((group.label().into(), name), |window| {
+                    let problem = draft
+                        .as_ref()
+                        .and_then(|draft| draft.result(&g.sidebar.catalog).err())
+                        .or_else(|| {
+                            field
+                                .problem(value.as_ref(), &g.sidebar.catalog)
+                                .map(str::to_owned)
+                        });
+                    let row = column()
+                        .id(name)
+                        .group("property")
+                        .debug_selector(move || format!("field-{name}"))
+                        .gap(px(4.));
+                    let row = if let Some(draft) = draft {
+                        editor(row, &draft, lead, g, window, cx)
+                    } else {
+                        let input =
+                            preview(field.kind, value.as_ref().unwrap_or(&Value::Null), g.theme);
+                        field_row(row, *field, lead, input, None, g.theme)
+                    };
+                    row.when_some(problem, |s, error| {
                         s.child(
                             components::Field::error_message(error, g.theme)
                                 .debug_selector(|| "field-error".into()),
@@ -42,7 +59,8 @@ pub(super) fn group(
     )
 }
 
-fn field_row(
+fn editor(
+    row: Stateful<Div>,
     draft: &Draft,
     lead: bool,
     g: &WorkspaceScreen,
@@ -52,13 +70,8 @@ fn field_row(
     let t = g.theme;
     let field = draft.field;
     let name = field.name;
-    let label = Label::new(name).render(t).text_color(t.muted_foreground);
     let input = draft.render_input(g, window, cx);
-    let row = column()
-        .id(name)
-        .group("property")
-        .debug_selector(move || format!("field-{name}"))
-        .gap(px(4.))
+    let row = row
         .on_key_down(|event, window, cx| {
             if event.keystroke.key == "escape" {
                 window.blur(cx);
@@ -88,11 +101,7 @@ fn field_row(
                     .on_click(move |_, window, cx| window.focus(&focus, cx))
             },
         );
-    if lead {
-        return row.pb(px(10.)).child(input);
-    }
-
-    let optional = field.optional.then(|| {
+    let optional = (field.optional && !lead).then(|| {
         let key = draft.key();
         let (icon, action) = if draft.empty {
             (Icon::Plus, "Restore value")
@@ -117,6 +126,23 @@ fn field_row(
             .debug_selector(move || format!("mark-empty-{name}"));
         Tooltip::new("empty-tip", trigger, action).render(t, window, cx)
     });
+    field_row(row, field, lead, input, optional, t)
+}
+
+fn field_row(
+    row: Stateful<Div>,
+    field: Field,
+    lead: bool,
+    input: impl IntoElement,
+    optional: Option<Stateful<Div>>,
+    t: Theme,
+) -> Stateful<Div> {
+    if lead {
+        return row.pb(px(10.)).child(input);
+    }
+    let label = Label::new(field.name)
+        .render(t)
+        .text_color(t.muted_foreground);
     let line = div()
         .flex()
         .gap(px(8.))

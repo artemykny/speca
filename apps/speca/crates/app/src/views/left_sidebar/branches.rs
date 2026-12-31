@@ -6,7 +6,7 @@ use crate::{
     views::{agentic_chat::workspace, window_layout},
 };
 use components::{Icon, Theme, Tree, TreeItem};
-use gpui::{Context, Div, ScrollHandle, SharedString, Stateful, Window, prelude::*};
+use gpui::{App, Context, Div, ScrollHandle, SharedString, Stateful, Window, prelude::*};
 
 #[derive(Default)]
 pub(super) struct BranchTree {
@@ -112,25 +112,41 @@ impl Update {
 }
 
 pub(super) fn switch(g: &mut WorkspaceScreen, index: usize, cx: &mut Context<WorkspaceScreen>) {
-    if g.sidebar.branches.read(cx).local[&index].active {
-        select_workspace(g, index);
-    } else {
-        g.sidebar.inspecting = Some(index);
-    }
+    g.sidebar.tree.selected = None;
+    g.branch = index;
     cx.notify();
 }
 
-fn select_workspace(g: &mut WorkspaceScreen, index: usize) {
-    g.sidebar.inspecting = None;
-    g.sidebar.tree.selected = None;
-    g.branch = index;
+pub(super) fn can_activate(g: &WorkspaceScreen, index: usize, cx: &App) -> bool {
+    let branches = g.sidebar.branches.read(cx);
+    let repo = g.session_for(index).sidebar.repository.read(cx);
+    index != branches.primary && !branches.local[&index].active && !repo.history.is_empty()
+}
+
+pub(super) fn activate(g: &mut WorkspaceScreen, index: usize, cx: &mut Context<WorkspaceScreen>) {
+    if !can_activate(g, index, cx) {
+        return;
+    }
+    g.sidebar.branches.update(cx, |branches, _| {
+        let branch = branches.local.get_mut(&index).unwrap();
+        branch.activation_error = None;
+        branch.active = true;
+    });
+    switch(g, index, cx);
 }
 
 pub(super) fn close(g: &mut WorkspaceScreen, index: usize, cx: &mut Context<WorkspaceScreen>) {
     if g.branch == index {
-        select_workspace(g, g.sidebar.branches.read(cx).primary);
+        switch(g, g.sidebar.branches.read(cx).primary, cx);
     }
     window_layout::clear_tabs(g, index, cx);
+    let session = g.session_for(index);
+    session
+        .editor
+        .update(cx, |state, _| *state = Default::default());
+    session
+        .inspector
+        .update(cx, |model, _| model.discard_edits());
     g.sidebar.branches.update(cx, |branches, _| {
         let branch = branches.local.get_mut(&index).unwrap();
         branch.active = false;

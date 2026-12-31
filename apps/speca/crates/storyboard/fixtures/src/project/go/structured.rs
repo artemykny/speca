@@ -65,7 +65,7 @@ impl Code {
             advance,
             tabs,
             styles: source::highlight_tree(&text, &tree, g.theme),
-            layout: links::layout(model, file, &text, &tree),
+            layout: links::layout(model, file, &text, &tree, g.can_edit(file, cx)),
             text,
             theme: g.theme,
         }
@@ -152,7 +152,7 @@ impl Code {
             .on_click(cx.listener(move |g, _, window, cx| {
                 open_file(g, target, cx);
                 if let Some(index) = member
-                    && g.sidebar.catalog.document(target).external_source.is_none()
+                    && g.can_edit(target, cx)
                 {
                     let focus = g.session().editor.update(cx, |state, cx| {
                         state.set_collapsed(target, target, false);

@@ -127,6 +127,10 @@ fn workspace_without_services_shows_only_the_supplied_branch(cx: &mut TestAppCon
     cx.simulate_resize(size(px(1400.), px(820.)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("No open tabs").is_some());
+    click(cx, "activity-Branches");
+    assert!(cx.debug_bounds("branch-inspection").is_some());
+    click(cx, "new-branch");
+    assert!(cx.debug_bounds("dialog-panel").is_none());
     let chat = screen.read_with(cx, |screen, cx| {
         assert_eq!(screen.sidebar.branches(cx), [(27, &[][..])]);
         assert!(

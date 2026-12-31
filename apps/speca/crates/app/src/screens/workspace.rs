@@ -43,7 +43,7 @@ impl WorkspaceScreen {
                 )
             })
             .collect();
-        assert!(sessions.contains_key(&branch), "Missing active branch");
+        assert!(sessions.contains_key(&branch), "Missing selected branch");
         Self {
             theme,
             focus: cx.focus_handle(),
@@ -87,6 +87,17 @@ impl WorkspaceScreen {
 
     pub fn session(&self) -> &BranchSession {
         self.session_for(self.branch)
+    }
+
+    pub fn can_edit(&self, entity: &'static str, cx: &App) -> bool {
+        let branch = &self.sidebar.branches.read(cx).local[&self.branch];
+        branch.active
+            && self
+                .sidebar
+                .catalog
+                .document(entity)
+                .external_source
+                .is_none()
     }
 
     pub fn session_mut(&mut self) -> &mut BranchSession {

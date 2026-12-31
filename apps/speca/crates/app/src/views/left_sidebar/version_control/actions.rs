@@ -25,6 +25,13 @@ fn prompt(g: &mut WorkspaceScreen, value: Option<Pending>, cx: &mut Context<Work
     cx.notify();
 }
 
+fn has_changes(g: &WorkspaceScreen, id: usize, cx: &App) -> bool {
+    let session = g.session_for(id);
+    !session.sidebar.repository.read(cx).changes.is_empty()
+        || session.inspector.read(cx).has_edits()
+        || session.editor.read(cx).has_incomplete_input()
+}
+
 fn blocked(g: &WorkspaceScreen, id: usize, branch: &Branch, cx: &App) -> Option<&'static str> {
     if !branch.review.is_empty() {
         Some("Awaiting approval")
@@ -62,18 +69,23 @@ pub(super) fn menu(
                     .is_some()
         });
     let sidebar = &g.session_for(source).sidebar;
-    let dirty = active && !sidebar.repository.read(cx).changes.is_empty();
+    let dirty = active && has_changes(g, source, cx);
     let mut items = Vec::new();
     if let Some(reason) = busy.or(protected.then_some("Default branch")) {
         items.push(MenuItem::label(reason));
     }
     let toggle = match (active, dirty) {
+        (false, _) if branch.activation_error.is_some() => "Retry activation",
         (false, _) => "Activate",
         (true, false) => "Deactivate",
         (true, true) => "Deactivate…",
     };
     items.extend([
-        MenuItem::new(0, toggle).disabled(protected || (active && busy.is_some())),
+        MenuItem::new(0, toggle).disabled(if active {
+            protected || busy.is_some()
+        } else {
+            !branches::can_activate(g, source, cx)
+        }),
         MenuItem::new(1, "Merge into…").disabled(busy.is_some() || target.is_none()),
         MenuItem::separator(),
         MenuItem::new(2, "Delete…")
@@ -87,10 +99,7 @@ pub(super) fn menu(
         .on_select(cx.listener(move |g, choice, _, cx| {
             let action = match *choice {
                 0 if !active => {
-                    g.sidebar.branches.update(cx, |list, _| {
-                        list.local.get_mut(&source).unwrap().active = true;
-                    });
-                    branches::switch(g, source, cx);
+                    branches::activate(g, source, cx);
                     return;
                 }
                 0 => Action::Deactivate,
@@ -147,12 +156,12 @@ fn apply(g: &mut WorkspaceScreen, pending: Pending, cx: &mut Context<WorkspaceSc
     match action {
         Action::Deactivate => {}
         Action::Delete => {
+            if g.branch == source {
+                branches::switch(g, g.sidebar.branches.read(cx).primary, cx);
+            }
             g.sidebar.branches.update(cx, |branches, _| {
                 branches.local.remove(&source);
             });
-            if g.sidebar.inspecting == Some(source) {
-                g.sidebar.inspecting = None;
-            }
             g.remove_branch(source);
         }
         Action::Merge { target } => {
@@ -174,7 +183,7 @@ pub(super) fn dialog(
     let branch = list.read(cx).local[&source].clone();
     let name = &branch.name;
     let repo = &g.session_for(source).sidebar.repository;
-    let dirty = !repo.read(cx).changes.is_empty();
+    let dirty = has_changes(g, source, cx);
     let on_action = cx.listener(move |g, event, _, cx| {
         if *event == DialogAction::Confirm {
             apply(g, pending, cx);
