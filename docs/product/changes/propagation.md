@@ -1,6 +1,6 @@
 # Change propagation
 
-Users can propagate direct edits, changes from an approved plan, or version changes to [external entities](../entities/external-entities.md). Propagation brings affected entities up to date in dependency order.
+Users can propagate direct edits or version changes to [external entities](../entities/external-entities.md). Propagation brings affected entities up to date in dependency order.
 
 ## Eligibility
 

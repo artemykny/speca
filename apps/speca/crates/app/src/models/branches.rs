@@ -2,8 +2,6 @@ use std::collections::BTreeMap;
 
 use gpui::SharedString;
 
-pub use super::plan::Plan;
-
 type Refresh = (&'static str, &'static str);
 
 #[derive(Clone, Default)]
@@ -11,7 +9,6 @@ pub struct Branch {
     pub name: SharedString,
     pub active: bool,
     pub tabs: &'static [&'static str],
-    pub plan: Option<Plan>,
     pub review: &'static [Refresh],
     pub completed: Option<Refresh>,
     pub waiting: &'static [Refresh],

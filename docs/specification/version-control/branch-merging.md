@@ -5,7 +5,6 @@
 - [Merges](../../product/version-control/branches.md#merges)
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Work in progress](../../product/version-control/branches.md#work-in-progress)
-- [Change plan](../../product/changes/plan.md)
 - [Propagation iterations](../../product/changes/propagation.md#iterations)
 - [Refresh conflicts](../../product/changes/refresh.md#conflicts)
 - [Worktree removal](../../product/version-control/worktrees.md#removal)
@@ -17,7 +16,7 @@
 
 **Given**
 
-- `main` is the default branch and has no work in progress.
+- `main` is the default branch and has no work in progress. `checkout` is active.
 
 **When** the user tries to merge `checkout` and `main` in either direction
 
@@ -25,23 +24,22 @@
 
 - The merge does not start.
 
-| Branch status | Work on `checkout` | State after the attempt |
-| --- | --- | --- |
-| Inactive | The Planner is drafting a plan. | Planning continues and the branch stays inactive. |
-| Active | The Refresher is updating `tax` outside propagation. | The refresh continues. |
-| Active | The Verify agent is checking a resolution to a refresh conflict. | Verification continues. |
-| Active | Propagation is refreshing `tax`. | Propagation continues. |
-| Active | Propagation awaits approval of edits with no agent running. | The same edits await approval. |
-| Active | Propagation awaits conflict resolution with no agent running. | The conflict remains open in the same iteration. |
-| Active | Propagation awaits a retry with no agent running. | The same failed refresh is available to retry. |
-| Active | Propagation cannot continue until the user fills in `tax.region`. No agent is running. | Propagation still awaits the missing value. |
+| Work on `checkout` | State after the attempt |
+| --- | --- |
+| The Refresher is updating `tax` outside propagation. | The refresh continues. |
+| The Verify agent is checking a resolution to a refresh conflict. | Verification continues. |
+| Propagation is refreshing `tax`. | Propagation continues. |
+| Propagation awaits approval of edits with no agent running. | The same edits await approval. |
+| Propagation awaits conflict resolution with no agent running. | The conflict remains open in the same iteration. |
+| Propagation awaits a retry with no agent running. | The same failed refresh is available to retry. |
+| Propagation cannot continue until the user fills in `tax.region`. No agent is running. | Propagation still awaits the missing value. |
 
 ### Apply a committed change
 
 **Given**
 
-- `main` is the default branch. The active branch `checkout` has a committed edit to `tax.md` and a plan awaiting review.
-- A standalone refresh on `checkout` failed and awaits a retry. No agent is running.
+- `main` is the default branch. The active branch `checkout` has a committed edit to `tax.md`.
+- On `checkout`, one standalone refresh awaits review and another awaits a retry. No agent is running.
 
 **When** the user merges `checkout` into `main`
 

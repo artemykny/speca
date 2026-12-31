@@ -70,12 +70,6 @@ fn attention_rows_keep_the_workspace_sidebar_in_place(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("tree-item-reply-saved-carts-0").is_some());
     let sidebar = cx.debug_bounds("sidebar-Workspace").unwrap();
     let files = cx.debug_bounds("tree-item-Product/").unwrap();
-    click(cx, "tree-item-update-saved-carts-Save a cart");
-    assert!(cx.debug_bounds("plan-Save a cart").is_some());
-    assert!(cx.debug_bounds("plan-question-guest-cart").is_some());
-    assert_eq!(cx.debug_bounds("sidebar-Workspace"), Some(sidebar));
-    assert_eq!(cx.debug_bounds("tree-item-Product/"), Some(files));
-    click(cx, "close-Plan");
     for row in [
         "tree-item-update-guest-checkout-Payment form",
         "tree-item-update-guest-checkout-Checkout",
@@ -95,9 +89,8 @@ fn only_completed_updates_can_be_closed(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(1300.), px(820.)));
     cx.run_until_parked();
     for incomplete in [
-        "tree-close-update-guest-checkout-Guest checkout",
         "tree-close-update-guest-checkout-Payment form",
-        "tree-close-update-saved-carts-Save a cart",
+        "tree-close-update-guest-checkout-Cart drawer",
     ] {
         assert!(cx.debug_bounds(incomplete).is_none());
     }

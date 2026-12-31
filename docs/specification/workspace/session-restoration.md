@@ -12,7 +12,7 @@
 **Given**
 
 - `billing` and `checkout` are active. `checkout` has a saved `Tax rules` tab.
-- An Explorer session is running on `billing` and a Planner session on `checkout`.
+- An Explorer session is running on `billing` and a Refresher session on `checkout`.
 
 **When** the user closes Speca
 

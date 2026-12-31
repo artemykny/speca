@@ -57,8 +57,6 @@
     .vc-menu [role="separator"] { border-top: 1px solid #ccc; margin: 4px; }
     .vc-submenu { z-index: 21; }
     .command-fields { display: grid; gap: 14px; }
-    .new-change-form { max-width: 720px; }
-    .new-change-form label { display: grid; gap: 6px; }
     .command-check { display: flex; align-items: start; gap: 8px; margin-top: 14px; }
     #checkout-state { margin: 4px 0 8px; }
     .command-check input { width: auto; margin-top: 5px; flex: 0 0 auto; }
@@ -105,7 +103,6 @@
     .workspace-tab { display: flex; align-items: stretch; flex-shrink: 0; min-width: 125px; border-right: 1px solid #ccc; border-bottom: 1px solid #ccc; margin-bottom: -1px; }
     .workspace-tab.active { background: white; border-bottom-color: white; }
     .workspace-tab > button { border: 0; background: transparent; }
-    .workspace-tab.plan-tab > .tab-label { max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .workspace-tab > .tab-label { flex: 1; padding: 8px 14px; text-align: left; }
     .workspace-tab > .tab-close { padding: 4px 9px; color: #666; }
     .workspace-tab > .tab-close:hover { background: #ddd; color: #222; }
@@ -117,8 +114,7 @@
     .lines span { display: block; height: 1px; background: #bbb; width: 88%; }
     .lines span:nth-child(2) { width: 65%; }
     .lines span:nth-child(3) { width: 76%; }
-    .box { border: 1px solid #ccc; padding: 16px; margin-bottom: 16px; }
-    .row, .composer-actions, .question { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .row, .composer-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .activity-bar #mock-configuration-button { margin-top: auto; margin-bottom: 8px; }
     .mock-configuration { position: fixed; inset: auto auto 12px 44px; margin: 0; width: 320px; max-width: calc(100vw - 56px); }
     .mock-configuration::backdrop { background: transparent; }
@@ -127,64 +123,7 @@
     .mock-configuration label { font-size: 12px; }
     .mock-configuration select { width: 100%; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-    .question label { display: flex; align-items: center; gap: 5px; }
-    .question-item + .question-item { margin-top: 16px; padding-top: 16px; border-top: 1px solid #ddd; }
-    .question-item > p { margin-bottom: 8px; }
     #change-feedback { padding: 12px 24px; }
-    .plan-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-    .plan-toolbar h2 { margin: 0; }
-    .plan-scope > summary { cursor: pointer; }
-    .plan-scope > summary h2 { display: inline; margin: 0; }
-    .plan-scope > summary small { margin-left: 8px; overflow-wrap: anywhere; }
-    .plan-scope[open] > summary { margin-bottom: 18px; }
-    .plan-document { max-width: 76ch; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .plan-document { margin: 0; }
-    .plan-files { margin-top: 14px; }
-    .plan-file { border-top: 1px solid #ddd; }
-    .plan-file:last-child { border-bottom: 1px solid #ddd; }
-    .plan-file summary { padding: 12px 0; cursor: pointer; overflow-wrap: anywhere; }
-    .plan-file summary code { font-size: 12px; }
-    .scope-suggestion { margin-top: 16px; }
-    .scope-suggestion h3 { margin: 0 0 6px; font-size: 13px; font-weight: 500; }
-    .scope-suggestion code { font-size: 12px; overflow-wrap: anywhere; }
-    .scope-suggestion p { max-width: 76ch; margin: 4px 0 10px; }
-    .file-diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; border: 1px solid #ddd; margin-bottom: 16px; }
-    .file-diff-pane { min-width: 0; }
-    .file-diff-pane + .file-diff-pane { border-left: 1px solid #ccc; }
-    .file-diff-heading { margin: 0; padding: 8px 12px; font-size: 12px; font-weight: 500; background: #f5f5f5; border-bottom: 1px solid #ddd; }
-    .file-diff-content { overflow-x: auto; font: 12px/24px ui-monospace, monospace; padding: 6px 0; }
-    .file-diff-line { display: flex; height: 24px; min-width: 100%; width: max-content; white-space: pre; }
-    .file-diff-gutter { position: sticky; left: 0; flex: 0 0 56px; width: 56px; background: #f7f7f7; color: #888; user-select: none; }
-    .file-diff-gutter::before { content: attr(data-line); display: inline-block; width: 32px; text-align: right; }
-    .file-diff-gutter::after { content: attr(data-sign); display: inline-block; width: 24px; text-align: center; }
-    .file-diff-code { display: block; padding-right: 14px; white-space: pre; font: inherit; }
-    .file-diff-line.removed, .file-diff-line.removed .file-diff-gutter { background: #fbefed; color: #843f36; }
-    .file-diff-line.added, .file-diff-line.added .file-diff-gutter { background: #edf6ef; color: #2c6540; }
-    .file-diff-line.empty { background: #f5f5f5; }
-
-    .selection-comment { position: fixed; z-index: 30; background: #222; color: white; border-color: #222; box-shadow: 0 2px 6px #0002; }
-    .selection-comment:hover { background: #444; }
-    .comment-highlight { background: #fff1b8; color: inherit; border-bottom: 1px solid #a18b41; cursor: pointer; }
-    .comment-highlight:focus-visible { outline: 2px solid #777; outline-offset: 2px; }
-    .custom-answer { margin-top: 10px; }
-    .custom-answer textarea { min-height: 60px; max-width: 76ch; }
-    .comment-thread { position: fixed; z-index: 40; width: min(360px, calc(100vw - 24px)); max-height: min(440px, calc(100dvh - 24px)); margin: 0; padding: 14px; border: 1px solid #ccc; background: white; overflow: auto; overscroll-behavior: contain; }
-    .comment-thread textarea { display: block; min-height: 52px; max-height: 180px; margin-bottom: 12px; resize: none; }
-    .comment-editor-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
-    .comment-editor-actions #delete-comment { display: grid; place-items: center; margin-right: auto; }
-    #delete-comment svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-    .comment-thread #comment-origin { margin: 0 0 10px; }
-    .composer .row { justify-content: space-between; }
-    .composer { margin-top: 16px; }
-    .attachments { margin: 8px 0 12px; padding-left: 18px; }
-    .attachments li { padding: 2px 0; overflow-wrap: anywhere; }
-    .attachments button { border: 0; padding: 0; background: transparent; }
-    .attachments .attachment-label:hover { text-decoration: underline; }
-    .attachments .attachment-remove { margin-left: 8px; padding: 0 3px; color: #777; }
-    .composer textarea { min-height: 64px; }
-    .composer .row { margin-top: 6px; }
-    .comment-list { list-style: none; margin: 0; padding: 0; }
-    .comment-list button { display: grid; gap: 6px; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid #ddd; text-align: left; overflow-wrap: anywhere; }
     .inspector { border-left: 1px solid #ccc; }
     .inspector label { display: block; margin-bottom: 7px; }
     .inspector select { width: 100%; }
@@ -196,10 +135,7 @@
     .dependency-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
     .dependency-warning { flex-shrink: 0; color: #555; }
     .history-list { list-style: none; margin: 0; padding: 0; }
-    #change-history { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid #ddd; }
-    #change-history h2 { margin-bottom: 14px; }
     .history-list .iteration-play { width: 24px; height: 24px; flex: none; justify-content: center; padding: 0; }
-    .history-stage h3 { margin: 0 0 6px; font-size: 12px; font-weight: 500; }
     .history-row { display: flex; align-items: center; gap: 2px; }
     .history-toggle, .history-spacer { flex: 0 0 18px; width: 18px; }
     .history-list .history-toggle { width: 18px; padding: 4px 0; justify-content: center; border: 0; }
@@ -210,8 +146,6 @@
     .history-waiting .history-entry small { flex-basis: 100%; }
     .history-list button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 4px 6px; border: 1px solid transparent; text-align: left; }
     .history-list small { font-size: 11px; white-space: nowrap; }
-    .history-notice { justify-content: space-between; margin-bottom: 16px; }
-    .iteration-reply p + p { margin-top: 8px; }
     .entity-section { min-width: 0; margin-bottom: 24px; scroll-margin-top: 24px; }
     .entity-section + .entity-section { padding-top: 24px; border-top: 1px solid #ddd; }
     .entity-field + .entity-field { margin-top: 20px; }
@@ -287,7 +221,7 @@
     #propagation-status { margin-bottom: 12px; }
     @media (max-width: 1000px) { .refresh-layout { grid-template-columns: minmax(0, 1fr) minmax(260px, 1fr); } }
     @media (max-width: 760px) { .workspace.refresh-open { grid-template-columns: 36px minmax(0, 1fr); } .refresh-open > .sidebar { display: none; } .refresh-document-body { padding: 16px; } }
-    @media (max-width: 1000px) { .change-open .refresh-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr) minmax(240px, 1fr); overflow: auto; } .change-open .refresh-chat { border-left: 0; border-top: 1px solid #ccc; } }
+    @media (max-width: 1000px) { .propagation-open .refresh-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(240px, 1fr) minmax(240px, 1fr); overflow: auto; } .propagation-open .refresh-chat { border-left: 0; border-top: 1px solid #ccc; } }
     @media (max-width: 540px) { .refresh-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 1fr) minmax(300px, 1fr); overflow: auto; } .refresh-chat { border-left: 0; border-top: 1px solid #ccc; } .refresh-composer textarea { min-height: 55px; } }
     .workspace.propagation-open { grid-template-columns: 36px var(--sidebar-width) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
     .propagation-open > .inspector { display: none; }
@@ -319,7 +253,6 @@
   <div class="workspace">
     <nav class="activity-bar" aria-label="Activity bar">
       <button type="button" id="activity-explorer" aria-label="Explorer" title="Explorer" aria-pressed="true" aria-controls="explorer-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11v15H8zM5 6H3v15h12v-1"/></svg></button>
-      <button type="button" id="activity-plan" aria-label="Plan" title="Plan" aria-pressed="false" aria-controls="plan-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10M5 9h6M5 14h3m1 6 1-4L19 7l3 3-9 9z"/></svg></button>
       <button type="button" id="activity-changes" aria-label="Changes" title="Changes" aria-pressed="false" aria-controls="changes-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h11v18H5V6h3M9 11h6M9 15h6M9 7h3"/></svg></button>
       <button type="button" id="activity-vc" aria-label="Version control" title="Version control" aria-pressed="false" aria-controls="version-control-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M6 7.5v9M18 7.5v2a5 5 0 0 1-5 5H6"/></svg></button>
       <button type="button" id="mock-configuration-button" aria-label="Mock configuration" title="Mock configuration" aria-haspopup="dialog" aria-controls="mock-configuration"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7m4 0h5M4 17h3m4 0h9"/><circle cx="13" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
@@ -335,18 +268,6 @@
         <li><ul id="model-tree" aria-label="Entity structure"></ul></li>
         <li><details><summary><span class="tree-label"><span class="tree-icon" aria-hidden="true"></span>Entity types</span></summary><ul id="model-types"></ul><div class="type-package-actions"><button type="button" id="create-local-type">Define type</button><button type="button" id="install-type-package">Install package</button></div></details></li>
       </ul>
-      </div>
-      <div id="plan-panel" hidden>
-        <div class="brand">
-          <div class="sidebar-heading"><strong>Plan</strong><button type="button" class="icon-button" id="new-plan" aria-label="New plan" title="New plan">+</button></div>
-          <p class="muted" id="plan-branch"></p>
-        </div>
-        <div id="plans-list">
-          <ul class="explorer" id="active-plans-list" aria-label="Plans"></ul>
-          <ul class="explorer">
-            <li><details id="archived-plans"><summary><span class="tree-label"><span class="tree-icon" aria-hidden="true"></span>Archived</span></summary><ul id="archived-plans-list"></ul></details></li>
-          </ul>
-        </div>
       </div>
       <div id="changes-panel" hidden>
         <div class="brand"><strong>Changes</strong><p class="muted" id="changes-branch"></p></div>
@@ -378,62 +299,6 @@
           <p class="muted" id="commit-meta"></p><hr>
           <h2>Changed files</h2><ul class="commit-files" id="commit-files"></ul>
           <p class="muted">Illustrative history for this mockup.</p>
-        </section>
-        <section id="new-planned-change-view" aria-labelledby="new-planned-change-title" hidden>
-          <div class="heading"><h1 id="new-planned-change-title">New plan</h1></div>
-          <form id="new-planned-change-form" class="command-fields new-change-form">
-            <label>Entities to plan<textarea id="new-plan-entities" rows="2" required placeholder="Update design"></textarea></label>
-            <label>Message<textarea id="new-plan-message" rows="5" required placeholder="Let new members skip onboarding"></textarea></label>
-            <div class="dialog-actions"><button type="submit" class="primary-action" id="submit-planned-change" disabled>Send</button></div>
-          </form>
-        </section>
-        <section id="plan-view" aria-label="Plan" hidden>
-          <div class="row history-notice" id="history-notice" hidden><small id="history-label"></small><button type="button" id="latest-iteration">Latest iteration</button></div>
-          <details class="box plan-scope">
-            <summary><h2 id="plan-scope-title">Entities to plan</h2><small id="plan-scope-summary"></small></summary>
-            <textarea id="plan-scope" form="composer" rows="2" required aria-labelledby="plan-scope-title" placeholder="For example: Update product documentation and design">Update product documentation and design</textarea>
-          </details>
-          <section class="box" id="plan-preview" aria-labelledby="preview-title">
-            <div class="plan-toolbar"><h2 id="preview-title">Plan</h2><small id="plan-iteration"></small></div>
-            <p class="plan-document" id="plan-document" data-comment-source="plan" tabindex="0" aria-label="Plan summary"></p>
-          </section>
-          <section class="box" id="edited-files" aria-labelledby="edited-files-title">
-            <h2 id="edited-files-title">Edited files</h2>
-            <p class="muted">Expand a file to read its proposed content.</p>
-            <div class="plan-files" id="plan-files"></div>
-            <p class="muted" id="plan-files-empty" hidden>No simulated file proposals for this scope.</p>
-            <div class="scope-suggestion" id="scope-suggestion" role="group" aria-labelledby="outside-scope-title outside-scope-file" aria-describedby="scope-reason" hidden>
-              <h3 id="outside-scope-title">Outside scope</h3>
-              <code id="outside-scope-file"></code>
-              <p class="muted" id="scope-reason"></p>
-              <div class="question">
-                <label><input type="radio" name="scope-choice" value="keep">Keep current scope</label>
-                <label><input type="radio" name="scope-choice" value="include">Include in next proposal</label>
-              </div>
-            </div>
-          </section>
-          <button type="button" class="selection-comment" id="selection-comment" aria-controls="comment-thread" title="Comment on selected text (Ctrl+Alt+M)" hidden>Add comment</button>
-          <section class="box" id="required-questions" aria-labelledby="question-title">
-            <h2 id="question-title">Questions</h2>
-            <div class="question-item" role="group" aria-labelledby="question-1">
-              <p id="question-1">Who should see onboarding? <small>Required</small></p>
-              <div class="question"><label><input type="radio" name="answer-1" value="a">New members</label><label><input type="radio" name="answer-1" value="b">All members</label><label><input type="radio" name="answer-1" value="custom">Custom reply</label></div>
-              <div class="custom-answer" id="custom-answer-1" hidden><label class="visually-hidden" for="custom-reply-1">Custom reply: who should see onboarding?</label><textarea id="custom-reply-1" rows="2" placeholder="Write your reply…"></textarea></div>
-            </div>
-            <div class="question-item" role="group" aria-labelledby="question-2">
-              <p id="question-2">Can members skip onboarding? <small>Required</small></p>
-              <div class="question"><label><input type="radio" name="answer-2" value="a">Allow skipping</label><label><input type="radio" name="answer-2" value="b">Require completion</label><label><input type="radio" name="answer-2" value="custom">Custom reply</label></div>
-              <div class="custom-answer" id="custom-answer-2" hidden><label class="visually-hidden" for="custom-reply-2">Custom reply: can members skip onboarding?</label><textarea id="custom-reply-2" rows="2" placeholder="Write your reply…"></textarea></div>
-            </div>
-          </section>
-          <section class="box iteration-reply" id="iteration-reply" aria-labelledby="reply-title" hidden><h2 id="reply-title">Your response</h2><p id="reply-answers" hidden></p><p id="reply-message" hidden></p><p class="muted" id="reply-attachment" hidden></p></section>
-          <form class="composer" id="composer">
-            <small>Comments for the agent</small>
-            <ul class="attachments" id="attachments-list" aria-label="Comments attached for the agent"></ul>
-            <p class="muted" id="no-attachments" hidden>None</p>
-            <textarea rows="2" id="message" placeholder="Message the agent…" aria-label="Message the agent"></textarea>
-            <div class="row"><small id="message-status" aria-live="polite"></small><div class="composer-actions"><button type="submit" class="primary-action" id="send-response" disabled>Send</button></div></div>
-          </form>
         </section>
         <section id="propagation-view" aria-labelledby="propagation-current-title" hidden>
           <section class="refresh-document propagation-document" aria-label="Refresh results">
@@ -485,12 +350,6 @@
     </main>
 
     <aside class="inspector" aria-label="Context">
-      <section id="change-history" aria-labelledby="history-title">
-        <h2 id="history-title">Change history</h2>
-        <section class="history-stage" aria-labelledby="plan-history-title"><h3 id="plan-history-title">Planning</h3><ol class="history-list" id="iteration-list" aria-label="Plan history"></ol></section>
-      </section>
-      <section id="question-context" hidden><h2>Questions</h2><p class="muted">Answers needed before a plan.</p></section>
-      <section id="plan-comments" aria-labelledby="comments-title"><h2 id="comments-title">Comments</h2><ul class="comment-list" id="plan-comment-list"></ul><p class="muted" id="empty-plan-comments">No comments yet.</p></section>
       <section id="context-panel" hidden>
         <h2 id="context-title">Workspace</h2>
         <p class="muted entity-version">Type: <span id="entity-kind">Entity</span></p>
@@ -504,19 +363,6 @@
       </section>
     </aside>
   </div>
-  <div class="comment-thread" id="comment-thread" role="dialog" aria-modal="false" aria-labelledby="comment-target" aria-describedby="comment-quote" hidden>
-    <span class="visually-hidden" id="comment-target"></span>
-    <span class="visually-hidden" id="comment-quote"></span>
-    <form id="comment-form">
-      <label class="visually-hidden" for="comment-message">Comment</label>
-      <textarea id="comment-message" rows="2" placeholder="Write a comment…" required></textarea>
-      <div class="comment-editor-actions">
-        <button type="button" id="delete-comment" hidden aria-label="Delete comment" title="Delete comment"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7M14 10v7"/></svg></button>
-        <button type="button" id="close-comment">Cancel</button>
-        <button type="submit" id="add-comment">Save</button>
-      </div>
-    </form>
-  </div>
   <dialog id="entity-dialog" aria-labelledby="entity-dialog-title">
     <form id="entity-form"><h2 id="entity-dialog-title"></h2><div class="command-fields" id="entity-form-fields"></div>
       <p class="form-error" id="entity-form-error" role="alert" hidden></p>
@@ -525,7 +371,6 @@
   </dialog>
   <dialog class="mock-configuration" id="mock-configuration" aria-labelledby="mock-configuration-title">
     <div class="heading"><h2 id="mock-configuration-title">Mock configuration</h2><button type="button" class="icon-button" id="close-mock-configuration" aria-label="Close mock configuration">×</button></div>
-    <div id="preview-controls"><p class="muted">Illustrative change with simulated agent responses. Scope examples: “Update product documentation”, “Update design”, or “Update product documentation and design”. Other scopes are saved without simulated file proposals.</p><label for="response-state">Plan response</label><select id="response-state"><option value="questions">Questions only</option><option value="draft" selected>Draft + questions</option><option value="ready">Ready plan</option></select></div>
     <div id="mock-refresh-controls" hidden>
       <label for="refresh-response">Next agent response</label>
       <select id="refresh-response"><option value="ready">Ready for review</option><option value="context">Needs context</option><option value="error">Error</option></select>
@@ -534,7 +379,7 @@
     <label for="mock-package-head">Example package repository HEAD</label><select id="mock-package-head"><option value="86db481">86db481 · Research notes and interviews</option><option value="7a932cf">7a932cf · Interview type removed</option></select>
     <p><a href="?checkout=fix-login-redirect" target="_blank" rel="noopener">Open demo with uncommitted changes on fix-login-redirect</a></p>
     <button type="button" id="reset-demo">Reset this demo…</button>
-    <p class="muted" id="mock-configuration-empty">Open a change or start an agent chat to configure responses.</p>
+    <p class="muted" id="mock-configuration-empty">Open a refresh or agent chat to configure responses.</p>
   </dialog>
   <div class="vc-menu" id="vc-menu" role="menu" aria-label="Version control actions" hidden>
     <button type="button" role="menuitem" data-command="pull">Pull</button>
@@ -868,11 +713,10 @@
         return new Map([[JSON.stringify(['Workspace', 'progress-design', '']), 'Act independently']]);
       }
       let policies = defaultPolicies();
-      let plans = [];
       // Each current entity version stores the dependency versions used to generate it.
       const entities = entityModel.entities;
       const entityLabel = item => entities[item.entity] ? entityModel.label(item.entity) : item.entity;
-      const keyFor = item => item.record ? 'plan:' + item.record.id : item.page || JSON.stringify([item.scope, item.entity, item.field]);
+      const keyFor = item => item.page || JSON.stringify([item.scope, item.entity, item.field]);
       const itemFor = button => ({
         entity: button.dataset.entity,
         scope: button.dataset.scope || 'Workspace',
@@ -886,13 +730,6 @@
       let openTabs = [{ entity: 'workspace', scope: 'Workspace', kind: 'Entity', field: '' }];
       let activeKey = keyFor(openTabs[0]);
       let renderedKey = null;
-      let responseState = 'draft';
-      let approved = false;
-      let commentOpen = false;
-      let attachedCommentIds = [];
-      let pendingSelection = null;
-      let iterations;
-      let iterationIndex = 0;
       let defaultBranchName = 'main';
       let projectCheckout = new URLSearchParams(location.search).get('checkout') === 'fix-login-redirect' ? 'fix-login-redirect' : defaultBranchName;
       let currentBranchId = projectCheckout === defaultBranchName ? defaultBranchName : null;
@@ -922,16 +759,13 @@
       function setActivity(next) {
         closeVersionMenu();
         get('explorer-panel').hidden = next !== 'explorer';
-        get('plan-panel').hidden = next !== 'plan';
         get('changes-panel').hidden = next !== 'changes';
         get('version-control-panel').hidden = next !== 'vc';
         get('activity-explorer').setAttribute('aria-pressed', String(next === 'explorer'));
-        get('activity-plan').setAttribute('aria-pressed', String(next === 'plan'));
         get('activity-changes').setAttribute('aria-pressed', String(next === 'changes'));
         get('activity-vc').setAttribute('aria-pressed', String(next === 'vc'));
       }
       get('activity-explorer').addEventListener('click', () => setActivity('explorer'));
-      get('activity-plan').addEventListener('click', () => setActivity('plan'));
       get('activity-changes').addEventListener('click', () => setActivity('changes'));
       get('activity-vc').addEventListener('click', () => setActivity('vc'));
 
@@ -1203,6 +1037,12 @@
       function branchBusy(name) {
         return name === currentBranchId ? propagation.running : !!refreshBranches.get(name)?.propagation.running;
       }
+      function filterTabs(context, keep) {
+        context.openTabs = context.openTabs.filter(keep);
+        if (!context.openTabs.some(tab => keyFor(tab) === context.activeKey)) {
+          context.activeKey = context.openTabs.length ? keyFor(context.openTabs[0]) : null;
+        }
+      }
       function clearBranchReviews(branch, discard) {
         const saved = refreshBranches.get(branch.id);
         if (saved) {
@@ -1211,18 +1051,11 @@
           saved.propagation.iterations = saved.propagation.iterations.filter(round => round.complete);
           saved.propagation.running = false;
         }
-        const ctx = branch.context;
-        if (ctx) {
-          ctx.plans = ctx.plans.filter(record => record.iterations.at(-1).approved);
-          ctx.openTabs = ctx.openTabs.filter(tab => (!tab.record || ctx.plans.includes(tab.record)) && !tab.refresh
-            && (tab.page || !saved || saved.entities[tab.entity]));
-          if (!ctx.openTabs.some(tab => keyFor(tab) === ctx.activeKey)) ctx.activeKey = ctx.openTabs[0] ? keyFor(ctx.openTabs[0]) : null;
-        }
+        if (branch.context) filterTabs(branch.context, tab => !tab.refresh && (tab.page || !saved || saved.entities[tab.entity]));
       }
       function saveBranchContext() {
         if (!currentBranch()) return;
-        saveIteration();
-        currentBranch().context = { openTabs, activeKey, plans, iterations, iterationIndex, policies, commentOpen };
+        currentBranch().context = { openTabs, activeKey, policies };
       }
 
       function switchBranch(id) {
@@ -1234,13 +1067,10 @@
         get('merge-target').value = id;
         get('merge-source').value = [...gitBranches].find(name => name !== id) || '';
         get('merge-feedback').textContent = '';
-        const context = currentBranch().context || {
-          openTabs: [entityModel.item('workspace')], activeKey: keyFor(entityModel.item('workspace')), plans: [], iterations: [newIteration('draft')], iterationIndex: 0, policies: defaultPolicies(), commentOpen: false
-        };
-        ({ openTabs, activeKey, plans, iterations, iterationIndex, policies } = context);
+        ({ openTabs, activeKey, policies } = currentBranch().context || {
+          openTabs: [entityModel.item('workspace')], activeKey: keyFor(entityModel.item('workspace')), policies: defaultPolicies()
+        });
         renderedKey = null;
-        showIteration(iterationIndex, false);
-        commentOpen = context.commentOpen;
         render();
       }
 
@@ -1249,15 +1079,10 @@
         currentBranchId = null;
         selectedGitBranchId = null;
         openTabs = [];
-        plans = [];
         activeKey = null;
         renderedKey = null;
-        iterations = [newIteration('draft')];
-        iterationIndex = 0;
         policies = defaultPolicies();
-        commentOpen = false;
         get('merge-target').value = '';
-        showIteration(0, false);
       }
 
       function openGitBranch(name) {
@@ -1589,140 +1414,9 @@
         get('merge-feedback').textContent = feedback;
       });
 
-      function firstContent(id) { return Object.keys(entities[id]?.content || {})[0]; }
-      const combinedScope = 'Update product documentation and design';
-      const planScopes = new Map([
-        ['update design', ['welcome-screen']],
-        ['update product documentation', ['setup-spec']],
-        [combinedScope.toLowerCase(), ['setup-spec', 'welcome-screen']],
-        ['update product documentation and onboarding policy', ['setup-spec', 'setup-policy']],
-        ['update product documentation, design and onboarding policy', ['setup-spec', 'welcome-screen', 'setup-policy']]
-      ]);
-      function scopeTargets(scope) {
-        const name = scope.trim().toLowerCase().replace(/\s+/g, ' ').replace(/^update /, '').replace(/[.!]$/, '');
-        return planScopes.get('update ' + name) || [];
-      }
-      // Only suggest changes along relationships in the demo workspace.
-      function scopeSuggestion(scope) {
-        const targets = scopeTargets(scope);
-        const designOnly = targets.length === 1 && targets.includes('welcome-screen');
-        const source = designOnly ? 'welcome-screen' : 'setup-policy';
-        const entity = designOnly ? 'setup-spec' : 'setup-policy';
-        if (!targets.length || targets.includes(entity) || !firstContent(entity) || !firstContent('setup-spec')
-          || !entities[source]?.dependencies.some(ref => ref.entity === 'setup-spec')) return null;
-        return {
-          path: entityModel.projectPath(entity),
-          reason: designOnly ? 'The welcome checklist follows these rules for who sees onboarding and whether they can skip it.'
-            : 'The backend uses the setup requirements to decide who sees onboarding.',
-          expandedScope: designOnly ? combinedScope : targets.includes('welcome-screen')
-            ? 'Update product documentation, design and onboarding policy' : 'Update product documentation and onboarding policy'
-        };
-      }
-      function onboardingPolicy(audience) {
-        const value = audience === 'All members' ? 'all-members' : audience === 'New members' ? 'new-members' : audience;
-        return 'export const onboardingAudience = ' + JSON.stringify(value) + ';';
-      }
-      function filesForPlanScope(scope, decisions, concise = []) {
-        // Fixed demo responses, not a natural-language scope resolver.
-        const { audience, completion, skip } = decisions || {};
-        const screenEnd = !decisions ? 'Open the weekly schedule when setup is complete.'
-          : skip === 'custom' ? completion : skip === 'a' ? 'Include a skip action that opens the weekly schedule.' : 'Show the required steps before members can continue.';
-        const content = {
-          'setup-spec': '# Member onboarding\n\n' + (concise.includes('setup-spec')
-            ? (audience || 'Team members') + ' · ' + (completion || 'Complete setup after joining.')
-            : '## Audience\n' + (audience || 'Show onboarding after a member joins the team.') + '\n\n## Completion\n' + (completion || 'Help members finish their initial setup.')),
-          'welcome-screen': '# Welcome checklist\n\n' + (concise.includes('welcome-screen')
-            ? 'Show setup progress. ' : 'Welcome the member and explain the setup steps.\n\nShow progress as each step is completed.\n\n') + screenEnd,
-          'setup-policy': onboardingPolicy(audience || 'New members')
-        };
-        return scopeTargets(scope).map(entity => ({ entity, content: content[entity] }));
-      }
-      function newIteration(state, values = {}) {
-        const scope = values.scope || combinedScope;
-        const files = values.deletion ? deletionFiles(values.deletion) : (values.files || filesForPlanScope(scope, values.decisions, values.concise))
-          .filter(file => firstContent(file.entity)).map(file => ({ ...file, path: entityModel.projectPath(file.entity), field: firstContent(file.entity), before: entities[file.entity].content[firstContent(file.entity)] || '' }));
-        return {
-          scope, scopeDraft: scope, suggestion: null, scopeChoice: 'keep', concise: [],
-          responseState: state, approved: false, answers: ['', ''], customAnswers: ['', ''], expandedFiles: [],
-          messageDraft: '', messageStatus: '', attachedCommentIds: [],
-          replyAnswers: [], replyMessage: '', replyComments: [],
-          summary: 'Define who sees onboarding and whether completion is required.',
-          comments: [], commentDrafts: {}, guidance: [], ...values, files,
-          inputs: Object.fromEntries(files.map(file => [file.entity, inputVersions(file.entity)]))
-        };
-      }
-      function deletionFiles(id) {
-        if (typeof id === 'object') {
-          const { type, group, field } = id, definition = entities[type];
-          if (!definition?.schema[group].includes(field)) return [];
-          const files = [];
-          for (const [key, entity] of Object.entries(entities)) {
-            const removedRef = ref => group === 'content' && entities[ref.entity]?.type === definition.name && ref.field === field;
-            const outside = entity.dependencies.some(removedRef);
-            const instance = entity.type === definition.name;
-            if (key !== type && !instance && !outside) continue;
-            const refs = entity.dependencies.map(ref => 'Reference: ' + referenceName(ref));
-            const remaining = entity.dependencies.filter(ref => !removedRef(ref)).map(ref => 'Reference: ' + referenceName(ref));
-            const line = key === type ? group + ' field: ' + field : field + ': ' + (entity[group][field] ?? 'Empty');
-            files.push({ entity: key, path: entityModel.projectPath(key), before: [...(key === type || instance ? [line] : []), ...refs].join('\n'),
-              content: remaining.join('\n'), action: key === type || instance ? 'Remove field' : 'Remove references · outside scope' });
-          }
-          return files;
-        }
-        if (!entities[id]) return [];
-        const { removed, affected } = deletionImpact(id);
-        const files = [...removed].map(entity => ({
-          entity, path: entityModel.projectPath(entity), before: Object.values(entities[entity].content).join('\n') || entityModel.label(entity), content: '', action: 'Delete'
-        }));
-        for (const [entity, target] of affected) {
-          const references = target.dependencies.map(referenceName);
-          files.push({ entity, path: entityModel.projectPath(entity), before: references.join('\n'),
-            content: target.dependencies.filter(ref => !removed.has(ref.entity)).map(referenceName).join('\n'), action: 'Remove references · outside scope' });
-        }
-        return files;
-      }
-      function planDeletion(parent, id) {
-        if (entities[id]?.parent !== parent) return;
-        startDeletionPlan(id, entityModel.label(id));
-      }
-      function startDeletionPlan(id, scope) {
-        const message = 'Delete ' + scope;
-        const iteration = newIteration('ready', { scope, summary: message, deletion: id, request: { entities: scope, message, submitted: true } });
-        const record = { id: plans.length + 1, iterations: [iteration], iterationIndex: 0 };
-        plans.push(record);
-        setActivity('plan');
-        openPlan(record);
-      }
-
-      function isLatestIteration() { return iterationIndex === iterations.length - 1; }
-
-      function saveIteration() {
-        if (!currentBranch() || !isLatestIteration()) return;
-        Object.assign(iterations[iterationIndex], { responseState, approved, answers: selectedAnswers(), customAnswers: [get('custom-reply-1').value, get('custom-reply-2').value], messageDraft: get('message').value, messageStatus: get('message-status').textContent, attachedCommentIds: [...attachedCommentIds] });
-      }
-
-      function showIteration(index, save = true) {
-        if (save) saveIteration();
-        iterationIndex = index;
-        const item = iterations[index];
-        responseState = item.responseState;
-        approved = item.approved;
-        attachedCommentIds = [...item.attachedCommentIds];
-        commentOpen = false;
-        document.querySelectorAll('[name^="answer-"]').forEach(input => {
-          const answerIndex = input.name === 'answer-1' ? 0 : 1;
-          input.checked = input.value === item.answers[answerIndex];
-        });
-        item.customAnswers.forEach((value, index) => { get('custom-reply-' + (index + 1)).value = value; });
-        get('message').value = item.messageDraft;
-        get('message-status').textContent = item.messageStatus;
-        renderReview();
-      }
-
       const historyExpansion = new WeakMap();
-      function renderHistory() {
+      function renderPropagationHistory() {
         const active = activeTab();
-        get('change-history').hidden = activeTab()?.page !== 'plan';
         function entry(list, title, status, current, action) {
           const li = el('li');
           const row = el('div', undefined, 'history-row');
@@ -1733,14 +1427,6 @@
           if (current) button.setAttribute('aria-current', 'page');
           row.append(spacer, button); li.append(row); list.append(li);
           return { li, row, spacer };
-        }
-        if (activeTab()?.page === 'plan') {
-          const list = get('iteration-list'); list.replaceChildren();
-          iterations.forEach((item, index) => {
-            entry(list, 'Iteration ' + (index + 1), item.approved ? 'Approved' :
-              { questions: 'Questions', draft: 'Draft', ready: 'Ready' }[item.responseState],
-              index === iterationIndex, () => showIteration(index));
-          });
         }
         const history = get('propagation-history'); history.replaceChildren();
         const pendingFiles = pendingPropagationFiles();
@@ -1827,14 +1513,6 @@
 
       function selectTab(item) {
         activeKey = item ? keyFor(item) : null;
-        const record = item?.record;
-        if (record && iterations !== record.iterations) {
-          saveIteration();
-          const previous = plans.find(plan => plan.iterations === iterations);
-          if (previous) previous.iterationIndex = iterationIndex;
-          iterations = record.iterations;
-          showIteration(record.iterationIndex, false);
-        }
         render();
       }
 
@@ -2019,10 +1697,7 @@
           optional.checked = !!schema.optional?.[JSON.stringify([group, oldName])];
           label.append(optional, document.createTextNode('Optional')); fields.append(label);
           if (!oldName && Object.values(entities).some(entity => entity.type === definition.name)) fields.append(el('p', 'Existing entities will need a value for this field.', 'muted'));
-          if (oldName) fields.append(propagationButton('Plan field removal', () => {
-            get('entity-dialog').close();
-            startDeletionPlan({ type: id, group, field: oldName }, definition.name + ' / ' + oldName);
-          }), propagationButton('Remove field…', () => {
+          if (oldName) fields.append(propagationButton('Remove field…', () => {
             let keep;
             entityDialog('Remove ' + oldName + '?', 'Remove field', panel => {
               panel.append(el('p', 'Remove this field from ' + definition.name + ' and its existing entities.'));
@@ -2099,13 +1774,6 @@
         return entities[id].dependencies.map(ref => ({ ...ref, version: refVersion(ref) }));
       }
       function referenceKey(ref) { return JSON.stringify([ref.entity, ref.field || '']); }
-      function inputVersions(id) {
-        const entity = entities[id];
-        return entity && {
-          version: entity.version, brief: { ...entity.briefVersions },
-          dependencies: dependencyVersions(id).map(ref => [referenceKey(ref), ref.version]).sort()
-        };
-      }
       function graphError(id, path = new Set()) {
         if (path.has(id)) return 'A dependency would create a cycle.';
         const entity = entities[id];
@@ -2216,7 +1884,7 @@
             const types = entityModel.childTypes(entities[parent].type);
             type = inputField(fields, 'Entity type', 'type', types[0], types.map(value => [value, value]));
           } else {
-            fields.append(propagationButton('Plan deletion', () => { get('entity-dialog').close(); planDeletion(parent, id); }),
+            fields.append(
               propagationButton('Request agent deletion', () => confirmDelete(parent, id, true)),
               propagationButton('Delete child…', () => confirmDelete(parent, id, false)));
           }
@@ -2482,89 +2150,6 @@
         button.addEventListener('click', action);
         return button;
       }
-      function showPlanError(message) {
-        activeTab().record.error = message;
-        get('change-feedback').textContent = message;
-        get('change-feedback').hidden = !message;
-      }
-      function planTitle(record) {
-        const request = record.iterations[0].request;
-        return request.submitted ? request.message : 'New plan';
-      }
-      function openPlan(record) {
-        const page = record.iterations[0].request.submitted ? 'plan' : 'new-planned-change';
-        openItem({ change: 'plan', page, record, scope: 'Plan' });
-      }
-      function beginPlan() {
-        if (!currentBranch()) return;
-        const request = { entities: '', message: '', submitted: false };
-        const record = { id: plans.length + 1, iterations: [newIteration('draft', { request })], iterationIndex: 0 };
-        plans.push(record);
-        openPlan(record);
-        get('new-plan-entities').focus();
-      }
-      function updatePlannedChangeForm() {
-        get('submit-planned-change').disabled = !get('new-plan-entities').value.trim() || !get('new-plan-message').value.trim();
-      }
-      ['new-plan-entities', 'new-plan-message'].forEach(id => get(id).addEventListener('input', () => {
-        const request = iterations[0].request;
-        if (activeTab()?.page !== 'new-planned-change' || !request || request.submitted) return;
-        request.entities = get('new-plan-entities').value;
-        request.message = get('new-plan-message').value;
-        updatePlannedChangeForm();
-      }));
-      get('new-planned-change-form').addEventListener('submit', event => {
-        event.preventDefault();
-        const request = iterations[0].request;
-        if (!currentBranch() || activeTab()?.page !== 'new-planned-change' || !request || request.submitted) return;
-        const scope = request.entities.trim(), message = request.message.trim();
-        if (!scope || !message) return;
-        iterations[0] = newIteration('draft', {
-          scope, suggestion: scopeSuggestion(scope), guidance: [message],
-          request: { entities: scope, message, submitted: true }
-        });
-        showIteration(0, false);
-        openPlan(activeTab().record);
-      });
-      function planFeedback(item) {
-        const scope = item.scopeDraft.trim();
-        const edited = scope !== item.scope;
-        const include = !edited && !!item.suggestion && item.scopeChoice === 'include';
-        return {
-          scope: include ? item.suggestion.expandedScope : scope,
-          edited, include,
-          pending: edited || include || !!get('message').value.trim() || !!attachedCommentIds.length
-        };
-      }
-      function repeatProposal(item, state, messageStatus = '') {
-        const { scope, summary, deletion, files, guidance, suggestion, decisions, concise } = item;
-        iterations.push(newIteration(state, { scope, summary, deletion, files, guidance, suggestion, decisions, concise, messageStatus }));
-        showIteration(iterations.length - 1, false);
-      }
-      function applyPlan() {
-        const item = iterations[iterationIndex];
-        if (activeTab()?.page !== 'plan' || !currentBranch() || !isLatestIteration() || approved || responseState !== 'ready'
-          || !item.scope.trim() || !item.files.length || planFeedback(item).pending) return;
-        const liveFiles = item.deletion ? deletionFiles(item.deletion) : item.files;
-        const inputs = Object.fromEntries(liveFiles.map(file => [file.entity, inputVersions(file.entity)]));
-        if (JSON.stringify(inputs) !== JSON.stringify(item.inputs) || (item.deletion && JSON.stringify(liveFiles) !== JSON.stringify(item.files))) {
-          saveIteration();
-          repeatProposal(item, 'ready', 'Workspace inputs changed. Review the updated proposal.');
-          return;
-        }
-        showPlanError('');
-        if (typeof item.deletion === 'object') {
-          const { type, group, field } = item.deletion;
-          updateSchemaField(type, group, field, null, false);
-        } else if (item.deletion) removeChild(item.deletion);
-        else item.files.forEach(file => changeContent(file.entity, { ...entities[file.entity].content, [file.field]: file.content }));
-        currentBranch().dirty = true;
-        item.approved = true;
-        approved = true;
-        saveIteration();
-        get('archived-plans').open = true;
-        render();
-      }
       function startPropagationIteration() {
         if (!pendingPropagationFiles().length) return;
         propagation.running = true;
@@ -2693,6 +2278,7 @@
         if (latest.state !== 'ready') return refreshLabels[latest.state];
         return hasRefreshEdit(session) ? 'Content updated' : 'No content change';
       }
+      function firstContent(id) { return Object.keys(entities[id]?.content || {})[0]; }
       function onboardingIncludesExistingMembers() {
         return /^(All members|Show onboarding to every team member)/m.test((entities['setup-spec']?.content[firstContent('setup-spec')] || ''));
       }
@@ -2711,7 +2297,10 @@
           return 'export function ChecklistProgress({ step, total }: { step: number; total: number }) {\n'
             + (progress ? '  return <span>Step {step} of {total}</span>;' : '  return null;') + '\n}';
         }
-        if (id === 'setup-policy') return onboardingPolicy(onboardingIncludesExistingMembers() ? 'All members' : 'New members');
+        if (id === 'setup-policy') {
+          const audience = onboardingIncludesExistingMembers() ? 'all-members' : 'new-members';
+          return 'export const onboardingAudience = ' + JSON.stringify(audience) + ';';
+        }
         if (id === 'welcome-screen') return '# Welcome checklist\n\nWelcome ' + (onboardingIncludesExistingMembers() ? 'all members' : 'new members')
           + ' and explain the setup steps.\n\nShow progress as each step is completed.\n\n'
           + (/Allow members to skip/.test(product) ? 'Include a skip action that opens the weekly schedule.' : 'Show the required steps before members can continue.');
@@ -2954,36 +2543,16 @@
         renderedKey = activeKey;
         const hasWorkingBranch = !!currentBranch();
         get('workspace-tree').hidden = !hasWorkingBranch;
-        const branchLabel = hasWorkingBranch ? currentBranchId : 'No active branch';
-        get('plan-branch').textContent = branchLabel;
-        get('changes-branch').textContent = branchLabel;
-        get('plans-list').hidden = !hasWorkingBranch;
+        get('changes-branch').textContent = hasWorkingBranch ? currentBranchId : 'No active branch';
         get('changes-list').hidden = !hasWorkingBranch;
-        get('new-plan').disabled = !hasWorkingBranch;
         const active = activeTab();
-        get('active-plans-list').replaceChildren();
-        get('archived-plans-list').replaceChildren();
-        plans.forEach(record => {
-          const li = el('li');
-          const title = planTitle(record);
-          const button = propagationButton('', () => openPlan(record));
-          button.className = 'leaf';
-          button.title = title;
-          const icon = el('span', undefined, 'tree-icon');
-          icon.setAttribute('aria-hidden', 'true');
-          button.append(icon, el('span', record.iterations[0].request.submitted ? title : title + ' · ' + record.id, 'branch-label'));
-          if (active?.record === record) button.setAttribute('aria-current', 'page');
-          li.append(button);
-          get(record.iterations.at(-1).approved ? 'archived-plans-list' : 'active-plans-list').append(li);
-        });
         if (hasWorkingBranch) entityModel.renderTree(openItem);
         get('tabs').replaceChildren();
         openTabs.forEach(item => {
           const key = keyFor(item);
-          const label = item.change ? (item.record ? planTitle(item.record) : propagationPage.entity) : (item.refresh ? (refreshSessions.get(item.entity)?.manual ? 'Chat · ' : 'Refresh · ') : '') + entityLabel(item) + (item.field ? ' / ' + item.field : '');
+          const label = item.change ? propagationPage.entity : (item.refresh ? (refreshSessions.get(item.entity)?.manual ? 'Chat · ' : 'Refresh · ') : '') + entityLabel(item) + (item.field ? ' / ' + item.field : '');
           const tab = document.createElement('div');
           tab.className = 'workspace-tab' + (key === activeKey ? ' active' : '');
-          tab.classList.toggle('plan-tab', !!item.record);
           const select = document.createElement('button');
           select.type = 'button';
           select.className = 'tab-label';
@@ -3015,8 +2584,7 @@
         const isPropagation = activeKey === 'propagation';
         document.querySelector('.workspace').classList.toggle('refresh-open', isRefresh && !active?.change);
         document.querySelector('.workspace').classList.toggle('propagation-open', active?.change === 'propagation');
-        document.querySelector('.workspace').classList.toggle('change-open', !!active?.change);
-        const error = active?.change === 'propagation' ? propagation.error : active?.record?.error;
+        const error = active?.change === 'propagation' && propagation.error;
         get('change-feedback').textContent = error || '';
         get('change-feedback').hidden = !error;
         document.querySelector('.content').classList.toggle('refresh-content', isRefresh || isPropagation);
@@ -3024,24 +2592,15 @@
         if (isPropagation) renderPropagation();
         get('refresh-view').hidden = !isRefresh;
         if (isRefresh) renderRefresh(active);
-        const isPlan = activeTab()?.page === 'plan';
-        const isNewPlan = activeTab()?.page === 'new-planned-change';
-        get('new-planned-change-view').hidden = !isNewPlan;
-        if (isNewPlan) {
-          get('new-plan-entities').value = iterations[0].request.entities;
-          get('new-plan-message').value = iterations[0].request.message;
-          updatePlannedChangeForm();
-        }
         get('mock-refresh-controls').hidden = !isRefresh;
-        get('mock-configuration-empty').hidden = isPlan || isRefresh;
-        get('plan-view').hidden = !isPlan;
+        get('mock-configuration-empty').hidden = isRefresh;
         get('commit-view').hidden = !active?.commit;
         if (active?.commit) renderCommit(active.commit);
         get('entity-view').hidden = !isEntity;
         get('context-panel').hidden = !isEntity;
         get('no-active-view').hidden = hasWorkingBranch || !!active;
         get('empty-view').hidden = !hasWorkingBranch || !!active;
-        renderReview();
+        renderPropagationHistory();
         if (!isEntity) return;
         get('entity-title').textContent = entityLabel(active);
         get('entity-kind').textContent = entities[active.entity]?.type || active.kind;
@@ -3056,383 +2615,6 @@
           child: (action, id) => childDialog(active.entity, action, id), schemaField: (group, field) => manageSchemaField(active.entity, group, field),
           comments: openComments(active.entity), comment: () => addEntityComment(active.entity) });
         renderDependencies(active);
-      }
-
-      function selectedAnswers() {
-        return ['answer-1', 'answer-2'].map(name => document.querySelector('input[name="' + name + '"]:checked')?.value || '');
-      }
-
-      function commentTargetLabel(target, side = 'after') { return target === 'plan' ? 'Plan' : target + (side === 'before' ? ' · Original' : ' · Proposed'); }
-
-      function resolvedAnswers() {
-        return selectedAnswers().map((answer, index) => answer === 'custom' ? get('custom-reply-' + (index + 1)).value.trim() : [
-          { a: 'New members', b: 'All members' },
-          { a: 'Allow skipping', b: 'Require completion' }
-        ][index][answer] || '');
-      }
-
-      function planText(item) {
-        return [item.summary, ...item.guidance].join('\n\n');
-      }
-
-      function sourceText(item, target, side = 'after') {
-        if (target === 'plan') return planText(item);
-        const file = item.files.find(file => file.path === target);
-        return (side === 'before' ? file?.before : file?.content) || '';
-      }
-
-      function anchorKey(anchor) {
-        return JSON.stringify([anchor.target, anchor.side || 'after', anchor.sourceText, anchor.start, anchor.end]);
-      }
-
-      function anchorMatches(item, anchor) {
-        return sourceText(item, anchor.target, anchor.side) === anchor.sourceText;
-      }
-
-      function clearSelectionAction() {
-        pendingSelection = null;
-        get('selection-comment').hidden = true;
-      }
-
-      function captureSelection() {
-        if (approved || activeTab()?.page !== 'plan' || !isLatestIteration() || responseState === 'questions') { clearSelectionAction(); return; }
-        const selection = window.getSelection();
-        if (!selection || selection.isCollapsed || !selection.rangeCount) { clearSelectionAction(); return; }
-        const range = selection.getRangeAt(0);
-        const node = range.startContainer.nodeType === Node.TEXT_NODE ? range.startContainer.parentElement : range.startContainer;
-        const root = node.closest?.('[data-comment-source]');
-        if (!root || !range.toString().trim()) { clearSelectionAction(); return; }
-        const prefix = range.cloneRange();
-        prefix.selectNodeContents(root);
-        prefix.setEnd(range.startContainer, range.startOffset);
-        const start = prefix.toString().length;
-        let quote = range.toString();
-        // Browser paragraph selections can include the newline after the source.
-        if (!root.contains(range.endContainer)) {
-          const remaining = root.textContent.slice(start);
-          if (quote.trimEnd() !== remaining.trimEnd()) { clearSelectionAction(); return; }
-          quote = remaining;
-        }
-        pendingSelection = { target: root.dataset.commentSource, side: root.dataset.commentSide || 'after', start, end: start + quote.length, quote, sourceText: root.textContent, iteration: iterationIndex + 1 };
-        const rect = range.getBoundingClientRect();
-        const button = get('selection-comment');
-        button.hidden = false;
-        button.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - button.offsetWidth - 8)) + 'px';
-        button.style.top = Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - button.offsetHeight - 8)) + 'px';
-      }
-
-      function commentSource(anchor) {
-        return [...document.querySelectorAll('[data-comment-source]')].find(root =>
-          root.dataset.commentSource === anchor.target && (root.dataset.commentSide || 'after') === (anchor.side || 'after'));
-      }
-
-      function commentReference() {
-        if (!commentOpen) return null;
-        const source = commentSource(commentOpen);
-        if (!source) return null;
-        if (!anchorMatches(iterations[iterationIndex], commentOpen)) return { source, element: source, rect: source.getBoundingClientRect() };
-        const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
-        const range = document.createRange();
-        let offset = 0, started = false, node;
-        while ((node = walker.nextNode())) {
-          const end = offset + node.textContent.length;
-          if (!started && commentOpen.start < end) { range.setStart(node, commentOpen.start - offset); started = true; }
-          if (started && commentOpen.end <= end) {
-            range.setEnd(node, commentOpen.end - offset);
-            return { source, element: range.startContainer.parentElement, rect: range.getBoundingClientRect() };
-          }
-          offset = end;
-        }
-        return { source, element: source, rect: source.getBoundingClientRect() };
-      }
-
-      function positionCommentPopover() {
-        const popover = get('comment-thread');
-        if (!commentOpen || activeTab()?.page !== 'plan' || responseState === 'questions') { popover.hidden = true; return; }
-        const reference = commentReference();
-        if (!reference) { popover.hidden = true; return; }
-        const rect = reference.rect;
-        const contentBounds = get('plan-view').closest('.content').getBoundingClientRect();
-        const sourceBounds = reference.source.getBoundingClientRect();
-        // Keep the popover attached to visible text, including horizontally scrolled diffs.
-        if (!rect.height || rect.bottom <= Math.max(contentBounds.top, sourceBounds.top) || rect.top >= Math.min(contentBounds.bottom, sourceBounds.bottom) || rect.right <= sourceBounds.left || rect.left >= sourceBounds.right) {
-          popover.hidden = true;
-          return;
-        }
-        const margin = 12, gap = 8;
-        const below = window.innerHeight - rect.bottom - margin - gap;
-        const above = rect.top - margin - gap;
-        const placement = below >= 240 || below >= above ? 'below' : 'above';
-        popover.style.maxHeight = Math.min(440, Math.max(80, placement === 'below' ? below : above)) + 'px';
-        popover.hidden = false;
-        const width = popover.offsetWidth, height = popover.offsetHeight;
-        const left = Math.max(margin, Math.min(Math.max(rect.left, sourceBounds.left), window.innerWidth - width - margin));
-        const top = placement === 'below' ? rect.bottom + gap : rect.top - height - gap;
-        popover.style.left = left + 'px';
-        popover.style.top = Math.max(margin, Math.min(top, window.innerHeight - height - margin)) + 'px';
-      }
-
-      function closeComment(restoreFocus = false) {
-        const source = commentOpen ? commentSource(commentOpen) : null;
-        commentOpen = false;
-        get('comment-thread').hidden = true;
-        const saved = new Set(iterations[iterationIndex].comments.map(comment => anchorKey(comment.anchor)));
-        document.querySelectorAll('.comment-highlight').forEach(mark => {
-          if (!saved.has(mark.dataset.commentAnchor)) mark.replaceWith(document.createTextNode(mark.textContent));
-        });
-        if (restoreFocus) source?.focus({ preventScroll: true });
-      }
-
-      function commentDraftKey() {
-        return commentOpen ? anchorKey(commentOpen) + ':' + (commentOpen.commentId || 'new') : '';
-      }
-
-      function cancelComment() {
-        if (commentOpen) delete iterations[iterationIndex].commentDrafts[commentDraftKey()];
-        closeComment(true);
-      }
-
-      function syncCommentEditor() {
-        const textarea = get('comment-message');
-        textarea.style.height = 'auto';
-        textarea.style.height = Math.min(180, Math.max(52, textarea.scrollHeight)) + 'px';
-        get('add-comment').disabled = !textarea.value.trim();
-        positionCommentPopover();
-      }
-
-      function openComment(anchor, commentId = null) {
-        clearSelectionAction();
-        window.getSelection()?.removeAllRanges();
-        const item = iterations[iterationIndex];
-        const existing = commentId ? item.comments.find(comment => comment.id === commentId) : item.comments.findLast(comment => anchorKey(comment.anchor) === anchorKey(anchor));
-        commentOpen = { ...anchor, commentId: existing?.id || null };
-        if (anchor.target !== 'plan' && !item.expandedFiles.includes(anchor.target)) item.expandedFiles.push(anchor.target);
-        renderReview();
-        commentReference()?.element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        positionCommentPopover();
-        (get('comment-message').readOnly ? get('close-comment') : get('comment-message')).focus({ preventScroll: true });
-      }
-
-      function renderAnnotatedText(root, target, item, side = 'after', from = 0, to = sourceText(item, target, side).length) {
-        const text = sourceText(item, target, side);
-        const matches = anchor => anchor.target === target && (anchor.side || 'after') === side && anchorMatches(item, anchor);
-        const anchors = item.comments.filter(comment => matches(comment.anchor)).map(comment => comment.anchor);
-        if (commentOpen && matches(commentOpen)) anchors.push(commentOpen);
-        const boundaries = [...new Set([from, to, ...anchors.flatMap(anchor => [anchor.start, anchor.end]).filter(offset => offset > from && offset < to)])].sort((a, b) => a - b);
-        root.replaceChildren();
-        boundaries.slice(0, -1).forEach((start, index) => {
-          const end = boundaries[index + 1];
-          const anchor = anchors.find(anchor => anchor.start <= start && anchor.end >= end);
-          if (!anchor) { root.append(document.createTextNode(text.slice(start, end))); return; }
-          const mark = el('mark', text.slice(start, end), 'comment-highlight');
-          mark.tabIndex = 0;
-          mark.dataset.commentAnchor = anchorKey(anchor);
-          mark.setAttribute('aria-haspopup', 'dialog');
-          mark.setAttribute('aria-controls', 'comment-thread');
-          mark.setAttribute('role', 'button');
-          mark.setAttribute('aria-label', 'Open comments on “' + anchor.quote + '”');
-          mark.addEventListener('click', () => { if (!window.getSelection()?.toString()) openComment(anchor); });
-          mark.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openComment(anchor); }
-          });
-          root.append(mark);
-        });
-      }
-
-      function diffRows(before, after) {
-        function lines(text) {
-          let start = 0;
-          return text === '' ? [] : text.split('\n').map((text, index, all) => {
-            const line = { text, number: index + 1, start, end: start + text.length + (index < all.length - 1 ? 1 : 0) };
-            start = line.end;
-            return line;
-          });
-        }
-        const left = lines(before), right = lines(after);
-        const lengths = Array.from({ length: left.length + 1 }, () => new Uint32Array(right.length + 1));
-        for (let i = left.length - 1; i >= 0; i--) {
-          for (let j = right.length - 1; j >= 0; j--) {
-            lengths[i][j] = left[i].text === right[j].text ? lengths[i + 1][j + 1] + 1 : Math.max(lengths[i + 1][j], lengths[i][j + 1]);
-          }
-        }
-        const rows = [], removed = [], added = [];
-        function flush() {
-          for (let index = 0; index < Math.max(removed.length, added.length); index++) rows.push({ before: removed[index], after: added[index], changed: true });
-          removed.length = added.length = 0;
-        }
-        let i = 0, j = 0;
-        while (i < left.length || j < right.length) {
-          if (i < left.length && j < right.length && left[i].text === right[j].text) {
-            flush(); rows.push({ before: left[i++], after: right[j++], changed: false });
-          } else if (i < left.length && (j === right.length || lengths[i + 1][j] >= lengths[i][j + 1])) {
-            removed.push(left[i++]);
-          } else {
-            added.push(right[j++]);
-          }
-        }
-        flush();
-        return rows;
-      }
-
-      function renderFileDiff(file, item) {
-        const diff = el('div', undefined, 'file-diff');
-        diff.setAttribute('aria-label', 'Changes to ' + file.path);
-        const rows = diffRows(file.before, file.content);
-        ['before', 'after'].forEach(side => {
-          const pane = el('section', undefined, 'file-diff-pane');
-          const label = side === 'before' ? 'Original' : 'Proposed';
-          pane.append(el('h3', label, 'file-diff-heading'));
-          const content = el('div', undefined, 'file-diff-content');
-          content.dataset.commentSource = file.path;
-          content.dataset.commentSide = side;
-          content.tabIndex = 0;
-          content.setAttribute('aria-label', label + ' content of ' + file.path);
-          rows.forEach(row => {
-            const line = row[side];
-            const state = !line ? 'empty' : row.changed ? (side === 'before' ? 'removed' : 'added') : 'unchanged';
-            const node = el('div', undefined, 'file-diff-line ' + state);
-            const gutter = el('span', undefined, 'file-diff-gutter');
-            gutter.setAttribute('aria-hidden', 'true');
-            gutter.dataset.line = line ? String(line.number) : '';
-            gutter.dataset.sign = line && row.changed ? (side === 'before' ? '−' : '+') : '';
-            node.append(gutter);
-            if (line) {
-              const code = el('code', undefined, 'file-diff-code');
-              renderAnnotatedText(code, file.path, item, side, line.start, line.end);
-              node.append(code);
-            }
-            content.append(node);
-          });
-          pane.append(content);
-          diff.append(pane);
-        });
-        return diff;
-      }
-
-      function renderPlan() {
-        clearSelectionAction();
-        const item = iterations[iterationIndex];
-        get('plan-iteration').textContent = 'Iteration ' + (iterationIndex + 1);
-        renderAnnotatedText(get('plan-document'), 'plan', item);
-        const files = get('plan-files');
-        files.replaceChildren();
-        get('plan-files-empty').hidden = !!item.files.length;
-        item.files.forEach(file => {
-          const details = el('details', undefined, 'plan-file');
-          details.open = item.expandedFiles.includes(file.path);
-          const heading = el('summary');
-          heading.append(el('code', file.path));
-          if (file.action) heading.append(el('small', file.action));
-          details.append(heading, renderFileDiff(file, item));
-          details.addEventListener('toggle', () => {
-            if (!details.isConnected) return;
-            item.expandedFiles = item.expandedFiles.filter(path => path !== file.path);
-            if (details.open) item.expandedFiles.push(file.path);
-            if (!details.open && commentOpen?.target === file.path) closeComment();
-            clearSelectionAction();
-            positionCommentPopover();
-          });
-          files.append(details);
-        });
-        const list = get('plan-comment-list');
-        list.replaceChildren();
-        get('empty-plan-comments').hidden = !!item.comments.length;
-        item.comments.forEach(comment => {
-          const li = el('li');
-          const button = el('button');
-          button.type = 'button';
-          button.append(el('span', commentTargetLabel(comment.anchor.target, comment.anchor.side)), el('small', '“' + comment.anchor.quote + '”'), el('small', comment.text));
-          button.addEventListener('click', () => openComment(comment.anchor, comment.id));
-          li.append(button);
-          list.append(li);
-        });
-        get('comment-thread').hidden = !commentOpen || activeTab()?.page !== 'plan' || responseState === 'questions';
-        get('comment-target').textContent = commentOpen ? commentTargetLabel(commentOpen.target, commentOpen.side) : '';
-        get('comment-quote').textContent = commentOpen ? commentOpen.quote : '';
-        const currentAnchor = commentOpen && anchorMatches(item, commentOpen);
-        const existing = commentOpen ? item.comments.find(comment => comment.id === commentOpen.commentId) : null;
-        get('comment-message').value = commentOpen ? item.commentDrafts[commentDraftKey()] ?? existing?.text ?? '' : '';
-        const editable = !approved && isLatestIteration() && !!(currentAnchor || existing);
-        get('comment-message').readOnly = !editable;
-        get('add-comment').hidden = !editable;
-        get('delete-comment').hidden = !editable || !existing;
-        syncCommentEditor();
-      }
-
-      function renderAttachments() {
-        const list = get('attachments-list');
-        list.hidden = !attachedCommentIds.length;
-        get('no-attachments').hidden = !list.hidden;
-        list.replaceChildren();
-        attachedCommentIds.forEach(id => {
-          const comment = iterations[iterationIndex].comments.find(comment => comment.id === id);
-          const item = el('li');
-          const label = el('button', commentTargetLabel(comment.anchor.target, comment.anchor.side) + ' · “' + comment.anchor.quote + '” — ' + comment.text, 'attachment-label');
-          label.type = 'button';
-          label.addEventListener('click', () => openComment(comment.anchor, comment.id));
-          const remove = el('button', '×', 'attachment-remove');
-          remove.type = 'button';
-          remove.setAttribute('aria-label', 'Remove comment ' + id + ' from response');
-          remove.addEventListener('click', () => {
-            attachedCommentIds = attachedCommentIds.filter(value => value !== id);
-            renderReview();
-            get('message').focus();
-          });
-          item.append(label, remove);
-          list.append(item);
-        });
-      }
-
-      function renderReview() {
-        saveIteration();
-        const latest = isLatestIteration();
-        const iteration = iterations[iterationIndex];
-        const { edited, include, pending: hasFeedback } = planFeedback(iteration);
-        get('plan-scope').value = iteration.scopeDraft;
-        get('plan-scope-summary').textContent = iteration.scope;
-        get('plan-scope').disabled = !latest || approved || !!iteration.deletion;
-        const needsAnswers = responseState !== 'ready';
-        const hasPlan = responseState !== 'questions';
-        get('scope-suggestion').hidden = !iteration.suggestion || edited || !hasPlan;
-        if (iteration.suggestion) {
-          get('outside-scope-file').textContent = iteration.suggestion.path;
-          get('scope-reason').textContent = iteration.suggestion.reason;
-          document.querySelectorAll('[name="scope-choice"]').forEach(input => {
-            input.checked = input.value === iteration.scopeChoice;
-            input.disabled = !latest || approved;
-          });
-        }
-        const answersComplete = resolvedAnswers().every(Boolean);
-        get('response-state').value = responseState;
-        get('response-state').disabled = !latest || edited || include || approved;
-        get('preview-controls').hidden = activeTab()?.page !== 'plan' || !!iteration.deletion;
-        get('history-notice').hidden = latest;
-        get('history-label').textContent = 'Iteration ' + (iterationIndex + 1) + ' (Earlier version)';
-        get('plan-preview').hidden = !hasPlan;
-        get('edited-files').hidden = !hasPlan;
-        get('required-questions').hidden = !needsAnswers;
-        document.querySelectorAll('[name^="answer-"]').forEach(input => { input.disabled = !latest || approved; });
-        selectedAnswers().forEach((answer, index) => {
-          get('custom-answer-' + (index + 1)).hidden = answer !== 'custom';
-          get('custom-reply-' + (index + 1)).disabled = !latest || approved;
-        });
-        get('composer').hidden = !latest || approved;
-        get('plan-comments').hidden = activeTab()?.page !== 'plan' || !hasPlan;
-        get('question-context').hidden = activeTab()?.page !== 'plan' || hasPlan;
-        const approving = !needsAnswers && !hasFeedback;
-        get('send-response').textContent = approving ? 'Approve' : 'Send';
-        get('send-response').disabled = !latest || approved || !iteration.scopeDraft.trim()
-          || (approving ? !iteration.files.length : !hasFeedback && !answersComplete);
-        get('iteration-reply').hidden = !iteration.replyAnswers.length && !iteration.replyMessage && !iteration.replyComments.length;
-        get('reply-answers').hidden = !iteration.replyAnswers.length;
-        get('reply-answers').textContent = iteration.replyAnswers.length ? iteration.replyAnswers.join(' · ') : '';
-        get('reply-message').hidden = !iteration.replyMessage;
-        get('reply-message').textContent = iteration.replyMessage;
-        get('reply-attachment').hidden = !iteration.replyComments.length;
-        get('reply-attachment').textContent = iteration.replyComments.map(comment => commentTargetLabel(comment.anchor.target, comment.anchor.side) + ' · “' + comment.anchor.quote + '”: ' + comment.text).join('\n');
-        renderPlan();
-        renderAttachments();
-        renderHistory();
       }
 
       function focusActiveTab() {
@@ -3452,133 +2634,10 @@
         else policies.set(key, get('autonomy').value);
         render();
       });
-      get('new-plan').addEventListener('click', beginPlan);
-      document.querySelectorAll('[name="scope-choice"]').forEach(input => input.addEventListener('change', () => {
-        iterations[iterationIndex].scopeChoice = input.value;
-        renderReview();
-      }));
-      get('plan-scope').addEventListener('input', () => {
-        if (approved || !isLatestIteration()) return;
-        iterations[iterationIndex].scopeDraft = get('plan-scope').value;
-        renderReview();
-      });
-      get('latest-iteration').addEventListener('click', () => {
-        showIteration(iterations.length - 1);
-        get('message').focus();
-      });
-      get('response-state').addEventListener('change', () => {
-        if (approved || !isLatestIteration() || iterations[iterationIndex].scopeDraft.trim() !== iterations[iterationIndex].scope) return;
-        const state = get('response-state').value;
-        saveIteration();
-        repeatProposal(iterations[iterationIndex], state);
-      });
-      document.querySelectorAll('[name^="answer-"]').forEach(input => input.addEventListener('change', () => {
-        renderReview();
-        if (input.value === 'custom') get('custom-reply-' + input.name.slice(-1)).focus();
-      }));
-      [1, 2].forEach(index => get('custom-reply-' + index).addEventListener('input', renderReview));
-      get('message').addEventListener('input', renderReview);
-      document.addEventListener('selectionchange', captureSelection);
-      get('plan-view').addEventListener('mouseup', captureSelection);
-      get('plan-view').addEventListener('keyup', captureSelection);
-      get('selection-comment').addEventListener('mousedown', event => event.preventDefault());
-      get('selection-comment').addEventListener('click', () => { if (pendingSelection) openComment(pendingSelection); });
-      document.addEventListener('keydown', event => {
-        if (event.ctrlKey && event.altKey && event.key.toLowerCase() === 'm' && pendingSelection) {
-          event.preventDefault();
-          openComment(pendingSelection);
-        }
-        if (event.key === 'Escape') { clearSelectionAction(); if (commentOpen) { event.preventDefault(); cancelComment(); } }
-      });
-      document.addEventListener('scroll', clearSelectionAction, true);
-      window.addEventListener('resize', clearSelectionAction);
-      document.addEventListener('scroll', positionCommentPopover, true);
-      window.addEventListener('resize', positionCommentPopover);
-      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(positionCommentPopover).observe(get('comment-thread'));
-      document.addEventListener('pointerdown', event => {
-        if (commentOpen && !event.target.closest('#comment-thread, .comment-highlight, #selection-comment, #plan-comment-list, #attachments-list')) closeComment();
-      });
-      get('close-comment').addEventListener('click', cancelComment);
-      get('delete-comment').addEventListener('click', () => {
-        if (approved || !commentOpen?.commentId || !isLatestIteration()) return;
-        const item = iterations[iterationIndex];
-        item.comments = item.comments.filter(comment => comment.id !== commentOpen.commentId);
-        attachedCommentIds = attachedCommentIds.filter(id => id !== commentOpen.commentId);
-        delete item.commentDrafts[commentDraftKey()];
-        renderReview();
-        closeComment(true);
-      });
-      get('comment-message').addEventListener('input', () => {
-        if (!approved && isLatestIteration() && commentOpen) iterations[iterationIndex].commentDrafts[commentDraftKey()] = get('comment-message').value;
-        syncCommentEditor();
-      });
-      get('comment-form').addEventListener('submit', event => {
-        event.preventDefault();
-        const text = get('comment-message').value.trim();
-        if (approved || !isLatestIteration() || !commentOpen || !text) return;
-        const item = iterations[iterationIndex];
-        const existing = item.comments.find(comment => comment.id === commentOpen.commentId);
-        if (!existing && !anchorMatches(item, commentOpen)) return;
-        const id = existing?.id || Math.max(0, ...item.comments.map(comment => comment.id)) + 1;
-        if (existing) existing.text = text;
-        else {
-          const { commentId, ...anchor } = commentOpen;
-          item.comments.push({ id, anchor, text });
-        }
-        delete item.commentDrafts[commentDraftKey()];
-        if (!attachedCommentIds.includes(id)) attachedCommentIds.push(id);
-        renderReview();
-        closeComment(true);
-      });
-      get('composer').addEventListener('submit', event => {
-        event.preventDefault();
-        if (approved || !isLatestIteration()) return;
-        const item = iterations[iterationIndex];
-        const { scope, edited, include, pending } = planFeedback(item);
-        if (!scope) return;
-        const needsAnswers = responseState !== 'ready';
-        const answers = selectedAnswers();
-        const replies = resolvedAnswers();
-        const hasAnswers = needsAnswers && replies.every(Boolean);
-        if (!needsAnswers && !pending) { applyPlan(); return; }
-        if (!hasAnswers && !pending) return;
-        saveIteration();
-        Object.assign(iterations[iterationIndex], {
-          replyAnswers: hasAnswers ? [...replies] : [],
-          replyMessage: get('message').value.trim(),
-          replyComments: iterations[iterationIndex].comments.filter(comment => attachedCommentIds.includes(comment.id)),
-          messageDraft: '', attachedCommentIds: [], messageStatus: ''
-        });
-        item.scopeDraft = item.scope;
-        const decisions = hasAnswers ? {
-          audience: replies[0], skip: answers[1],
-          completion: answers[1] === 'custom' ? replies[1] : answers[1] === 'a' ? 'Allow members to skip onboarding.' : 'Require members to complete onboarding.'
-        } : item.decisions;
-        // Simulate a revision without copying private annotations into the next proposal.
-        const concise = new Set(item.concise);
-        const shorten = /\b(shorten|shorter|concise|condense)\b/i;
-        for (const file of item.files) {
-          if (shorten.test(item.replyMessage) || item.replyComments.some(({ anchor, text }) =>
-            (anchor.target === 'plan' || anchor.target === file.path) && shorten.test(text))) concise.add(file.entity);
-        }
-        iterations.push(newIteration(hasAnswers ? 'ready' : edited ? 'draft' : responseState, {
-          scope, deletion: item.deletion, decisions, concise: [...concise],
-          suggestion: edited ? scopeSuggestion(scope) : include ? null : item.suggestion,
-          summary: hasAnswers ? 'Onboarding audience: ' + decisions.audience + '\nCompletion: ' + decisions.completion : item.summary,
-          guidance: item.guidance,
-          answers: hasAnswers ? ['', ''] : [...answers],
-          customAnswers: hasAnswers ? ['', ''] : [...item.customAnswers],
-          expandedFiles: [...item.expandedFiles],
-          messageStatus: include ? 'Added ' + item.suggestion.path + ' to this proposal.' : edited ? 'Updated the proposal for the new scope.'
-            : hasAnswers ? 'Updated the proposal from your answers.' : 'Feedback saved with the previous iteration.'
-        }));
-        showIteration(iterations.length - 1, false);
-        get('send-response').focus();
-      });
       document.addEventListener('scroll', hideDependencyTooltip, true);
       window.addEventListener('resize', hideDependencyTooltip);
       document.addEventListener('keydown', event => { if (event.key === 'Escape') hideDependencyTooltip(); });
-      // IndexedDB preserves the shared plan and refresh objects used by tabs and history.
+      // IndexedDB preserves the shared refresh objects used by tabs and history.
       let sessionStore;
       const scenario = 'shiftbook:' + (new URLSearchParams(location.search).get('checkout') || 'default');
       function saveSession() {
@@ -3601,6 +2660,12 @@
       };
       function restoreSession(saved) {
         branches.splice(0, branches.length, ...saved.branches);
+        for (const branch of branches) {
+          if (!branch.context) continue;
+          const { openTabs, activeKey, policies } = branch.context;
+          branch.context = { openTabs, activeKey, policies };
+          filterTabs(branch.context, tab => !tab.record);
+        }
         gitBranches.clear(); saved.gitBranches.forEach(name => gitBranches.add(name));
         for (const [map, restored] of [[gitHistory, saved.gitHistory], [refreshBranches, saved.refreshBranches]]) {
           map.clear(); restored.forEach((value, key) => map.set(key, value));
@@ -3611,12 +2676,10 @@
         syncRefreshBranch();
         const context = currentBranch()?.context;
         if (context) {
-          ({ openTabs, activeKey, plans, iterations, iterationIndex, policies } = context);
-          showIteration(iterationIndex, false);
+          ({ openTabs, activeKey, policies } = context);
         } else { openTabs = []; activeKey = null; }
       }
       function startWorkspace() {
-        iterations = [newIteration('draft')];
         function ready(saved) {
           if (saved) restoreSession(saved);
           if (!currentBranchId) setActivity('vc');

@@ -1,7 +1,6 @@
 use super::Activity;
 use crate::WorkspaceScreen;
 use crate::entities::file_name;
-use crate::models::plan::Plan;
 use components::{Button, Icon, OverlaySide, Placement, Resizable, Tabs, Theme, Tooltip, UiText};
 use gpui::{
     AnyElement, Context, Div, Pixels, Role, SharedString, Size, Stateful, Transformation, Window,
@@ -25,7 +24,6 @@ enum Tab {
         title: &'static str,
     },
     Untitled(usize),
-    Plan,
     Agent,
 }
 
@@ -35,7 +33,6 @@ impl Tab {
             Self::File(path) => file_name(path).into(),
             Self::Result { id, title, .. } => format!("{title} #{id}").into(),
             Self::Untitled(id) => format!("Untitled {id}").into(),
-            Self::Plan => "Plan".into(),
             Self::Agent => "Agent".into(),
         }
     }
@@ -75,7 +72,7 @@ impl Navigation {
     fn path(&self) -> Option<&'static str> {
         match self.current()? {
             Tab::File(path) | Tab::Result { source: path, .. } => Some(path),
-            Tab::Untitled(_) | Tab::Plan => None,
+            Tab::Untitled(_) => None,
             // The agent keeps the workspace selection and inspector in context.
             Tab::Agent => self.history[..self.position]
                 .iter()
@@ -109,8 +106,7 @@ impl Navigation {
             self.results.remove(&id);
         }
         // Closing a temporary view returns to the previous visit.
-        let restore_visit =
-            matches!(id, Tab::Agent | Tab::Plan | Tab::Result { .. }) && self.history.len() > 1;
+        let restore_visit = matches!(id, Tab::Agent | Tab::Result { .. }) && self.history.len() > 1;
         if self.current() == Some(id)
             && !restore_visit
             && let Some(&next) = self.tabs.get(index).or_else(|| self.tabs.last())
@@ -149,16 +145,6 @@ pub(super) fn clear_tabs(g: &WorkspaceScreen, branch: usize, cx: &mut Context<Wo
 
 pub fn active_path(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) -> Option<&'static str> {
     g.session().navigation.read(cx).path()
-}
-
-pub fn open_plan(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) {
-    if g.sidebar.branches.read(cx).local[&g.branch].plan.is_some() {
-        navigate(g, cx, |nav| nav.visit(Tab::Plan));
-    }
-}
-
-pub(crate) fn plan_is_current(g: &WorkspaceScreen, cx: &Context<WorkspaceScreen>) -> bool {
-    g.session().navigation.read(cx).current() == Some(Tab::Plan)
 }
 
 /// Each launch owns a page. Its source remains selected in the tree and inspector.
@@ -423,7 +409,6 @@ fn tab_strip(
                             .custom_type(catalog.kind(catalog.key(path)))
                             .map_or(Icon::FileText, |ty| ty.icon),
                         Tab::Agent => Icon::Chat,
-                        Tab::Plan => Icon::Pencil,
                         Tab::Result { .. } => Icon::Table,
                         _ => Icon::FileText,
                     };
@@ -510,13 +495,11 @@ pub enum Pane {
     },
     Center(Page),
     Right(Option<&'static str>),
-    PlanOutline(Plan),
 }
 
 pub enum Page {
     Entity(&'static str),
     Empty(SharedString),
-    Plan(Plan),
     Agent,
 }
 
@@ -594,13 +577,9 @@ fn layout(
     );
     let mut title = header(t).gap(px(6.));
     let path = pages.path();
-    let plan = g.sidebar.branches.read(cx).local[&g.branch]
-        .plan
-        .filter(|_| current == Some(Tab::Plan));
     let page = match current {
         Some(Tab::File(path) | Tab::Result { source: path, .. }) => Page::Entity(path),
         Some(Tab::Agent) => Page::Agent,
-        Some(Tab::Plan) => plan.map_or_else(|| Page::Empty("No current plan".into()), Page::Plan),
         Some(Tab::Untitled(_)) | None => Page::Empty(
             current
                 .map(Tab::name)
@@ -630,12 +609,7 @@ fn layout(
         Some(sidebar(
             RIGHT,
             header(t).justify_end().child(right_toggle),
-            render_pane(
-                g,
-                plan.map_or(Pane::Right(path), Pane::PlanOutline),
-                window,
-                cx,
-            ),
+            render_pane(g, Pane::Right(path), window, cx),
         ))
     } else {
         title = title.child(right_toggle);

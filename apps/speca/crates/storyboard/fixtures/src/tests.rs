@@ -5,7 +5,6 @@ mod entity_view;
 mod fields;
 mod go;
 mod inspector;
-mod plan_review;
 mod right_sidebar;
 mod sidebar;
 mod window_layout;

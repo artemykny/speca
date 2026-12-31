@@ -261,8 +261,8 @@ fn activity_bar_restores_the_last_story_in_a_section(cx: &mut TestAppContext) {
     click(cx, "section-Views");
     assert!(cx.debug_bounds("layout-tabs").is_some());
     click(cx, "section-Screens");
-    cx.simulate_keystrokes("ctrl-k p l a n enter");
-    assert!(cx.debug_bounds("sidebar-Plan").is_some());
+    cx.simulate_keystrokes("ctrl-k b r a n c h e s enter");
+    assert!(cx.debug_bounds("sidebar-Branches").is_some());
 }
 
 #[cfg(debug_assertions)]
@@ -273,7 +273,6 @@ fn sidebar_search_finds_only_the_grouped_views(cx: &mut TestAppContext) {
     click(cx, "section-Views");
     let stories = [
         ("story-Workspace", "sidebar-Workspace"),
-        ("story-Plan", "sidebar-Plan"),
         ("story-Changes", "sidebar-Changes"),
         ("story-Commit", "sidebar-Commit"),
         ("story-Branches", "sidebar-Branches"),
@@ -307,7 +306,7 @@ fn sidebar_search_finds_only_the_grouped_views(cx: &mut TestAppContext) {
         assert_eq!(g.story.definition.group, "Sidebar");
         assert_eq!(g.story.definition.name, "Changes");
     });
-    assert!(cx.debug_bounds("story-Plan").is_some());
+    assert!(cx.debug_bounds("story-Commit").is_some());
     cx.simulate_keystrokes("ctrl-k s i d e b a r enter");
     gallery.read_with(cx, |g, _| {
         assert!(g.story.definition.section == Section::Views);

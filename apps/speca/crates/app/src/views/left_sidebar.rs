@@ -20,25 +20,17 @@ const PANEL_INSET: f32 = 6.;
 pub enum Activity {
     #[default]
     Workspace,
-    Plan,
     Changes,
     Commit,
     Branches,
 }
 
 impl Activity {
-    pub const ALL: [Self; 5] = [
-        Self::Workspace,
-        Self::Plan,
-        Self::Changes,
-        Self::Commit,
-        Self::Branches,
-    ];
+    pub const ALL: [Self; 4] = [Self::Workspace, Self::Changes, Self::Commit, Self::Branches];
 
     pub const fn name(self) -> &'static str {
         match self {
             Self::Workspace => "Workspace",
-            Self::Plan => "Plan",
             Self::Changes => "Changes",
             Self::Commit => "Commit",
             Self::Branches => "Branches",
@@ -48,7 +40,6 @@ impl Activity {
     pub const fn icon(self) -> Icon {
         match self {
             Self::Workspace => Icon::Folder,
-            Self::Plan => Icon::Pencil,
             Self::Changes => Icon::GitDiff,
             Self::Commit => Icon::CheckCircle,
             Self::Branches => Icon::Branch,
@@ -63,8 +54,6 @@ pub struct Sidebar {
     pending: Option<version_control::Pending>,
     draft: Option<version_control::Draft>,
     pub catalog: Catalog,
-    plan_drafts: &'static [(&'static str, &'static str)],
-    archived_plans: &'static [(&'static str, &'static str)],
 }
 
 impl Sidebar {
@@ -76,19 +65,7 @@ impl Sidebar {
             pending: None,
             draft: None,
             catalog,
-            plan_drafts: &[],
-            archived_plans: &[],
         }
-    }
-
-    pub fn with_plans(
-        mut self,
-        drafts: &'static [(&'static str, &'static str)],
-        archived: &'static [(&'static str, &'static str)],
-    ) -> Self {
-        self.plan_drafts = drafts;
-        self.archived_plans = archived;
-        self
     }
 
     pub fn branches(&self, cx: &App) -> Vec<(usize, &'static [&'static str])> {
@@ -159,14 +136,6 @@ pub(crate) type SelectFile = fn(&mut WorkspaceScreen, &'static str, &mut Context
 fn select(g: &mut WorkspaceScreen, item: &'static str, cx: &mut Context<WorkspaceScreen>) {
     let index = g.activity as usize;
     g.session_mut().sidebar.selections[index] = Some(item);
-    if g.activity == Activity::Plan
-        && !g.standalone()
-        && branches::current(g, cx)
-            .plan
-            .is_some_and(|plan| plan.name == item)
-    {
-        super::window_layout::open_plan(g, cx);
-    }
     cx.notify();
 }
 
@@ -239,7 +208,6 @@ pub(crate) fn panel(
                 })
             }))
         }
-        Activity::Plan => scrollable(panel, plans(g, g.session().sidebar.selection(activity), cx)),
         Activity::Changes => scrollable(
             panel,
             changes(g, g.session().sidebar.selection(activity), window, cx),
@@ -326,89 +294,6 @@ pub(super) fn group_heading(
                 .text_size(px(11.))
                 .font_weight(FontWeight::NORMAL),
         )
-}
-
-fn plans(g: &WorkspaceScreen, selected: Option<&str>, cx: &mut Context<WorkspaceScreen>) -> Div {
-    let local = &g.sidebar.branches.read(cx).local;
-    let selected = selected.or_else(|| local[&g.branch].plan.map(|plan| plan.name));
-    let t = g.theme;
-    let item = |name: &'static str, detail: String, icon: Icon, color| {
-        choice(
-            name,
-            Item::compact(name, icon, color).description(detail),
-            selected,
-            t,
-            cx,
-        )
-        .pl(px(CHILD_PADDING))
-    };
-    let active = local
-        .iter()
-        .filter(|&(&id, _)| g.standalone() || id == g.branch)
-        .filter_map(|(&id, branch)| branch.plan.map(|plan| (id, plan)))
-        .map(|(id, plan)| {
-            let (name, detail, icon, color) =
-                plan.row(g.session_for(id).plan.open_questions(plan), t);
-            item(name, detail, icon, color)
-        })
-        .collect::<Vec<_>>();
-    let drafts = g.sidebar.plan_drafts;
-    let archived = g.sidebar.archived_plans;
-    let draft_rows = stack().children(
-        drafts
-            .iter()
-            .map(|&(name, detail)| item(name, detail.into(), Icon::Pencil, t.muted_foreground)),
-    );
-    let archived_rows = stack().children(archived.iter().map(|&(name, date)| {
-        let item = Item::compact(name, Icon::CheckCircle, t.chart[2]).action(meta(date, t));
-        choice(name, item, selected, t, cx)
-            .pl(px(CHILD_PADDING))
-            .h(px(26.))
-            .aria_description(date)
-    }));
-    stack()
-        .gap(px(8.))
-        .child(
-            choice(
-                "New plan",
-                Item::compact("New plan", Icon::Plus, t.blue()),
-                selected,
-                t,
-                cx,
-            )
-            .h(px(26.))
-            .aria_description("Start a plan"),
-        )
-        .when(!active.is_empty(), |s| {
-            s.child(section(
-                g,
-                "Needs input",
-                active.len().to_string(),
-                true,
-                stack().children(active),
-                cx,
-            ))
-        })
-        .when(!drafts.is_empty(), |s| {
-            s.child(section(
-                g,
-                "Drafts",
-                drafts.len().to_string(),
-                true,
-                draft_rows,
-                cx,
-            ))
-        })
-        .when(!archived.is_empty(), |s| {
-            s.child(section(
-                g,
-                "Archived",
-                archived.len().to_string(),
-                true,
-                archived_rows,
-                cx,
-            ))
-        })
 }
 
 fn changes(

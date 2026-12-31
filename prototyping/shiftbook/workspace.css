@@ -282,15 +282,8 @@ footer button { padding: 4px; color: var(--dim); font-size: 13px; }
 #answer .request { background: var(--active); padding: 10px 12px; margin-left: 14px; border-radius: 9px; white-space: pre-wrap; }
 #answer h2 { font-size: 14px; letter-spacing: -.015em; margin: 22px 0 9px; }
 #answer h2 .icon { width: 17px; height: 17px; color: var(--accent); }
-[data-design=original] #answer h2 [data-glyph=ready] { color: var(--ok); }
 #answer p { margin: 0 0 12px; text-wrap: pretty; }
 #answer .reply-link { display: inline-flex; color: var(--focus); text-decoration: underline; text-underline-offset: 3px; }
-#answer .files { border-block: 1px solid var(--line); padding: 6px 0; margin: 16px 0; }
-#answer .files button { width: calc(100% + 8px); margin-left: -4px; padding: 6px 4px; font-size: 13px; }
-#answer .files button .icon { color: var(--dim); width: 15px; }
-#answer .files button span:not(.clip) { font-variant-numeric: tabular-nums; font-size: 12px; }
-#answer .solid { min-height: 30px; gap: 10px; }
-#answer small { font-size: 12px; font-weight: 400; }
 #answer .empty { margin: 70px auto; text-align: center; color: var(--dim); }
 #answer .empty .icon { margin: 0 auto 12px; width: 24px; height: 24px; }
 #composer {
@@ -302,8 +295,6 @@ footer button { padding: 4px; color: var(--dim); font-size: 13px; }
 #prompt { padding: 0 3px; min-height: 49px; font-size: 14px; outline: 0; }
 #composer .row { gap: 4px; }
 #composer .tool { width: 26px; height: 26px; }
-#mode { padding: 4px 6px; font-size: 13px; gap: 5px; }
-#mode .icon { width: 13px; }
 #send { flex: none; }
 #send:disabled { color: var(--dim); background-color: var(--active); opacity: .85; }
 
@@ -366,7 +357,7 @@ footer button { padding: 4px; color: var(--dim); font-size: 13px; }
   .source-editor .source-input { color: CanvasText; caret-color: CanvasText; }
 }
 
-/* Documents and reviews */
+/* Documents and Git history */
 .scroll { overflow: auto; min-height: 0; flex: 1; }
 article { padding: clamp(24px, 5cqw, 58px); width: 100%; max-width: 840px; margin: 0 auto; }
 h1 { font-size: clamp(24px, 3.4cqw, 30px); line-height: 1.2; letter-spacing: -.038em; font-weight: 560; overflow-wrap: anywhere; text-wrap: balance; }
@@ -381,7 +372,7 @@ h1 { font-size: clamp(24px, 3.4cqw, 30px); line-height: 1.2; letter-spacing: -.0
 .copy { white-space: pre-wrap; max-width: 75ch; margin-top: 28px; }
 .code { font: 13px/1.7 var(--mono); tab-size: 2; }
 .content-input { padding: 13px; border: 1px solid var(--edge); border-radius: 4px; min-height: 260px; resize: vertical; }
-.content-input + .row, .plan-actions { margin-top: 16px; }
+.content-input + .row { margin-top: 16px; }
 
 .copy h2 { font-size: 17px; font-weight: 580; letter-spacing: -.022em; margin: 25px 0 6px; }
 .copy p { margin: 0; }
@@ -400,9 +391,6 @@ h1 { font-size: clamp(24px, 3.4cqw, 30px); line-height: 1.2; letter-spacing: -.0
 .diff div { padding: 14px; background: var(--remove); }
 .diff div + div { background: var(--add); }
 .diff strong { display: block; font-size: 12px; font-weight: 500; margin-bottom: 6px; }
-.plan-actions { flex-wrap: wrap; }
-
-
 .diff.code div { white-space: pre-wrap; min-width: 0; font-size: 13px; }
 .diff.code strong { font-family: Inter, system-ui, sans-serif; }
 

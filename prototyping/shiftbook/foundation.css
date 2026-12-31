@@ -96,5 +96,4 @@ body.right-hidden #right, body.left-hidden #side { overflow: clip; }
 #tabbar button .icon, .side-tabs button .icon { stroke-width: 1.75; }
 #details .version { letter-spacing: 0; }
 #details .relations button:hover .version { color: inherit; }
-#answer .files button { min-height: 32px; }
 #palette:not(.switcher) { box-shadow: 0 16px 70px #0002, 0 4px 12px #0001; }

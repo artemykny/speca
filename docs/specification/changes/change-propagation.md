@@ -58,7 +58,7 @@
 
 **Given**
 
-- A direct edit or an approved plan changed `tax`. Both `checkout` and `invoice` are ready to refresh against it and use **Ask first**.
+- The user edited `tax` directly. Both `checkout` and `invoice` are ready to refresh against it and use **Ask first**.
 - `receipt` needs an update. Its only blocker is the outdated `checkout`.
 
 **When** the user starts propagation

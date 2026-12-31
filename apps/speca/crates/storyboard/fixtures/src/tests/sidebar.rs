@@ -37,27 +37,15 @@ fn changes_show_current_and_waiting_files_in_one_line(cx: &mut gpui::TestAppCont
 
 #[gpui::test]
 fn entries_select_without_expanding_or_showing_a_branch_picker(cx: &mut gpui::TestAppContext) {
-    for (activity, first, second, name) in [
-        (
-            Activity::Plan,
-            "select-Save a cart",
-            "select-Guest checkout",
-            "Save a cart",
-        ),
-        (
-            Activity::Changes,
-            "select-Payment form",
-            "select-Cart drawer",
-            "Payment form",
-        ),
-    ] {
-        let (root, cx) = open(cx, View::Sidebar(activity));
-        let before = cx.debug_bounds(second).unwrap();
-        click(cx, first);
-        assert_eq!(cx.debug_bounds(second), Some(before));
-        assert!(cx.debug_bounds("branch-picker").is_none());
-        root.read_with(cx, |g, _| {
-            assert_eq!(g.session().sidebar.selection(activity), Some(name));
-        });
-    }
+    let (root, cx) = open(cx, View::Sidebar(Activity::Changes));
+    let before = cx.debug_bounds("select-Cart drawer").unwrap();
+    click(cx, "select-Payment form");
+    assert_eq!(cx.debug_bounds("select-Cart drawer"), Some(before));
+    assert!(cx.debug_bounds("branch-picker").is_none());
+    root.read_with(cx, |g, _| {
+        assert_eq!(
+            g.session().sidebar.selection(Activity::Changes),
+            Some("Payment form")
+        );
+    });
 }

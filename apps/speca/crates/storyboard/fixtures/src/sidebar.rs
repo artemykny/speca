@@ -1,6 +1,6 @@
 mod repository;
 
-use crate::{plans, project::go};
+use crate::project::go;
 use app::{
     WorkspaceScreen,
     models::branches::{Branch, Branches},
@@ -14,7 +14,6 @@ pub(crate) fn sidebar(cx: &mut App) -> Sidebar {
     let samples = [
         Branch {
             tabs: &["Design/Payment form", "Product/Checkout", "Design/Receipt"],
-            plan: Some(plans::GUEST_CHECKOUT),
             review: &[
                 ("Payment form", "Guest payment fields"),
                 ("Cart drawer", "Guest checkout link"),
@@ -25,7 +24,6 @@ pub(crate) fn sidebar(cx: &mut App) -> Sidebar {
         },
         Branch {
             tabs: &["Product/Cart", "Design/Cart drawer"],
-            plan: Some(plans::SAVE_CART),
             ..Branch::new("saved-carts", true)
         },
         Branch {
@@ -38,10 +36,7 @@ pub(crate) fn sidebar(cx: &mut App) -> Sidebar {
     ];
 
     let branches = Branches::new(MAIN, samples.into_iter().enumerate().collect());
-    Sidebar::new(branches, crate::project::catalog(), cx).with_plans(
-        &[("Delivery estimates", "Cart and Checkout")],
-        &[("Cart totals", "Dec 18"), ("Email receipts", "Dec 16")],
-    )
+    Sidebar::new(branches, crate::project::catalog(), cx)
 }
 
 pub(crate) fn populate(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) {

@@ -41,7 +41,6 @@ mod message_scroller;
 mod native_select;
 mod navigation_menu;
 mod pagination;
-mod plan_review;
 mod popover;
 mod progress;
 mod prompt;
@@ -159,9 +158,7 @@ pub static STORIES: &[Story] = &[
     agentic_chat::STORY,
     window_layout::STORY,
     entity_view::STORY,
-    plan_review::STORY,
     left_sidebar::WORKSPACE,
-    left_sidebar::PLAN,
     left_sidebar::CHANGES,
     left_sidebar::COMMIT,
     left_sidebar::BRANCHES,

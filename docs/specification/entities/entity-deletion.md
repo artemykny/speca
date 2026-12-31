@@ -15,7 +15,7 @@
 - `project` contains `features`, which contains `login`. The user has set `features` to **Ask first**.
 - Outside this subtree, `overview` references `features`, `release-notes` references `login`, and `test-plan` references `login.limitations`.
 
-**When** the user or the parent’s agent asks `project` to delete `features` outside a plan
+**When** the user or the parent’s agent asks `project` to delete `features`
 
 **Then**
 

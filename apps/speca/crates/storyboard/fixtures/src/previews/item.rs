@@ -11,13 +11,13 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
     if host.case() == 1 {
         let open = host.value_or("Expanded", 1) != 0;
         let selected = host.value("Selected");
-        let heading = Collapsible::new("plans", "Plans", open)
+        let heading = Collapsible::new("refreshes", "Refreshes", open)
             .on_change(cx.listener(|g, expanded: &bool, _, cx| {
                 g.set("Expanded", (*expanded).into());
                 g.log(if *expanded {
-                    "Expanded plans"
+                    "Expanded refreshes"
                 } else {
-                    "Collapsed plans"
+                    "Collapsed refreshes"
                 });
                 cx.notify();
             }))
@@ -50,7 +50,7 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
                                 )
                             };
                             item.render_selectable(name, selected == i, t)
-                                .debug_selector(move || format!("plan-{i}"))
+                                .debug_selector(move || format!("refresh-{i}"))
                                 .on_click(cx.listener(move |g, _, _, cx| {
                                     g.set("Selected", i);
                                     g.log(format!("Selected {name}"));

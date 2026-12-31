@@ -49,7 +49,6 @@
 | Branch | Work on the branch | Expected result |
 | --- | --- | --- |
 | `main` | None | Speca blocks closure of the default branch. |
-| `checkout` | The Planner is drafting a plan. | `checkout` stays active and planning continues. |
 | `checkout` | The Refresher is updating `tax`. | `checkout` stays active and the refresh continues. |
 | `checkout` | Propagation awaits approval with no agent running. | `checkout` stays active and the iteration still awaits approval. |
 | `checkout` | Propagation has finished and no agent is running. | Speca closes `checkout`. |

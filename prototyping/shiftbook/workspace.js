@@ -8,7 +8,7 @@ const glyphs = {
   sidebar: 'M5 4H19Q22 4 22 7V17Q22 20 19 20H5Q2 20 2 17V7Q2 4 5 4ZM9 4V20',
   back: 'M15 5L8 12L15 19', forward: 'M9 5L16 12L9 19',
   down: 'M5 9L12 16L19 9', up: 'M5 15L12 8L19 15',
-  arrow: 'M4 12H20M14 6L20 12L14 18', send: 'M12 20V4M5 11L12 4L19 11',
+  send: 'M12 20V4M5 11L12 4L19 11',
   jump: 'M5 19L19 5M6 5H19V18',
   close: 'M6 6L18 18M6 18L18 6', plus: 'M12 4V20M4 12H20', minus: 'M4 12H20',
   search: 'M17.5 10.5A7 7 0 1 1 3.5 10.5A7 7 0 1 1 17.5 10.5M16 16L21 21',
@@ -43,8 +43,7 @@ const glyphs = {
   design: 'M4 20L5 14L16.5 2.5L21.5 7.5L10 19ZM14 5L19 10M5 14L10 19M3 21H21',
   product: 'M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6ZM12 6V20',
   tests: 'M9 3H15M10 3V9L4 19Q3 21 6 21H18Q21 21 20 19L14 9V3M8 14H16',
-  config: 'M3 7H7M11 7H21M9 5A2 2 0 1 0 9 9A2 2 0 1 0 9 5M3 17H13M17 17H21M15 15A2 2 0 1 0 15 19A2 2 0 1 0 15 15',
-  plan: 'M9 5H4V21H20V5H15M9 3H15V7H9ZM8 12H16M8 16H14'
+  config: 'M3 7H7M11 7H21M9 5A2 2 0 1 0 9 9A2 2 0 1 0 9 5M3 17H13M17 17H21M15 15A2 2 0 1 0 15 19A2 2 0 1 0 15 15'
 };
 const classicTreeGlyphs = {
   expand: 'M3 3H21V21H3ZM7 12H17M12 7V17', collapse: 'M3 3H21V21H3ZM7 12H17',
@@ -85,20 +84,15 @@ const users = id => shiftbook.filter(item => dependencies(item).includes(id));
 const descendants = id => children(id).flatMap(item => [item, ...descendants(item.id)]);
 const parents = id => byId[id]?.parent ? [...parents(byId[id].parent), byId[id].parent] : [];
 const commitFor = id => gitHistory[branch].find(commit => commit.hash === id);
-const titleOf = id => byId[id]?.name || (id === 'plan' ? 'Onboarding plan' : commitFor(id)?.subject);
+const titleOf = id => byId[id]?.name || commitFor(id)?.subject;
 const plural = n => `${n} ${n === 1 ? 'entity' : 'entities'}`;
 function symbol(id) {
   const item = byId[id];
-  if (!item) return id === 'plan' ? id : 'commit';
+  if (!item) return 'commit';
   if (!item.parent) return id;
   return {Feature: 'feature', Specification: 'file', Screen: 'frontend', Component: 'cube', File: 'fileCode'}[item.type] || 'folder';
 }
 
-const replacements = {
-  'setup-spec': 'Only new team members must complete setup. Returning members go straight to their weekly schedule.',
-  'welcome-screen': 'Show the checklist only to new members. Send returning members directly to their weekly schedule.'
-};
-const planName = 'Skip setup for returning members';
 function createBranch() {
   const entities = structuredClone(byId);
   for (const entity of Object.values(entities)) {
@@ -109,11 +103,11 @@ function createBranch() {
   return {
     active: 'schedule-route', tabs: ['schedule-route', 'week-ui', 'setup-spec'],
     past: [], future: [], entities, expanded: new Set(['frontend', 'routes', 'ui', 'product', 'onboarding']),
-    edits: {}, buffers: new Map(), approved: false, messages: ['plan'], message: 'plan', mode: 'Explorer', attachment: null, prompt: ''
+    edits: {}, buffers: new Map(), messages: [], message: null, attachment: null, prompt: ''
   };
 }
 const branches = {main: createBranch(), 'shift-swaps': createBranch()};
-Object.assign(branches['shift-swaps'], {tabs: ['swaps', 'swap-spec'], active: 'swaps', expanded: new Set(['product','swaps']), message: null});
+Object.assign(branches['shift-swaps'], {tabs: ['swaps', 'swap-spec'], active: 'swaps', expanded: new Set(['product','swaps'])});
 let branch = 'main';
 let state = branches[branch];
 const sidebarViews = {explorer: 'Entities', git: 'Git history', types: 'Entity types'};
@@ -311,6 +305,9 @@ filter.oninput = () => filterEntities(true);
 filter.onkeydown = event => navigateResults(event, resultsList);
 
 function renderCommit({subject, author, when, hash, changes}) {
+  $('#details').innerHTML = '<h2>Changed files</h2>' + changes.map(({id}) =>
+    button('open', titleOf(id), icon(symbol(id)) + titleOf(id), '', id)
+  ).join('');
   $('#document').innerHTML = `<div class="scroll"><article>
     <div class="meta">${icon('branch')}${branch} / <span class="hash">${hash}</span></div>
     <h1>${subject}</h1>
@@ -325,25 +322,15 @@ function renderCommit({subject, author, when, hash, changes}) {
   </article></div>`;
 }
 function renderAgent() {
-  const {mode, attachment, message, approved} = state;
+  const {attachment, message} = state;
   $('#prompt').value = state.prompt;
-  $('#prompt').placeholder = mode === 'Planner' ? 'Describe a change…' : `Ask about ${attachment ? titleOf(attachment) : 'Shiftbook'}…`;
+  $('#prompt').placeholder = `Ask about ${attachment ? titleOf(attachment) : 'Shiftbook'}…`;
   $('#send').disabled = !state.prompt.trim();
-  $('#mode').innerHTML = `${mode}${icon('down')}`;
+  $('[data-do=history]').disabled = !state.messages.length;
   $('#context').innerHTML = attachment ? button('detach', 'Remove '+titleOf(attachment), `${icon(symbol(attachment))}<span class="clip">${titleOf(attachment)}</span>${icon('close')}`, '') : '';
-  if (message === 'plan') {
-    const label = approved ? 'View plan' : 'Review plan';
-    $('#answer').innerHTML = `
-      <p class="request">Let returning members skip setup and go straight to their weekly schedule.</p>
-      <h2 class="row">${icon('ready')}${approved ? 'Plan applied' : 'Plan ready'}<span class="spacer"></span><small>${approved ? 'Just now' : '2m ago'}</small></h2>
-      <p>${approved ? 'I updated the setup requirements and welcome checklist.' : 'I’ve prepared two changes. New members will still see the checklist when they sign in.'}</p>
-      <div class="files">${Object.keys(replacements).map(id => button('open', titleOf(id),
-        `${icon(symbol(id))}<span class="clip">${titleOf(id)}</span><span class="spacer"></span><span class="positive">+1</span><span class="negative">−1</span>`, '', id)).join('')}</div>
-      <div class="row">${button('open', label, label + icon('arrow'), 'solid','plan')}</div>`;
-  } else {
-    $('#answer').innerHTML = message ? `<p class="request">${escapeHtml(message.text)}</p><h2 class="row">${icon('agent')}${message.role}</h2><p>${message.answer}</p>` :
-      `<p class="empty">${icon('agent')}Ask about Shiftbook or plan a change.</p>`;
-  }
+  $('#answer').innerHTML = message
+    ? `<p class="request">${escapeHtml(message.text)}</p><h2 class="row">${icon('agent')}Explorer</h2><p>${message.answer}</p>`
+    : `<p class="empty">${icon('agent')}Try asking “What’s outdated?”</p>`;
 }
 function render() {
   renderTabs();
@@ -360,13 +347,9 @@ function render() {
   document.title = id ? `${titleOf(id)} · Shiftbook · Speca` : 'Shiftbook · Speca';
   if (!id) {
     $('#document').innerHTML = `<div class="doc-empty">${icon('files')}${button('search', 'Open an entity', 'Open an entity  ⌘ K', 'secondary')}</div>`;
-  } else if (id === 'plan') renderPlan();
-  else if (commitFor(id)) renderCommit(commitFor(id));
-  else renderEntity(item);
-  if (!item) {
-    const ids = id === 'plan' ? Object.keys(replacements) : commitFor(id)?.changes.map(change => change.id) || [];
-    $('#details').innerHTML = ids.length ? `<h2>Changed files</h2>${ids.map(key => button('open',titleOf(key),icon(symbol(key))+titleOf(key),'',key)).join('')}` : '<p class="muted">Open an entity to see its details.</p>';
-  }
+    $('#details').innerHTML = '<p class="muted">Open an entity to see its details.</p>';
+  } else if (item) renderEntity(item);
+  else renderCommit(commitFor(id));
 }
 function relations(title, items, from) {
   return `<section class="relations"><h2>${title}</h2>${items.map(({id, name}) => {
@@ -399,7 +382,6 @@ function renderInspector(item) {
   const {name, type, brief, id, version} = item;
   const refs = dependencies(item).map(get);
   const usedBy = users(id).filter(other => other.parent !== id);
-  const review = id in replacements && !state.approved;
   const status = stale(id) ? `<span class="warning row">${flag}Outdated</span>` :
     `<span class="positive row">${icon('ready')}Fresh</span>`;
   $('#details').innerHTML = `
@@ -414,8 +396,7 @@ function renderInspector(item) {
       <div><dt>Agent autonomy</dt><dd><button data-do="autonomy">${item.autonomy || 'Ask first'}${icon('down')}</button></dd></div>
     </dl>
     ${refs.length ? relations('Depends on', refs, id) : ''}
-    ${usedBy.length ? relations('Used by', usedBy) : ''}
-    ${review ? `<section class="relations"><h2>Pending plan</h2>${button('open', planName, icon('plan')+'<span class="clip">'+planName+'</span>','','plan')}</section>` : ''}`;
+    ${usedBy.length ? relations('Used by', usedBy) : ''}`;
   $('#details').scrollTop = 0;
   if (type !== 'File') return;
   for (const link of document.querySelectorAll('#details .relations button')) {
@@ -475,44 +456,6 @@ function renderEntity(item) {
     if (previous !== dirty(id)) renderTabs();
   };
 }
-function renderPlan() {
-  const changed = Object.keys(replacements);
-  const relevant = [...changed, ...changed.flatMap(id => dependencies(get(id)))];
-  const conflict = relevant.find(id => get(id).version !== byId[id].version || dirty(id));
-  const compare = changed.map(id => `<section class="change">
-    ${button('open', titleOf(id),icon(symbol(id))+titleOf(id)+icon('jump'),'',id)}
-    <div class="diff">
-      <div><strong class="negative">− Original</strong>${byId[id].body.split('\n')[0]}</div>
-      <div><strong class="positive">+ ${state.approved ? 'Applied' : 'Proposed'}</strong>${replacements[id]}</div>
-    </div>
-  </section>`).join('');
-  $('#document').innerHTML = `<div class="scroll"><article>
-    <div class="meta">${icon('plan')}Planner<span>/</span>${state.approved ? 'Applied' : 'Review'}<span>/</span>2 files</div>
-    <h1>${planName}</h1>
-    <p class="brief">Keep the setup checklist for new members. Send everyone who already has a profile straight to their week.</p>
-    ${compare}
-    ${state.approved ? `<div class="plan-actions row positive">${icon('ready')}Applied to the sample workspace</div>` :
-      conflict ? `<p class="plan-actions warning">This plan uses an earlier version of ${titleOf(conflict)}.</p>${button('open','Inspect changes','Inspect changes','secondary',conflict)}` :
-      `<div class="row plan-actions">${button('approve','Apply to sample workspace','Approve plan','solid')}
-        ${button('revise','Request changes','Request changes','secondary')}</div>`}
-    <section class="relations"><h2>Outside this plan</h2>
-      <p>Check how the sign-in policy identifies returning members.</p>
-      ${button('open','onboarding-policy.ts',icon('fileCode')+'onboarding-policy.ts'+icon('jump'),'','setup-policy')}
-    </section>
-  </article></div>`;
-}
-function approve() {
-  for (const [id, text] of Object.entries(replacements)) {
-    const entity = get(id);
-    delete state.edits[id];
-    entity.body = entity.body.replace(/^[^\n]+/, text);
-    entity.version++;
-    for (const ref of dependencies(entity)) entity.recorded[ref] = get(ref).version;
-  }
-  state.approved = true;
-  render();
-  notify('Plan applied in the prototype');
-}
 
 let noticeTimeout;
 function notify(text) {
@@ -530,7 +473,7 @@ function focusAgent() {
 function replyLink(id) {
   return button('open', titleOf(id), titleOf(id), 'reply-link', id);
 }
-// The Explorer uses the fixture only. Planner requests stay local as drafts.
+// The Explorer answers from the sample project.
 function answerQuestion(text) {
   const q = text.toLowerCase();
   const match = shiftbook.find(item => q.includes(item.name.toLowerCase()));
@@ -567,9 +510,7 @@ $('#composer').onsubmit = event => {
   event.preventDefault();
   const text = state.prompt.trim();
   if (!text) return;
-  const planner = state.mode === 'Planner';
-  const answer = planner ? `Draft saved in this prototype. ${replyLink('plan')} is the sample plan available for review.` : answerQuestion(text);
-  state.message = {role: state.mode, text, answer, attachment: state.attachment};
+  state.message = {text, answer: answerQuestion(text), attachment: state.attachment};
   state.messages.unshift(state.message);
   state.prompt = '';
   renderAgent();
@@ -590,7 +531,7 @@ function showMenu(title, html, search = false) {
 }
 
 function choose(title, items, selected, action, labels = {}, icons = {}) {
-  const selector = {role: '#mode', switch: '#branch', permission: '[data-do=autonomy]', panel: '#changeView', 'tree-style': '[data-do=tree-styles]'}[action];
+  const selector = {switch: '#branch', permission: '[data-do=autonomy]', panel: '#changeView', 'tree-style': '[data-do=tree-styles]'}[action];
   const anchor = (document.activeElement.matches(selector) ? document.activeElement : $(selector)).getBoundingClientRect();
   palette.classList.add('switcher');
   showMenu('', items.map(id => {
@@ -795,24 +736,20 @@ function handle(action, id) {
       $(`[data-do=toggle][data-id="${id}"]`).focus({preventScroll:true});
       break;
     case 'history':
-      showMenu('Agent history', state.messages.map((message, i) => {
-        const name = message === 'plan' ? planName : message.text;
-        return button('message', name, `${icon(message === 'plan' ? 'plan' : 'agent')}<span class="clip">${escapeHtml(name)}</span>`, '', i);
-      }).join(''));
+      showMenu('Agent history', state.messages.map(({text}, i) =>
+        button('message', text, `${icon('agent')}<span class="clip">${escapeHtml(text)}</span>`, '', i)
+      ).join(''));
       break;
     case 'message':
       state.message = state.messages[id];
-      state.mode = state.message.role || 'Explorer';
-      state.attachment = state.message.attachment || null;
+      state.attachment = state.message.attachment;
       focusAgent();
       break;
     case 'new':
-      Object.assign(state, {message: null, attachment: null, prompt: '', mode: 'Explorer'});
+      Object.assign(state, {message: null, attachment: null, prompt: ''});
       focusAgent();
       break;
-    case 'mode': choose('Agent role', ['Explorer', 'Planner'], state.mode, 'role'); break;
-    case 'role': state.mode = id; focusAgent(); break;
-    case 'ask': state.mode = 'Explorer'; state.attachment = id; focusAgent(); break;
+    case 'ask': state.attachment = id; focusAgent(); break;
     case 'attach': searchEntities('context'); break;
     case 'context': state.attachment = id; focusAgent(); break;
     case 'detach': state.attachment = null; focusAgent(); break;
@@ -847,13 +784,6 @@ function handle(action, id) {
       break;
     }
     case 'cancel-edit': delete state.edits[state.active]; render(); break;
-    case 'approve': approve(); break;
-    case 'revise':
-      state.mode = 'Planner';
-      state.prompt = state.prompt || 'Revise the onboarding plan to ';
-      focusAgent();
-      $('#prompt').setSelectionRange(state.prompt.length, state.prompt.length);
-      break;
   }
 }
 

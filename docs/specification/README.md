@@ -6,7 +6,7 @@ Use one Markdown file per capability. Keep all outcomes of the same action toget
 - [Version control](version-control/) covers repositories, branches, and Git operations.
 - [Entities](entities/) covers content, versions, dependencies, and agent access.
 - [Entity types](entity-types/) covers type definitions, fields, and packages.
-- [Changes](changes/) covers planning, refresh, and propagation.
+- [Changes](changes/) covers entity refresh and propagation.
 
 ## Specification schema
 

@@ -1,10 +1,5 @@
 # Changes
 
-- [Plan creation](plan-creation.md) — branch eligibility, the requested change, and scope.
-- [Plan review](plan-review.md) — answers, revisions, scope decisions, and deletion impact.
-- [Plan comments](plan-comments.md) — text selections and attachments.
-- [Plan approval](plan-approval.md) — feedback, activation, and checks against the target worktree.
-- [Plan history](plan-history.md) — earlier iterations and the local archive.
 - [Entity refresh](entity-refresh.md) — branch access, agent inputs, edits, and recorded versions.
 - [Refresh comments](refresh-comments.md) — addressed comments and unfinished requests.
 - [Refresh results](refresh-results.md) — successful checks and errors.

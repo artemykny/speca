@@ -20,11 +20,6 @@ pub(super) const WORKSPACE: Story = sidebar(
     },
 );
 
-pub(super) const PLAN: Story = sidebar(
-    Activity::Plan,
-    "Find plans that need input, drafts and archived requests.",
-);
-
 pub(super) const CHANGES: Story = sidebar(
     Activity::Changes,
     "Follow each propagation iteration and see what is waiting to refresh.",

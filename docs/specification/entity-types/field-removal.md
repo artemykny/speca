@@ -15,7 +15,7 @@
 - `login` and `checkout` are valid `Feature` entities. The optional content field `legacy` is `null` on `login` and `v1` on `checkout`.
 - `migration-plan` references both `login.legacy` and `login.owner`. `release-notes` references the whole `checkout` entity.
 
-**When** the user requests removal of `legacy` from `Feature` outside a plan
+**When** the user requests removal of `legacy` from `Feature`
 
 **Then**
 

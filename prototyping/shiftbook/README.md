@@ -2,7 +2,7 @@
 
 - [Open the workspace](index.html) and choose a style with the palette button beside the theme switch.
 - [Sample project](shiftbook.js) supplies entities and Git history.
-- [Workspace interactions](workspace.js) handle navigation, agent chat and plan review.
+- [Workspace interactions](workspace.js) handle navigation and Explorer chat.
 - [Source editor](source-editor.js) handles code editing and syntax highlighting.
 - [Workspace styles](workspace.css) define Original and the shared layout.
 - [Shared styles](foundation.css) set typography and icons for [Zaragoza](zaragoza.css) and [Overprint](overprint.css).

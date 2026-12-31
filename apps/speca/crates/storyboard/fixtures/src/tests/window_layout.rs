@@ -123,20 +123,18 @@ fn activity_bar_switches_and_restores_views_without_navigating(cx: &mut TestAppC
     click(cx, "tab-Checkout");
     let sidebar = cx.debug_bounds("Workspace").unwrap();
     let right = cx.debug_bounds(RIGHT).unwrap();
-    click(cx, "activity-Plan");
-    assert_eq!(cx.debug_bounds("Plan"), Some(sidebar));
+    click(cx, "activity-Changes");
+    assert_eq!(cx.debug_bounds("Changes"), Some(sidebar));
     cx.simulate_keystrokes("tab enter");
     cx.simulate_event(gpui::KeyUpEvent {
         keystroke: gpui::Keystroke::parse("enter").unwrap(),
     });
-    assert_eq!(cx.debug_bounds("Changes"), Some(sidebar));
-    click(cx, "activity-Changes");
+    assert_eq!(cx.debug_bounds("Commit"), Some(sidebar));
+    click(cx, "activity-Commit");
     assert!(cx.debug_bounds("pane-Left sidebar").is_none());
     click(cx, "toggle-Left sidebar");
-    assert_eq!(cx.debug_bounds("Changes"), Some(sidebar));
-    click(cx, "toggle-Left sidebar");
-    click(cx, "activity-Commit");
     assert_eq!(cx.debug_bounds("Commit"), Some(sidebar));
+    click(cx, "toggle-Left sidebar");
     click(cx, "activity-Branches");
     assert_eq!(cx.debug_bounds("Branches"), Some(sidebar));
     assert_eq!(cx.debug_bounds(RIGHT), Some(right));
@@ -260,8 +258,8 @@ fn narrow_window_scrolls_document_tabs_and_keeps_both_toggles_accessible(cx: &mu
         cx.debug_bounds("speca").unwrap().size.width - px(ACTIVITY_BAR_WIDTH)
     );
     click(cx, "toggle-Right sidebar");
-    click(cx, "activity-Plan");
-    assert!(cx.debug_bounds("Plan").is_some());
+    click(cx, "activity-Changes");
+    assert!(cx.debug_bounds("Changes").is_some());
     assert!(cx.debug_bounds("pane-Right sidebar").is_none());
     assert!(cx.debug_bounds("Checkout").is_some());
 }

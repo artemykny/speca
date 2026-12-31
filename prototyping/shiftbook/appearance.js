@@ -142,7 +142,7 @@ function showGuide() {
       <p class="copy">Show all shifts in the team’s time zone.</p>
       <div class="tree-row current"><button class="tree-name">${icon('fileCode')}<span class="clip">WeeklySchedule.tsx</span></button></div>
     </section>
-    <div class="row"><button class="solid">Review plan</button><button class="secondary">View details</button></div>
+    <div class="row"><button class="solid">Open chat</button><button class="secondary">View details</button></div>
     <small class="measurements"></small>
     <div class="sources">${sources.map(([label, url]) =>
       `<a href="${url}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`).join('')}</div>`;
@@ -156,7 +156,7 @@ function showGuide() {
   for (const sample of guide.querySelectorAll('.specimen > *')) sample.before(document.createElement('small'));
   measureSamples();
   guide.querySelector('.tree-name').onclick = () => jumpTo('schedule-route');
-  guide.querySelector('.solid').onclick = () => jumpTo('plan');
+  guide.querySelector('.solid').onclick = () => jumpTo('agent');
   guide.querySelector('.secondary').onclick = () => { guide.close(); setRightTab('details'); };
 }
 function measureSamples() {

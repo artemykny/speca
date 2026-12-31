@@ -4,22 +4,15 @@ Prototype the remaining interactions in the [Workspace screen](../../apps/speca/
 
 ## Branches and editing
 
-1. Design [inspection and activation of inactive branches](../product/version-control/branches.md#activation). Make it clear when users can plan, edit or apply changes.
+1. Design [inspection and activation of inactive branches](../product/version-control/branches.md#activation). Make it clear when users can edit, refresh or propagate changes.
 2. Show which branch each [agent conversation](../../apps/speca/crates/app/src/views/agentic_chat.rs) belongs to. Let users [resume agents after a restart](../specification/workspace/session-restoration.md).
 3. Mark [unsaved files](../specification/workspace/direct-editing.md) in tabs. Let users save affected files from a paused review.
-
-## Plan and review a change
-
-1. Pair the change request in [New plan](../specification/changes/plan-creation.md) with a scope picker that lets users select parents and children independently.
-2. Let users answer [Planner questions](../specification/changes/plan-review.md) with or without a draft. Show scope decisions and deletion impact alongside proposed edits.
-3. Let users request revisions and preview the [inline comments](../specification/changes/plan-comments.md) attached from the plan or either side of a file comparison.
-4. Distinguish the current proposal from [earlier iterations and archived plans](../specification/changes/plan-history.md). Explain why [approval](../specification/changes/plan-approval.md) is blocked or why the Planner started another iteration.
 
 ## Refresh and propagate changes
 
 1. Design a [standalone refresh](../product/changes/refresh.md) for one entity. Cover feedback, validation results, approval with or without edits, and retries.
 2. Use the [merge editor mockup](mockups/index.html) to explore [per-file conflicts](../specification/changes/refresh-conflicts.md). Show where users can keep either version, merge edits and request verification.
-3. Preview [propagation](../product/changes/propagation.md) after a direct edit or an approved plan. Show ready entities, blocking dependencies and the effects of cancellation.
+3. Preview [propagation](../product/changes/propagation.md) after a direct edit or an external version change. Show ready entities, blocking dependencies and the effects of cancellation.
 4. Connect [iteration history](../specification/changes/iteration-history.md) to the current review. Distinguish automatic progress from [individual and joint approval](../specification/changes/iteration-approval.md).
 
 ## Other workspace views

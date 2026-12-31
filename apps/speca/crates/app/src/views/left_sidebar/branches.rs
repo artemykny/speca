@@ -2,11 +2,11 @@ use std::collections::HashSet;
 
 use super::WorkspaceScreen;
 use crate::{
-    models::branches::{Branch, Plan},
+    models::branches::Branch,
     views::{agentic_chat::workspace, window_layout},
 };
 use components::{Icon, Theme, Tree, TreeItem};
-use gpui::{Context, Div, Hsla, ScrollHandle, SharedString, Stateful, Window, prelude::*};
+use gpui::{Context, Div, ScrollHandle, SharedString, Stateful, Window, prelude::*};
 
 #[derive(Default)]
 pub(super) struct BranchTree {
@@ -14,30 +14,6 @@ pub(super) struct BranchTree {
     selected: Option<SharedString>,
     collapsed: HashSet<usize>,
     closed_refreshes: HashSet<(usize, &'static str)>,
-}
-
-impl Plan {
-    pub(super) fn row(self, open: usize, t: Theme) -> (&'static str, String, Icon, Hsla) {
-        if open == 0 {
-            (
-                self.name,
-                "Ready for review".into(),
-                Icon::FileText,
-                t.blue(),
-            )
-        } else {
-            (
-                self.name,
-                if open == 1 {
-                    "1 open question".into()
-                } else {
-                    format!("{open} open questions")
-                },
-                Icon::ChatCircle,
-                t.chart[4],
-            )
-        }
-    }
 }
 
 pub(super) fn current(g: &WorkspaceScreen, cx: &Context<WorkspaceScreen>) -> Branch {
@@ -50,7 +26,6 @@ pub(super) fn tabs(g: &WorkspaceScreen, cx: &Context<WorkspaceScreen>) -> &'stat
 
 enum Update {
     Reply(workspace::Reply),
-    Plan(Plan, usize),
     Review(&'static str),
     Completed(&'static str),
 }
@@ -60,7 +35,7 @@ impl Update {
         match self {
             Self::Reply(reply) => reply.complete,
             Self::Completed(_) => true,
-            Self::Plan(..) | Self::Review(_) => false,
+            Self::Review(_) => false,
         }
     }
 
@@ -73,14 +48,13 @@ impl Update {
         index: usize,
         branch: &str,
         tree: &BranchTree,
-        viewing_plan: bool,
         t: Theme,
         cx: &Context<WorkspaceScreen>,
     ) -> TreeItem {
         let (name, status, icon, tint) = match &self {
             Self::Reply(reply) => (
                 reply.title.as_str(),
-                reply.status.into(),
+                reply.status,
                 Icon::Chat,
                 if reply.unread {
                     t.blue()
@@ -88,21 +62,8 @@ impl Update {
                     t.muted_foreground
                 },
             ),
-            Self::Plan(plan, open) => {
-                let (status, tint) = match open {
-                    0 => ("Plan ready".into(), t.blue()),
-                    1 => ("1 question".into(), t.chart[4]),
-                    _ => (format!("{open} questions"), t.chart[4]),
-                };
-                (plan.name, status, Icon::Pencil, tint)
-            }
-            Self::Review(name) => (
-                *name,
-                "Review refresh".into(),
-                Icon::ArrowClockwise,
-                t.chart[4],
-            ),
-            Self::Completed(name) => (*name, "Refreshed".into(), Icon::CheckCircle, t.chart[2]),
+            Self::Review(name) => (*name, "Review refresh", Icon::ArrowClockwise, t.chart[4]),
+            Self::Completed(name) => (*name, "Refreshed", Icon::CheckCircle, t.chart[2]),
         };
         let reply = match &self {
             Self::Reply(reply) => Some(reply.conversation),
@@ -114,16 +75,12 @@ impl Update {
         }
         .into();
         let selection = id.clone();
-        let plan = matches!(self, Self::Plan(..));
         let row = TreeItem::new(id.clone(), name.to_owned(), 1)
             .detail(status)
             .icon(icon, tint)
-            .selected(tree.selected.as_ref() == Some(&id) || (plan && viewing_plan))
+            .selected(tree.selected.as_ref() == Some(&id))
             .on_activate(cx.listener(move |g, _, _, cx| {
-                if plan && !g.standalone() {
-                    switch(g, index, cx);
-                    window_layout::open_plan(g, cx);
-                } else if let Some(conversation) = reply
+                if let Some(conversation) = reply
                     && !g.standalone()
                 {
                     switch(g, index, cx);
@@ -178,7 +135,6 @@ pub(super) fn close(g: &mut WorkspaceScreen, index: usize, cx: &mut Context<Work
         let branch = branches.local.get_mut(&index).unwrap();
         branch.active = false;
         branch.tabs = &[];
-        branch.plan = None;
         branch.review = &[];
         branch.waiting = &[];
     });
@@ -202,11 +158,6 @@ pub(super) fn selector(
                 .into_iter()
                 .map(Update::Reply),
         );
-        updates.extend(
-            branch
-                .plan
-                .map(|plan| Update::Plan(plan, g.session_for(index).plan.open_questions(plan))),
-        );
         updates.extend(branch.review.iter().map(|&(name, _)| Update::Review(name)));
         if let Some((name, _)) = branch.completed
             && !tree.closed_refreshes.contains(&(index, name))
@@ -216,10 +167,6 @@ pub(super) fn selector(
         let pending = updates.iter().filter(|update| update.pending()).count();
 
         let expanded = !tree.collapsed.contains(&index);
-        let viewing_plan = selected
-            && expanded
-            && tree.selected.is_none()
-            && window_layout::plan_is_current(g, cx);
         let mut row = TreeItem::new(format!("branch-{name}"), name.clone(), 0)
             .icon(
                 Icon::Branch,
@@ -229,7 +176,7 @@ pub(super) fn selector(
                     t.muted_foreground
                 },
             )
-            .selected(selected && tree.selected.is_none() && !viewing_plan)
+            .selected(selected && tree.selected.is_none())
             .on_activate(cx.listener(move |g, _, _, cx| switch(g, index, cx)));
         if !updates.is_empty() {
             row = row.branch(
@@ -252,7 +199,7 @@ pub(super) fn selector(
             items.extend(
                 updates
                     .into_iter()
-                    .map(|update| update.row(index, name, tree, viewing_plan, t, cx)),
+                    .map(|update| update.row(index, name, tree, t, cx)),
             );
         }
     }

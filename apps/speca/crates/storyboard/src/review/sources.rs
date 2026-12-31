@@ -125,7 +125,6 @@ mod tests {
                 "Window layout",
                 "Agentic chat",
                 "Workspace",
-                "Plan",
                 "Changes",
                 "Commit",
                 "Branches",

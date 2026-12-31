@@ -6,4 +6,4 @@
 - [Entities](entities/) — workspace and external entities, briefs, versions, dependencies, validity, freshness, agent autonomy, operations, and deletion.
 - [Entity types](entity-types/) — definitions, default types, fields, and packages.
 - [Version control](version-control/) — repositories, branches, worktrees, branch context, and Git operations.
-- [Changes](changes/) — change plans, entity refreshes, and propagation.
+- [Changes](changes/) — entity refreshes and propagation.

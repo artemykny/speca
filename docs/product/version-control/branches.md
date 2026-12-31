@@ -18,7 +18,7 @@ Once the [worktree is ready](worktrees.md#preparation), Speca marks the branch a
 
 ## Work in progress
 
-Speca blocks closure, deletion, and merges into or out of a branch while any [agent](../agents/roles.md) runs there, including the Planner. Propagation blocks the same operations until it finishes or the user [cancels it](../changes/propagation.md#cancellation), even while waiting for approval, conflict resolution, or a retry.
+Speca blocks closure, deletion, and merges into or out of a branch while any [agent](../agents/roles.md) runs there. Propagation blocks the same operations until it finishes or the user [cancels it](../changes/propagation.md#cancellation), even while waiting for approval, conflict resolution, or a retry.
 
 A blocked attempt leaves the work in progress intact. Outside propagation, pending reviews and [refresh retries](../changes/refresh.md#retries) alone do not block these operations.
 
