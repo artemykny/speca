@@ -6,7 +6,7 @@ use crate::{
     examples::View,
     tests::{click, open, reset},
 };
-use gpui::{TestAppContext, px, size};
+use gpui::{Modifiers, TestAppContext, px, size};
 use std::time::Duration;
 
 #[gpui::test]
@@ -24,12 +24,39 @@ fn initial_chat_states_reset_the_conversation(cx: &mut TestAppContext) {
         root.update(cx, |g, cx| reset(g, View::AgenticChat(state), cx));
         cx.run_until_parked();
         assert!(cx.debug_bounds(selector).is_some(), "{state:?}");
+        assert!(
+            cx.debug_bounds("agent-branch-guest-checkout").is_some(),
+            "{state:?}"
+        );
     }
     assert!(cx.debug_bounds("agent-messages").is_none());
     click(cx, "agent-open-tab");
     click(cx, "agent-dock");
     assert!(cx.debug_bounds("agent-popup").is_some());
     assert!(cx.debug_bounds("agent-messages").is_none());
+}
+
+#[gpui::test]
+fn narrow_chat_keeps_the_full_branch_name_available(cx: &mut TestAppContext) {
+    let (root, cx) = open(cx, View::AgenticChat(ChatState::Minimized));
+    cx.simulate_resize(size(px(284.), px(480.)));
+    root.update(cx, |g, cx| {
+        g.sidebar.branches.update(cx, |branches, _| {
+            branches.local.get_mut(&g.branch).unwrap().name =
+                "checkout/guest-payment-confirmation".into();
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let branch = cx
+        .debug_bounds("agent-branch-checkout/guest-payment-confirmation")
+        .unwrap();
+    let actions = cx.debug_bounds("agent-conversation-actions").unwrap();
+    assert!(branch.size.width > px(12.) && branch.right() <= actions.left());
+    cx.simulate_mouse_move(branch.center(), None, Modifiers::none());
+    assert!(cx.debug_bounds("tooltip").unwrap().size.width > branch.size.width);
+    click(cx, "agent-restore-title");
+    assert!(cx.debug_bounds("agent-popup").is_some());
 }
 
 #[gpui::test]

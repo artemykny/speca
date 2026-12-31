@@ -1,6 +1,6 @@
 use crate::{
     examples::View,
-    tests::{click, open},
+    tests::{click, menu_for, open},
 };
 use app::{
     WorkspaceScreen,
@@ -41,6 +41,126 @@ fn send(cx: &mut VisualTestContext, prompt: &str) {
 fn advance(cx: &mut VisualTestContext) {
     cx.executor().advance_clock(Duration::from_secs(8));
     cx.run_until_parked();
+}
+
+#[gpui::test]
+fn restored_agents_resume_independently_on_their_original_branches(cx: &mut TestAppContext) {
+    let (root, cx) = open(cx, View::AfterRestart);
+    cx.simulate_resize(size(px(820.), px(560.)));
+    advance(cx);
+    let (refresh, explorer) = root.read_with(cx, |g, cx| {
+        for id in [0, 1] {
+            assert!(g.sidebar.branches.read(cx).local[&id].active);
+            let reply = &replies(g, id, cx)[0];
+            assert_eq!(reply.status, "Interrupted");
+            assert!(!reply.complete && !reply.unread);
+        }
+        (g.session_for(0).agent.chat(), g.session_for(1).agent.chat())
+    });
+    assert!(cx.debug_bounds("agent-branch-guest-checkout").is_some());
+    let reason = cx.debug_bounds("agent-stopped-0").unwrap();
+    let resume = cx.debug_bounds("agent-resume").unwrap();
+    assert!(reason.right() <= resume.left() && reason.size.height <= resume.size.height);
+    assert!(cx.debug_bounds("tree-close-reply-saved-carts-1").is_none());
+    click(cx, "tab-Checkout");
+    assert!(cx.debug_bounds("entity-Product/Checkout").is_some());
+    click(cx, "tree-item-branch-saved-carts");
+    assert!(cx.debug_bounds("entity-Product/Cart").is_some());
+    let bar = cx.debug_bounds("agent-minimized").unwrap();
+    for id in ["agent-branch-saved-carts", "agent-resume", "agent-restore"] {
+        assert!(bar.contains(&cx.debug_bounds(id).expect(id).center()));
+    }
+    let partial = explorer.read_with(cx, |chat, _| {
+        chat.conversation().runs[0].output().to_owned()
+    });
+    click(cx, "agent-resume");
+    assert!(cx.debug_bounds("agent-working").is_some());
+    click(cx, "tree-item-reply-guest-checkout-0");
+    assert!(cx.debug_bounds("agent-branch-guest-checkout").is_some());
+    advance(cx);
+    assert!(cx.debug_bounds("entity-Product/Checkout").is_some());
+    assert!(cx.debug_bounds("tab-Payment form").is_some());
+    assert!(cx.debug_bounds("agent-resume").is_some());
+    explorer.read_with(cx, |chat, _| {
+        assert_eq!(chat.active(), 1);
+        assert!(chat.conversation().complete());
+        assert_eq!(chat.conversation().reply, ReplyState::Unread);
+        assert_eq!(chat.conversation().runs.len(), 1);
+        let run = &chat.conversation().runs[0];
+        assert!(run.output().starts_with(&partial));
+        assert!(run.output().len() > partial.len());
+        assert_eq!(run.output().matches(&partial).count(), 1);
+    });
+    refresh.read_with(cx, |chat, _| {
+        assert_eq!(chat.conversation().runs[0].phase, Phase::Interrupted);
+    });
+    click(cx, "agent-resume");
+    assert!(cx.debug_bounds("agent-working").is_some());
+    advance(cx);
+    refresh.read_with(cx, |chat, _| {
+        assert_eq!(chat.conversation().runs.len(), 1);
+        let run = &chat.conversation().runs[0];
+        assert_eq!(run.request.entity, Some("Design/Payment form"));
+        assert_eq!(run.phase, Phase::Complete);
+    });
+    click(cx, "tree-item-reply-saved-carts-1");
+    assert!(cx.debug_bounds("agent-branch-saved-carts").is_some());
+    assert!(cx.debug_bounds("agent-copy-0").is_some());
+    assert!(cx.debug_bounds("agent-resume").is_none());
+}
+
+#[gpui::test]
+fn interrupted_chat_keeps_its_place_through_history_and_queued_messages(cx: &mut TestAppContext) {
+    let (root, cx) = open(cx, View::AfterRestart);
+    let chat = root.read_with(cx, |g, _| g.session().agent.chat());
+    send(cx, "/new");
+    send(cx, "/history");
+    click(cx, "picker-option-0");
+    send(cx, "What changed?");
+    click(cx, "send-queued");
+    advance(cx);
+    chat.read_with(cx, |chat, _| {
+        assert_eq!(chat.active(), 0);
+        let conversation = chat.conversation();
+        assert_eq!(conversation.runs.len(), 1);
+        assert_eq!(conversation.runs[0].phase, Phase::Interrupted);
+        assert_eq!(conversation.queue[0].request.prompt, "What changed?");
+    });
+    send(cx, "/resume");
+    advance(cx);
+    assert!(cx.debug_bounds("agent-resume").is_none());
+    click(cx, "send-queued");
+    chat.read_with(cx, |chat, _| {
+        assert_eq!(chat.conversation().runs[1].request.prompt, "What changed?");
+        assert!(chat.conversation().busy());
+    });
+}
+
+#[gpui::test]
+fn interrupted_refresher_requires_an_active_branch(cx: &mut TestAppContext) {
+    let (root, cx) = open(cx, View::AfterRestart);
+    let chat = root.read_with(cx, |g, _| g.session().agent.chat());
+    let branch = "tree-item-local-guest-checkout";
+    click(cx, "activity-Branches");
+    menu_for(cx, branch);
+    click(cx, "menu-0-row-0");
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.simulate_keystrokes("tab enter");
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("enter").unwrap(),
+    });
+    click(cx, branch);
+    assert!(cx.debug_bounds("branch-inspection").is_some());
+    click(cx, "agent-resume");
+    click(cx, "prompt-editor");
+    cx.simulate_input("/res");
+    assert!(cx.debug_bounds("slash-resume").is_none());
+    chat.read_with(cx, |chat, _| assert!(!chat.conversation().busy()));
+    menu_for(cx, branch);
+    click(cx, "menu-0-row-0");
+    assert!(cx.debug_bounds("branch-inspection").is_none());
+    click(cx, "agent-resume");
+    assert!(cx.debug_bounds("agent-working").is_some());
 }
 
 #[gpui::test]
@@ -398,6 +518,9 @@ fn background_reply_stays_on_its_branch_after_viewing(cx: &mut TestAppContext) {
     send(cx, prompt);
     click(cx, "tree-item-branch-saved-carts");
     assert!(cx.debug_bounds("entity-Product/Cart").is_some());
+    root.read_with(cx, |g, cx| {
+        assert_eq!(replies(g, 0, cx)[0].status, "Working")
+    });
     let other_reply = root.read_with(cx, |g, cx| unread(g, 1, cx));
     advance(cx);
     root.read_with(cx, |g, cx| {

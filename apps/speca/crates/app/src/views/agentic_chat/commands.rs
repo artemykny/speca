@@ -1,4 +1,4 @@
-use super::{Action, Chat, Icon, Mode, Panel, Phase, Query, ReplyState};
+use super::{Action, Chat, Icon, Mode, Panel, Query, ReplyState};
 use crate::entities::file_name;
 use components::{Command, Dialog, SelectOption};
 use gpui::{AnyElement, Context, Window};
@@ -19,12 +19,7 @@ impl Chat {
         items.push(("/attach", Icon::Paperclip, "Attach files"));
         if self.conversation().busy() {
             items.push(("/stop", Icon::Stop, "Stop this reply"));
-        } else if self
-            .conversation()
-            .runs
-            .last()
-            .is_some_and(|run| run.phase == Phase::Stopped)
-        {
+        } else if self.can_resume() {
             items.push(("/resume", Icon::ArrowRight, "Resume this reply"));
         }
         if mode != Mode::Popup {
@@ -74,17 +69,20 @@ impl Chat {
     }
 
     pub(super) fn history_dialog(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let branch = &self.workspace.as_ref().unwrap().branch_name;
         let (ids, options): (Vec<_>, Vec<_>) = self
             .history
             .iter()
             .rev()
             .filter(|&(&id, _)| id != self.active)
             .map(|(&id, entry)| {
-                let option = SelectOption::new(entry.name.clone());
+                let option = SelectOption::new(entry.name.clone()).group(branch.clone());
                 let option = if entry.archived {
                     option.shortcut("Restore")
                 } else if entry.busy() {
                     option.shortcut("Working")
+                } else if let Some(run) = entry.runs.last().filter(|run| run.phase.resumable()) {
+                    option.shortcut(run.phase.status())
                 } else if entry.reply == ReplyState::Unread {
                     option.shortcut("New reply")
                 } else {

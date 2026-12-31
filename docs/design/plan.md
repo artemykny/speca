@@ -4,9 +4,7 @@ Prototype the remaining interactions in the [Workspace screen](../../apps/speca/
 
 ## Branches and editing
 
-1. Design [inspection and activation of inactive branches](../product/version-control/branches.md#activation). Make it clear when users can edit, refresh or propagate changes.
-2. Show which branch each [agent conversation](../../apps/speca/crates/app/src/views/agentic_chat.rs) belongs to. Let users [resume agents after a restart](../specification/workspace/session-restoration.md).
-3. Mark [unsaved files](../specification/workspace/direct-editing.md) in tabs. Let users save affected files from a paused review.
+Mark [unsaved files](../specification/workspace/direct-editing.md) in tabs. Let users save affected files from a paused review.
 
 ## Refresh and propagate changes
 

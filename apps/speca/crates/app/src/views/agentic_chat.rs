@@ -267,7 +267,7 @@ impl Chat {
                 .take(48)
                 .collect();
         }
-        let queued = self.conversation().busy();
+        let queued = self.conversation().queues_follow_ups();
         self.conversation_mut().send(Run::new(request, stream));
         self.receive_next(cx);
         self.update_sidebar(cx);

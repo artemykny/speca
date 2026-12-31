@@ -9,12 +9,13 @@ use super::{
 use crate::{
     WorkspaceScreen,
     entities::{Catalog, file_name},
+    models::chat::AgentRole,
     views::window_layout,
 };
 use components::{DropdownMenu, DropdownMenuSize, MenuItem, Spinner, UiText};
 use gpui::{
-    AnyElement, App, Context, Div, Entity, Pixels, Role, Size, WeakEntity, Window, div, prelude::*,
-    px,
+    AnyElement, App, Context, Div, Entity, FontWeight, Pixels, Role, SharedString, Size,
+    WeakEntity, Window, div, prelude::*, px,
 };
 
 const COLUMN_WIDTH: f32 = 720.;
@@ -81,11 +82,12 @@ pub fn replies(g: &WorkspaceScreen, branch: usize, cx: &App) -> Vec<Reply> {
         .open_conversations()
         .rev()
         .filter_map(|(index, conversation)| {
-            let unread = match conversation.reply {
-                ReplyState::Hidden => return None,
-                ReplyState::Unread => true,
-                ReplyState::Seen => false,
-            };
+            // Only completed replies can be dismissed. Show unfinished first runs too.
+            let complete = conversation.complete();
+            if complete && conversation.reply == ReplyState::Hidden {
+                return None;
+            }
+            let unread = conversation.reply == ReplyState::Unread;
             let status = match conversation.runs.last()?.phase {
                 Phase::Complete if !conversation.queue.is_empty() => "Queued",
                 Phase::Complete if unread => "New reply",
@@ -97,7 +99,7 @@ pub fn replies(g: &WorkspaceScreen, branch: usize, cx: &App) -> Vec<Reply> {
                 title: conversation.name.clone(),
                 status,
                 unread,
-                complete: conversation.complete(),
+                complete,
             })
         })
         .collect()
@@ -167,6 +169,8 @@ pub(super) struct Workspace {
     root: WeakEntity<WorkspaceScreen>,
     catalog: Catalog,
     branch: usize,
+    pub(super) branch_name: SharedString,
+    active_branch: bool,
     standalone: bool,
     pub(super) path: Option<&'static str>,
     mode: Mode,
@@ -250,21 +254,29 @@ fn agent(
 ) -> AnyElement {
     let agent = &g.session().agent;
     let root = cx.weak_entity();
+    let branch = &g.sidebar.branches.read(cx).local[&g.branch];
+    let branch_name = branch.name.clone();
+    let active_branch = branch.active;
     let standalone = agent.detached_path.is_some();
     let path = agent
         .detached_path
         .or_else(|| window_layout::active_path(g, cx));
     agent.chat.update(cx, |chat, cx| {
         let changed = chat.theme.dark != g.theme.dark
-            || chat
-                .workspace
-                .as_ref()
-                .is_none_or(|w| w.mode != mode || w.area != area || w.path != path);
+            || chat.workspace.as_ref().is_none_or(|w| {
+                w.mode != mode
+                    || w.area != area
+                    || w.path != path
+                    || w.branch_name != branch_name
+                    || w.active_branch != active_branch
+            });
         chat.theme = g.theme;
         chat.workspace = Some(Workspace {
             root,
             catalog: g.sidebar.catalog.clone(),
             branch: g.branch,
+            branch_name,
+            active_branch,
             standalone,
             path,
             mode,
@@ -354,7 +366,7 @@ impl Chat {
                 Mode::Popup => "agent-popup".into(),
             })
             .role(Role::Group)
-            .aria_label("Workspace agent")
+            .aria_label(format!("Workspace agent on {}", workspace.branch_name))
             .relative()
             .flex()
             .flex_col()
@@ -422,6 +434,8 @@ impl Chat {
             .slash_commands(self.commands(mode), cx.listener(Self::run_command));
         if working {
             prompt = prompt.progress(self.run_controls(false, window, cx));
+        } else if self.conversation().queues_follow_ups() {
+            prompt = prompt.busy(true);
         } else if let Some(path) = workspace.path {
             prompt = if run.is_some_and(|run| run.request.entity == Some(path)) {
                 prompt.placeholder("Ask a follow-up…")
@@ -510,6 +524,44 @@ impl Chat {
             .child(Tooltip::new("stop-tip", stop, "Stop").render(t, window, cx))
     }
 
+    pub(super) fn can_resume(&self) -> bool {
+        self.conversation().resumable()
+            && (self.conversation().role == AgentRole::Explorer
+                || self.workspace.as_ref().is_some_and(|w| w.active_branch))
+    }
+
+    fn resume_button(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        super::button("Resume")
+            .size(ButtonSize::ExtraSmall)
+            .disabled(!self.can_resume())
+            .on_click(click(cx, |chat, _, cx| chat.apply(Action::Resume, cx)))
+            .render(self.theme)
+            .debug_selector(|| "agent-resume".into())
+    }
+
+    fn branch_label(
+        &self,
+        name: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let t = self.theme;
+        let label = row()
+            .id("agent-branch")
+            .gap(px(3.))
+            .min_w_0()
+            .compact_meta_text()
+            .font_weight(FontWeight::NORMAL)
+            .text_color(t.muted_foreground)
+            .child(Icon::Branch.render(12., t.muted_foreground).flex_none())
+            .child(div().truncate().child(name.clone()));
+        Tooltip::new("agent-branch-tip", label, name.clone())
+            .for_child()
+            .render(t, window, cx)
+            .min_w_0()
+            .debug_selector(move || format!("agent-branch-{name}"))
+    }
+
     fn workspace_header(
         &self,
         workspace: &Workspace,
@@ -525,14 +577,21 @@ impl Chat {
             .flex_none()
             .px(px(8.))
             .gap(px(2.));
+        let branch = workspace.branch_name.clone();
+        let context = format!("{} on {branch}", self.conversation().name);
         let title = row()
             .min_w_0()
             .gap(px(6.))
             .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .child(self.conversation().name.clone()),
+                column()
+                    .gap_0()
+                    .child(
+                        div()
+                            .compact_text()
+                            .truncate()
+                            .child(self.conversation().name.clone()),
+                    )
+                    .child(self.branch_label(branch, window, cx)),
             )
             .when_else(
                 self.open_conversations().any(|(i, entry)| {
@@ -560,13 +619,14 @@ impl Chat {
             .flex_none();
         let trigger = if minimized {
             header = header.child(
-                Button::icon_action("restore-title", "Restore agent", title)
+                Button::icon_action("restore-title", format!("Restore {context}"), title)
                     .on_click(click(cx, |chat, window, cx| {
                         chat.show(Mode::Popup, window, cx)
                     }))
                     .render(t)
                     .debug_selector(|| "agent-restore-title".into())
                     .w_auto()
+                    .h(px(36.))
                     .flex_shrink_1()
                     .min_w_0()
                     .px(px(3.)),
@@ -578,10 +638,11 @@ impl Chat {
         } else {
             Button::new("conversation-actions", "")
                 .popup_trigger()
-                .aria_label("Conversation actions")
+                .aria_label(format!("Conversation actions for {context}"))
                 .variant(ButtonVariant::Ghost)
                 .size(ButtonSize::Small)
                 .render(t)
+                .h(px(36.))
                 .flex_shrink_1()
                 .min_w_0()
                 .gap(px(6.))
@@ -643,6 +704,9 @@ impl Chat {
             })
             .when(minimized && working, |s| {
                 s.child(self.run_controls(true, window, cx))
+            })
+            .when(minimized && self.conversation().resumable(), |s| {
+                s.child(self.resume_button(cx))
             })
             .when(!mode.compact(), |s| {
                 s.border_b_1().border_color(t.border.opacity(0.55))

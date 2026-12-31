@@ -7,4 +7,10 @@ pub(super) const STORY: Story = Story::screen(
     "Inspect branches, edit entities or ask the workspace agent. Git operations and replies are simulated.",
     fixtures::WORKSPACE,
 )
-.cases(&["Shop design", "Go shop", "Inactive branch", "Activation failed"]);
+.cases(&[
+    "Shop design",
+    "Go shop",
+    "Inactive branch",
+    "Activation failed",
+    "After restart",
+]);

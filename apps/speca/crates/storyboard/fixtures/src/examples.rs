@@ -34,6 +34,7 @@ pub(crate) enum View {
     Workspace,
     GoShop,
     Inspection { failed: bool },
+    AfterRestart,
 }
 
 impl View {
@@ -44,6 +45,7 @@ impl View {
         chat::seed_reply(&mut app, 1, cx);
         match self {
             Self::Workspace => {}
+            Self::AfterRestart => chat::after_restart(&mut app, cx),
             Self::Inspection { failed } => {
                 app.branch = sidebar::DELIVERY;
                 app.activity = Activity::Branches;
@@ -254,5 +256,6 @@ pub const WORKSPACE: Example = Example::new(
         View::GoShop,
         View::Inspection { failed: false },
         View::Inspection { failed: true },
+        View::AfterRestart,
     ],
 );

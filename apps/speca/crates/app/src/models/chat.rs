@@ -9,6 +9,7 @@ pub enum Phase {
     Streaming,
     Complete,
     Stopped,
+    Interrupted,
 }
 
 impl Phase {
@@ -18,11 +19,16 @@ impl Phase {
             Self::Streaming => "Writing response",
             Self::Complete => "Complete",
             Self::Stopped => "Stopped",
+            Self::Interrupted => "Interrupted",
         }
     }
 
     pub(crate) fn running(self) -> bool {
         matches!(self, Self::Working | Self::Streaming)
+    }
+
+    pub(crate) fn resumable(self) -> bool {
+        matches!(self, Self::Stopped | Self::Interrupted)
     }
 }
 
@@ -79,6 +85,23 @@ impl Run {
         }
     }
 
+    /// Restore the reply shown at shutdown. The stream continues from this
+    /// output's byte offset only when the user resumes the session.
+    pub fn interrupted(
+        request: Request,
+        output: String,
+        elapsed: Duration,
+        stream: Box<dyn ResponseStream>,
+    ) -> Self {
+        Self {
+            request,
+            phase: Phase::Interrupted,
+            elapsed,
+            output,
+            stream: Some(stream),
+        }
+    }
+
     pub fn output(&self) -> &str {
         &self.output
     }
@@ -86,7 +109,7 @@ impl Run {
     pub(crate) fn apply(&mut self, action: Action) {
         match action {
             Action::Stop if self.phase.running() => self.phase = Phase::Stopped,
-            Action::Resume if self.phase == Phase::Stopped => {
+            Action::Resume if self.phase.resumable() => {
                 self.phase = if self.output.is_empty() {
                     Phase::Working
                 } else {
@@ -120,7 +143,14 @@ pub enum ReplyState {
     Seen,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum AgentRole {
+    Explorer,
+    Refresher,
+}
+
 pub struct Conversation {
+    pub role: AgentRole,
     pub reply: ReplyState,
     pub archived: bool,
     pub name: String,
@@ -134,6 +164,7 @@ impl Conversation {
     pub fn new(name: String) -> Self {
         Self {
             name,
+            role: AgentRole::Explorer,
             reply: ReplyState::Hidden,
             archived: false,
             runs: Vec::new(),
@@ -147,6 +178,17 @@ impl Conversation {
         self.runs.last().is_some_and(|run| run.phase.running())
     }
 
+    pub(crate) fn resumable(&self) -> bool {
+        self.runs.last().is_some_and(|run| run.phase.resumable())
+    }
+
+    // Keep an interrupted reply last so it can still be resumed after a follow-up.
+    pub(crate) fn queues_follow_ups(&self) -> bool {
+        self.runs
+            .last()
+            .is_some_and(|run| run.phase.running() || run.phase == Phase::Interrupted)
+    }
+
     // The composer owns the active draft. Model and effort stay with the composer.
     pub(crate) fn swap_draft(&mut self, composer: &mut Request) {
         std::mem::swap(&mut self.draft_prompt, &mut composer.prompt);
@@ -154,7 +196,7 @@ impl Conversation {
     }
 
     pub(crate) fn send(&mut self, run: Run) {
-        if self.busy() {
+        if self.queues_follow_ups() {
             self.queue.push_back(run);
         } else {
             self.runs.push(run);

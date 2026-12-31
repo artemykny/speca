@@ -3,6 +3,9 @@ use gpui::Context;
 
 impl Chat {
     pub(super) fn apply(&mut self, action: Action, cx: &mut Context<Self>) {
+        if matches!(action, Action::Resume) && !self.can_resume() {
+            return;
+        }
         self.apply_to(self.active, action, cx);
     }
 

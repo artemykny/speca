@@ -2,7 +2,7 @@ pub(crate) mod simulation;
 
 use app::{
     WorkspaceScreen,
-    models::chat::{Conversation, Query, ReplyState, Request, Run},
+    models::chat::{AgentRole, Conversation, Query, ReplyState, Request, Run},
     views::agentic_chat::workspace::{self, Mode},
 };
 use gpui::{AnyElement, Context, Window, container_query, div, prelude::*, px};
@@ -45,11 +45,58 @@ pub(crate) fn init(g: &mut WorkspaceScreen, state: ChatState, cx: &mut Context<W
     let response = simulation::agent_summary(g, SAMPLE_ENTITY, cx);
     let mut conversation = Conversation::new("Checkout summary".into());
     conversation.runs.push(if state == ChatState::Working {
-        Run::new(request, simulation::working(response))
+        Run::new(
+            request,
+            simulation::reply(response, Duration::from_secs(30)),
+        )
     } else {
         Run::completed(request, response, Duration::from_secs(4))
     });
     g.session_mut().agent.restore(conversation, mode, cx);
+}
+
+pub(crate) fn after_restart(g: &mut WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) {
+    // The payment form isn't ready for review yet.
+    g.sidebar.branches.update(cx, |branches, _| {
+        let checkout = branches.local.get_mut(&0).unwrap();
+        checkout.review = &[];
+        checkout.waiting = &[];
+    });
+    let mut refresh = Conversation::new("Guest payment".into());
+    refresh.role = AgentRole::Refresher;
+    refresh.runs.push(interrupted(
+        SAMPLE_ENTITY,
+        "Update the payment form for guest checkout.",
+        "Checkout now lets guests pay without an account.",
+        "The proposed form makes sign-in optional. I checked that returning shoppers can still use their saved cards.",
+    ));
+    g.session_for_mut(0).agent.restore(refresh, Mode::Popup, cx);
+
+    let mut explorer = Conversation::new("Cart quantities".into());
+    explorer.runs.push(interrupted(
+        "Product/Cart",
+        "What happens to quantities when a shopper returns?",
+        "The cart keeps quantities across visits.",
+        "Adding the same variant increases the quantity on its existing line and updates the subtotal.",
+    ));
+    let agent = &mut g.session_for_mut(1).agent;
+    agent.chat().update(cx, |chat, _| chat.start_conversation());
+    agent.restore(explorer, Mode::Minimized, cx);
+}
+
+fn interrupted(entity: &'static str, prompt: &str, partial: &str, remaining: &str) -> Run {
+    let request = Request {
+        prompt: prompt.into(),
+        entity: Some(entity),
+        effort: 1,
+        ..Request::default()
+    };
+    let elapsed = Duration::from_secs(4);
+    let stream = simulation::reply(
+        format!("{partial} {remaining}"),
+        elapsed + Duration::from_secs(2),
+    );
+    Run::interrupted(request, partial.into(), elapsed, stream)
 }
 
 pub(crate) fn seed_reply(

@@ -1,10 +1,13 @@
 use super::{
-    Action, Button, ButtonSize, ButtonVariant, COLUMN_INSET, COLUMN_WIDTH, Chat, Icon, Mode, Phase,
+    Button, ButtonSize, ButtonVariant, COLUMN_INSET, COLUMN_WIDTH, Chat, Icon, Mode, Phase,
     Tooltip, Workspace, click, column, file_name, row, window_layout,
 };
-use crate::{models::chat::Run, views::agentic_chat::button};
+use crate::{
+    models::chat::{AgentRole, Run},
+    views::agentic_chat::button,
+};
 use components::{Bubble, BubbleVariant, Empty, Message, MessageAlign, MessageScroller};
-use gpui::{AnyElement, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px};
 
 impl Chat {
     pub(super) fn workspace_messages(
@@ -111,19 +114,28 @@ impl Chat {
             .min_w_0()
             .gap(px(6.))
             .font_weight(FontWeight::NORMAL);
-        if run.phase == Phase::Stopped {
-            return footer.child("Stopped").when(
-                index + 1 == self.conversation().runs.len(),
-                |s| {
-                    s.child(
-                        button("Resume")
-                            .size(ButtonSize::ExtraSmall)
-                            .on_click(click(cx, |chat, _, cx| chat.apply(Action::Resume, cx)))
-                            .render(t)
-                            .debug_selector(|| "agent-resume".into()),
-                    )
+        if run.phase.resumable() {
+            let latest = index + 1 == self.conversation().runs.len();
+            let reason = match run.phase {
+                _ if latest && !self.can_resume() => "Activate the branch to resume this refresh.",
+                Phase::Interrupted => match self.conversation().role {
+                    AgentRole::Explorer => "Explorer stopped on exit",
+                    AgentRole::Refresher => "Refresher stopped on exit",
                 },
-            );
+                _ => run.phase.status(),
+            };
+            return footer
+                .child(
+                    div()
+                        .id(("agent-stopped", index))
+                        .debug_selector(move || format!("agent-stopped-{index}"))
+                        .role(Role::Status)
+                        .aria_label(reason)
+                        .min_w_0()
+                        .flex_1()
+                        .child(reason),
+                )
+                .when(latest, |s| s.child(self.resume_button(cx)));
         }
         let copy = window.with_element_namespace(("thread", self.active), |window| {
             Button::copy(

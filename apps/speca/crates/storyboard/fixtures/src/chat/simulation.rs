@@ -105,10 +105,10 @@ struct Reply {
     interval: Duration,
 }
 
-pub(super) fn working(response: String) -> Box<dyn ResponseStream> {
+pub(super) fn reply(response: String, wait: Duration) -> Box<dyn ResponseStream> {
     Box::new(Reply {
         response,
-        wait: Duration::from_secs(30),
+        wait,
         interval: Duration::from_millis(45),
     })
 }
