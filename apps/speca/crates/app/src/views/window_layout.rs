@@ -69,6 +69,13 @@ impl Navigation {
         self.history.get(self.position).copied()
     }
 
+    pub(crate) fn current_file(&self) -> Option<&'static str> {
+        match self.current()? {
+            Tab::File(path) => Some(path),
+            _ => None,
+        }
+    }
+
     fn path(&self) -> Option<&'static str> {
         match self.current()? {
             Tab::File(path) | Tab::Result { source: path, .. } => Some(path),
@@ -413,16 +420,19 @@ fn tab_strip(
                         _ => Icon::FileText,
                     };
                     let name = id.name();
-                    if let Tab::File(path) = id
+                    let label = if let Tab::File(path) = id
                         && tabs
                             .iter()
                             .any(|&other| other != id && other.name() == name)
                         && let Some(parent) = catalog.parent(path)
                     {
-                        (format!("{} / {name}", file_name(parent)).into(), icon)
+                        format!("{} / {name}", file_name(parent)).into()
                     } else {
-                        (name, icon)
-                    }
+                        name
+                    };
+                    let unsaved =
+                        matches!(id, Tab::File(path) if g.session().file_state(path, cx).unsaved());
+                    (label, icon, unsaved)
                 });
                 s.child(
                     Tabs::documents(

@@ -13,4 +13,5 @@ pub(super) const STORY: Story = Story::screen(
     "Inactive branch",
     "Activation failed",
     "After restart",
+    "Unsaved files",
 ]);

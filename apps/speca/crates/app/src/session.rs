@@ -11,6 +11,19 @@ use crate::{
 use gpui::{App, AppContext, Entity};
 use std::rc::Rc;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FileState {
+    Saved,
+    Unsaved,
+    Incomplete,
+}
+
+impl FileState {
+    pub(crate) fn unsaved(self) -> bool {
+        self != Self::Saved
+    }
+}
+
 /// Switching branches preserves each branch's open files, edits and conversations.
 pub struct BranchSession {
     pub navigation: Entity<Navigation>,
@@ -21,6 +34,19 @@ pub struct BranchSession {
 }
 
 impl BranchSession {
+    pub(crate) fn file_state(&self, path: &'static str, cx: &App) -> FileState {
+        let model = self.inspector.read(cx);
+        let catalog = model.catalog();
+        let file = catalog.file_key(catalog.key(path));
+        if self.editor.read(cx).file_incomplete(catalog, file) {
+            FileState::Incomplete
+        } else if model.unsaved(file) {
+            FileState::Unsaved
+        } else {
+            FileState::Saved
+        }
+    }
+
     pub(crate) fn new(
         tabs: &[&'static str],
         catalog: Catalog,

@@ -7,6 +7,7 @@ use crate::{
 };
 use app::{
     WorkspaceScreen,
+    models::inspector::Group,
     views::{
         entity_view, left_sidebar, right_sidebar,
         window_layout::{Navigation, active_path, entity_tabs, open_file},
@@ -35,6 +36,7 @@ pub(crate) enum View {
     GoShop,
     Inspection { failed: bool },
     AfterRestart,
+    UnsavedFiles,
 }
 
 impl View {
@@ -46,6 +48,27 @@ impl View {
         match self {
             Self::Workspace => {}
             Self::AfterRestart => chat::after_restart(&mut app, cx),
+            Self::UnsavedFiles => {
+                app.activity = Activity::Changes;
+                let session = app.session();
+                session.navigation.update(cx, |nav, _| {
+                    *nav = Navigation::new(&[
+                        "Design/Payment form",
+                        "Design/Cart drawer",
+                        "Design/Receipt",
+                    ]);
+                });
+                session.inspector.update(cx, |model, _| {
+                    for (name, action) in [
+                        ("Payment form", "Place order"),
+                        ("Cart drawer", "Review cart"),
+                        ("Receipt", "Track order"),
+                    ] {
+                        model.change(name, Group::Content, "Primary action", action.into());
+                    }
+                    model.change("Cart drawer", Group::Content, "Status", "Draft".into());
+                });
+            }
             Self::Inspection { failed } => {
                 app.branch = sidebar::DELIVERY;
                 app.activity = Activity::Branches;
@@ -257,5 +280,6 @@ pub const WORKSPACE: Example = Example::new(
         View::Inspection { failed: false },
         View::Inspection { failed: true },
         View::AfterRestart,
+        View::UnsavedFiles,
     ],
 );

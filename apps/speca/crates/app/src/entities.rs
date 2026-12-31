@@ -102,6 +102,10 @@ impl Catalog {
         self.index.paths.get(key).copied()
     }
 
+    pub(crate) fn file_key(&self, name: Name) -> Name {
+        self.document(name).file.unwrap_or(name)
+    }
+
     pub fn document(&self, name: Name) -> Document {
         self.index.documents.get(name).copied().unwrap_or(Document {
             name,

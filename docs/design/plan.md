@@ -2,10 +2,6 @@
 
 Prototype the remaining interactions in the [Workspace screen](../../apps/speca/crates/app/src/screens/workspace.rs). Use the same checkout project and [shared controls](../../apps/speca/crates/components/) across [Storyboard iterations](README.md#design-in-small-iterations). Keep file comparisons and approvals in the main view.
 
-## Branches and editing
-
-Mark [unsaved files](../specification/workspace/direct-editing.md) in tabs. Let users save affected files from a paused review.
-
 ## Refresh and propagate changes
 
 1. Design a [standalone refresh](../product/changes/refresh.md) for one entity. Cover feedback, validation results, approval with or without edits, and retries.

@@ -366,6 +366,7 @@ pub(super) fn entries() -> impl Iterator<Item = (Name, Document, &'static Value)
     all_entries().enumerate().map(|(i, entry)| {
         let doc = Document {
             name: entry.key(),
+            file: Some(source::file(entry.key())),
             kind: entry.kind,
             version: 0xb000 + i as u32,
             external_source: entry.external_source,

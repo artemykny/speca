@@ -422,6 +422,11 @@ fn source_edits_member_names_and_descriptions_and_follows_the_type(cx: &mut Test
         cx.debug_bounds("go-member-Code/shop/internal/checkout/service.go/Request/Basket")
             .is_some()
     );
+    assert!(cx.debug_bounds("unsaved-Request").is_some());
+    assert!(cx.debug_bounds("unsaved-service.go").is_some());
+    click(cx, "save-file");
+    assert!(cx.debug_bounds("unsaved-Request").is_none());
+    assert!(cx.debug_bounds("unsaved-service.go").is_none());
     click(cx, "tab-service.go");
     assert!(
         cx.debug_bounds("description-Code/shop/internal/checkout/service.go/Service/orders")
@@ -727,11 +732,13 @@ fn go_edit_updates_the_file_and_symbol_then_resets(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("5 *");
     assert!(cx.debug_bounds("go-invalid").is_some());
+    assert!(cx.debug_bounds("save-file").is_some());
     inspector.read_with(cx, |model, _| {
         assert_eq!(model.changed(PAYMENT, Content, "Source"), None)
     });
     cx.simulate_keystrokes("escape");
     assert!(cx.debug_bounds("go-invalid").is_none());
+    assert!(cx.debug_bounds("save-file").is_none());
     click(cx, VALUE);
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("5 * time.Second");

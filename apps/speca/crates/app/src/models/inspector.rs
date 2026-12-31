@@ -14,6 +14,8 @@ pub enum Group {
 #[derive(Clone, Copy, Default)]
 pub struct Document {
     pub name: Name,
+    /// Declarations can share one source file and save together.
+    pub file: Option<Name>,
     pub kind: Name,
     pub version: u32,
     /// The integration supplies the origin for read-only, external entities.
@@ -64,9 +66,23 @@ impl Document {
     }
 }
 
+#[derive(Clone, Default, PartialEq)]
+struct Edits {
+    fields: HashMap<(Group, Name), Value>,
+    dependencies: HashMap<Name, Option<u32>>,
+}
+
+impl Edits {
+    fn is_empty(&self) -> bool {
+        self.fields.is_empty() && self.dependencies.is_empty()
+    }
+}
+
 #[derive(Default)]
 struct Changes {
-    fields: HashMap<(Group, Name), Value>,
+    // Both copies store differences from the original catalog.
+    editor: Edits,
+    saved: Edits,
     revision: u32,
 }
 
@@ -74,7 +90,6 @@ struct Changes {
 pub struct Inspector {
     catalog: Catalog,
     autonomy: HashMap<Name, usize>,
-    edits: HashMap<(Name, Name), Option<u32>>,
     changes: HashMap<Name, Changes>,
 }
 
@@ -102,16 +117,26 @@ impl Inspector {
     pub(crate) fn has_edits(&self) -> bool {
         self.changes
             .values()
-            .any(|change| !change.fields.is_empty())
-            || self.edits.iter().any(|(&(source, target), &version)| {
-                let source = self.catalog.document(source);
-                source.initial_version(self.catalog.document(target), true) != version
-            })
+            .any(|change| !change.editor.is_empty() || !change.saved.is_empty())
+    }
+
+    pub(crate) fn unsaved(&self, file: Name) -> bool {
+        self.changes
+            .iter()
+            .any(|(&name, c)| self.catalog.file_key(name) == file && c.editor != c.saved)
+    }
+
+    pub(crate) fn save(&mut self, name: Name) {
+        let file = self.catalog.file_key(name);
+        for (&key, changes) in &mut self.changes {
+            if self.catalog.file_key(key) == file {
+                changes.saved.clone_from(&changes.editor);
+            }
+        }
     }
 
     pub(crate) fn discard_edits(&mut self) {
         self.changes.clear();
-        self.edits.clear();
     }
 
     pub fn set_autonomy(&mut self, source: Name, selected: usize) {
@@ -121,47 +146,68 @@ impl Inspector {
     }
 
     pub fn changed(&self, name: Name, group: Group, field: Name) -> Option<&Value> {
-        self.changes.get(name)?.fields.get(&(group, field))
+        self.changes.get(name)?.editor.fields.get(&(group, field))
+    }
+
+    fn original(&self, name: Name, group: Group, field: Name) -> Option<&Value> {
+        self.catalog.values(name)?.get(group.label())?.get(field)
+    }
+
+    pub fn saved_value(&self, name: Name, group: Group, field: Name) -> Option<&Value> {
+        self.changes
+            .get(name)
+            .and_then(|c| c.saved.fields.get(&(group, field)))
+            .or_else(|| self.original(name, group, field))
     }
 
     pub fn value(&self, name: Name, group: Group, field: Name) -> Option<&Value> {
         self.changed(name, group, field)
-            .or_else(|| self.catalog.values(name)?.get(group.label())?.get(field))
+            .or_else(|| self.original(name, group, field))
     }
 
     pub fn change(&mut self, name: Name, group: Group, field: Name, value: Value) {
         if self.catalog.document(name).external_source.is_some() {
             return;
         }
-        let changes = self.changes.entry(name).or_default();
-        let key = (group, field);
-        if changes.fields.get(&key) == Some(&value) {
+        if self.original(name, group, field) == Some(&value) {
+            self.revert(name, group, field);
             return;
         }
+        let key = (group, field);
+        if self.changed(name, group, field) == Some(&value) {
+            return;
+        }
+        let revision = self.changes.get(name).map_or(0, |c| c.revision);
         if group == Group::Content {
             // Keep one working revision until a dependency records it.
-            let version = self.catalog.document(name).version + changes.revision;
-            if changes.revision == 0
+            let version = self.catalog.document(name).version + revision;
+            if revision == 0
                 || self
-                    .edits
-                    .iter()
-                    .any(|(&(_, target), &recorded)| target == name && recorded == Some(version))
+                    .changes
+                    .values()
+                    .any(|c| c.editor.dependencies.get(name) == Some(&Some(version)))
             {
-                changes.revision += 1;
+                self.changes.entry(name).or_default().revision += 1;
             }
         }
-        changes.fields.insert(key, value);
+        self.changes
+            .entry(name)
+            .or_default()
+            .editor
+            .fields
+            .insert(key, value);
     }
 
     pub fn revert(&mut self, name: Name, group: Group, field: Name) {
         if let Some(changes) = self.changes.get_mut(name) {
-            changes.fields.remove(&(group, field));
+            changes.editor.fields.remove(&(group, field));
         }
     }
 
     fn current(&self, mut doc: Document) -> Document {
         if let Some(changes) = self.changes.get(doc.name)
             && changes
+                .editor
                 .fields
                 .keys()
                 .any(|(group, _)| *group == Group::Content)
@@ -172,25 +218,32 @@ impl Inspector {
     }
 
     pub fn add(&mut self, source: Name, target: Document) {
-        if self.catalog.document(source).external_source.is_some() {
-            return;
-        }
-        self.edits
-            .insert((source, target.name), Some(target.version));
+        self.set_dependency(source, target.name, Some(target.version));
     }
 
     pub fn remove(&mut self, source: Name, target: Name) {
-        if self.catalog.document(source).external_source.is_some() {
+        self.set_dependency(source, target, None);
+    }
+
+    fn set_dependency(&mut self, source: Name, target: Name, version: Option<u32>) {
+        let document = self.catalog.document(source);
+        if document.external_source.is_some() {
             return;
         }
-        self.edits.insert((source, target), None);
+        let dependencies = &mut self.changes.entry(source).or_default().editor.dependencies;
+        if version == document.initial_version(self.catalog.document(target), true) {
+            dependencies.remove(target);
+        } else {
+            dependencies.insert(target, version);
+        }
     }
 
     pub fn details(&self, name: Name, outdated: bool) -> Details {
         let active = self.catalog.document(name);
         let reference = |source: Document, target: Document| {
-            self.edits
-                .get(&(source.name, target.name))
+            self.changes
+                .get(source.name)
+                .and_then(|c| c.editor.dependencies.get(target.name))
                 .copied()
                 .unwrap_or_else(|| source.initial_version(target, outdated))
         };
@@ -220,6 +273,7 @@ impl Inspector {
                 Some("Dependencies have changed since the last refresh.".into())
             } else if self.changes.get(name).is_some_and(|changes| {
                 changes
+                    .editor
                     .fields
                     .keys()
                     .any(|(group, _)| *group == Group::Brief)

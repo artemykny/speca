@@ -14,6 +14,7 @@ use crate::{
         fields::{self, Field, Kind},
         inspector::{Group, Inspector},
     },
+    session::FileState,
 };
 use components::{Button, ButtonSize, ButtonVariant, Collapsible, FieldSet, Icon, Theme, UiText};
 use gpui::{
@@ -27,6 +28,7 @@ use serde_json::Value;
 pub struct EntityState {
     custom: HashMap<(&'static str, std::any::TypeId), gpui::AnyEntity>,
     drafts: HashMap<DraftKey, Draft>,
+    incomplete: HashSet<(DraftKey, usize)>,
     expanded_briefs: HashSet<&'static str>,
     collapsed: HashSet<(&'static str, &'static str)>,
     scroll: HashMap<&'static str, ScrollHandle>,
@@ -35,7 +37,22 @@ pub struct EntityState {
 
 impl EntityState {
     pub(crate) fn has_incomplete_input(&self) -> bool {
-        self.drafts.values().any(|draft| draft.incomplete)
+        !self.incomplete.is_empty()
+    }
+
+    pub(crate) fn file_incomplete(&self, catalog: &Catalog, file: &'static str) -> bool {
+        self.incomplete
+            .iter()
+            .any(|((entity, _, _), _)| catalog.file_key(entity) == file)
+    }
+
+    /// Partial input stays in its editor until it can be represented in the model.
+    pub fn set_incomplete(&mut self, key: DraftKey, index: usize, incomplete: bool) {
+        if incomplete {
+            self.incomplete.insert((key, index));
+        } else {
+            self.incomplete.remove(&(key, index));
+        }
     }
 
     /// Keep a custom view's state with its branch while other tabs are visible.
@@ -83,12 +100,10 @@ type DraftKey = (&'static str, Group, &'static str);
 struct Draft {
     entity: &'static str,
     field: Field,
-    original: Option<Value>,
     focus: FocusHandle,
     cursor: Option<usize>,
     value: InputValue,
     empty: bool,
-    incomplete: bool,
 }
 
 impl Draft {
@@ -115,17 +130,10 @@ impl Draft {
                     .is_some()
                 && let Some(value) = current.as_ref().and_then(Value::as_str)
                 && let InputValue::Text(text) = &mut draft.value
+                && text != value
             {
-                if text != value {
-                    *text = value.to_owned();
-                    draft.cursor = None;
-                }
-                draft.original = g
-                    .sidebar
-                    .catalog
-                    .values(entity)
-                    .and_then(|v| v.get("Brief")?.get(field.name))
-                    .cloned();
+                *text = value.to_owned();
+                draft.cursor = None;
             }
             draft.clone()
         })
@@ -147,8 +155,6 @@ impl Draft {
             cursor: None,
             value: InputValue::new(field.kind, original.as_ref()),
             empty: field.optional && original.as_ref().is_some_and(Value::is_null),
-            incomplete: false,
-            original,
         }
     }
 
@@ -166,18 +172,13 @@ impl Draft {
             draft.cursor = None;
             apply(draft);
             let result = draft.result(&g.sidebar.catalog);
-            draft.incomplete = result.is_err();
-            let value = result.ok()?;
-            Some((draft.original.as_ref() == Some(&value), value))
+            view.set_incomplete(key, 0, result.is_err());
+            result.ok()
         });
-        if let Some((original, value)) = change {
+        if let Some(value) = change {
             let (entity, group, name) = key;
             g.session().inspector.update(cx, |model, _| {
-                if original {
-                    model.revert(entity, group, name);
-                } else {
-                    model.change(entity, group, name, value);
-                }
+                model.change(entity, group, name, value);
                 if group == Group::Brief
                     && let Some(ty) = model.catalog().custom_type(model.catalog().kind(entity))
                 {
@@ -367,6 +368,7 @@ pub(crate) fn panel(
             fields::values(name, session.inspector.read(cx))
         };
         let has_brief = fields.iter().any(|(field, _)| field.group == Group::Brief);
+        let state = session.file_state(path, cx);
         let actions = div()
             .flex()
             .items_center()
@@ -382,6 +384,18 @@ pub(crate) fn panel(
                     .child(source)
             })
             .when(has_brief, |s| s.child(brief_toggle(path, expanded, t, cx)))
+            .when(state.unsaved() && g.can_edit(name, cx), |s| {
+                s.child(
+                    Button::new("save-file", "Save")
+                        .aria_label(format!("Save {}", file_name(path)))
+                        .variant(ButtonVariant::Outline)
+                        .size(ButtonSize::ExtraSmall)
+                        .disabled(state != FileState::Unsaved)
+                        .on_click(cx.listener(move |g, _, _, cx| g.save_file(path, cx)))
+                        .render(t)
+                        .debug_selector(|| "save-file".into()),
+                )
+            })
             .when_some(catalog.parent(path), |s, parent| {
                 let label = if parent == "brief.md" {
                     "Workspace"

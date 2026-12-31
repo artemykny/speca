@@ -1,7 +1,7 @@
 mod layout;
 
 use crate::{
-    session::BranchSession,
+    session::{BranchSession, FileState},
     views::{Activity, agentic_chat::ChatClient, left_sidebar::Sidebar},
 };
 use components::Theme;
@@ -100,6 +100,15 @@ impl WorkspaceScreen {
                 .is_none()
     }
 
+    pub(crate) fn save_file(&self, path: &'static str, cx: &mut Context<Self>) {
+        let name = self.sidebar.catalog.key(path);
+        let session = self.session();
+        if self.can_edit(name, cx) && session.file_state(path, cx) == FileState::Unsaved {
+            session.inspector.update(cx, |model, _| model.save(name));
+            cx.notify();
+        }
+    }
+
     pub fn session_mut(&mut self) -> &mut BranchSession {
         self.session_for_mut(self.branch)
     }
@@ -159,6 +168,24 @@ impl Render for WorkspaceScreen {
         div()
             .id(id)
             .debug_selector(|| "speca".into())
+            .capture_key_down(cx.listener(|g, event: &KeyDownEvent, window, cx| {
+                let key = &event.keystroke;
+                let command = if cfg!(target_os = "macos") {
+                    key.modifiers.platform
+                } else {
+                    key.modifiers.control
+                };
+                if command
+                    && key.key == "s"
+                    && !key.modifiers.shift
+                    && !key.modifiers.alt
+                    && let Some(path) = g.session().navigation.read(cx).current_file()
+                {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    g.save_file(path, cx);
+                }
+            }))
             .when(!self.embedded, |root| {
                 root.track_focus(&self.focus)
                     .on_key_down(cx.listener(Self::key_down))

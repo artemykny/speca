@@ -7,6 +7,7 @@ mod go;
 mod inspector;
 mod right_sidebar;
 mod sidebar;
+mod unsaved;
 mod window_layout;
 mod workspace;
 

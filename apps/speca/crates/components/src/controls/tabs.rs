@@ -71,7 +71,7 @@ enum Items {
 }
 
 struct Documents {
-    entries: Vec<(SharedString, Icon)>,
+    entries: Vec<(SharedString, Icon, bool)>,
     width: f32,
     viewport: Option<f32>,
     on_close: Rc<Listener<usize>>,
@@ -99,7 +99,7 @@ impl Tabs {
     /// Closable tabs that scroll horizontally when the available width runs out.
     pub fn documents(
         id: impl Into<ElementId>,
-        entries: impl IntoIterator<Item = (SharedString, Icon)>,
+        entries: impl IntoIterator<Item = (SharedString, Icon, bool)>,
         selected: usize,
         available: f32,
         on_close: impl Fn(&usize, &mut Window, &mut App) + 'static,
@@ -271,9 +271,10 @@ impl TabTriggers {
         let tabs = &self.0;
         let theme = self.1;
         let selected = tabs.selected == index;
-        let (label, icon) = &docs.entries[index];
+        let (label, icon, unsaved) = &docs.entries[index];
         let trigger = trigger
             .aria_label(label.clone())
+            .when(*unsaved, |s| s.aria_description("Unsaved changes"))
             .w(px(docs.width - 24.))
             .pl(px(7.))
             .gap(px(7.))
@@ -281,17 +282,34 @@ impl TabTriggers {
             .child(icon.render(15., color))
             .child(div().min_w_0().flex_1().truncate().child(label.clone()));
         let close = docs.on_close.clone();
-        let close = Button::icon_action(
-            "close",
-            format!("Close {label}"),
-            Icon::Close.render(12., theme.muted_foreground),
-        )
-        .hover_bg(theme.foreground.opacity(0.1))
-        .on_click(move |_, window, cx| close(&index, window, cx))
-        .render(theme)
-        .size(px(20.))
-        .rounded(px(5.))
-        .debug_selector(|| format!("close-{label}"));
+        let glyph = Icon::Close.render(12., theme.muted_foreground);
+        let content = if *unsaved {
+            div()
+                .relative()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(glyph.opacity(0.).group_hover("button", |s| s.opacity(1.)))
+                .child(
+                    div()
+                        .absolute()
+                        .size(px(7.))
+                        .rounded_full()
+                        .bg(theme.blue())
+                        .group_hover("button", |s| s.opacity(0.))
+                        .debug_selector(|| format!("unsaved-{label}")),
+                )
+                .into_any_element()
+        } else {
+            glyph.into_any_element()
+        };
+        let close = Button::icon_action("close", format!("Close {label}"), content)
+            .hover_bg(theme.foreground.opacity(0.1))
+            .on_click(move |_, window, cx| close(&index, window, cx))
+            .render(theme)
+            .size(px(20.))
+            .rounded(px(5.))
+            .debug_selector(|| format!("close-{label}"));
         div()
             .id(("tab", index))
             .debug_selector(|| format!("tab-{label}"))

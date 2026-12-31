@@ -10,7 +10,7 @@ use gpui::{
     Context, Div, FocusHandle, HighlightStyle, SharedString, Window, combine_highlights, div,
     prelude::*, px,
 };
-use std::ops::Range;
+use std::{collections::HashMap, ops::Range};
 
 pub(super) const TYPE_PADDING: f32 = 20.;
 
@@ -19,6 +19,8 @@ struct Draft {
     original: Option<String>,
     invalid: Option<(String, Name)>,
 }
+
+type Drafts = HashMap<(Name, usize), gpui::Entity<Draft>>;
 
 pub(super) struct Piece {
     pub view: Div,
@@ -102,14 +104,22 @@ impl Code {
         } = *part;
         let slot = kind.label();
         let id = SharedString::from(format!("go-{slot}-{owner}-{index}"));
-        let state =
-            window.use_keyed_state(SharedString::from(format!("draft-{id}")), cx, |_, cx| {
-                Draft {
-                    focus: cx.focus_handle().tab_index(0).tab_stop(true),
-                    original: None,
-                    invalid: None,
-                }
-            });
+        let drafts = g
+            .session()
+            .editor
+            .update(cx, |state, cx| state.view_state::<Drafts>(owner, cx));
+        let state = drafts.update(cx, |drafts, cx| {
+            drafts
+                .entry((slot, index))
+                .or_insert_with(|| {
+                    cx.new(|cx| Draft {
+                        focus: cx.focus_handle().tab_index(0).tab_stop(true),
+                        original: None,
+                        invalid: None,
+                    })
+                })
+                .clone()
+        });
         let focus = if kind == Kind::Member {
             g.session()
                 .editor
@@ -172,7 +182,7 @@ impl Code {
             .focus_handle(&focus)
             .highlights(highlights)
             .on_change(cx.listener(move |g, value: &String, _, cx| {
-                change.update(cx, |draft, cx| {
+                let incomplete = change.update(cx, |draft, cx| {
                     g.session().inspector.update(cx, |model, _| {
                         let file = source::file(owner);
                         let original = draft.original.get_or_insert_with(|| {
@@ -191,6 +201,10 @@ impl Code {
                         }
                         draft.invalid = result.err().map(|message| (value.clone(), message));
                     });
+                    draft.invalid.is_some()
+                });
+                g.session().editor.update(cx, |editor, _| {
+                    editor.set_incomplete((owner, Content, slot), index, incomplete)
                 });
                 cx.notify();
             }))
@@ -198,9 +212,12 @@ impl Code {
             .aria_label(format!("{} {slot}", file_name(owner)))
             .debug_selector(move || selector)
             .on_key_down(
-                cx.listener(move |_, event: &gpui::KeyDownEvent, window, cx| {
+                cx.listener(move |g, event: &gpui::KeyDownEvent, window, cx| {
                     if event.keystroke.key == "escape" {
                         state.update(cx, |draft, _| draft.invalid = None);
+                        g.session().editor.update(cx, |editor, _| {
+                            editor.set_incomplete((owner, Content, slot), index, false)
+                        });
                         window.blur(cx);
                         cx.stop_propagation();
                         cx.notify();

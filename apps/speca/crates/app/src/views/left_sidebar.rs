@@ -6,6 +6,7 @@ use crate::{
     WorkspaceScreen,
     entities::Catalog,
     models::{branches::Branches, repository::Repository},
+    views::window_layout,
 };
 use components::{Collapsible, Icon, Item, Theme, Tooltip, UiText};
 use gpui::{
@@ -382,5 +383,16 @@ fn choice(
 ) -> Stateful<Div> {
     item.render_selectable(name, selected == Some(name), t)
         .debug_selector(move || format!("select-{name}"))
-        .on_click(cx.listener(move |g, _, _, cx| select(g, name, cx)))
+        .on_click(cx.listener(move |g, _, _, cx| {
+            select(g, name, cx);
+            if !g.standalone()
+                && branches::current(g, cx)
+                    .review
+                    .iter()
+                    .any(|&(file, _)| file == name)
+                && let Some(path) = g.sidebar.catalog.path(name)
+            {
+                window_layout::open_file(g, path, cx);
+            }
+        }))
 }

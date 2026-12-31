@@ -60,7 +60,9 @@ fn documents<H: Host>(host: &H, cx: &mut Context<H>) -> AnyElement {
         g.log(format!("Closed {name}"));
         cx.notify();
     });
-    let entries = open.into_iter().map(|name| (name.into(), Icon::FileText));
+    let entries = open
+        .into_iter()
+        .map(|name| (name.into(), Icon::FileText, name == "Checkout"));
     let select = cx.listener(move |g, index: &usize, _, cx| {
         g.set("Selected tab", *index);
         g.log(format!("Selected {}", active_files.read(cx)[*index]));

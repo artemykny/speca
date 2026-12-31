@@ -6,6 +6,7 @@ type Name = &'static str;
 const fn doc(name: Name, kind: Name, version: u32, dependencies: &'static [Name]) -> Document {
     Document {
         name,
+        file: None,
         kind,
         version,
         external_source: None,
