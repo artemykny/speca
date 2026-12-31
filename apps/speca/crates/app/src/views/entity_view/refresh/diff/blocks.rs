@@ -80,10 +80,10 @@ pub(super) fn render(
     old: &str,
     new: &str,
     state: &Entity<State>,
+    mode: Mode,
     t: Theme,
     cx: &Context<WorkspaceScreen>,
 ) -> Div {
-    let mode = state.read(cx).mode;
     let split = mode == Mode::SideBySide;
     let before = blocks(old);
     let after = blocks(new);

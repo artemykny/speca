@@ -2,7 +2,7 @@ mod blocks;
 mod source;
 pub use source::source_diff;
 
-use super::{Name, WorkspaceScreen, column, line, note};
+use super::{Name, WorkspaceScreen, column, line, note, window_layout};
 use crate::{
     models::{
         fields::Kind,
@@ -29,6 +29,11 @@ pub(super) struct Comparison {
     pub toolbar: Option<Div>,
     pub body: Option<Div>,
     pub side_by_side: bool,
+}
+
+pub(super) enum View<'a> {
+    Tab(&'a ScrollHandle),
+    Propagation,
 }
 
 #[derive(Default)]
@@ -99,13 +104,15 @@ fn fold_button(
     (button, expanded)
 }
 
-fn mode_switch(
-    state: &Entity<State>,
-    scroll: &ScrollHandle,
+pub(crate) fn mode_switch<F>(
+    active: Mode,
     t: Theme,
     cx: &Context<WorkspaceScreen>,
-) -> impl IntoElement + use<> {
-    let active = state.read(cx).mode;
+    select: F,
+) -> impl IntoElement + use<F>
+where
+    F: Fn(&mut WorkspaceScreen, Mode, &mut Context<WorkspaceScreen>) + Clone + 'static,
+{
     let toggles = [
         ("Inline", Icon::Rows, Mode::Inline),
         ("Side by side", Icon::Columns, Mode::SideBySide),
@@ -113,18 +120,13 @@ fn mode_switch(
         ("After", Icon::Plus, Mode::After),
     ]
     .map(|(label, icon, mode)| {
-        let state = state.clone();
-        let scroll = scroll.clone();
+        let select = select.clone();
         let toggle =
-            Toggle::new(label, label, active == mode).on_click(cx.listener(move |_, _, _, cx| {
-                if mode == active {
-                    return;
+            Toggle::new(label, label, active == mode).on_click(cx.listener(move |g, _, _, cx| {
+                if mode != active {
+                    select(g, mode, cx);
+                    cx.notify();
                 }
-                if !active.is_diff() || !mode.is_diff() {
-                    scroll.set_offset(Default::default());
-                }
-                state.update(cx, |state, _| state.mode = mode);
-                cx.notify();
             }));
         (toggle, icon)
     });
@@ -193,14 +195,7 @@ fn split_heading(field: Name, t: Theme) -> Div {
     )
 }
 
-pub(super) fn render(
-    g: &WorkspaceScreen,
-    name: Name,
-    scroll: &ScrollHandle,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> Comparison {
-    let t = g.theme;
+fn state(g: &WorkspaceScreen, name: Name, cx: &mut Context<WorkspaceScreen>) -> Entity<State> {
     let attempt = g.session().inspector.read(cx).refreshes[name]
         .request
         .attempt;
@@ -216,16 +211,49 @@ pub(super) fn render(
             }
         });
     }
-    let mode = state.read(cx).mode;
+    state
+}
+
+pub(crate) fn open_diff(g: &WorkspaceScreen, name: Name, cx: &mut Context<WorkspaceScreen>) {
+    state(g, name, cx).update(cx, |s, _| s.mode = g.session().propagation_mode);
+    window_layout::open_review(g, name, cx);
+}
+
+pub(super) fn render(
+    g: &WorkspaceScreen,
+    name: Name,
+    view: View<'_>,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> Comparison {
+    let t = g.theme;
+    let state = state(g, name, cx);
+    let mode = match view {
+        View::Tab(_) => state.read(cx).mode,
+        View::Propagation => g.session().propagation_mode,
+    };
     let side_by_side = mode == Mode::SideBySide;
     let model = g.session().inspector.read(cx);
     let r = &model.refreshes[name];
     let toolbar = || {
-        line()
-            .pb(px(8.))
-            .border_b_1()
-            .border_color(t.border)
-            .child(mode_switch(&state, scroll, t, cx))
+        let View::Tab(scroll) = view else {
+            return None;
+        };
+        let scroll = scroll.clone();
+        let state = state.clone();
+        let selector = mode_switch(mode, t, cx, move |_, next, cx| {
+            if !mode.is_diff() || !next.is_diff() {
+                scroll.set_offset(Default::default());
+            }
+            state.update(cx, |state, _| state.mode = next);
+        });
+        Some(
+            line()
+                .pb(px(8.))
+                .border_b_1()
+                .border_color(t.border)
+                .child(selector),
+        )
     };
     if r.report.package().is_some()
         && let Some(render) = model
@@ -234,11 +262,12 @@ pub(super) fn render(
             .and_then(|ty| ty.review_package)
     {
         let toolbar = toolbar();
+        let attempt = r.request.attempt;
         let body = window.with_element_namespace(("package", attempt), |window| {
             render(g, name, mode, window, cx)
         });
         return Comparison {
-            toolbar: Some(toolbar),
+            toolbar,
             body: Some(body),
             side_by_side,
         };
@@ -251,7 +280,7 @@ pub(super) fn render(
         let diff = state.read(cx).code[usize::from(t.dark)]
             .get_or_init(|| source::Diff::new(view, before, after, before.first_line, false, t));
         return Comparison {
-            toolbar: Some(toolbar()),
+            toolbar: toolbar(),
             body: Some(diff.render(&state, mode, t, cx)),
             side_by_side,
         };
@@ -299,7 +328,7 @@ pub(super) fn render(
             let row = if matches!(kind, Kind::Markdown)
                 && let (Some(old), Some(new)) = (before.as_str(), after.as_str())
             {
-                row.child(blocks::render(field, old, new, &state, t, cx))
+                row.child(blocks::render(field, old, new, &state, mode, t, cx))
             } else {
                 let left = value_change(kind, before, false, t);
                 let right = value_change(kind, after, true, t);
@@ -334,7 +363,7 @@ pub(super) fn render(
             {
                 row.role(Role::Group)
                     .aria_label(label)
-                    .child(blocks::render(label, text, text, &state, t, cx))
+                    .child(blocks::render(label, text, text, &state, mode, t, cx))
             } else {
                 row.role(Role::Label)
                     .aria_label(format!("{label} · {}", readable(field.kind, value)))
@@ -344,7 +373,7 @@ pub(super) fn render(
         }
     }
     Comparison {
-        toolbar: Some(toolbar()),
+        toolbar: toolbar(),
         body: Some(body),
         side_by_side,
     }

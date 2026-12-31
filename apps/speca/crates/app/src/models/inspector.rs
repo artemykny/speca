@@ -1,3 +1,4 @@
+pub(crate) mod propagation;
 pub mod refresh;
 
 use std::collections::HashMap;
@@ -106,6 +107,7 @@ pub struct Inspector {
     autonomy: HashMap<Name, usize>,
     changes: HashMap<Name, Changes>,
     pub(crate) refreshes: std::collections::BTreeMap<Name, refresh::Refresh>,
+    pub(crate) propagation: propagation::Propagation,
 }
 
 pub struct Details {
@@ -159,6 +161,7 @@ impl Inspector {
         self.catalog = self.original_catalog.clone();
         self.changes.clear();
         self.refreshes.clear();
+        self.propagation = Default::default();
     }
 
     pub fn set_autonomy(&mut self, source: Name, selected: usize) {
@@ -286,7 +289,7 @@ impl Inspector {
             .unwrap_or_else(|| source.initial_version(target, outdated))
     }
 
-    pub fn details(&self, name: Name, outdated: bool) -> Details {
+    fn inputs(&self, name: Name, outdated: bool) -> Details {
         let active = self.catalog.document(name);
 
         let mut available = Vec::new();
@@ -329,8 +332,21 @@ impl Inspector {
         if outdated_reason.is_none() && self.refreshes.get(name).is_some_and(|r| r.has_feedback()) {
             outdated_reason = Some("Feedback is awaiting refresh.".into());
         }
+        Details {
+            document: self.current(active),
+            autonomy: self.autonomy.get(name).copied().unwrap_or_default(),
+            depends_on,
+            used_by: Vec::new(),
+            available,
+            outdated_reason,
+        }
+    }
+
+    pub fn details(&self, name: Name, outdated: bool) -> Details {
+        let mut details = self.inputs(name, outdated);
+        let active = self.catalog.document(name);
         // Derive reverse references from the same edits when switching tabs.
-        let used_by = self
+        details.used_by = self
             .catalog
             .documents
             .iter()
@@ -340,14 +356,7 @@ impl Inspector {
                     .map(|version| (self.current(source), version))
             })
             .collect();
-        Details {
-            document: self.current(active),
-            autonomy: self.autonomy.get(name).copied().unwrap_or_default(),
-            depends_on,
-            used_by,
-            available,
-            outdated_reason,
-        }
+        details
     }
 }
 

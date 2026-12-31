@@ -23,7 +23,7 @@ pub struct WorkspaceScreen {
     pub sidebar: Sidebar,
     pub left_width: Option<f32>,
     pub right_width: Option<f32>,
-    expanded: HashMap<&'static str, bool>,
+    expanded: HashMap<String, bool>,
     sessions: HashMap<usize, BranchSession>,
 }
 
@@ -137,12 +137,12 @@ impl WorkspaceScreen {
         self.sessions.remove(&branch);
     }
 
-    pub(crate) fn expanded(&self, label: &'static str, initial: bool) -> bool {
+    pub(crate) fn expanded(&self, label: &str, initial: bool) -> bool {
         self.expanded.get(label).copied().unwrap_or(initial)
     }
 
-    pub fn set_expanded(&mut self, label: &'static str, open: bool) {
-        self.expanded.insert(label, open);
+    pub fn set_expanded(&mut self, label: &str, open: bool) {
+        self.expanded.insert(label.to_owned(), open);
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {

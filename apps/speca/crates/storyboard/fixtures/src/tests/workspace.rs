@@ -82,7 +82,7 @@ fn activity_switches_keep_both_sidebar_states_and_active_tab(cx: &mut TestAppCon
     click(cx, "tree-item-Product/");
     click(cx, "group-Depends on");
     for (activity, panel, item) in [
-        ("activity-Changes", "sidebar-Changes", "select-Receipt"),
+        ("activity-Changes", "sidebar-Changes", "select-Payment form"),
         ("activity-Commit", "sidebar-Commit", "file-Checkout"),
         (
             "activity-Branches",

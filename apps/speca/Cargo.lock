@@ -569,6 +569,7 @@ dependencies = [
  "gpui",
  "objc2-foundation 0.3.2",
  "serde_json",
+ "similar",
  "tree-sitter",
  "tree-sitter-go",
  "unicode-segmentation",

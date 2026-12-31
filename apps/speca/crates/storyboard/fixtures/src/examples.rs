@@ -39,17 +39,50 @@ pub(crate) enum View {
     AfterRestart,
     UnsavedFiles,
     Refresh(Scenario),
+    Propagation { external: bool },
+    CurrentIteration,
 }
 
 impl View {
     pub(crate) fn build(self, theme: Theme, cx: &mut Context<WorkspaceScreen>) -> WorkspaceScreen {
-        let sidebar = sidebar::sidebar(cx);
+        let mut sidebar = sidebar::sidebar(cx);
+        if matches!(self, Self::Propagation { .. } | Self::CurrentIteration) {
+            sidebar.catalog = crate::project::propagation_catalog();
+        }
         let mut app = WorkspaceScreen::new(sidebar, 0, Some(chat::client()), theme, cx);
         sidebar::populate(&app, cx);
         chat::seed_reply(&mut app, 1, cx);
         app.set_refresher(refresh::run);
         match self {
             Self::Workspace => {}
+            Self::Propagation { external } => propagation(&mut app, external, cx),
+            Self::CurrentIteration => {
+                propagation(&mut app, false, cx);
+                app.session().inspector.update(cx, |model, _| {
+                    for name in ["Payment form", "Payment rules"] {
+                        model.add_feedback(name, "Use “Place order” for the payment button.");
+                    }
+                    model.add_feedback("Delivery area", "Check pickup outside the delivery area.");
+                });
+                // Open directly at the first review, using the same refreshes as the live preview.
+                app.set_refresher(|model, request, cx| {
+                    if request.attempt == 1
+                        && matches!(
+                            request.name,
+                            "Checkout"
+                                | "Code/shop/internal/cart"
+                                | "Payment rules"
+                                | "Payment form"
+                                | "Delivery area"
+                        )
+                    {
+                        gpui::Task::ready(refresh::check(request, false))
+                    } else {
+                        refresh::run(model, request, cx)
+                    }
+                });
+                app.start_propagation(cx);
+            }
             Self::Refresh(scenario) => refresh::init(&app, scenario, cx),
             Self::AfterRestart => chat::after_restart(&mut app, cx),
             Self::UnsavedFiles => {
@@ -183,6 +216,50 @@ impl View {
     }
 }
 
+fn propagation(g: &mut WorkspaceScreen, external: bool, cx: &mut Context<WorkspaceScreen>) {
+    g.activity = Activity::Changes;
+    g.sidebar.branches.update(cx, |branches, _| {
+        let branch = branches.local.get_mut(&g.branch).unwrap();
+        branch.review = &[];
+        branch.completed = None;
+        branch.waiting = &[];
+    });
+    g.session().navigation.update(cx, |nav, _| {
+        *nav = Navigation::new(if external {
+            &[go::CONTEXT, go::PLACE_ORDER]
+        } else {
+            &["Product/Cart", "Product/Checkout"]
+        });
+    });
+    g.session().inspector.update(cx, |model, _| {
+        if external {
+            let mut reference = model.catalog().document(go::CONTEXT);
+            reference.version -= 1;
+            for (entity, _) in model.details(go::CONTEXT, true).used_by {
+                model.add(entity.name, reference);
+                model.save(entity.name);
+            }
+        } else {
+            model.change(
+                "Cart",
+                Group::Content,
+                "Summary",
+                "Update the subtotal after every change. Apply discounts before calculating tax."
+                    .into(),
+            );
+            model.save("Cart");
+            model.set_autonomy("Product", 2);
+            model.set_autonomy(go::MODULE, 2);
+            model.add_feedback("Payment form", "Let guests pay without signing in.");
+            model.add_feedback(
+                "Receipt",
+                "Send the receipt to the email entered at checkout.",
+            );
+        }
+    });
+    app::views::window_layout::open_propagation(g, cx);
+}
+
 /// Retain the same view across theme changes and temporary switches to another preview.
 #[derive(Default)]
 pub struct ExampleState {
@@ -293,5 +370,8 @@ pub const WORKSPACE: Example = Example::new(
         View::Refresh(Scenario::Failed),
         View::Refresh(Scenario::Blocked),
         View::Refresh(Scenario::Automatic),
+        View::Propagation { external: false },
+        View::Propagation { external: true },
+        View::CurrentIteration,
     ],
 );

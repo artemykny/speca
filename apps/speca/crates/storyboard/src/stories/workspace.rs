@@ -22,4 +22,7 @@ pub(super) const STORY: Story = Story::screen(
     "Refresh failed",
     "Approval blocked",
     "Automatic retry",
+    "Propagate edits",
+    "External update",
+    "Current iteration",
 ]);

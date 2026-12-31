@@ -5,10 +5,17 @@ mod workspace;
 use crate::{
     WorkspaceScreen,
     entities::{Catalog, file_name},
-    models::{branches::Branches, inspector::refresh::Phase, repository::Repository},
-    views::window_layout,
+    models::{
+        branches::Branches,
+        inspector::{
+            propagation::Stage,
+            refresh::{Phase, Refresh},
+        },
+        repository::Repository,
+    },
+    views::{propagation, window_layout},
 };
-use components::{Collapsible, Icon, Item, Theme, Tooltip, UiText};
+use components::{Collapsible, Icon, Item, Theme, Tooltip, TreeItem, UiText};
 use gpui::{
     AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, SharedString, Stateful,
     Window, div, prelude::*, px, relative,
@@ -172,14 +179,6 @@ pub(crate) fn panel(
         .flex_col()
         .bg(t.sidebar)
         .text_color(t.foreground);
-    let scrollable = |panel: Stateful<Div>, body: Div| {
-        panel
-            .compact_text()
-            .overflow_y_scroll()
-            .px(px(PANEL_INSET))
-            .py(px(5.))
-            .child(body)
-    };
     let panel = match activity {
         Activity::Workspace => {
             let branches = branches::selector(g, window, cx);
@@ -207,9 +206,12 @@ pub(crate) fn panel(
                 })
             }))
         }
-        Activity::Changes => scrollable(
+        Activity::Changes => changes(
             panel,
-            changes(g, g.session().sidebar.selection(activity), window, cx),
+            g,
+            g.session().sidebar.selection(activity),
+            window,
+            cx,
         ),
         Activity::Commit => scrollable(panel, version_control::commit_panel(g, window, cx)),
     };
@@ -218,6 +220,15 @@ pub(crate) fn panel(
         .debug_selector(move || format!("sidebar-{name}"))
         .child(panel)
         .into_any_element()
+}
+
+fn scrollable(panel: Stateful<Div>, body: Div) -> Stateful<Div> {
+    panel
+        .compact_text()
+        .overflow_y_scroll()
+        .px(px(PANEL_INSET))
+        .py(px(5.))
+        .child(body)
 }
 
 fn tree_heading(label: &'static str, t: Theme) -> Stateful<Div> {
@@ -249,34 +260,89 @@ pub(super) fn meta(text: impl Into<SharedString>, t: Theme) -> Div {
         .child(text.into())
 }
 
+struct ChangeGroup {
+    label: SharedString,
+    summary: SharedString,
+    initially_open: bool,
+    iteration: Option<usize>,
+    rows: Vec<Tooltip>,
+}
+
 fn section(
     g: &WorkspaceScreen,
-    label: &'static str,
-    summary: impl Into<SharedString>,
-    initially_open: bool,
-    body: impl IntoElement,
-    cx: &Context<WorkspaceScreen>,
+    group: ChangeGroup,
+    live_iteration: Option<usize>,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
-    let expanded = g.expanded(label, initially_open);
+    let ChangeGroup {
+        label,
+        summary,
+        initially_open,
+        iteration,
+        rows,
+    } = group;
+    let expanded = g.expanded(&label, initially_open);
+    let heading = if let Some(number) = iteration.filter(|_| !g.standalone()) {
+        let t = g.theme;
+        let nav = g.session().navigation.read(cx);
+        let target = (Some(number) != live_iteration).then_some(number);
+        let selected = nav.showing_propagation() && nav.selected_iteration() == target;
+        let key = label.clone();
+        let selector = label.clone();
+        TreeItem::new(label.clone(), label.clone(), 0)
+            .branch(
+                expanded,
+                cx.listener(move |g, _, _, cx| {
+                    g.set_expanded(&key, !expanded);
+                    cx.notify();
+                }),
+            )
+            .on_activate(
+                cx.listener(move |g, _, _, cx| window_layout::open_iteration(g, target, cx)),
+            )
+            .selected(selected)
+            .full_row_highlight()
+            .text_color(t.muted_foreground)
+            .render_row(t)
+            .debug_selector(move || format!("group-{selector}"))
+            .h(px(25.))
+            .text_size(px(12.))
+            .font_weight(FontWeight::MEDIUM)
+            .aria_description(summary.clone())
+            .child(
+                meta(summary, t)
+                    .flex_1()
+                    .text_right()
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::NORMAL),
+            )
+    } else {
+        group_heading(g, label.clone(), summary, expanded, cx)
+    };
     stack()
-        .id(label)
+        .id(label.clone())
         .role(Role::Group)
         .aria_label(label)
-        .child(group_heading(g, label, summary, expanded, cx))
-        .when(expanded, |s| s.child(body))
+        .child(heading)
+        .when(expanded, |s| {
+            s.child(stack().children(rows.into_iter().map(|row| row.render(g.theme, window, cx))))
+        })
 }
 
 pub(super) fn group_heading(
     g: &WorkspaceScreen,
-    label: &'static str,
+    label: impl Into<SharedString>,
     summary: impl Into<SharedString>,
     expanded: bool,
     cx: &Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
     let t = g.theme;
-    Collapsible::new(label, label, expanded)
+    let label = label.into();
+    let key = label.clone();
+    Collapsible::new(label.clone(), label.clone(), expanded)
         .on_change(cx.listener(move |g, open: &bool, _, cx| {
-            g.set_expanded(label, *open);
+            g.set_expanded(&key, *open);
             cx.notify();
         }))
         .render_compact_trigger(t)
@@ -296,85 +362,102 @@ pub(super) fn group_heading(
 }
 
 fn changes(
+    panel: Stateful<Div>,
     g: &WorkspaceScreen,
     selected: Option<&str>,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
-) -> Div {
+) -> Stateful<Div> {
     let t = g.theme;
     let branch = branches::current(g, cx);
-    let model = g.session().inspector.read(cx);
-    let live: Vec<_> = model
+    let session = g.session();
+    let model = session.inspector.read(cx);
+    let run = &model.propagation;
+    let nav = session.navigation.read(cx);
+    let live = !g.standalone()
+        && g.refresher.is_some()
+        && (run.iteration > 0
+            || branch.review.is_empty() && branch.completed.is_none() && branch.waiting.is_empty());
+    let refreshes: Vec<_> = model
         .refreshes
         .iter()
-        .filter(|(_, r)| r.phase != Phase::Ready)
-        .map(|(&name, r)| {
-            let detail = r.blocked.as_deref().unwrap_or(&r.report.summary);
-            (name, r.phase, detail.to_owned())
-        })
+        .filter(|&(&name, r)| r.phase != Phase::Ready && !run.contains(name))
         .collect();
-    let review: Vec<_> = branch
-        .review
-        .iter()
-        .copied()
-        .filter(|(name, _)| model.refresh_phase(name).is_none())
-        .collect();
-    let waiting: Vec<_> = branch
-        .waiting
-        .iter()
-        .copied()
-        .filter(|(name, _)| model.refresh_phase(name).is_none())
-        .collect();
-    let completed = branch
-        .completed
-        .filter(|(name, _)| model.refresh_phase(name).is_none());
-    let has_reviews = !review.is_empty();
-    let waiting_count = waiting.len();
-    let selected = selected
-        .or_else(|| live.first().map(|&(name, ..)| name))
-        .or_else(|| review.first().map(|&(name, _)| name));
-    let mut file =
-        |name: &'static str, status: SharedString, detail: SharedString, icon: Icon, color| {
-            let item = Item::compact(file_name(name), icon, color).action(meta(status, t));
-            let trigger = choice(name, item, selected, t, cx)
-                .aria_description(detail.clone())
-                .pl(px(CHILD_PADDING));
-            Tooltip::new(name, trigger, detail).render(t, window, cx)
-        };
-    let has_refreshes = !live.is_empty();
-    let refreshes = stack().children(live.into_iter().map(|(name, phase, detail)| {
-        let (status, icon, tint) = phase.indicator(t);
-        file(
-            name,
-            status.into(),
-            if detail.is_empty() {
-                status.into()
-            } else {
-                detail.into()
-            },
-            icon,
-            tint,
-        )
-    }));
-    let complete = completed.map(|(name, detail)| {
+    let selected = if g.standalone() {
+        selected.or_else(|| branch.review.first().map(|&(name, _)| name))
+    } else {
+        nav.current_file().map(|path| model.catalog().key(path))
+    };
+    let file = |name, status: SharedString, detail: SharedString, icon, color| {
+        let item = Item::compact(file_name(name), icon, color).action(
+            meta(status.clone(), t)
+                .id("change-status")
+                .role(Role::Label)
+                .aria_label(status)
+                .debug_selector(move || format!("change-status-{name}")),
+        );
+        let trigger = choice(name, item, selected, t, cx)
+            .aria_description(detail.clone())
+            .pl(px(CHILD_PADDING));
+        Tooltip::new(name, trigger, detail)
+    };
+    let mut groups = Vec::new();
+    if !refreshes.is_empty() {
+        let rows = refreshes
+            .into_iter()
+            .map(|(&name, r)| {
+                let (status, icon, tint) = r.phase.indicator(t);
+                let detail = r.blocked.as_deref().unwrap_or(&r.report.summary);
+                file(
+                    name,
+                    status.into(),
+                    if detail.is_empty() { status } else { detail }
+                        .to_owned()
+                        .into(),
+                    icon,
+                    tint,
+                )
+            })
+            .collect();
+        groups.push(ChangeGroup {
+            label: "Refreshes".into(),
+            summary: "".into(),
+            initially_open: true,
+            iteration: None,
+            rows,
+        });
+    }
+
+    // The sample branch and running refreshes share the same iteration list.
+    let mut iterations = std::collections::BTreeMap::<usize, Vec<Tooltip>>::new();
+    let mut waiting = Vec::new();
+    let completed = |name, detail| {
         file(
             name,
             "Updated".into(),
-            detail.into(),
+            detail,
             Icon::CheckCircle,
             t.chart[2],
         )
-    });
-    let current = stack().children(review.iter().map(|&(name, detail)| {
-        file(
-            name,
-            "Updated".into(),
-            detail.into(),
-            Icon::GitDiff,
-            t.blue(),
-        )
-    }));
-    let waiting = stack().children(waiting.iter().map(|&(name, dependency)| {
+    };
+    let updated = |name, detail| file(name, "Updated".into(), detail, Icon::GitDiff, t.blue());
+    let result = |name, r: &Refresh| {
+        let detail = r.report.summary.clone().into();
+        if r.unchanged() {
+            file(
+                name,
+                propagation::NO_CHANGES.into(),
+                detail,
+                Icon::CheckRegular,
+                t.muted_foreground,
+            )
+        } else if r.phase == Phase::Approved {
+            completed(name, detail)
+        } else {
+            updated(name, detail)
+        }
+    };
+    let blocked = |name, dependency: &str| {
         file(
             name,
             format!("← {dependency}").into(),
@@ -382,45 +465,152 @@ fn changes(
             Icon::Clock,
             t.chart[4],
         )
-    }));
-    let body = stack()
-        .gap(px(8.))
-        .when(has_refreshes, |s| {
-            s.child(section(g, "Refreshes", "", true, refreshes, cx))
-        })
-        .when_some(complete, |s, completed| {
-            s.child(section(
-                g,
-                "Iteration 1",
-                "Complete",
-                !has_reviews,
-                completed,
-                cx,
-            ))
-        });
-    if !has_reviews {
-        return body.when(completed.is_none() && !has_refreshes, |s| {
-            s.child(meta("No changes to review", t).p_2())
+    };
+    let mut current = 2;
+    let mut summary = "Awaiting approval";
+    let mut ready = false;
+    if live {
+        let plan = session.propagation_plan(cx);
+        ready = !plan.ready.is_empty();
+        current = run.iteration;
+        for &(number, name) in &run.completed {
+            if let Some(r) = model
+                .refreshes
+                .get(name)
+                .filter(|r| r.phase == Phase::Approved)
+            {
+                iterations.entry(number).or_default().push(result(name, r));
+            }
+        }
+        let preview = !run.active() && run.current.is_empty();
+        if preview {
+            current += 1;
+            summary = "Ready";
+        } else if run.stage == Stage::Refreshing {
+            summary = "Refreshing";
+        }
+        for &name in &run.current {
+            let Some(r) = model.refreshes.get(name) else {
+                continue;
+            };
+            let row = if r.phase == Phase::Review {
+                result(name, r)
+            } else {
+                let (status, icon, tint) = r.phase.indicator(t);
+                let detail = r.blocked.clone().unwrap_or_else(|| status.into());
+                file(name, status.into(), detail.into(), icon, tint)
+            };
+            iterations.entry(current).or_default().push(row);
+        }
+        for item in plan.ready {
+            let row = file(
+                item.name,
+                "Ready".into(),
+                item.reason.into(),
+                Icon::CheckCircle,
+                t.chart[2],
+            );
+            if preview {
+                iterations.entry(current).or_default().push(row);
+            } else {
+                waiting.push(row);
+            }
+        }
+        for item in plan.waiting {
+            let dependencies = item
+                .blockers
+                .into_iter()
+                .map(file_name)
+                .collect::<Vec<_>>()
+                .join(", ");
+            waiting.push(blocked(item.name, &dependencies));
+        }
+        for item in plan.invalid {
+            waiting.push(file(
+                item.name,
+                "Invalid".into(),
+                item.reason.into(),
+                Icon::Warning,
+                t.chart[4],
+            ));
+        }
+    } else {
+        let pending =
+            |(name, _): &(&'static str, &'static str)| model.refresh_phase(name).is_none();
+        if let Some((name, detail)) = branch.completed.filter(pending) {
+            iterations
+                .entry(1)
+                .or_default()
+                .push(completed(name, detail.into()));
+        }
+        for (name, detail) in branch.review.iter().copied().filter(pending) {
+            iterations
+                .entry(current)
+                .or_default()
+                .push(updated(name, detail.into()));
+        }
+        if iterations.contains_key(&current) {
+            waiting.extend(
+                branch
+                    .waiting
+                    .iter()
+                    .copied()
+                    .filter(pending)
+                    .map(|(name, dependency)| blocked(name, dependency)),
+            );
+        }
+    }
+    let latest = iterations.keys().next_back().copied();
+    let live_iteration = (live && (!run.current.is_empty() || !run.active())).then_some(current);
+    for (number, rows) in iterations {
+        let status = if number == current && (!live || Some(number) == live_iteration) {
+            summary
+        } else {
+            "Complete"
+        };
+        groups.push(ChangeGroup {
+            label: format!("Iteration {number}").into(),
+            summary: status.into(),
+            initially_open: Some(number) == latest,
+            iteration: Some(number),
+            rows,
         });
     }
-    body.child(section(
-        g,
-        "Iteration 2",
-        "Awaiting approval",
-        true,
-        current,
-        cx,
-    ))
-    .when(waiting_count != 0, |s| {
-        s.child(section(
-            g,
-            "Waiting to refresh",
-            waiting_count.to_string(),
-            true,
-            waiting,
-            cx,
+    if !waiting.is_empty() {
+        groups.push(ChangeGroup {
+            label: "Waiting to refresh".into(),
+            summary: waiting.len().to_string().into(),
+            initially_open: true,
+            iteration: None,
+            rows: waiting,
+        });
+    }
+    let list = stack()
+        .gap(px(8.))
+        .when(groups.is_empty(), |s| {
+            s.child(meta("No changes to review", t).p_2())
+        })
+        .children(
+            groups
+                .into_iter()
+                .map(|group| section(g, group, live_iteration, window, cx)),
+        );
+    panel
+        .when(live, |panel| {
+            panel.child(
+                div()
+                    .flex_none()
+                    .px(px(PANEL_INSET))
+                    .py(px(4.))
+                    .border_b_1()
+                    .border_color(t.border)
+                    .child(propagation::sidebar_action(g, ready, window, cx)),
+            )
+        })
+        .child(scrollable(
+            div().id("changes-list").flex_1().min_h_0(),
+            list,
         ))
-    })
 }
 
 fn choice(
@@ -434,17 +624,13 @@ fn choice(
         .debug_selector(move || format!("select-{name}"))
         .on_click(cx.listener(move |g, _, _, cx| {
             select(g, name, cx);
-            if g.session().inspector.read(cx).refresh_phase(name).is_some() {
-                window_layout::open_review(g, name, cx);
+            if g.standalone() {
                 return;
             }
-            if !g.standalone()
-                && branches::current(g, cx)
-                    .review
-                    .iter()
-                    .any(|&(file, _)| file == name)
-                && let Some(path) = g.sidebar.catalog.path(name)
-            {
+            let model = g.session().inspector.read(cx);
+            if model.refresh_phase(name).is_some() && !model.propagation.contains(name) {
+                window_layout::open_review(g, name, cx);
+            } else if let Some(path) = model.catalog().path(name) {
                 window_layout::open_file(g, path, cx);
             }
         }))

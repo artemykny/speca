@@ -17,6 +17,7 @@ pub struct TreeItem {
     detail: Option<SharedString>,
     depth: usize,
     selected: bool,
+    full_row_highlight: bool,
     icon: Option<(Icon, Hsla)>,
     color: Option<Hsla>,
     branch: Option<(bool, Rc<Listener<Modifiers>>)>,
@@ -32,6 +33,7 @@ impl TreeItem {
             detail: None,
             depth,
             selected: false,
+            full_row_highlight: false,
             icon: None,
             color: None,
             branch: None,
@@ -47,6 +49,12 @@ impl TreeItem {
 
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// Include the disclosure arrow and row padding in the highlight.
+    pub fn full_row_highlight(mut self) -> Self {
+        self.full_row_highlight = true;
         self
     }
 
@@ -113,18 +121,20 @@ impl TreeItem {
             .activate
             .as_ref()
             .or_else(|| self.branch.as_ref().map(|(_, h)| h));
-        // Keep disclosure arrows outside the highlight but inside the hit area.
         let highlight = div()
             .id("highlight")
             .absolute()
-            .top_0()
-            .bottom_0()
-            .left(px(left + CARET_SIZE))
-            .right_1()
+            .inset_0()
+            .when(!self.full_row_highlight, |s| {
+                s.left(px(left + CARET_SIZE)).right_1()
+            })
             .rounded(px(Theme::RADIUS_SM))
             .when_else(
                 self.selected,
-                |s| s.bg(t.selection_fill()),
+                |s| {
+                    s.debug_selector(|| format!("tree-selection-{}", self.id))
+                        .bg(t.selection_fill())
+                },
                 |s| s.group_hover("tree-item", |s| s.bg(t.secondary.opacity(0.75))),
             )
             .group_active("tree-item", |s| s.bg(t.pressed_fill()))

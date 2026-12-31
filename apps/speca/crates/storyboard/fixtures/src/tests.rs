@@ -5,6 +5,7 @@ mod entity_view;
 mod fields;
 mod go;
 mod inspector;
+mod propagation;
 mod refresh;
 mod right_sidebar;
 mod sidebar;

@@ -41,6 +41,8 @@ fn blocked(g: &WorkspaceScreen, id: usize, branch: &Branch, cx: &App) -> Option<
         || model.refreshes.values().any(|r| r.phase == Phase::Review)
     {
         Some("Awaiting approval")
+    } else if model.propagation.active() {
+        Some("Propagation in progress")
     } else if !g.session_for(id).refresh_tasks.is_empty() || workspace::busy(g, id, cx) {
         Some("Agent running")
     } else {

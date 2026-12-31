@@ -126,6 +126,19 @@ pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
         } else {
             report.summary = "No source changes needed.".into();
         }
+    } else if request.name == "Delivery area" {
+        report.summary = "Pickup is already available outside the delivery area.".into();
+    } else if request.name == "Payment rules"
+        && let Some(label) = request
+            .feedback
+            .iter()
+            .find_map(|comment| button_label(comment))
+        && let Some(body) = request.content.get("Body").and_then(|v| v.as_str())
+    {
+        report.summary = format!("Use “{label}” in the payment instructions.");
+        report
+            .edits
+            .push(Edit::Content("Body", body.replace("Pay now", label).into()));
     } else if request.name == PAYMENT
         && request
             .dependencies

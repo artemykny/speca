@@ -1,5 +1,6 @@
 mod diff;
 pub use diff::{Mode as ReviewMode, source_diff};
+pub(crate) use diff::{mode_switch, open_diff};
 
 use super::{FileState, WorkspaceScreen, column, document, file_name, page_content};
 use crate::models::inspector::refresh::{Phase, Refresh};
@@ -207,7 +208,7 @@ pub(crate) fn review(
         let comments = (!r.feedback.is_empty()).then(|| comments(r, t));
         let mut content = page_content(bottom_inset);
         if !matches!(r.phase, Phase::Ready | Phase::Running) {
-            let comparison = diff::render(g, name, &scroll, window, cx);
+            let comparison = diff::render(g, name, diff::View::Tab(&scroll), window, cx);
             if comparison.side_by_side {
                 header = header.max_w(px(1440.));
                 content = content.max_w(px(1440.));
@@ -317,7 +318,16 @@ fn comments(r: &Refresh, t: Theme) -> Stateful<Div> {
     comments
 }
 
-fn action_button(
+pub(crate) fn inline_diff(
+    g: &WorkspaceScreen,
+    name: Name,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> Div {
+    column().children(diff::render(g, name, diff::View::Propagation, window, cx).body)
+}
+
+pub(crate) fn action_button(
     name: Name,
     r: &Refresh,
     paused: bool,

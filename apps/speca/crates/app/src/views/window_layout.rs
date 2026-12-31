@@ -19,6 +19,8 @@ pub const RIGHT: &str = "Right sidebar";
 enum Tab {
     File(&'static str),
     Review(&'static str),
+    // The live tab follows progress. A numbered tab stays on the selected iteration.
+    Propagation(Option<usize>),
     Result {
         id: usize,
         source: &'static str,
@@ -33,6 +35,8 @@ impl Tab {
         match self {
             Self::File(path) => file_name(path).into(),
             Self::Review(path) => format!("Review · {}", file_name(path)).into(),
+            Self::Propagation(None) => "Propagation".into(),
+            Self::Propagation(Some(number)) => format!("Iteration {number}").into(),
             Self::Result { id, title, .. } => format!("{title} #{id}").into(),
             Self::Untitled(id) => format!("Untitled {id}").into(),
             Self::Agent => "Agent".into(),
@@ -93,13 +97,24 @@ impl Navigation {
     fn path(&self) -> Option<&'static str> {
         match self.selection()? {
             Tab::File(path) | Tab::Review(path) | Tab::Result { source: path, .. } => Some(path),
-            Tab::Untitled(_) | Tab::Agent => None,
+            Tab::Untitled(_) | Tab::Agent | Tab::Propagation(_) => None,
         }
     }
 
     pub fn review_path(&self) -> Option<&'static str> {
         match self.selection()? {
             Tab::Review(path) => Some(path),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn showing_propagation(&self) -> bool {
+        matches!(self.current(), Some(Tab::Propagation(_)))
+    }
+
+    pub(crate) fn selected_iteration(&self) -> Option<usize> {
+        match self.current()? {
+            Tab::Propagation(number) => number,
             _ => None,
         }
     }
@@ -130,7 +145,7 @@ impl Navigation {
         for index in (0..self.tabs.len()).rev() {
             let path = match self.tabs[index] {
                 Tab::File(path) | Tab::Review(path) | Tab::Result { source: path, .. } => path,
-                Tab::Untitled(_) | Tab::Agent => continue,
+                Tab::Untitled(_) | Tab::Agent | Tab::Propagation(_) => continue,
             };
             let key = previous.key(path);
             if previous.path(key) == Some(path) && current.path(key).is_none() {
@@ -145,8 +160,10 @@ impl Navigation {
             self.results.remove(&id);
         }
         // Closing a temporary view returns to the previous visit.
-        let restore_visit = matches!(id, Tab::Agent | Tab::Review(_) | Tab::Result { .. })
-            && self.history.len() > 1;
+        let restore_visit = matches!(
+            id,
+            Tab::Agent | Tab::Review(_) | Tab::Propagation(_) | Tab::Result { .. }
+        ) && self.history.len() > 1;
         if self.current() == Some(id)
             && !restore_visit
             && let Some(&next) = self.tabs.get(index).or_else(|| self.tabs.last())
@@ -193,6 +210,18 @@ pub fn open_review(g: &WorkspaceScreen, name: &'static str, cx: &mut Context<Wor
         model.refreshes.entry(name).or_default();
     });
     navigate(g, cx, |nav| nav.visit(Tab::Review(path)));
+}
+
+pub fn open_propagation(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) {
+    open_iteration(g, None, cx);
+}
+
+pub(super) fn open_iteration(
+    g: &WorkspaceScreen,
+    number: Option<usize>,
+    cx: &mut Context<WorkspaceScreen>,
+) {
+    navigate(g, cx, |nav| nav.visit(Tab::Propagation(number)));
 }
 
 /// Each launch owns a page. Its source remains selected in the tree and inspector.
@@ -458,6 +487,7 @@ fn tab_strip(
                             .map_or(Icon::FileText, |ty| ty.icon),
                         Tab::Agent => Icon::Chat,
                         Tab::Review(_) => Icon::GitDiff,
+                        Tab::Propagation(_) => Icon::Branch,
                         Tab::Result { .. } => Icon::Table,
                         _ => Icon::FileText,
                     };
@@ -580,6 +610,7 @@ pub enum Pane {
 pub enum Page {
     Entity(&'static str),
     Review(&'static str),
+    Propagation,
     Empty(SharedString),
     Agent,
 }
@@ -624,7 +655,8 @@ fn layout(
     let t = g.theme;
     let compact = width < MIN_LEFT + MIN_WORKSPACE + MIN_RIGHT;
     let left_open = g.expanded(LEFT, true);
-    let right_open = g.expanded(RIGHT, true) && !(compact && left_open);
+    let propagation = g.session().navigation.read(cx).showing_propagation();
+    let right_open = !propagation && g.expanded(RIGHT, true) && !(compact && left_open);
     let center_min = if compact { 256. } else { MIN_WORKSPACE };
     let left = if left_open {
         let limit = width - center_min - if right_open { MIN_RIGHT } else { 0. };
@@ -661,6 +693,7 @@ fn layout(
     let page = match current {
         Some(Tab::File(path) | Tab::Result { source: path, .. }) => Page::Entity(path),
         Some(Tab::Review(path)) => Page::Review(path),
+        Some(Tab::Propagation(_)) => Page::Propagation,
         Some(Tab::Agent) => Page::Agent,
         Some(Tab::Untitled(_)) | None => Page::Empty(
             current
@@ -696,7 +729,9 @@ fn layout(
             render_pane(g, Pane::Right(path), window, cx),
         ))
     } else {
-        title = title.child(right_toggle);
+        if !propagation {
+            title = title.child(right_toggle);
+        }
         None
     };
     let mut body = column().child(title).child(document).into_any_element();

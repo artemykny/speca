@@ -342,7 +342,7 @@ fn only_completed_updates_can_be_closed(cx: &mut TestAppContext) {
     click(cx, "tree-item-branch-saved-carts");
     click(cx, "tree-item-branch-guest-checkout");
     click(cx, "activity-Changes");
-    click(cx, "group-Iteration 1");
+    click(cx, "disclosure-Iteration 1");
     assert!(cx.debug_bounds("select-Checkout").is_some());
     click(cx, "activity-Workspace");
     assert!(cx.debug_bounds(done).is_none());

@@ -38,12 +38,12 @@ impl WorkspaceScreen {
             let outcome = result.await;
             _ = screen.update(cx, |g, cx| {
                 g.session_for_mut(branch).refresh_tasks.remove(name);
-                let automatic = g.session_for(branch).inspector.update(cx, |model, _| {
-                    model.finish_refresh(name, outcome);
-                    model.refresh_phase(name) == Some(Phase::Review) && model.independent(name)
-                });
-                if automatic {
-                    g.approve_refresh(branch, name, true, cx);
+                let approvals = g
+                    .session_for(branch)
+                    .inspector
+                    .update(cx, |model, _| model.collect_refresh(name, outcome));
+                for target in approvals {
+                    g.approve_refresh(branch, target, true, cx);
                 }
                 cx.notify();
             });
@@ -64,13 +64,14 @@ impl WorkspaceScreen {
                 r.phase == Phase::Review
                     && (model.catalog().file_key(target) == file
                         || r.report.edited_files().any(|path| path == file))
-                    && model.independent(target)
+                    && model.automatic_approval(target)
             })
             .map(|(&target, _)| target)
             .collect();
         for target in pending {
             self.approve_refresh(self.branch, target, true, cx);
         }
+        self.advance_propagation(self.branch, cx);
     }
 
     pub(crate) fn approve_refresh(
@@ -112,6 +113,47 @@ impl WorkspaceScreen {
             }
             Phase::Blocked if automatic => self.start_refresh(branch, name, cx),
             _ => {}
+        }
+        self.advance_propagation(branch, cx);
+        cx.notify();
+    }
+
+    pub fn start_propagation(&mut self, cx: &mut Context<Self>) {
+        if !self.session().inspector.read(cx).propagation.active() {
+            self.run_iteration(self.branch, cx);
+        }
+    }
+
+    fn advance_propagation(&mut self, branch: usize, cx: &mut Context<Self>) {
+        if self.session_for(branch).inspector.read(cx).can_advance() {
+            self.run_iteration(branch, cx);
+        }
+    }
+
+    fn run_iteration(&mut self, branch: usize, cx: &mut Context<Self>) {
+        let branches = self.sidebar.branches.read(cx);
+        if self.refresher.is_none() || branch == branches.primary || !branches.local[&branch].active
+        {
+            return;
+        }
+        let session = self.session_for(branch);
+        let plan = session.propagation_plan(cx);
+        let ready = session
+            .inspector
+            .update(cx, |model, _| model.schedule_iteration(plan));
+        for name in ready {
+            self.start_refresh(branch, name, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_propagation(&mut self, cx: &mut Context<Self>) {
+        let session = self.session_mut();
+        let stopped = session
+            .inspector
+            .update(cx, |model, _| model.cancel_propagation());
+        for name in stopped {
+            session.refresh_tasks.remove(name);
         }
         cx.notify();
     }

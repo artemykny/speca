@@ -134,6 +134,10 @@ pub(crate) struct Refresh {
 }
 
 impl Refresh {
+    pub(crate) fn unchanged(&self) -> bool {
+        matches!(self.phase, Phase::Review | Phase::Approved) && self.report.edits.is_empty()
+    }
+
     pub(super) fn has_feedback(&self) -> bool {
         !self.feedback.is_empty()
             || matches!(self.phase, Phase::Review | Phase::Blocked)
@@ -585,6 +589,7 @@ impl Inspector {
             self.changes.entry(name).or_default().baseline = baseline;
             self.save(name);
             refresh.phase = Phase::Approved;
+            self.propagation.approved(name);
         }
         self.refreshes.insert(name, refresh);
     }

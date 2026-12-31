@@ -50,6 +50,19 @@ pub fn catalog() -> Catalog {
     CATALOG.clone()
 }
 
+pub(crate) fn propagation_catalog() -> Catalog {
+    // Start with current inputs so only the change in this case drives the preview.
+    static PROJECT: LazyLock<Project> = LazyLock::new(|| {
+        let mut project = Project::new(false);
+        for doc in &mut project.documents {
+            doc.recorded_versions = &[];
+        }
+        project
+    });
+    static CATALOG: LazyLock<Catalog> = LazyLock::new(|| PROJECT.catalog());
+    CATALOG.clone()
+}
+
 pub(crate) fn checkout_catalog() -> Catalog {
     static UPDATED: LazyLock<Project> = LazyLock::new(|| Project::new(true));
     static CATALOG: LazyLock<Catalog> = LazyLock::new(|| UPDATED.catalog());

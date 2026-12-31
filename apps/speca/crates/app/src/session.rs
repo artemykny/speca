@@ -1,9 +1,9 @@
 use crate::{
     entities::Catalog,
-    models::inspector::Inspector,
+    models::inspector::{Inspector, propagation::Plan},
     views::{
         agentic_chat::{Agent, ChatClient},
-        entity_view::EntityState,
+        entity_view::{EntityState, ReviewMode},
         left_sidebar::BranchSidebar,
         window_layout::Navigation,
     },
@@ -29,12 +29,20 @@ pub struct BranchSession {
     pub navigation: Entity<Navigation>,
     pub editor: Entity<EntityState>,
     pub inspector: Entity<Inspector>,
+    pub(crate) propagation_mode: ReviewMode,
     pub(crate) refresh_tasks: HashMap<&'static str, Task<()>>,
     pub agent: Agent,
     pub sidebar: BranchSidebar,
 }
 
 impl BranchSession {
+    pub(crate) fn propagation_plan(&self, cx: &App) -> Plan {
+        let model = self.inspector.read(cx);
+        let editor = self.editor.read(cx);
+        let catalog = model.catalog();
+        model.propagation_plan(|name| editor.file_incomplete(catalog, catalog.file_key(name)))
+    }
+
     pub(crate) fn review_file(&self, path: &'static str, cx: &App) -> (&'static str, FileState) {
         let model = self.inspector.read(cx);
         let file = (path, self.file_state(path, cx));
@@ -76,6 +84,7 @@ impl BranchSession {
             editor: cx.new(|_| EntityState::default()),
             sidebar: BranchSidebar::new(&catalog, cx),
             inspector: cx.new(|_| Inspector::new(catalog)),
+            propagation_mode: ReviewMode::default(),
             refresh_tasks: HashMap::new(),
             agent: Agent::new(client, cx),
         }
