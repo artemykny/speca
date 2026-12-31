@@ -1,3 +1,5 @@
+pub mod refresh;
+
 use std::collections::HashMap;
 
 use crate::entities::Catalog;
@@ -76,21 +78,34 @@ impl Edits {
     fn is_empty(&self) -> bool {
         self.fields.is_empty() && self.dependencies.is_empty()
     }
+
+    fn brief(&self) -> HashMap<(Group, Name), Value> {
+        self.fields
+            .iter()
+            .filter(|((group, _), _)| *group == Group::Brief)
+            .map(|(&key, value)| (key, value.clone()))
+            .collect()
+    }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Changes {
     // Both copies store differences from the original catalog.
     editor: Edits,
     saved: Edits,
     revision: u32,
+    baseline: Edits,
+    // An in-flight refresh can still approve the revision it read.
+    pinned: bool,
 }
 
 #[derive(Default)]
 pub struct Inspector {
     catalog: Catalog,
+    original_catalog: Catalog,
     autonomy: HashMap<Name, usize>,
     changes: HashMap<Name, Changes>,
+    pub(crate) refreshes: std::collections::BTreeMap<Name, refresh::Refresh>,
 }
 
 pub struct Details {
@@ -105,6 +120,7 @@ pub struct Details {
 impl Inspector {
     pub fn new(catalog: Catalog) -> Self {
         Self {
+            original_catalog: catalog.clone(),
             catalog,
             ..Self::default()
         }
@@ -112,6 +128,10 @@ impl Inspector {
 
     pub fn catalog(&self) -> &Catalog {
         &self.catalog
+    }
+
+    pub(crate) fn original_catalog(&self) -> &Catalog {
+        &self.original_catalog
     }
 
     pub(crate) fn has_edits(&self) -> bool {
@@ -126,7 +146,7 @@ impl Inspector {
             .any(|(&name, c)| self.catalog.file_key(name) == file && c.editor != c.saved)
     }
 
-    pub(crate) fn save(&mut self, name: Name) {
+    pub fn save(&mut self, name: Name) {
         let file = self.catalog.file_key(name);
         for (&key, changes) in &mut self.changes {
             if self.catalog.file_key(key) == file {
@@ -136,13 +156,30 @@ impl Inspector {
     }
 
     pub(crate) fn discard_edits(&mut self) {
+        self.catalog = self.original_catalog.clone();
         self.changes.clear();
+        self.refreshes.clear();
     }
 
     pub fn set_autonomy(&mut self, source: Name, selected: usize) {
         if self.catalog.document(source).external_source.is_none() {
             self.autonomy.insert(source, selected);
         }
+    }
+
+    pub(crate) fn independent(&self, name: Name) -> bool {
+        match self.autonomy.get(name) {
+            Some(2) => true,
+            Some(1) => false,
+            _ => self.inherited_independence(name),
+        }
+    }
+
+    pub(crate) fn inherited_independence(&self, name: Name) -> bool {
+        self.catalog
+            .path(name)
+            .and_then(|path| self.catalog.parent(path))
+            .is_some_and(|parent| self.independent(self.catalog.key(parent)))
     }
 
     pub fn changed(&self, name: Name, group: Group, field: Name) -> Option<&Value> {
@@ -182,12 +219,15 @@ impl Inspector {
             // Keep one working revision until a dependency records it.
             let version = self.catalog.document(name).version + revision;
             if revision == 0
+                || self.changes.get(name).is_some_and(|change| change.pinned)
                 || self
                     .changes
                     .values()
                     .any(|c| c.editor.dependencies.get(name) == Some(&Some(version)))
             {
-                self.changes.entry(name).or_default().revision += 1;
+                let change = self.changes.entry(name).or_default();
+                change.revision += 1;
+                change.pinned = false;
             }
         }
         self.changes
@@ -238,23 +278,30 @@ impl Inspector {
         }
     }
 
+    fn reference(&self, source: Document, target: Document, outdated: bool) -> Option<u32> {
+        self.changes
+            .get(source.name)
+            .and_then(|c| c.editor.dependencies.get(target.name))
+            .copied()
+            .unwrap_or_else(|| source.initial_version(target, outdated))
+    }
+
     pub fn details(&self, name: Name, outdated: bool) -> Details {
         let active = self.catalog.document(name);
-        let reference = |source: Document, target: Document| {
-            self.changes
-                .get(source.name)
-                .and_then(|c| c.editor.dependencies.get(target.name))
-                .copied()
-                .unwrap_or_else(|| source.initial_version(target, outdated))
-        };
 
         let mut available = Vec::new();
         let mut depends_on = Vec::new();
-        let mut changed = false;
         let mut outdated_reason = None;
+        let mut changed = false;
         for target in active.candidates().map(|name| self.catalog.document(name)) {
-            let recorded = reference(active, target);
-            changed |= recorded != active.initial_version(target, outdated);
+            let recorded = self.reference(active, target, outdated);
+            let baseline = self
+                .changes
+                .get(name)
+                .and_then(|c| c.baseline.dependencies.get(target.name))
+                .copied()
+                .unwrap_or_else(|| active.initial_version(target, outdated));
+            changed |= recorded != baseline;
             let target = self.current(target);
             if let Some(version) = recorded {
                 depends_on.push((target, version));
@@ -268,20 +315,19 @@ impl Inspector {
                 available.push(target);
             }
         }
-        if outdated_reason.is_none() {
+        if outdated_reason.is_none()
+            && let Some(changes) = self.changes.get(name)
+        {
             outdated_reason = if changed {
                 Some("Dependencies have changed since the last refresh.".into())
-            } else if self.changes.get(name).is_some_and(|changes| {
-                changes
-                    .editor
-                    .fields
-                    .keys()
-                    .any(|(group, _)| *group == Group::Brief)
-            }) {
+            } else if changes.editor.brief() != changes.baseline.fields {
                 Some("The brief has changed since the last refresh.".into())
             } else {
                 None
             };
+        }
+        if outdated_reason.is_none() && self.refreshes.get(name).is_some_and(|r| r.has_feedback()) {
+            outdated_reason = Some("Feedback is awaiting refresh.".into());
         }
         // Derive reverse references from the same edits when switching tabs.
         let used_by = self
@@ -290,7 +336,8 @@ impl Inspector {
             .iter()
             .filter(|source| source.external_source.is_none())
             .filter_map(|&source| {
-                reference(source, active).map(|version| (self.current(source), version))
+                self.reference(source, active, outdated)
+                    .map(|version| (self.current(source), version))
             })
             .collect();
         Details {

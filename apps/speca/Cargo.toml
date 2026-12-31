@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 components = { path = "crates/components" }
+similar = { version = "2.7.0", default-features = false }
 gpui = "0.3"
 tree-sitter = "0.25"
 tree-sitter-go = "0.25"

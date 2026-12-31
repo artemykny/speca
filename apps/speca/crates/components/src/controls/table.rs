@@ -12,6 +12,7 @@ const CELL_PADDING_X: f32 = 6.;
 pub struct TableColumn {
     label: SharedString,
     flex: Option<(f32, Pixels)>,
+    divider_before: bool,
 }
 
 impl TableColumn {
@@ -19,7 +20,13 @@ impl TableColumn {
         Self {
             label: label.into(),
             flex: Some((weight, min_width)),
+            divider_before: false,
         }
+    }
+
+    pub fn divider_before(mut self, show: bool) -> Self {
+        self.divider_before = show;
+        self
     }
 }
 
@@ -28,6 +35,7 @@ impl<T: Into<SharedString>> From<T> for TableColumn {
         Self {
             label: label.into(),
             flex: None,
+            divider_before: false,
         }
     }
 }
@@ -230,6 +238,9 @@ impl RenderOnce for TableContent {
                         })
                         .flex()
                         .items_center()
+                        .when(col.is_some_and(|c| c.divider_before), |s| {
+                            s.border_l_1().border_color(t.border)
+                        })
                         .px(px(CELL_PADDING_X))
                         .py(px(if header { 5. } else { 6. }));
                     let content = div()

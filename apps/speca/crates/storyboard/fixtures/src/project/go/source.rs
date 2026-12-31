@@ -6,7 +6,7 @@ use app::models::inspector::{
 use components::Theme;
 use gpui::HighlightStyle;
 use serde_json::Value;
-use std::{ops::Range, sync::LazyLock};
+use std::{collections::HashSet, ops::Range, sync::LazyLock};
 use tree_sitter::{Query, QueryCursor, StreamingIterator};
 
 pub(super) fn highlight(code: &str, t: Theme) -> Vec<(Range<usize>, HighlightStyle)> {
@@ -64,6 +64,17 @@ pub(super) fn source(model: &Inspector, file: Name) -> &str {
         .value(file, Content, "Source")
         .and_then(Value::as_str)
         .expect("Go source file")
+}
+
+pub(super) fn snapshot(model: &Inspector, path: Name) -> app::entities::SourceSnapshot {
+    let file = file(path);
+    let text = source(model, file);
+    let span = range(path, text);
+    app::entities::SourceSnapshot {
+        file,
+        first_line: text[..span.start].bytes().filter(|&b| b == b'\n').count() + 1,
+        text: text[span].to_owned(),
+    }
 }
 
 pub(super) fn range(path: Name, text: &str) -> Range<usize> {
@@ -125,24 +136,24 @@ pub(super) fn describe_member(model: &mut Inspector, owner: Name, index: usize, 
     update(model, entry(owner), collection, &fields);
 }
 
-// Keep the fixture's identities stable. Parse the entire proposed file before
-// publishing any revisions so an invalid draft never changes sibling entities.
+// The active catalog defines which declarations belong in the file. A package
+// proposal can retire a declaration without shifting its siblings' metadata.
 pub(super) fn save(model: &mut Inspector, path: Name, edited: &str) -> Result<(), Name> {
     if model.catalog().document(path).external_source.is_some() {
         return Err("External entities are read-only.");
     }
     let file = file(path);
     let previous = source(model, file);
-    let old_declarations = syntax::declarations(previous, file.ends_with("_test.go")).unwrap();
+    let old_comments: HashSet<_> = syntax::declarations(previous, file.ends_with("_test.go"))?
+        .into_iter()
+        .filter_map(|decl| decl.comment.map(|_| decl.path))
+        .collect();
     let mut text = previous.to_owned();
     text.replace_range(range(path, &text), edited);
     let tree = syntax::parse(&text);
     let declarations = syntax::declarations_in(&text, file.ends_with("_test.go"), &tree)?;
     let prefix = format!("{file}/");
-    let entries: Vec<_> = SHOP
-        .iter()
-        .filter(|e| e.path.starts_with(&prefix))
-        .collect();
+    let entries: Vec<_> = model.catalog().children(file).map(entry).collect();
     if entries.len() != declarations.len()
         || entries
             .iter()
@@ -151,8 +162,8 @@ pub(super) fn save(model: &mut Inspector, path: Name, edited: &str) -> Result<()
     {
         return Err("Keep the sample declarations, names and order when editing.");
     }
-    for ((entry, mut decl), old) in entries.into_iter().zip(declarations).zip(old_declarations) {
-        if decl.comment.is_some() || old.comment.is_some() {
+    for (entry, mut decl) in entries.into_iter().zip(declarations) {
+        if decl.comment.is_some() || old_comments.contains(&decl.path) {
             let value = Value::String(
                 decl.comment
                     .map(|r| syntax::comment_text(&text, r))

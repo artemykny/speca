@@ -1,5 +1,5 @@
 use super::{WorkspaceScreen, branches};
-use crate::models::branches::Branch;
+use crate::models::{branches::Branch, inspector::refresh::Phase};
 use crate::views::agentic_chat::workspace;
 use components::{
     AlertDialog, ContextMenu, Dialog, DialogAction, DropdownMenuSize, Field, Label, MenuItem,
@@ -33,9 +33,15 @@ fn has_changes(g: &WorkspaceScreen, id: usize, cx: &App) -> bool {
 }
 
 fn blocked(g: &WorkspaceScreen, id: usize, branch: &Branch, cx: &App) -> Option<&'static str> {
-    if !branch.review.is_empty() {
+    let model = g.session_for(id).inspector.read(cx);
+    if branch
+        .review
+        .iter()
+        .any(|(name, _)| model.refresh_phase(name).is_none())
+        || model.refreshes.values().any(|r| r.phase == Phase::Review)
+    {
         Some("Awaiting approval")
-    } else if workspace::busy(g, id, cx) {
+    } else if !g.session_for(id).refresh_tasks.is_empty() || workspace::busy(g, id, cx) {
         Some("Agent running")
     } else {
         None

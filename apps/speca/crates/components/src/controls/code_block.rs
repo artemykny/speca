@@ -83,6 +83,7 @@ pub struct CodeBlock {
     line_numbers: bool,
     start_line: usize,
     variants: HashMap<usize, CodeLineVariant>,
+    aligned_lines: HashMap<usize, SharedString>,
     highlight: Option<Box<HighlightLine>>,
 }
 
@@ -102,6 +103,7 @@ impl CodeBlock {
             line_numbers: false,
             start_line: 1,
             variants: HashMap::new(),
+            aligned_lines: HashMap::new(),
             highlight: None,
         }
     }
@@ -165,6 +167,12 @@ impl CodeBlock {
         self
     }
 
+    /// Reserve enough height for the corresponding line in an equal-width block.
+    pub fn align_line(mut self, number: usize, other: impl Into<SharedString>) -> Self {
+        self.aligned_lines.insert(number, other.into());
+        self
+    }
+
     /// Receives each line in order, allowing highlighters to preserve grammar state.
     pub fn highlight(mut self, highlight: impl FnMut(&str, Theme) -> StyledText + 'static) -> Self {
         self.highlight = Some(Box::new(highlight));
@@ -203,6 +211,10 @@ impl CodeBlock {
         let padding = px(if self.small { 10. } else { 12. });
         let height = px(if self.small { 19.5 } else { 22.75 });
         let numbered = self.line_numbers;
+        let has_marks = self
+            .variants
+            .values()
+            .any(|line| matches!(line, CodeLineVariant::Added | CodeLineVariant::Removed));
         let header = self.title.is_some();
         let last = self
             .start_line
@@ -234,9 +246,15 @@ impl CodeBlock {
                     .relative()
                     .min_h(height)
                     .px(padding)
+                    .when(
+                        (has_marks || !self.aligned_lines.is_empty()) && !numbered,
+                        |s| s.pl(px(22.)),
+                    )
                     .when(variant != CodeLineVariant::Default, |s| {
                         s.bg(if variant == CodeLineVariant::Removed {
                             theme.destructive.opacity(0.1)
+                        } else if variant == CodeLineVariant::Added {
+                            theme.chart[2].opacity(0.15)
                         } else {
                             theme.foreground.opacity(0.05)
                         })
@@ -249,7 +267,7 @@ impl CodeBlock {
                                 .text_color(if variant == CodeLineVariant::Removed {
                                     theme.destructive
                                 } else {
-                                    theme.muted_foreground
+                                    theme.chart[2]
                                 })
                                 .child(mark),
                         )
@@ -266,13 +284,28 @@ impl CodeBlock {
                         )
                     })
                     .child(
-                        div()
-                            .when_else(
-                                self.wrap,
-                                |s| s.min_w_0().whitespace_normal(),
-                                |s| s.flex_none().whitespace_nowrap(),
-                            )
-                            .child(text),
+                        if self.wrap
+                            && let Some(other) = self.aligned_lines.get(&number)
+                        {
+                            // Overlap the two measurements so the taller line sizes both rows.
+                            let layer = || div().col_start(1).row_start(1).min_w_0();
+                            div()
+                                .grid()
+                                .grid_cols(1)
+                                .flex_1()
+                                .min_w_0()
+                                .whitespace_normal()
+                                .child(layer().invisible().child(other.clone()))
+                                .child(layer().child(text))
+                        } else {
+                            div()
+                                .when_else(
+                                    self.wrap,
+                                    |s| s.min_w_0().whitespace_normal(),
+                                    |s| s.flex_none().whitespace_nowrap(),
+                                )
+                                .child(text)
+                        },
                     )
             });
         let content = div()

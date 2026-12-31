@@ -10,7 +10,17 @@ use components::Icon;
 
 // The SDK package supplies the views and operations for these schemas.
 macro_rules! go_type {
-    ($id:literal, $name:literal, $icon:ident, $view:literal, $operations:expr,
+    (@review "layered_package") => { Some(super::layers::review) };
+    (@review $other:literal) => { None };
+    (@source "structured_source") => {
+        Some(app::entities::SourceView {
+            snapshot: super::source::snapshot,
+            highlight: super::source::highlight,
+            save: super::source::save,
+        })
+    };
+    (@source $other:literal) => { None };
+    ($id:literal, $name:literal, $icon:ident, $view:tt, $operations:expr,
      $children:expr, $($field:literal => $kind:expr),+ $(,)?) => {
         CustomType {
             package: "Go code",
@@ -24,6 +34,8 @@ macro_rules! go_type {
             view: $view,
             operations: $operations,
             render: super::view::render,
+            source: go_type!(@source $view),
+            review_package: go_type!(@review $view),
             sidebar: Some(super::sidebar::render),
             brief_changed: super::source::brief_changed,
         }

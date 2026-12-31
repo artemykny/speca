@@ -9,6 +9,8 @@ gpui.workspace = true
 gpui_platform.workspace = true
 components.workspace = true
 serde_json = "1"
+unicode-segmentation = "1"
+similar.workspace = true
 
 [[bin]]
 name = "speca"

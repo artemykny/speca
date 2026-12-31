@@ -1,6 +1,6 @@
 use super::Activity;
 use crate::WorkspaceScreen;
-use crate::entities::file_name;
+use crate::entities::{Catalog, file_name};
 use components::{Button, Icon, OverlaySide, Placement, Resizable, Tabs, Theme, Tooltip, UiText};
 use gpui::{
     AnyElement, Context, Div, Pixels, Role, SharedString, Size, Stateful, Transformation, Window,
@@ -18,6 +18,7 @@ pub const RIGHT: &str = "Right sidebar";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
     File(&'static str),
+    Review(&'static str),
     Result {
         id: usize,
         source: &'static str,
@@ -31,6 +32,7 @@ impl Tab {
     fn name(self) -> SharedString {
         match self {
             Self::File(path) => file_name(path).into(),
+            Self::Review(path) => format!("Review · {}", file_name(path)).into(),
             Self::Result { id, title, .. } => format!("{title} #{id}").into(),
             Self::Untitled(id) => format!("Untitled {id}").into(),
             Self::Agent => "Agent".into(),
@@ -71,29 +73,46 @@ impl Navigation {
 
     pub(crate) fn current_file(&self) -> Option<&'static str> {
         match self.current()? {
-            Tab::File(path) => Some(path),
+            Tab::File(path) | Tab::Review(path) => Some(path),
             _ => None,
         }
     }
 
-    fn path(&self) -> Option<&'static str> {
+    fn selection(&self) -> Option<Tab> {
+        // The agent keeps the workspace selection and inspector in context.
         match self.current()? {
-            Tab::File(path) | Tab::Result { source: path, .. } => Some(path),
-            Tab::Untitled(_) => None,
-            // The agent keeps the workspace selection and inspector in context.
             Tab::Agent => self.history[..self.position]
                 .iter()
                 .rev()
-                .find_map(|tab| match tab {
-                    Tab::File(path) | Tab::Result { source: path, .. } => Some(*path),
-                    _ => None,
-                }),
+                .copied()
+                .find(|tab| !matches!(tab, Tab::Agent | Tab::Untitled(_))),
+            tab => Some(tab),
+        }
+    }
+
+    fn path(&self) -> Option<&'static str> {
+        match self.selection()? {
+            Tab::File(path) | Tab::Review(path) | Tab::Result { source: path, .. } => Some(path),
+            Tab::Untitled(_) | Tab::Agent => None,
+        }
+    }
+
+    pub fn review_path(&self) -> Option<&'static str> {
+        match self.selection()? {
+            Tab::Review(path) => Some(path),
+            _ => None,
         }
     }
 
     fn visit(&mut self, tab: Tab) {
         if !self.tabs.contains(&tab) {
-            self.tabs.push(tab);
+            if let Tab::Review(path) = tab
+                && let Some(index) = self.tabs.iter().position(|&id| id == Tab::File(path))
+            {
+                self.tabs.insert(index + 1, tab);
+            } else {
+                self.tabs.push(tab);
+            }
         }
         if self.current() != Some(tab) {
             self.history.truncate(self.position + 1);
@@ -107,13 +126,27 @@ impl Navigation {
         self.visit(Tab::Untitled(self.next_id));
     }
 
+    pub(crate) fn close_removed(&mut self, previous: &Catalog, current: &Catalog) {
+        for index in (0..self.tabs.len()).rev() {
+            let path = match self.tabs[index] {
+                Tab::File(path) | Tab::Review(path) | Tab::Result { source: path, .. } => path,
+                Tab::Untitled(_) | Tab::Agent => continue,
+            };
+            let key = previous.key(path);
+            if previous.path(key) == Some(path) && current.path(key).is_none() {
+                self.close(index);
+            }
+        }
+    }
+
     fn close(&mut self, index: usize) {
         let id = self.tabs.remove(index);
         if let Tab::Result { id, .. } = id {
             self.results.remove(&id);
         }
         // Closing a temporary view returns to the previous visit.
-        let restore_visit = matches!(id, Tab::Agent | Tab::Result { .. }) && self.history.len() > 1;
+        let restore_visit = matches!(id, Tab::Agent | Tab::Review(_) | Tab::Result { .. })
+            && self.history.len() > 1;
         if self.current() == Some(id)
             && !restore_visit
             && let Some(&next) = self.tabs.get(index).or_else(|| self.tabs.last())
@@ -152,6 +185,14 @@ pub(super) fn clear_tabs(g: &WorkspaceScreen, branch: usize, cx: &mut Context<Wo
 
 pub fn active_path(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) -> Option<&'static str> {
     g.session().navigation.read(cx).path()
+}
+
+pub fn open_review(g: &WorkspaceScreen, name: &'static str, cx: &mut Context<WorkspaceScreen>) {
+    let path = g.sidebar.catalog.path(name).unwrap_or(name);
+    g.session().inspector.update(cx, |model, _| {
+        model.refreshes.entry(name).or_default();
+    });
+    navigate(g, cx, |nav| nav.visit(Tab::Review(path)));
 }
 
 /// Each launch owns a page. Its source remains selected in the tree and inspector.
@@ -416,6 +457,7 @@ fn tab_strip(
                             .custom_type(catalog.kind(catalog.key(path)))
                             .map_or(Icon::FileText, |ty| ty.icon),
                         Tab::Agent => Icon::Chat,
+                        Tab::Review(_) => Icon::GitDiff,
                         Tab::Result { .. } => Icon::Table,
                         _ => Icon::FileText,
                     };
@@ -537,6 +579,7 @@ pub enum Pane {
 
 pub enum Page {
     Entity(&'static str),
+    Review(&'static str),
     Empty(SharedString),
     Agent,
 }
@@ -617,6 +660,7 @@ fn layout(
     let path = pages.path();
     let page = match current {
         Some(Tab::File(path) | Tab::Result { source: path, .. }) => Page::Entity(path),
+        Some(Tab::Review(path)) => Page::Review(path),
         Some(Tab::Agent) => Page::Agent,
         Some(Tab::Untitled(_)) | None => Page::Empty(
             current

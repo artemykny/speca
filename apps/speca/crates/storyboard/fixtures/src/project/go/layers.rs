@@ -1,3 +1,6 @@
+mod review;
+pub(super) use review::render as review;
+
 use super::{
     Name,
     structured::{Code, FONT, Peek},
@@ -31,6 +34,8 @@ struct Layers {
     hidden: HashSet<Name>,
     query: String,
     hidden_matches: HashSet<Name>,
+    source: HashSet<Name>,
+    show_unchanged: bool,
 }
 
 impl Layers {
@@ -41,6 +46,7 @@ impl Layers {
     fn filter(&mut self, query: &str) {
         self.query = query.to_owned();
         self.hidden_matches.clear();
+        self.source.clear();
     }
 
     // Searching reveals matches without disturbing the file folds in the package.
@@ -70,6 +76,7 @@ fn toolbar(
         controls.update(cx, |state, _| {
             state.default = [Layer::Briefs, Layer::Structure, Layer::Logic][*index];
             state.rows.clear();
+            state.source.clear();
             state.folds().clear();
         });
         cx.notify();
@@ -135,6 +142,23 @@ fn toolbar(
         .child(div().w(px(200.)).max_w_full().child(filter))
 }
 
+fn stats(count: usize, files: usize) -> String {
+    format!(
+        "{count} {} in {files} {}",
+        if count == 1 { "entity" } else { "entities" },
+        if files == 1 { "file" } else { "files" }
+    )
+}
+
+fn no_matches(t: Theme) -> Div {
+    div()
+        .py(px(26.))
+        .text_center()
+        .text_color(t.muted_foreground)
+        .debug_selector(|| "go-no-matches".into())
+        .child("No matching files or entities")
+}
+
 pub(super) fn render(
     g: &WorkspaceScreen,
     package: Name,
@@ -163,11 +187,7 @@ pub(super) fn render(
         .collect::<Vec<_>>();
     let files = groups.len();
     let count = groups.iter().map(|(_, rows)| rows.len()).sum::<usize>();
-    let stats = format!(
-        "{count} {} in {files} {}",
-        if count == 1 { "entity" } else { "entities" },
-        if files == 1 { "file" } else { "files" }
-    );
+    let stats = stats(count, files);
     let heading = column().gap(px(3.)).child(heading).child(
         div()
             .flex()
@@ -186,14 +206,7 @@ pub(super) fn render(
         .child(heading)
         .child(toolbar(&state, t, window, cx));
     if groups.is_empty() {
-        return list.child(
-            div()
-                .py(px(26.))
-                .text_center()
-                .text_color(t.muted_foreground)
-                .debug_selector(|| "go-no-matches".into())
-                .child("No matching files or entities"),
-        );
+        return list.child(no_matches(t));
     }
     for (file, rows) in groups {
         let hidden = if query.is_empty() {
@@ -201,7 +214,7 @@ pub(super) fn render(
         } else {
             state.read(cx).hidden_matches.contains(file)
         };
-        let mut group = column().child(file_header(g, file, hidden, &state, cx));
+        let mut group = column().child(file_header(g, file, hidden, &state, None, cx));
         if !hidden {
             let code = rows
                 .iter()
@@ -226,17 +239,19 @@ fn file_header(
     file: Name,
     hidden: bool,
     state: &Entity<Layers>,
+    review: Option<(&str, review::Change)>,
     cx: &Context<WorkspaceScreen>,
 ) -> Div {
     let t = g.theme;
     let toggle = state.clone();
-    let intent = g
-        .session()
-        .inspector
-        .read(cx)
-        .value(file, Group::Brief, "Intent")
-        .and_then(|v| v.as_str())
-        .unwrap_or_default();
+    let intent = review.map(|(intent, _)| intent).unwrap_or_else(|| {
+        g.session()
+            .inspector
+            .read(cx)
+            .value(file, Group::Brief, "Intent")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+    });
     let caret = Button::icon_action(
         ("toggle".into(), file),
         format!("Toggle {}", file_name(file)),
@@ -261,12 +276,24 @@ fn file_header(
     .debug_selector(move || format!("go-group-{file}"))
     .aria_expanded(!hidden);
 
+    let is_review = review.is_some();
+    let raw = state.read(cx).source.contains(file);
+    let toggle = state.clone();
     let file_link = div()
         .id(file)
         .role(Role::Link)
         .tab_index(0)
         .cursor_pointer()
-        .aria_label(format!("Open {}", file_name(file)))
+        .aria_label(if is_review {
+            format!(
+                "{} source of {}",
+                if raw { "Hide" } else { "Show" },
+                file_name(file)
+            )
+        } else {
+            format!("Open {}", file_name(file))
+        })
+        .when(is_review, |s| s.aria_expanded(raw).role(Role::Button))
         .flex()
         .items_center()
         .gap(px(7.))
@@ -276,7 +303,19 @@ fn file_header(
         .rounded(px(4.))
         .focus_visible(|s| s.shadow(vec![t.focus_ring(0.5)]))
         .debug_selector(move || format!("go-link-Source files-{file}"))
-        .on_click(cx.listener(move |g, _, _, cx| open_file(g, file, cx)))
+        .on_click(cx.listener(move |g, _, _, cx| {
+            if is_review {
+                toggle.update(cx, |s, _| {
+                    s.folds().remove(file);
+                    if !s.source.remove(file) {
+                        s.source.insert(file);
+                    }
+                });
+                cx.notify();
+            } else {
+                open_file(g, file, cx)
+            }
+        }))
         .child(Icon::File.render(15., t.blue()))
         .child(
             div()
@@ -304,7 +343,15 @@ fn file_header(
                         .child(plain_text(intent)),
                 ),
         )
-        .child(Icon::ArrowSquareOut.render(14., t.muted_foreground));
+        .children(review.and_then(|(_, change)| change.label(t)))
+        .child(
+            if is_review {
+                Icon::GitDiff
+            } else {
+                Icon::ArrowSquareOut
+            }
+            .render(14., if raw { t.blue() } else { t.muted_foreground }),
+        );
     div()
         .flex()
         .items_center()
@@ -325,23 +372,19 @@ fn on_row_hover(button: Stateful<Div>, t: Theme) -> Stateful<Div> {
         .focus_visible(|s| s.opacity(1.).shadow(vec![t.focus_ring(0.5)]))
 }
 
-fn row(
-    g: &WorkspaceScreen,
+fn expand_button(
     path: Name,
+    kind: Name,
     state: &Entity<Layers>,
-    code: Option<&Code>,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> Div {
-    let t = g.theme;
-    let level = state.read(cx).level(path);
-    let open = level != Layer::Briefs;
-    let peek = level != state.read(cx).default;
-    let kind = g.sidebar.catalog.kind(path);
+    logic: bool,
+    t: Theme,
+    cx: &Context<WorkspaceScreen>,
+) -> Stateful<Div> {
     let name = file_name(path);
+    let open = state.read(cx).level(path) != Layer::Briefs;
     let toggle = state.clone();
     let action = if open { "Collapse" } else { "Expand" };
-    let button = div()
+    div()
         .id("expand")
         .tab_index(0)
         .role(Role::Button)
@@ -360,7 +403,7 @@ fn row(
             toggle.update(cx, |state, _| {
                 let next = if open {
                     Layer::Briefs
-                } else if state.default == Layer::Logic {
+                } else if logic || state.default == Layer::Logic {
                     Layer::Logic
                 } else {
                     Layer::Structure
@@ -384,7 +427,133 @@ fn row(
                     }
                     .render(13., t.muted_foreground),
                 ),
-        );
+        )
+}
+
+fn overview(
+    button: Stateful<Div>,
+    icon: Icon,
+    name: Name,
+    brief: impl IntoElement,
+    t: Theme,
+) -> Div {
+    let tint = match icon {
+        Icon::Code => t.chart[3],
+        Icon::CheckCircle | Icon::Lightning | Icon::ChartBar => t.chart[2],
+        Icon::Tag => t.chart[4],
+        _ => t.blue(),
+    };
+    let symbol = button
+        .ml(px(-45.))
+        .child(icon.render(15., tint))
+        .child(div().ml(px(7.)).font_family(FONT).truncate().child(name));
+    div()
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .flex_wrap()
+        .items_center()
+        .pl(px(45.))
+        .child(symbol.w(px(276.)).max_w_full())
+        .child(
+            div()
+                .flex_grow(1.)
+                .flex_basis(px(310.))
+                .min_w_0()
+                .child(brief),
+        )
+}
+
+fn body_toggle(
+    path: Name,
+    state: &Entity<Layers>,
+    logic: bool,
+    t: Theme,
+    cx: &Context<WorkspaceScreen>,
+) -> Stateful<Div> {
+    let name = file_name(path);
+    let state = state.clone();
+    let action = if logic {
+        "Collapse body"
+    } else {
+        "Expand body"
+    };
+    Button::icon_action(
+        "body-toggle",
+        format!("{action} of {name}"),
+        if logic {
+            Icon::ChevronDown
+        } else {
+            Icon::ChevronRight
+        }
+        .render(14., t.muted_foreground),
+    )
+    .size(ButtonSize::IconExtraSmall)
+    .on_click(cx.listener(move |_, _, _, cx| {
+        state.update(cx, |layers, _| {
+            layers.rows.insert(
+                path,
+                if logic {
+                    Layer::Structure
+                } else {
+                    Layer::Logic
+                },
+            );
+        });
+        cx.notify();
+    }))
+    .render(t)
+    .size(px(20.))
+    .aria_expanded(logic)
+    .debug_selector(move || format!("go-logic-{path}"))
+}
+
+fn row_surface(peek: bool, open: bool, t: Theme) -> Div {
+    column()
+        .group("go-row")
+        .rounded(px(Theme::RADIUS_MD))
+        .hover(|s| s.bg(t.muted.opacity(0.6)))
+        .when(peek && open, |s| s.bg(t.selection_fill().opacity(0.35)))
+}
+
+fn comment(button: Stateful<Div>, brief: impl IntoElement, peek: bool, t: Theme) -> Div {
+    let collapse = if peek {
+        button
+    } else {
+        on_row_hover(button, t)
+    };
+    div()
+        .flex()
+        .items_center()
+        .pr(px(5.))
+        .items_start()
+        .child(collapse)
+        .child(
+            div()
+                .ml(px(22.))
+                .font_family(FONT)
+                .line_height(px(22.))
+                .text_color(t.chart[2])
+                .child("//"),
+        )
+        .child(div().flex_1().min_w_0().child(brief))
+}
+
+fn row(
+    g: &WorkspaceScreen,
+    path: Name,
+    state: &Entity<Layers>,
+    code: Option<&Code>,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> Div {
+    let t = g.theme;
+    let level = state.read(cx).level(path);
+    let open = level != Layer::Briefs;
+    let peek = level != state.read(cx).default;
+    let kind = g.sidebar.catalog.kind(path);
+    let name = file_name(path);
+    let button = expand_button(path, kind, state, false, t, cx);
     let open_tab = Button::icon_action(
         "open",
         format!("Open {name} in a tab"),
@@ -397,104 +566,24 @@ fn row(
     let brief = inline_description::<true>(g, path, super::super::fields::INTENT, window, cx)
         .line_height(px(18.))
         .py(px(2.));
-    let row = column()
-        .group("go-row")
-        .rounded(px(Theme::RADIUS_MD))
-        .hover(|s| s.bg(t.muted.opacity(0.6)))
-        .when(peek && open, |s| s.bg(t.selection_fill().opacity(0.35)));
+    let row = row_surface(peek, open, t);
     let top = div().flex().items_center().pr(px(5.));
     if !open {
         let (icon, _) = g.sidebar.catalog.icon(kind, t);
-        let tint = match icon {
-            Icon::Code => t.chart[3],
-            Icon::CheckCircle | Icon::Lightning | Icon::ChartBar => t.chart[2],
-            Icon::Tag => t.chart[4],
-            _ => t.blue(),
-        };
-        let symbol = button
-            .ml(px(-45.))
-            .child(icon.render(15., tint))
-            .child(div().ml(px(7.)).font_family(FONT).truncate().child(name));
-        let overview = div()
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .flex_wrap()
-            .items_center()
-            .pl(px(45.))
-            .child(symbol.w(px(276.)).max_w_full())
-            .child(
-                div()
-                    .flex_grow(1.)
-                    .flex_basis(px(310.))
-                    .min_w_0()
-                    .child(brief),
-            );
+        let overview = overview(button, icon, name, brief, t);
         return row
             .py(px(5.))
             .child(top.child(overview).child(on_row_hover(open_tab, t)));
     }
 
-    let collapse = if peek {
-        button
-    } else {
-        on_row_hover(button, t)
-    };
-    let comment = top
-        .items_start()
-        .child(collapse)
-        .child(
-            div()
-                .ml(px(22.))
-                .font_family(FONT)
-                .line_height(px(22.))
-                .text_color(t.chart[2])
-                .child("//"),
-        )
-        .child(div().flex_1().min_w_0().child(brief))
-        .child(on_row_hover(open_tab, t));
+    let comment = comment(button, brief, peek, t).child(on_row_hover(open_tab, t));
     let logic = level == Layer::Logic;
     let toggle = g
         .session()
         .inspector
         .read(cx)
         .value(path, Group::Content, "Body")
-        .map(|_| {
-            let state = state.clone();
-            let action = if logic {
-                "Collapse body"
-            } else {
-                "Expand body"
-            };
-            Button::icon_action(
-                "body-toggle",
-                format!("{action} of {name}"),
-                if logic {
-                    Icon::ChevronDown
-                } else {
-                    Icon::ChevronRight
-                }
-                .render(14., t.muted_foreground),
-            )
-            .size(ButtonSize::IconExtraSmall)
-            .on_click(cx.listener(move |_, _, _, cx| {
-                state.update(cx, |layers, _| {
-                    layers.rows.insert(
-                        path,
-                        if logic {
-                            Layer::Structure
-                        } else {
-                            Layer::Logic
-                        },
-                    );
-                });
-                cx.notify();
-            }))
-            .render(t)
-            .size(px(20.))
-            .aria_expanded(logic)
-            .debug_selector(move || format!("go-logic-{path}"))
-        });
+        .map(|_| body_toggle(path, state, logic, t, cx));
     let source = code
         .unwrap()
         .render(g, path, Some(Peek { logic, toggle }), window, cx)

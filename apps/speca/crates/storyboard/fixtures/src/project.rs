@@ -7,32 +7,51 @@ use app::{entities::Catalog, models::inspector::Document};
 use documents::DOCUMENTS;
 use std::sync::LazyLock;
 
-pub fn catalog() -> Catalog {
-    static PATHS: LazyLock<Vec<&str>> = LazyLock::new(|| {
+struct Project {
+    paths: Vec<&'static str>,
+    documents: Vec<Document>,
+}
+
+impl Project {
+    fn new(with_retry: bool) -> Self {
         let mut paths = ENTRIES.to_vec();
-        let (definitions, code): (Vec<_>, Vec<_>) = go::entries()
+        let (definitions, code): (Vec<_>, Vec<_>) = go::entries(with_retry)
             .filter(|(_, doc, _)| doc.external_source.is_none())
             .map(|(path, ..)| path)
             .partition(|p| p.starts_with("Entity types/"));
         let types = paths.iter().position(|&p| p == "Entity types/").unwrap();
         paths.splice(types + 1..types + 1, definitions);
         paths.splice(types..types, code);
-        paths
-    });
-    static DOCS: LazyLock<Vec<Document>> = LazyLock::new(|| {
-        DOCUMENTS
+        let documents = DOCUMENTS
             .iter()
             .copied()
-            .chain(go::entries().map(|(_, doc, _)| doc))
-            .collect()
-    });
-    static CATALOG: LazyLock<Catalog> = LazyLock::new(|| {
+            .chain(go::entries(with_retry).map(|(_, doc, _)| doc))
+            .collect();
+        Self { paths, documents }
+    }
+
+    fn catalog(&'static self) -> Catalog {
         let values = DOCUMENTS
             .iter()
             .filter(|doc| doc.kind != "Entity type")
             .map(|doc| (doc.name, fields::initial(doc.name)))
-            .chain(go::entries().map(|(_, doc, values)| (doc.name, values.clone())));
-        Catalog::new(&PATHS, &DOCS, fields::SCHEMAS, values).with_custom_types(go::TYPES)
-    });
+            .chain(
+                go::entries(self.paths.contains(&go::RETRY))
+                    .map(|(_, doc, values)| (doc.name, values.clone())),
+            );
+        Catalog::new(&self.paths, &self.documents, fields::SCHEMAS, values)
+            .with_custom_types(go::TYPES)
+    }
+}
+
+pub fn catalog() -> Catalog {
+    static ORIGINAL: LazyLock<Project> = LazyLock::new(|| Project::new(false));
+    static CATALOG: LazyLock<Catalog> = LazyLock::new(|| ORIGINAL.catalog());
+    CATALOG.clone()
+}
+
+pub(crate) fn checkout_catalog() -> Catalog {
+    static UPDATED: LazyLock<Project> = LazyLock::new(|| Project::new(true));
+    static CATALOG: LazyLock<Catalog> = LazyLock::new(|| UPDATED.catalog());
     CATALOG.clone()
 }

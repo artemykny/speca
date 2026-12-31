@@ -149,10 +149,10 @@ pub(super) fn layout(
     };
     for entry in all_entries().filter(|e| e.kind == "Go source file") {
         let key = entry.key();
-        symbols.imports.insert(
-            key,
-            imports(model.value(key, Content, "Imports").unwrap()).collect(),
-        );
+        let Some(values) = model.value(key, Content, "Imports") else {
+            continue;
+        };
+        symbols.imports.insert(key, imports(values).collect());
     }
     let mut result = Layout::default();
     for (span, import) in syntax::imports(code, tree) {
@@ -235,6 +235,7 @@ impl<'a> Symbols<'a> {
             self.imports.get(file)?,
             name,
         )
+        .filter(|&key| self.model.catalog().path(key).is_some())
     }
 
     fn field_index(&self, owner: Name, field: &str) -> Option<usize> {
@@ -253,7 +254,10 @@ impl<'a> Symbols<'a> {
         let (source, ty) = owner.split_once(".go/")?;
         let package = source.rsplit_once('/')?.0;
         let entries = PACKAGES.get(package)?;
-        entries.get(format!("{ty}.{field}").as_str()).copied()
+        entries
+            .get(format!("{ty}.{field}").as_str())
+            .copied()
+            .filter(|&key| self.model.catalog().path(key).is_some())
     }
 
     fn selector(&self, node: Node<'_>) -> Option<Name> {

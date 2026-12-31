@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use super::WorkspaceScreen;
 use crate::{
-    models::branches::Branch,
+    models::{branches::Branch, inspector::refresh::Phase},
     views::{agentic_chat::workspace, window_layout},
 };
 use components::{Icon, Theme, Tree, TreeItem};
@@ -26,6 +26,7 @@ pub(super) fn tabs(g: &WorkspaceScreen, cx: &Context<WorkspaceScreen>) -> &'stat
 
 enum Update {
     Reply(workspace::Reply),
+    Refresh(&'static str, Phase),
     Review(&'static str),
     Completed(&'static str),
 }
@@ -34,6 +35,7 @@ impl Update {
     fn complete(&self) -> bool {
         match self {
             Self::Reply(reply) => reply.complete,
+            Self::Refresh(_, phase) => *phase == Phase::Approved,
             Self::Completed(_) => true,
             Self::Review(_) => false,
         }
@@ -63,6 +65,10 @@ impl Update {
                 },
             ),
             Self::Review(name) => (*name, "Review refresh", Icon::ArrowClockwise, t.chart[4]),
+            Self::Refresh(name, phase) => {
+                let (status, icon, tint) = phase.indicator(t);
+                (*name, status, icon, tint)
+            }
             Self::Completed(name) => (*name, "Refreshed", Icon::CheckCircle, t.chart[2]),
         };
         let reply = match &self {
@@ -75,21 +81,34 @@ impl Update {
         }
         .into();
         let selection = id.clone();
-        let row = TreeItem::new(id.clone(), name.to_owned(), 1)
-            .detail(status)
-            .icon(icon, tint)
-            .selected(tree.selected.as_ref() == Some(&id))
-            .on_activate(cx.listener(move |g, _, _, cx| {
-                if let Some(conversation) = reply
-                    && !g.standalone()
-                {
-                    switch(g, index, cx);
-                    workspace::show_reply(g, conversation, cx);
-                } else {
-                    g.sidebar.tree.selected = Some(selection.clone());
-                    cx.notify();
-                }
-            }));
+        let live = match self {
+            Self::Refresh(name, _) => Some(name),
+            _ => None,
+        };
+        let row = TreeItem::new(
+            id.clone(),
+            live.map(crate::entities::file_name)
+                .unwrap_or(name)
+                .to_owned(),
+            1,
+        )
+        .detail(status)
+        .icon(icon, tint)
+        .selected(tree.selected.as_ref() == Some(&id))
+        .on_activate(cx.listener(move |g, _, _, cx| {
+            if let Some(conversation) = reply
+                && !g.standalone()
+            {
+                switch(g, index, cx);
+                workspace::show_reply(g, conversation, cx);
+            } else if let Some(name) = live {
+                switch(g, index, cx);
+                window_layout::open_review(g, name, cx);
+            } else {
+                g.sidebar.tree.selected = Some(selection.clone());
+                cx.notify();
+            }
+        }));
         if !self.complete() {
             return row;
         }
@@ -98,6 +117,11 @@ impl Update {
                 && !workspace::close_reply(g, index, conversation, cx)
             {
                 return;
+            }
+            if let Self::Refresh(name, _) = self {
+                g.session_for(index).inspector.update(cx, |model, _| {
+                    model.refreshes.get_mut(name).unwrap().dismissed = true;
+                });
             }
             let tree = &mut g.sidebar.tree;
             if let Self::Completed(name) = self {
@@ -174,8 +198,21 @@ pub(super) fn selector(
                 .into_iter()
                 .map(Update::Reply),
         );
-        updates.extend(branch.review.iter().map(|&(name, _)| Update::Review(name)));
+        let model = g.session_for(index).inspector.read(cx);
+        for (&name, refresh) in &model.refreshes {
+            if !refresh.dismissed && refresh.phase != Phase::Ready {
+                updates.push(Update::Refresh(name, refresh.phase));
+            }
+        }
+        updates.extend(
+            branch
+                .review
+                .iter()
+                .filter(|(name, _)| model.refresh_phase(name).is_none())
+                .map(|&(name, _)| Update::Review(name)),
+        );
         if let Some((name, _)) = branch.completed
+            && model.refresh_phase(name).is_none()
             && !tree.closed_refreshes.contains(&(index, name))
         {
             updates.push(Update::Completed(name));

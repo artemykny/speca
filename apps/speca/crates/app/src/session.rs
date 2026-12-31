@@ -8,8 +8,8 @@ use crate::{
         window_layout::Navigation,
     },
 };
-use gpui::{App, AppContext, Entity};
-use std::rc::Rc;
+use gpui::{App, AppContext, Entity, Task};
+use std::{collections::HashMap, rc::Rc};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FileState {
@@ -29,11 +29,29 @@ pub struct BranchSession {
     pub navigation: Entity<Navigation>,
     pub editor: Entity<EntityState>,
     pub inspector: Entity<Inspector>,
+    pub(crate) refresh_tasks: HashMap<&'static str, Task<()>>,
     pub agent: Agent,
     pub sidebar: BranchSidebar,
 }
 
 impl BranchSession {
+    pub(crate) fn review_file(&self, path: &'static str, cx: &App) -> (&'static str, FileState) {
+        let model = self.inspector.read(cx);
+        let file = (path, self.file_state(path, cx));
+        if file.1.unsaved() {
+            return file;
+        }
+        model
+            .refreshes
+            .get(model.catalog().key(path))
+            .filter(|r| r.phase == crate::models::inspector::refresh::Phase::Review)
+            .into_iter()
+            .flat_map(|r| r.report.edited_files())
+            .map(|path| (path, self.file_state(path, cx)))
+            .find(|(_, state)| state.unsaved())
+            .unwrap_or(file)
+    }
+
     pub(crate) fn file_state(&self, path: &'static str, cx: &App) -> FileState {
         let model = self.inspector.read(cx);
         let catalog = model.catalog();
@@ -58,6 +76,7 @@ impl BranchSession {
             editor: cx.new(|_| EntityState::default()),
             sidebar: BranchSidebar::new(&catalog, cx),
             inspector: cx.new(|_| Inspector::new(catalog)),
+            refresh_tasks: HashMap::new(),
             agent: Agent::new(client, cx),
         }
     }

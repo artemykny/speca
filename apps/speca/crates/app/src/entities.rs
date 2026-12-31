@@ -1,17 +1,43 @@
 use crate::{
     WorkspaceScreen,
-    models::{fields::Schema, inspector::Document},
+    models::{
+        fields::Schema,
+        inspector::{Document, Inspector},
+    },
 };
 use components::{Icon, Theme};
-use gpui::{AnyElement, Context, Hsla, Window};
+use gpui::{AnyElement, Context, HighlightStyle, Hsla, Window};
 use serde_json::Value;
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, ops::Range, sync::Arc};
 
 type Name = &'static str;
 pub type EntityRenderer =
     fn(&WorkspaceScreen, Name, &mut Window, &mut Context<WorkspaceScreen>) -> AnyElement;
+pub type PackageRenderer = fn(
+    &WorkspaceScreen,
+    Name,
+    crate::views::entity_view::ReviewMode,
+    &mut Window,
+    &mut Context<WorkspaceScreen>,
+) -> gpui::Div;
 pub type SidebarRenderer =
     fn(&WorkspaceScreen, Name, &mut Window, &mut Context<WorkspaceScreen>) -> Option<AnyElement>;
+
+/// An entity can own a whole file or a declaration within one.
+pub struct SourceSnapshot {
+    pub file: Name,
+    pub first_line: usize,
+    pub text: String,
+}
+
+pub type SourceHighlighter = fn(&str, Theme) -> Vec<(Range<usize>, HighlightStyle)>;
+
+pub struct SourceView {
+    pub snapshot: fn(&Inspector, Name) -> SourceSnapshot,
+    pub highlight: SourceHighlighter,
+    /// Validate the complete edit before updating the file and its declarations.
+    pub save: fn(&mut Inspector, Name, &str) -> Result<(), Name>,
+}
 
 /// A package supplies its own presentation inside the shared entity panel.
 pub struct CustomType {
@@ -23,6 +49,8 @@ pub struct CustomType {
     pub operations: &'static [Name],
     pub brief_changed: fn(&mut crate::models::inspector::Inspector, Name),
     pub render: EntityRenderer,
+    pub source: Option<SourceView>,
+    pub review_package: Option<PackageRenderer>,
     /// Optional controls and relationships contributed to the active inspector.
     pub sidebar: Option<SidebarRenderer>,
 }
@@ -84,6 +112,10 @@ impl Catalog {
 
     pub fn custom_type(&self, kind: &str) -> Option<&'static CustomType> {
         self.custom_types.iter().find(|ty| ty.schema.name == kind)
+    }
+
+    pub(crate) fn source_view(&self, name: Name) -> Option<&'static SourceView> {
+        self.custom_type(self.kind(name))?.source.as_ref()
     }
 
     pub fn icon(&self, kind: &str, theme: Theme) -> (Icon, Hsla) {

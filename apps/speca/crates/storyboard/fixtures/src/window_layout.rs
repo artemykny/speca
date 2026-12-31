@@ -61,7 +61,7 @@ pub(crate) fn render(
                     Icon::Chat.render(24., t.muted_foreground),
                     t,
                 ),
-                Pane::Center(Page::Entity(path)) => region(
+                Pane::Center(Page::Entity(path) | Page::Review(path)) => region(
                     file_name(path).into(),
                     Icon::FileText.render(24., t.muted_foreground),
                     t,

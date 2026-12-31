@@ -6,7 +6,7 @@ use super::{
     source, syntax,
     view::column,
 };
-use app::models::inspector::Group::Content;
+use app::models::inspector::{Group::Content, Inspector};
 use app::{
     WorkspaceScreen,
     entities::file_name,
@@ -14,9 +14,12 @@ use app::{
 };
 use components::{Icon, Orientation, ScrollArea, TextInput, Theme, UiText};
 use gpui::{Context, Div, HighlightStyle, Role, Stateful, StyledText, Window, div, prelude::*, px};
+use similar::{Algorithm, DiffTag, capture_diff_slices};
 use std::{collections::HashMap, ops::Range};
 
 const HEIGHT: f32 = 21.;
+const GUTTER: f32 = 50.;
+const MIN_MEMBER_WIDTH: f32 = 244.;
 pub(super) const FONT: &str = if cfg!(target_os = "macos") {
     "Menlo"
 } else {
@@ -34,6 +37,8 @@ pub(super) struct Code {
     advance: f32,
     styles: Vec<(Range<usize>, HighlightStyle)>,
     layout: links::Layout,
+    member_widths: HashMap<Name, (f32, f32)>,
+    review_notes: Option<HashMap<(Name, usize), String>>,
     theme: Theme,
 }
 
@@ -46,6 +51,41 @@ impl Code {
     ) -> Self {
         let model = g.session().inspector.read(cx);
         let source = source::source(model, file);
+        Self::from_source(model, file, source, g.theme, g.can_edit(file, cx), window)
+    }
+
+    /// The package review uses the editor's syntax, gutter, and member layout
+    /// with immutable field descriptions and no editable regions.
+    pub(super) fn review(
+        model: &Inspector,
+        file: Name,
+        text: &str,
+        theme: Theme,
+        window: &Window,
+    ) -> Self {
+        let mut code = Self::from_source(model, file, text, theme, true, window);
+        code.layout.regions.0.clear();
+        let mut notes = HashMap::new();
+        for &(owner, index) in code.layout.descriptions.values().flatten() {
+            if let Some(field) = super::member_field(model.catalog().kind(owner))
+                && let Some(items) = model.value(owner, Content, field)
+                && let Some(description) = items[index]["Description"].as_str()
+            {
+                notes.insert((owner, index), description.to_owned());
+            }
+        }
+        code.review_notes = Some(notes);
+        code
+    }
+
+    fn from_source(
+        model: &Inspector,
+        file: Name,
+        source: &str,
+        theme: Theme,
+        editable: bool,
+        window: &Window,
+    ) -> Self {
         let tabs = source
             .match_indices('\t')
             .enumerate()
@@ -61,14 +101,38 @@ impl Code {
             .map(|size| f32::from(size.width))
             .filter(|width| *width > 1.)
             .unwrap_or(7.85);
+        let layout = links::layout(model, file, &text, &tree, editable);
+        // Compute once per file, including the click target beside linked field types.
+        let mut member_widths = HashMap::new();
+        for (index, line) in text.lines().enumerate() {
+            if let Some(members) = layout.descriptions.get(&index) {
+                let owner = members[0].0;
+                let (width, _) = member_widths.entry(owner).or_insert_with(|| {
+                    let padding = if model.catalog().kind(owner) == "Go struct" {
+                        input::TYPE_PADDING
+                    } else {
+                        0.
+                    };
+                    (0_f32, padding)
+                });
+                *width = width.max(line.chars().count() as f32 * advance);
+            }
+        }
         Self {
             advance,
             tabs,
-            styles: source::highlight_tree(&text, &tree, g.theme),
-            layout: links::layout(model, file, &text, &tree, g.can_edit(file, cx)),
+            styles: source::highlight_tree(&text, &tree, theme),
+            layout,
+            member_widths,
+            review_notes: None,
             text,
-            theme: g.theme,
+            theme,
         }
+    }
+
+    fn member_width(&self, owner: Name, snippet: bool) -> f32 {
+        let (width, padding) = self.member_widths.get(owner).copied().unwrap_or_default();
+        (width + if snippet { padding } else { 0. }).max(MIN_MEMBER_WIDTH)
     }
 
     fn raw_offset(&self, pos: usize) -> usize {
@@ -212,7 +276,27 @@ impl Code {
                     break;
                 }
             } else if let Some((_, link)) = link {
-                line = line.child(self.link(next, link, false, cx));
+                // A proposed field's index can point to a different field in the editor.
+                line = if self.review_notes.is_some()
+                    && (link.field.is_some() || g.sidebar.catalog.path(link.target).is_none())
+                {
+                    let token = &self.text[next..link.end];
+                    let label = if link.field.is_some() {
+                        format!("{}.{token}", file_name(link.target))
+                    } else {
+                        token.to_owned()
+                    };
+                    line.child(
+                        div()
+                            .id(("symbol", next))
+                            .role(Role::Label)
+                            .aria_label(label)
+                            .text_color(g.theme.blue())
+                            .child(token.to_owned()),
+                    )
+                } else {
+                    line.child(self.link(next, link, false, cx))
+                };
                 cursor = link.end;
             } else {
                 break;
@@ -289,6 +373,14 @@ fn row(t: Theme) -> Div {
         .hover(|s| s.bg(t.muted.opacity(0.65)))
 }
 
+fn member_note(s: Div) -> Div {
+    s.pl(px(26.))
+        .flex_grow(1.)
+        .flex_basis(px(238.))
+        .max_w(px(365.))
+        .min_w_0()
+}
+
 fn description<const WRAP: bool>(
     g: &WorkspaceScreen,
     owner: Name,
@@ -336,29 +428,19 @@ fn description<const WRAP: bool>(
         .hover(|s| s.bg(t.muted))
         .when(focused, |s| s.bg(t.muted).shadow(vec![t.focus_ring(0.35)]));
     div()
-        .when_else(
-            WRAP,
-            |s| {
-                s.pl(px(26.))
-                    .flex_grow(1.)
-                    .flex_basis(px(238.))
-                    .max_w(px(365.))
-                    .min_w_0()
-            },
-            |s| s.ml(px(12.)).w(px(350.)).flex_none(),
-        )
+        .when_else(WRAP, member_note, |s| s.ml(px(12.)).w(px(350.)).flex_none())
         .child(input)
 }
 
 impl Code {
-    pub(super) fn render(
+    fn rows(
         &self,
         g: &WorkspaceScreen,
         path: Name,
         mut peek: Option<Peek>,
         window: &mut Window,
         cx: &mut Context<WorkspaceScreen>,
-    ) -> Stateful<Div> {
+    ) -> Vec<Div> {
         let t = g.theme;
         let code = self;
         let text = &self.text;
@@ -367,33 +449,7 @@ impl Code {
         } else {
             source::range(path, text)
         };
-        // Keep descriptions aligned within a declaration even when signatures vary in length.
-        let mut widths = HashMap::<Name, f32>::new();
-        for (index, line) in text.lines().enumerate() {
-            if let Some(members) = code.layout.descriptions.get(&index) {
-                let width = widths.entry(members[0].0).or_insert(244.);
-                // Include the click target beside linked field types in the common width.
-                let padding =
-                    if peek.is_some() && g.sidebar.catalog.kind(members[0].0) == "Go struct" {
-                        input::TYPE_PADDING
-                    } else {
-                        0.
-                    };
-                *width = width.max(line.chars().count() as f32 * self.advance + padding);
-            }
-        }
-        let mut body = column()
-            .id("structured-go")
-            .debug_selector(|| "structured-go".into())
-            .w_full()
-            .items_start()
-            .when(peek.is_none(), |s| {
-                s.border_t_1()
-                    .border_color(t.border)
-                    .py(px(12.))
-                    .overflow_x_scroll()
-            })
-            .restrict_scroll_to_axis();
+        let mut rows = Vec::new();
         let mut offset = 0;
         let mut skip = 0;
         for (index, raw) in text.split_inclusive('\n').enumerate() {
@@ -417,7 +473,7 @@ impl Code {
                         .font_family(FONT)
                         .text_size(px(13.))
                         .line_height(px(HEIGHT));
-                body = body.child(
+                rows.push(
                     row(t)
                         .w_full()
                         .when_else(
@@ -426,7 +482,7 @@ impl Code {
                                 s.child(number(index, t))
                                     .child(div().w(px(23.)).flex_none())
                             },
-                            |s| s.child(div().w(px(50.)).flex_none()),
+                            |s| s.child(div().w(px(GUTTER)).flex_none()),
                         )
                         .child(
                             div()
@@ -480,7 +536,7 @@ impl Code {
                 )
                 .child(gutter);
             if let Some(members) = descriptions {
-                let width = px(widths[members[0].0]);
+                let width = px(self.member_width(members[0].0, peek.is_some()));
                 let content = content.min_w(width);
                 if peek.is_some() {
                     // Keep the source gutter with the field when its notes need a second line.
@@ -492,11 +548,26 @@ impl Code {
                         .min_w(width)
                         .child(content)
                         .children(members.iter().map(|&(owner, index)| {
-                            description::<true>(g, owner, index, window, cx)
+                            if let Some(notes) = &self.review_notes {
+                                let value = notes.get(&(owner, index)).cloned().unwrap_or_default();
+                                member_note(div()).child(
+                                    div()
+                                        .id((owner, index))
+                                        .role(Role::Label)
+                                        .aria_label(value.clone())
+                                        .meta_text()
+                                        .text_color(t.muted_foreground)
+                                        .px(px(5.))
+                                        .py(px(2.))
+                                        .child(value),
+                                )
+                            } else {
+                                description::<true>(g, owner, index, window, cx)
+                            }
                         }));
                     line = line
                         .w_full()
-                        .min_w(width + px(50.))
+                        .min_w(width + px(GUTTER))
                         .h_auto()
                         .min_h(px(HEIGHT))
                         .items_start()
@@ -511,13 +582,143 @@ impl Code {
             } else {
                 line = line.child(content);
             }
-            body = body.child(line);
+            rows.push(line);
             if let Some(error) = piece.error {
-                body = body.child(input::warning(error, t));
+                rows.push(input::warning(error, t));
             }
         }
-        if peek.is_none() {
-            return body;
+        rows
+    }
+
+    pub(super) fn render(
+        &self,
+        g: &WorkspaceScreen,
+        path: Name,
+        peek: Option<Peek>,
+        window: &mut Window,
+        cx: &mut Context<WorkspaceScreen>,
+    ) -> Stateful<Div> {
+        let snippet = peek.is_some();
+        let rows = self.rows(g, path, peek, window, cx);
+        self.layout_rows(path, rows, snippet, window, cx)
+    }
+
+    // Pair the original rows so a changed field keeps its type links and description.
+    pub(super) fn compare_members(
+        &self,
+        before: &Self,
+        g: &WorkspaceScreen,
+        path: Name,
+        split: bool,
+        window: &mut Window,
+        cx: &mut Context<WorkspaceScreen>,
+    ) -> Stateful<Div> {
+        let t = self.theme;
+        let mut revision = |code: &Code| {
+            let peek = Peek {
+                logic: true,
+                toggle: None,
+            };
+            code.rows(g, path, Some(peek), window, cx).into_iter()
+        };
+        let mut old = revision(before);
+        let mut new = revision(self);
+        let pane_width = GUTTER
+            + self
+                .member_width(path, true)
+                .max(before.member_width(path, true));
+        let a: Vec<_> = before.text[before.layout.ranges[path].clone()]
+            .lines()
+            .collect();
+        let b: Vec<_> = self.text[self.layout.ranges[path].clone()]
+            .lines()
+            .collect();
+        let mut rows = Vec::new();
+        for op in capture_diff_slices(Algorithm::Patience, &a, &b) {
+            let changed = op.tag() != DiffTag::Equal;
+            let cell = |i, line: Div, added| {
+                let (side, sign, color) = if added {
+                    ("after", "+", t.chart[2])
+                } else {
+                    ("before", "−", t.destructive)
+                };
+                div()
+                    .id((side, i))
+                    .flex_1()
+                    .min_w_0()
+                    .child(line)
+                    .when(changed, |s| {
+                        s.relative()
+                            .bg(color.opacity(if t.dark { 0.13 } else { 0.09 }))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .left(px(27.))
+                                    .top_0()
+                                    .w(px(23.))
+                                    .line_height(px(HEIGHT))
+                                    .text_center()
+                                    .text_color(color)
+                                    .child(sign),
+                            )
+                    })
+                    .into_any_element()
+            };
+            let mut left = op
+                .old_range()
+                .zip(old.by_ref())
+                .map(|(i, row)| cell(i, row, false));
+            let mut right = op
+                .new_range()
+                .zip(new.by_ref())
+                .map(|(i, row)| cell(i, row, true));
+            if split {
+                let gap = || div().flex_1().bg(t.muted).into_any_element();
+                for _ in 0..left.len().max(right.len()) {
+                    rows.push(
+                        div()
+                            .flex()
+                            .w_full()
+                            .min_w(px(2. * pane_width + 1.))
+                            .child(left.next().unwrap_or_else(gap))
+                            .child(div().w_px().flex_none().bg(t.border))
+                            .child(right.next().unwrap_or_else(gap)),
+                    );
+                }
+            } else {
+                for row in left {
+                    if changed {
+                        rows.push(div().w_full().child(row));
+                    }
+                }
+                rows.extend(right.map(|row| div().w_full().child(row)));
+            }
+        }
+        self.layout_rows(path, rows, true, window, cx)
+    }
+
+    fn layout_rows(
+        &self,
+        path: Name,
+        rows: Vec<Div>,
+        snippet: bool,
+        window: &mut Window,
+        cx: &mut Context<WorkspaceScreen>,
+    ) -> Stateful<Div> {
+        let t = self.theme;
+        let body = column()
+            .id("structured-go")
+            .debug_selector(|| "structured-go".into())
+            .w_full()
+            .items_start()
+            .children(rows)
+            .restrict_scroll_to_axis();
+        if !snippet {
+            return body
+                .border_t_1()
+                .border_color(t.border)
+                .py(px(12.))
+                .overflow_x_scroll();
         }
         let handle = window
             .use_keyed_state("snippet-scroll", cx, |_, _| gpui::ScrollHandle::new())

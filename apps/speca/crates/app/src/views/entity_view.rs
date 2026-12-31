@@ -2,7 +2,9 @@ mod children;
 mod display;
 mod inputs;
 mod markdown;
+pub(crate) mod refresh;
 pub use markdown::plain_text;
+pub use refresh::{ReviewMode, source_diff};
 
 use std::collections::{HashMap, HashSet};
 
@@ -36,6 +38,11 @@ pub struct EntityState {
 }
 
 impl EntityState {
+    pub(crate) fn reload_content(&mut self, name: &'static str) {
+        self.drafts
+            .retain(|&(entity, group, _), _| entity != name || group != Group::Content);
+    }
+
     pub(crate) fn has_incomplete_input(&self) -> bool {
         !self.incomplete.is_empty()
     }
@@ -369,8 +376,13 @@ pub(crate) fn panel(
         };
         let has_brief = fields.iter().any(|(field, _)| field.group == Group::Brief);
         let state = session.file_state(path, cx);
+        let can_refresh = !g.standalone()
+            && g.refresher.is_some()
+            && g.can_edit(name, cx)
+            && catalog.kind(name) != "Unknown";
         let actions = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(px(8.))
             .when_some(external, |s, source| {
@@ -384,6 +396,7 @@ pub(crate) fn panel(
                     .child(source)
             })
             .when(has_brief, |s| s.child(brief_toggle(path, expanded, t, cx)))
+            .when(can_refresh, |s| s.child(refresh::button(g, name, cx)))
             .when(state.unsaved() && g.can_edit(name, cx), |s| {
                 s.child(
                     Button::new("save-file", "Save")

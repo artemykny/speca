@@ -3,6 +3,7 @@ mod examples;
 mod files;
 pub mod previews;
 mod project;
+mod refresh;
 mod sidebar;
 mod window_layout;
 

@@ -49,6 +49,9 @@ impl ToggleGroup {
             .id(self.id.clone())
             .role(Role::Group)
             .flex()
+            .when(self.variant == ToggleVariant::Segmented, |s| {
+                s.p(px(2.)).rounded(px(Theme::RADIUS_LG)).bg(t.muted)
+            })
             .child(ToggleButtons(self, t))
     }
 }

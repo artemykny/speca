@@ -172,6 +172,7 @@ pub(super) struct Workspace {
     pub(super) branch_name: SharedString,
     active_branch: bool,
     standalone: bool,
+    review: bool,
     pub(super) path: Option<&'static str>,
     mode: Mode,
     sizing: Entity<resize::Sizing>,
@@ -258,6 +259,7 @@ fn agent(
     let branch_name = branch.name.clone();
     let active_branch = branch.active;
     let standalone = agent.detached_path.is_some();
+    let review = !standalone && g.session().navigation.read(cx).review_path().is_some();
     let path = agent
         .detached_path
         .or_else(|| window_layout::active_path(g, cx));
@@ -267,6 +269,7 @@ fn agent(
                 w.mode != mode
                     || w.area != area
                     || w.path != path
+                    || w.review != review
                     || w.branch_name != branch_name
                     || w.active_branch != active_branch
             });
@@ -278,6 +281,7 @@ fn agent(
             branch_name,
             active_branch,
             standalone,
+            review,
             path,
             mode,
             sizing: agent.sizing.clone(),
@@ -414,6 +418,7 @@ impl Chat {
                 .flex()
                 .items_end()
                 .justify_center()
+                .when(workspace.review, |s| s.justify_end().pr(px(resize::MARGIN)))
                 .pb(px(resize::MARGIN))
                 .child(card.w(workspace.width(cx)));
         }
@@ -437,7 +442,9 @@ impl Chat {
         } else if self.conversation().queues_follow_ups() {
             prompt = prompt.busy(true);
         } else if let Some(path) = workspace.path {
-            prompt = if run.is_some_and(|run| run.request.entity == Some(path)) {
+            prompt = if workspace.review {
+                prompt.placeholder("Ask about this refresh…")
+            } else if run.is_some_and(|run| run.request.entity == Some(path)) {
                 prompt.placeholder("Ask a follow-up…")
             } else {
                 prompt.placeholder(format!("Ask about {}…", file_name(path)))

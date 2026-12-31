@@ -5,7 +5,7 @@ use app::{
     models::{
         chat::{Query, Request},
         fields::{self, Kind},
-        inspector::Inspector,
+        inspector::{Inspector, refresh::Check},
     },
     views::{
         agentic_chat::{ChatClient, ChatConfig, ResponseStream, Update},
@@ -23,6 +23,16 @@ pub(super) fn agent_summary(
 ) -> String {
     let name = file_name(path);
     let data = &g.session().inspector;
+    if g.session().navigation.read(cx).review_path() == Some(path)
+        && let Some((result, blocked)) = data.read(cx).refresh_result(g.sidebar.catalog.key(path))
+    {
+        let mut lines = vec![result.summary.as_str()];
+        lines.extend(blocked);
+        lines.extend(result.checks.iter().map(|check| match check {
+            Check::Passed(text) | Check::Unfinished(text) => text.as_str(),
+        }));
+        return lines.join("\n\n");
+    }
     let fields = fields::values(g.sidebar.catalog.key(path), data.read(cx));
     let mut lines = Vec::new();
     for (field, value) in fields {

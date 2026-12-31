@@ -1,0 +1,1111 @@
+use super::{click, open, reset};
+use crate::{
+    examples::View,
+    project::{catalog, go},
+    refresh::Scenario,
+};
+use app::{
+    WorkspaceScreen,
+    models::inspector::{
+        Group::{Brief, Content},
+        Inspector,
+        refresh::{Check, Edit, FileEdit, Outcome, PackageEdit, Report},
+    },
+    views::window_layout::{open_file, open_review},
+};
+use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px, size};
+use std::time::Duration;
+
+const PAYMENT: &str = "Payment form";
+const SIGN_IN: &str = "Requires sign-in";
+
+fn workspace(
+    cx: &mut TestAppContext,
+    view: View,
+) -> (Entity<WorkspaceScreen>, &mut VisualTestContext) {
+    let (screen, cx) = open(cx, view);
+    cx.simulate_resize(size(px(1400.), px(900.)));
+    cx.run_until_parked();
+    (screen, cx)
+}
+
+fn finish(cx: &mut VisualTestContext) {
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+}
+
+fn payment(
+    screen: &Entity<WorkspaceScreen>,
+    cx: &VisualTestContext,
+    sign_in: bool,
+    fresh: bool,
+) -> u32 {
+    screen.read_with(cx, |g, cx| {
+        let model = g.session().inspector.read(cx);
+        assert_eq!(
+            model.saved_value(PAYMENT, Content, SIGN_IN).unwrap(),
+            sign_in
+        );
+        let details = model.details(PAYMENT, true);
+        assert_eq!(details.outdated_reason.is_none(), fresh);
+        details.document.version
+    })
+}
+
+#[gpui::test]
+fn review_compares_the_snapshot_and_keeps_chat_in_the_lower_right(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::Edits));
+    cx.simulate_accessibility_activation();
+    let page = cx.debug_bounds("review-Design/Payment form").unwrap();
+    assert!(cx.debug_bounds("editor-Primary action").is_none());
+    assert!(cx.debug_bounds("review-word-changes").is_some());
+    assert!(cx.debug_bounds("refresh-diff-Primary action").is_some());
+    assert!(cx.debug_bounds("review-preview-Status").is_none());
+    assert!(cx.debug_bounds("refresh-feedback").is_none());
+    let sidebar = cx.debug_bounds("right-sidebar").unwrap();
+    for selector in [
+        "review-dependency-Checkout",
+        "review-dependency-Cart",
+        "review-dependency-Orders",
+    ] {
+        assert!(sidebar.contains(&cx.debug_bounds(selector).expect(selector).center()));
+    }
+    let labels =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    let changes = labels(cx);
+    let selector = cx.debug_bounds("review-mode").unwrap();
+    let mut previous = selector.left();
+    for mode in [
+        "toggle-Inline",
+        "toggle-Side by side",
+        "toggle-Before",
+        "toggle-After",
+    ] {
+        let option = cx.debug_bounds(mode).expect(mode);
+        assert!(selector.contains(&option.center()));
+        assert!(option.left() >= previous);
+        previous = option.right();
+    }
+    assert!(!changes.contains("Compare content"));
+    assert!(!changes.contains("Jump to"));
+    assert!(!changes.contains("Add feedback"));
+    assert!(!changes.contains("Validation"));
+    assert!(!changes.contains("```"));
+    for change in [
+        "TypeScript",
+        "JSON",
+        "allowSignUp",
+        "Update Checkout from @c4e7 to @d982",
+        "Add dependency Cart@3c12",
+        "Remove dependency Orders@07bf",
+    ] {
+        assert!(changes.contains(change), "{change}");
+    }
+    click(cx, "toggle-Before");
+    assert!(labels(cx).contains("Primary action · Pay now"));
+    assert!(cx.debug_bounds("review-preview-Status").is_some());
+    assert!(cx.debug_bounds("review-word-changes").is_none());
+    click(cx, "toggle-After");
+    assert!(labels(cx).contains("Primary action · Place order"));
+    assert!(cx.debug_bounds("review-preview-Primary action").is_some());
+    payment(&screen, cx, true, false);
+    click(cx, "toggle-Inline");
+    click(cx, "review-dependency-Checkout");
+    assert!(cx.debug_bounds("entity-Product/Checkout").is_some());
+    click(cx, "Back");
+    assert!(cx.debug_bounds("review-word-changes").is_some());
+
+    click(cx, "agent-restore");
+    let popup = cx.debug_bounds("agent-popup").unwrap();
+    assert_eq!(page.right() - popup.right(), px(12.));
+    assert_eq!(page.bottom() - popup.bottom(), px(12.));
+    click(cx, "prompt-editor");
+    cx.simulate_input("What changed?");
+    cx.simulate_keystrokes("enter");
+    cx.executor().advance_clock(Duration::from_secs(8));
+    cx.run_until_parked();
+    screen.read_with(cx, |g, cx| {
+        let chat = g.session().agent.chat();
+        let reply = &chat.read(cx).conversation().runs[0];
+        assert_eq!(reply.request.entity, Some("Design/Payment form"));
+        assert!(reply.output().contains("Place order"));
+        assert!(reply.output().contains("Guest checkout test passed."));
+    });
+    click(cx, "agent-minimize");
+    click(cx, "close-Review · Payment form");
+    assert!(cx.debug_bounds("entity-Design/Payment form").is_some());
+    assert!(cx.debug_bounds("review-Design/Payment form").is_none());
+    click(cx, "toggle-refresh");
+    assert!(cx.debug_bounds("review-word-changes").is_some());
+    assert!(cx.debug_bounds("refresh-comment-0").is_none());
+    click(cx, "approve-refresh");
+    screen.read_with(cx, |g, cx| {
+        let model = g.session().inspector.read(cx);
+        let dependencies = model.details(PAYMENT, true).depends_on;
+        assert!(dependencies.iter().any(|(doc, _)| doc.name == "Cart"));
+        assert!(!dependencies.iter().any(|(doc, _)| doc.name == "Orders"));
+        assert!(model.details(PAYMENT, true).outdated_reason.is_none());
+        assert_eq!(
+            model
+                .saved_value(PAYMENT, Content, "Primary action")
+                .unwrap(),
+            "Place order"
+        );
+        assert!(
+            model
+                .saved_value(PAYMENT, Content, "Body")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .contains("card fields for guests")
+        );
+    });
+}
+
+#[gpui::test]
+fn long_review_keeps_controls_visible_and_can_expand_unchanged_sections(cx: &mut TestAppContext) {
+    let (_, cx) = workspace(cx, View::Refresh(Scenario::Edits));
+    let approval = cx.debug_bounds("approve-refresh").unwrap();
+    let page = cx.debug_bounds("review-content").unwrap();
+    assert!(cx.debug_bounds("review-table").is_some());
+    assert!(cx.debug_bounds("review-code").is_some());
+    let fold = cx.debug_bounds("review-fold").unwrap();
+    cx.simulate_event(gpui::ScrollEvent {
+        position: page.center(),
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), page.center().y - fold.center().y)),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let fold = cx.debug_bounds("review-fold").unwrap();
+    assert!(page.contains(&fold.center()), "{page:?} {fold:?}");
+    let before = cx.debug_bounds("refresh-diff-Body").unwrap().size.height;
+    click(cx, "review-fold");
+    assert!(cx.debug_bounds("refresh-diff-Body").unwrap().size.height > before);
+    click(cx, "toggle-Side by side");
+    assert!(cx.debug_bounds("review-before").is_some());
+    let expanded = cx.debug_bounds("refresh-diff-Body").unwrap().size.height;
+    click(cx, "review-fold");
+    assert!(cx.debug_bounds("refresh-diff-Body").unwrap().size.height < expanded);
+    assert_eq!(cx.debug_bounds("approve-refresh"), Some(approval));
+    click(cx, "toggle-After");
+    assert!(cx.debug_bounds("review-fold").is_none());
+    assert!(page.contains(&cx.debug_bounds("review-table").unwrap().center()));
+}
+
+#[gpui::test]
+fn review_mode_selector_fits_the_narrowest_document(cx: &mut TestAppContext) {
+    let (_, cx) = workspace(cx, View::Refresh(Scenario::Edits));
+    cx.simulate_resize(size(px(440.), px(780.)));
+    cx.run_until_parked();
+    let page = cx.debug_bounds("review-Design/Payment form").unwrap();
+    let selector = cx.debug_bounds("review-mode").unwrap();
+    assert!(selector.right() <= page.right(), "{selector:?} {page:?}");
+    click(cx, "toggle-After");
+    assert!(cx.debug_bounds("review-preview-Status").is_some());
+}
+
+#[gpui::test]
+fn review_switches_directly_between_aligned_diffs_and_previews(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::Edits));
+    cx.simulate_accessibility_activation();
+    let selector = cx.debug_bounds("review-mode").unwrap();
+    let inline_top = cx.debug_bounds("review-content").unwrap().top();
+    assert!(cx.debug_bounds("review-before").is_none());
+    click(cx, "toggle-Side by side");
+    let check_alignment = |cx: &mut VisualTestContext| {
+        let before = cx.debug_bounds("review-before").unwrap();
+        let after = cx.debug_bounds("review-after").unwrap();
+        let body = cx.debug_bounds("refresh-diff-Body").unwrap();
+        assert!(body.contains(&before.center()) && body.contains(&after.center()));
+        assert_eq!(before.top(), after.top());
+        assert!(before.right() < after.left());
+        for (old, new) in [
+            (
+                "review-code-before-TypeScript",
+                "review-code-after-TypeScript",
+            ),
+            ("review-code-before-JSON", "review-code-after-JSON"),
+        ] {
+            let left = cx.debug_bounds(old).unwrap();
+            let right = cx.debug_bounds(new).unwrap();
+            assert_eq!(before.left(), left.left());
+            assert_eq!(after.left(), right.left());
+            assert_eq!(left.size, right.size);
+            assert_eq!(left.top(), right.top());
+        }
+        assert!(cx.debug_bounds("review-table").is_some());
+    };
+    assert_eq!(cx.debug_bounds("review-content").unwrap().top(), inline_top);
+    check_alignment(cx);
+    let labels = cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    for label in [
+        "Before · Body",
+        "After · Body",
+        "Before · Show the order total alongside",
+        "After · Show the order total above",
+        "Before · TypeScript",
+        "After · TypeScript",
+        "Before · Hidden",
+        "After · Required",
+    ] {
+        assert!(labels.contains(label), "{label}");
+    }
+    click(cx, "toggle-Before");
+    assert_eq!(cx.debug_bounds("review-mode"), Some(selector));
+    assert!(cx.debug_bounds("review-code-before-TypeScript").is_none());
+    assert!(cx.debug_bounds("review-preview-Status").is_some());
+    click(cx, "toggle-Side by side");
+    assert!(cx.debug_bounds("review-before").is_some());
+    click(cx, "toggle-Inline");
+    assert!(cx.debug_bounds("review-before").is_none());
+    assert!(cx.debug_bounds("review-code").is_some());
+    cx.simulate_keystrokes("right enter");
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("enter").unwrap(),
+    });
+    cx.simulate_resize(size(px(1160.), px(780.)));
+    cx.run_until_parked();
+    check_alignment(cx);
+    click(cx, "approve-refresh");
+    payment(&screen, cx, false, true);
+}
+
+#[gpui::test]
+fn code_review_compares_the_method_and_updates_its_owning_file(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::Code));
+    cx.simulate_accessibility_activation();
+    let labels =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    assert!(cx.debug_bounds("source-diff").is_some());
+    assert!(cx.debug_bounds("refresh-diff-Body").is_none());
+    let inline = labels(cx);
+    for label in [
+        go::SERVICE,
+        "8 lines added, 1 removed",
+        "Total: req.Cart.Total()",
+        "Total: total,",
+        "ctx.Err()",
+    ] {
+        assert!(inline.contains(label), "{label}");
+    }
+    assert!(!inline.contains("func NewService("));
+    assert!(cx.debug_bounds("source-before-43").is_some());
+    click(cx, "toggle-Side by side");
+    let before = cx.debug_bounds("source-before-43").unwrap();
+    let after = cx.debug_bounds("source-after-50").unwrap();
+    assert!(before.right() < after.left());
+    assert_eq!(before.top(), after.top());
+    assert_eq!(
+        cx.debug_bounds("source-before-44").unwrap().top(),
+        cx.debug_bounds("source-after-51").unwrap().top()
+    );
+    click(cx, "toggle-Before");
+    assert!(cx.debug_bounds("source-before-34").is_some());
+    assert!(cx.debug_bounds("source-diff-counts").is_none());
+    assert!(!labels(cx).contains("ctx.Err()"));
+    click(cx, "toggle-After");
+    assert!(labels(cx).contains("ctx.Err()"));
+    assert!(!labels(cx).contains("Total: req.Cart.Total()"));
+    let check = |cx: &VisualTestContext, approved| {
+        screen.read_with(cx, |g, cx| {
+            let model = g.session().inspector.read(cx);
+            if approved {
+                assert!(
+                    model
+                        .details(go::PLACE_ORDER, true)
+                        .outdated_reason
+                        .is_none()
+                );
+            }
+            for (entity, field) in [(go::SERVICE, "Source"), (go::PLACE_ORDER, "Body")] {
+                let value = model
+                    .saved_value(entity, Content, field)
+                    .unwrap()
+                    .as_str()
+                    .unwrap();
+                assert_eq!(value.contains("order details changed"), approved);
+                assert!(value.contains("s.notifier.SendReceipt(order)"));
+            }
+        })
+    };
+    check(cx, false);
+    click(cx, "approve-refresh");
+    check(cx, true);
+    click(cx, "toggle-Before");
+    assert!(!labels(cx).contains("ctx.Err()"));
+    click(cx, "start-refresh");
+    finish(cx);
+    assert!(cx.debug_bounds("refresh-no-edits").is_some());
+}
+
+#[gpui::test]
+fn file_refresh_folds_distant_lines_and_keeps_context_when_switching(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::GoShop);
+    click(cx, "toggle-refresh");
+    click(cx, "start-refresh");
+    finish(cx);
+    assert!(cx.debug_bounds("source-diff-counts").is_some());
+    assert!(cx.debug_bounds("source-after-1").is_none());
+    click(cx, "source-fold-0");
+    assert!(cx.debug_bounds("source-after-1").is_some());
+    click(cx, "toggle-Side by side");
+    assert!(cx.debug_bounds("source-before-1").is_some());
+    click(cx, "source-fold-0");
+    assert!(cx.debug_bounds("source-before-1").is_none());
+    click(cx, "toggle-Before");
+    assert!(cx.debug_bounds("source-before-1").is_some());
+    assert!(cx.debug_bounds("source-fold-0").is_none());
+    click(cx, "toggle-After");
+    assert!(cx.debug_bounds("source-after-1").is_some());
+    click(cx, "toggle-Side by side");
+    assert!(cx.debug_bounds("source-after-1").is_none());
+    assert!(cx.debug_bounds("source-before-43").is_some());
+    click(cx, "approve-refresh");
+    screen.read_with(cx, |g, cx| {
+        assert!(
+            g.session()
+                .inspector
+                .read(cx)
+                .saved_value(go::PLACE_ORDER, Content, "Body")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .contains("order details changed")
+        );
+    });
+}
+
+#[gpui::test]
+fn package_review_expands_entities_and_publishes_all_three_files_together(cx: &mut TestAppContext) {
+    const METHOD: &str = "go-peek-Code/shop/internal/checkout/service.go/Service.PlaceOrder";
+    const STRUCT: &str = "go-peek-Code/shop/internal/checkout/retry.go/RetryConflict";
+    const UNCHANGED: &str = "go-peek-Code/shop/internal/checkout/service.go/Request";
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::Package));
+    cx.simulate_accessibility_activation();
+    let labels =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    let initial = labels(cx);
+    for label in [
+        "Added Go struct RetryConflict",
+        "Added Go method Request.checkRetry",
+        "Modified Go method Service.PlaceOrder",
+        "Modified Go function guest",
+        "Modified Go function testService",
+        "Removed Go test TestGuestCheckout",
+        "Modified Go test TestRetryDoesNotChargeTwice",
+    ] {
+        assert!(initial.contains(label), "{label}");
+    }
+    assert!(cx.debug_bounds("source-diff").is_none());
+    assert!(cx.debug_bounds("go-layers").is_some());
+    assert!(cx.debug_bounds(UNCHANGED).is_none());
+    click(cx, "go-review-context");
+    assert!(cx.debug_bounds(UNCHANGED).is_some());
+    click(cx, "go-review-context");
+    click(cx, "go-filter");
+    cx.simulate_input("RetryConflict");
+    assert!(cx.debug_bounds(METHOD).is_none());
+    click(cx, STRUCT);
+    assert!(labels(cx).contains("Identifies the existing order"));
+    click(cx, "go-group-Code/shop/internal/checkout/retry.go");
+    assert!(cx.debug_bounds(STRUCT).is_none());
+    click(cx, "go-filter-clear");
+    assert!(cx.debug_bounds(STRUCT).is_some());
+    click(cx, METHOD);
+    assert!(labels(cx).contains("req.checkRetry(saved)"));
+    assert!(labels(cx).contains("Identifies the existing order"));
+    click(
+        cx,
+        "go-logic-Code/shop/internal/checkout/service.go/Service.PlaceOrder",
+    );
+    assert!(!labels(cx).contains("req.checkRetry(saved)"));
+    click(cx, "tab-1");
+    assert!(cx.debug_bounds("structured-go").is_some());
+    let structure = labels(cx);
+    for signature in [
+        "func guest() Request { … }",
+        "func guest(email string) Request { … }",
+        "func testService(gateway PaymentGateway) *Service { … }",
+        "func testService() (*Service, *mockGateway) { … }",
+    ] {
+        assert!(structure.contains(signature), "{signature}");
+    }
+    assert!(!structure.contains("basket.Add"));
+    assert!(
+        cx.debug_bounds("go-signature-Code/shop/internal/checkout/service.go/Service.PlaceOrder-0")
+            .is_none()
+    );
+    assert!(labels(cx).contains("Name of the changed field"));
+    click(cx, "tab-checkout");
+    assert!(cx.debug_bounds("go-review-context").is_none());
+    click(cx, "tab-Review · checkout");
+    assert!(cx.debug_bounds("structured-go").is_some());
+    assert!(labels(cx).contains("Identifies the existing order"));
+    assert!(!labels(cx).contains("err.(*RetryConflict)"));
+    click(cx, "toggle-Side by side");
+    assert!(labels(cx).contains("Identifies the existing order"));
+    assert!(cx.debug_bounds("structured-go").is_some());
+    let left = cx.debug_bounds("source-before-27").unwrap();
+    let right = cx.debug_bounds("source-after-27").unwrap();
+    assert!(left.right() < right.left());
+    assert_eq!(left.top(), right.top());
+    click(cx, "toggle-Inline");
+    click(cx, "tab-2");
+    assert!(labels(cx).contains("err.(*RetryConflict)"));
+    click(cx, "tab-0");
+    assert!(cx.debug_bounds("source-diff").is_none());
+    let check = |cx: &VisualTestContext, approved| {
+        screen.read_with(cx, |g, cx| {
+            let model = g.session().inspector.read(cx);
+            assert_eq!(model.catalog().path(go::RETRY).is_some(), approved);
+            assert_eq!(model.catalog().path(go::GUEST_TEST).is_none(), approved);
+            assert_eq!(g.sidebar.catalog.path(go::RETRY).is_some(), approved);
+            assert_eq!(
+                model.catalog().children(go::RETRY).count(),
+                if approved { 3 } else { 0 }
+            );
+            for (file, needle) in [
+                (go::SERVICE, "req.checkRetry(saved)"),
+                (go::SERVICE_TEST, "err.(*RetryConflict)"),
+                (go::SERVICE_TEST, "func guest(email string)"),
+                (go::SERVICE_TEST, "func testService()"),
+            ] {
+                let saved = model
+                    .saved_value(file, Content, "Source")
+                    .unwrap()
+                    .as_str()
+                    .unwrap();
+                assert_eq!(saved.contains(needle), approved);
+            }
+            let tests = model
+                .saved_value(go::SERVICE_TEST, Content, "Source")
+                .unwrap()
+                .as_str()
+                .unwrap();
+            assert_eq!(!tests.contains("func TestGuestCheckout("), approved);
+            let retry = model
+                .saved_value(go::RETRY_TEST, Content, "Body")
+                .unwrap()
+                .as_str()
+                .unwrap();
+            assert_eq!(
+                retry.contains("order.Total != 2400 || order.Status != orders.Paid"),
+                approved
+            );
+            for (path, count) in [
+                (
+                    "Code/shop/internal/checkout/service_test.go/guest",
+                    usize::from(approved),
+                ),
+                (
+                    "Code/shop/internal/checkout/service_test.go/testService",
+                    usize::from(!approved),
+                ),
+            ] {
+                assert_eq!(
+                    model
+                        .saved_value(path, Content, "Parameters")
+                        .unwrap()
+                        .as_array()
+                        .unwrap()
+                        .len(),
+                    count
+                );
+            }
+        });
+    };
+    check(cx, false);
+    click(cx, "toggle-Before");
+    assert!(cx.debug_bounds(STRUCT).is_none());
+    assert!(
+        cx.debug_bounds("go-peek-Code/shop/internal/checkout/service_test.go/TestGuestCheckout")
+            .is_some()
+    );
+    assert!(cx.debug_bounds(UNCHANGED).is_some());
+    click(cx, "toggle-After");
+    assert!(cx.debug_bounds(STRUCT).is_some());
+    assert!(
+        cx.debug_bounds("go-peek-Code/shop/internal/checkout/service_test.go/TestGuestCheckout")
+            .is_none()
+    );
+    click(cx, "toggle-Side by side");
+    click(cx, METHOD);
+    assert!(labels(cx).contains("req.checkRetry(saved)"));
+    assert!(cx.debug_bounds("source-before-39").is_some());
+    click(
+        cx,
+        "go-link-Source files-Code/shop/internal/checkout/service.go",
+    );
+    assert!(cx.debug_bounds("source-fold-0").is_some());
+    assert!(cx.debug_bounds(METHOD).is_none());
+    click(
+        cx,
+        "go-link-Source files-Code/shop/internal/checkout/service.go",
+    );
+    assert!(cx.debug_bounds(METHOD).is_some());
+    click(cx, "approve-refresh");
+    assert!(cx.debug_bounds("refresh-Approved").is_some());
+    check(cx, true);
+    assert!(catalog().path(go::RETRY).is_none());
+    click(cx, "toggle-Before");
+    assert!(!labels(cx).contains("err.(*RetryConflict)"));
+    assert!(
+        cx.debug_bounds("go-peek-Code/shop/internal/checkout/service_test.go/TestGuestCheckout")
+            .is_some()
+    );
+    click(cx, "start-refresh");
+    finish(cx);
+    assert!(cx.debug_bounds("refresh-no-edits").is_some());
+    screen.update(cx, |g, cx| open_file(g, go::RETRY, cx));
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("go-declaration-Code/shop/internal/checkout/retry.go/RetryConflict")
+            .is_some()
+    );
+}
+
+#[gpui::test]
+fn deleted_test_expands_on_the_left_and_its_original_survives_approval(cx: &mut TestAppContext) {
+    let (_, cx) = workspace(cx, View::Refresh(Scenario::Package));
+    cx.simulate_accessibility_activation();
+    let labels =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    click(cx, "go-filter");
+    cx.simulate_input("TestGuestCheckout");
+    click(cx, "tab-1");
+    click(
+        cx,
+        "go-declaration-Code/shop/internal/checkout/service_test.go/TestGuestCheckout",
+    );
+    assert!(cx.debug_bounds("tab-TestGuestCheckout").is_some());
+    click(cx, "tab-Review · checkout");
+    click(cx, "toggle-Side by side");
+    click(
+        cx,
+        "go-logic-Code/shop/internal/checkout/service_test.go/TestGuestCheckout",
+    );
+    let body = labels(cx);
+    assert!(body.contains("Removed Go test TestGuestCheckout"));
+    assert!(body.contains("order.Total != 2400"));
+    assert!(cx.debug_bounds("source-before-40").is_some());
+    assert!(cx.debug_bounds("source-after-40").is_none());
+    click(cx, "approve-refresh");
+    assert!(cx.debug_bounds("refresh-Approved").is_some());
+    assert!(cx.debug_bounds("tab-TestGuestCheckout").is_none());
+    click(cx, "toggle-After");
+    assert!(cx.debug_bounds("go-no-matches").is_some());
+    click(cx, "toggle-Before");
+    assert!(
+        cx.debug_bounds("go-detail-Code/shop/internal/checkout/service_test.go/TestGuestCheckout")
+            .is_some()
+    );
+}
+
+#[gpui::test]
+fn modified_structure_keeps_descriptions_on_their_fields(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::GoShop);
+    cx.simulate_accessibility_activation();
+    screen.update(cx, |g, cx| {
+        g.session().inspector.update(cx, |model, _| {
+            let request = "Code/shop/internal/checkout/service.go/Request";
+            let mut fields = model.value(request, Content, "Fields").unwrap().clone();
+            fields[1]["Description"] = "Receipt destination".into();
+            model.change(request, Content, "Fields", fields);
+            model.save(go::SERVICE);
+            let source = model
+                .begin_refresh(go::CHECKOUT)
+                .unwrap()
+                .files
+                .iter()
+                .find(|f| f.file == go::SERVICE)
+                .unwrap()
+                .text
+                .replace(
+                    "ID           orders.ID",
+                    "Note         string\n\tID           orders.ID",
+                )
+                .replace("\tCart         cart.Cart\n", "");
+            model.finish_refresh(
+                go::CHECKOUT,
+                Outcome::Success(Report {
+                    edits: vec![Edit::Package(PackageEdit {
+                        catalog: catalog(),
+                        files: vec![FileEdit {
+                            path: go::SERVICE,
+                            text: Some(source),
+                        }],
+                    })],
+                    ..Report::default()
+                }),
+            );
+        });
+        open_review(g, go::CHECKOUT, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let labels =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    click(cx, "tab-1");
+    let inline = labels(cx);
+    assert!(inline.contains("Modified Go struct Request"));
+    assert!(inline.contains("Items being purchased"));
+    assert!(inline.contains("Receipt destination"));
+    assert!(inline.contains("Request.Note"));
+    assert!(cx.debug_bounds("structured-go").is_some());
+    assert!(cx.debug_bounds("source-diff").is_none());
+    click(cx, "toggle-Side by side");
+    let split = labels(cx);
+    assert!(split.contains("Request.Note") && split.contains("Items being purchased"));
+    click(cx, "toggle-After");
+    let after = labels(cx);
+    assert!(!after.contains("Items being purchased"));
+    assert!(after.contains("Receipt destination"));
+    click(cx, "toggle-Before");
+    assert!(!labels(cx).contains("Request.Note"));
+}
+
+#[gpui::test]
+fn removed_struct_keeps_its_original_fields_after_approval(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::GoShop);
+    cx.simulate_accessibility_activation();
+    screen.update(cx, |g, cx| {
+        g.session().inspector.update(cx, |model, _| {
+            let forward = model.begin_refresh(go::CHECKOUT).unwrap();
+            let originals: Vec<_> = forward
+                .files
+                .iter()
+                .filter(|f| matches!(f.file, go::SERVICE | go::SERVICE_TEST))
+                .map(|f| FileEdit {
+                    path: f.file,
+                    text: Some(f.text.clone()),
+                })
+                .collect();
+            let outcome = crate::refresh::check(forward, false);
+            model.finish_refresh(go::CHECKOUT, outcome);
+            model.approve_refresh(go::CHECKOUT, false);
+            model.begin_refresh(go::CHECKOUT).unwrap();
+            let mut files = originals;
+            files.push(FileEdit {
+                path: go::RETRY,
+                text: None,
+            });
+            model.finish_refresh(
+                go::CHECKOUT,
+                Outcome::Success(Report {
+                    edits: vec![Edit::Package(PackageEdit {
+                        catalog: catalog(),
+                        files,
+                    })],
+                    ..Report::default()
+                }),
+            );
+        });
+        open_review(g, go::CHECKOUT, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let labels =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    assert!(labels(cx).contains("Removed Go struct RetryConflict"));
+    click(cx, "tab-1");
+    assert!(labels(cx).contains("Identifies the existing order"));
+    click(cx, "toggle-After");
+    assert!(!labels(cx).contains("Identifies the existing order"));
+    click(cx, "approve-refresh");
+    screen.read_with(cx, |g, cx| {
+        assert!(
+            g.session()
+                .inspector
+                .read(cx)
+                .catalog()
+                .path(go::RETRY)
+                .is_none()
+        );
+    });
+    click(cx, "tab-service.go");
+    click(cx, "tab-Review · checkout");
+    click(cx, "toggle-Before");
+    assert!(labels(cx).contains("Identifies the existing order"));
+}
+
+#[gpui::test]
+fn unsaved_package_file_pauses_approval_and_retry_preserves_edits(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::Package));
+    screen.update(cx, |g, cx| {
+        g.session().inspector.update(cx, |model, _| {
+            let tests = model
+                .saved_value(go::SERVICE_TEST, Content, "Source")
+                .unwrap()
+                .as_str()
+                .unwrap();
+            let edited = format!("// Local change\n{tests}");
+            model.change(go::SERVICE_TEST, Content, "Source", edited.into());
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("refresh-Approval paused").is_some());
+    click(cx, "approve-refresh");
+    assert!(cx.debug_bounds("refresh-Approval paused").is_some());
+    click(cx, "save-file");
+    click(cx, "approve-refresh");
+    assert!(cx.debug_bounds("refresh-Approval blocked").is_some());
+    click(cx, "retry-refresh");
+    finish(cx);
+    click(cx, "approve-refresh");
+    assert!(cx.debug_bounds("refresh-Approved").is_some());
+    screen.read_with(cx, |g, cx| {
+        let tests = g
+            .session()
+            .inspector
+            .read(cx)
+            .saved_value(go::SERVICE_TEST, Content, "Source")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        assert!(tests.starts_with("// Local change"));
+        assert!(tests.contains("err.(*RetryConflict)"));
+    });
+}
+
+#[test]
+fn invalid_or_stale_package_file_prevents_partial_approval() {
+    for stale in [false, true] {
+        let mut model = Inspector::new(catalog());
+        let req = model.begin_refresh(go::CHECKOUT).unwrap();
+        let Outcome::Success(mut report) = crate::refresh::check(req, false) else {
+            panic!()
+        };
+        let Edit::Package(package) = &mut report.edits[0] else {
+            panic!()
+        };
+        if stale {
+            let tests = model
+                .saved_value(go::SERVICE_TEST, Content, "Source")
+                .unwrap()
+                .as_str()
+                .unwrap();
+            let changed = format!("// Local change\n{tests}");
+            model.change(go::SERVICE_TEST, Content, "Source", changed.clone().into());
+            model.save(go::SERVICE_TEST);
+        } else {
+            package.files.last_mut().unwrap().text = Some("func (".to_owned());
+        }
+        let previous = model
+            .saved_value(go::SERVICE_TEST, Content, "Source")
+            .unwrap()
+            .clone();
+        model.finish_refresh(go::CHECKOUT, Outcome::Success(report));
+        model.approve_refresh(go::CHECKOUT, false);
+        assert!(model.refresh_result(go::CHECKOUT).unwrap().1.is_some());
+        assert_eq!(
+            model.saved_value(go::SERVICE_TEST, Content, "Source"),
+            Some(&previous)
+        );
+        assert!(model.changed(go::SERVICE, Content, "Source").is_none());
+        assert!(model.catalog().path(go::RETRY).is_none());
+    }
+}
+
+#[test]
+fn invalid_code_edits_and_stale_snapshots_do_not_overwrite_source() {
+    let mut model = Inspector::new(catalog());
+    let original = model
+        .saved_value(go::SERVICE, Content, "Source")
+        .unwrap()
+        .clone();
+    let outcome = |text| {
+        Outcome::Success(Report {
+            edits: vec![Edit::Source(text)],
+            ..Report::default()
+        })
+    };
+    model.begin_refresh(go::PLACE_ORDER).unwrap();
+    model.finish_refresh(go::PLACE_ORDER, outcome("func (".to_owned()));
+    model.approve_refresh(go::PLACE_ORDER, false);
+    assert_eq!(
+        model.saved_value(go::SERVICE, Content, "Source"),
+        Some(&original)
+    );
+    let request = model.begin_refresh(go::PLACE_ORDER).unwrap();
+    assert!(request.retry_reason.is_some());
+    let updated = request
+        .source
+        .as_ref()
+        .unwrap()
+        .text
+        .replace("return saved, nil", "return saved, ctx.Err()");
+    model.finish_refresh(go::PLACE_ORDER, outcome(updated));
+    let view = model
+        .catalog()
+        .custom_type("Go method")
+        .unwrap()
+        .source
+        .as_ref()
+        .unwrap();
+    let edited = original
+        .as_str()
+        .unwrap()
+        .replace("// PlaceOrder reuses", "// Retrying checkout uses");
+    (view.save)(&mut model, go::SERVICE, &edited).unwrap();
+    model.save(go::SERVICE);
+    model.approve_refresh(go::PLACE_ORDER, false);
+    assert_eq!(
+        model.saved_value(go::SERVICE, Content, "Source").unwrap(),
+        &edited
+    );
+    assert!(
+        model
+            .begin_refresh(go::PLACE_ORDER)
+            .unwrap()
+            .retry_reason
+            .is_some()
+    );
+}
+
+#[gpui::test]
+fn approval_applies_the_edit_once_and_the_next_refresh_needs_no_edits(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Workspace);
+    click(cx, "toggle-refresh");
+    click(cx, "refresh-feedback");
+    cx.simulate_input("Check guest access.");
+    cx.simulate_keystrokes("enter");
+    assert!(cx.debug_bounds("refresh-comment-0").is_some());
+    cx.simulate_input("Run the checkout test.");
+    click(cx, "start-refresh");
+    assert!(cx.debug_bounds("refresh-comment-1").is_some());
+    assert!(cx.debug_bounds("approve-refresh").is_none());
+    finish(cx);
+    assert!(cx.debug_bounds("refresh-Awaiting approval").is_some());
+    assert!(cx.debug_bounds("refresh-comment-0").is_none());
+    assert!(cx.debug_bounds("refresh-diff-Requires sign-in").is_some());
+    let original = payment(&screen, cx, true, false);
+    click(cx, "approve-refresh");
+    let applied = payment(&screen, cx, false, true);
+    assert_ne!(original, applied);
+    assert!(cx.debug_bounds("save-file").is_none());
+    click(cx, "start-refresh");
+    finish(cx);
+    assert!(cx.debug_bounds("refresh-no-edits").is_some());
+    assert!(cx.debug_bounds("refresh-diff-Requires sign-in").is_none());
+    click(cx, "approve-refresh");
+    assert_eq!(payment(&screen, cx, false, true), applied);
+    click(cx, "tab-Payment form");
+    click(cx, "editor-Requires sign-in");
+    screen.read_with(cx, |g, cx| {
+        let model = g.session().inspector.read(cx);
+        assert_eq!(model.value(PAYMENT, Content, SIGN_IN).unwrap(), true);
+        assert_eq!(model.saved_value(PAYMENT, Content, SIGN_IN).unwrap(), false);
+    });
+}
+
+#[gpui::test]
+fn no_edit_review_updates_only_the_read_versions_on_its_branch(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::NoEdits));
+    let before = payment(&screen, cx, false, false);
+    click(cx, "close-Review · Payment form");
+    click(cx, "tab-Checkout");
+    click(cx, "activity-Changes");
+    click(cx, "select-Payment form");
+    assert!(cx.debug_bounds("refresh-no-edits").is_some());
+    click(cx, "approve-refresh");
+    assert_eq!(payment(&screen, cx, false, true), before);
+    screen.read_with(cx, |g, cx| {
+        for (branch, expected) in [(0, 0xd982), (1, 0xc4e7)] {
+            let model = g.session_for(branch).inspector.read(cx);
+            let details = model.details("Checkout", true);
+            let (_, recorded) = details
+                .used_by
+                .iter()
+                .find(|(doc, _)| doc.name == PAYMENT)
+                .unwrap();
+            assert_eq!(*recorded, expected);
+        }
+    });
+}
+
+#[gpui::test]
+fn failed_refresh_keeps_only_outstanding_work_and_returns_to_its_branch(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::Failed));
+    screen.read_with(cx, |g, cx| {
+        let (report, _) = g
+            .session()
+            .inspector
+            .read(cx)
+            .refresh_result(PAYMENT)
+            .unwrap();
+        assert!(
+            report
+                .checks
+                .iter()
+                .any(|check| matches!(check, Check::Unfinished(_)))
+        );
+    });
+    assert!(cx.debug_bounds("refresh-comment-0").is_some());
+    assert!(cx.debug_bounds("refresh-comment-1").is_none());
+    assert!(cx.debug_bounds("approve-refresh").is_none());
+    click(cx, "retry-refresh");
+    assert!(cx.debug_bounds("refresh-Refreshing").is_some());
+    assert!(cx.debug_bounds("refresh-comment-0").is_some());
+    click(cx, "tree-item-branch-saved-carts");
+    finish(cx);
+    assert!(cx.debug_bounds("entity-Product/Cart").is_some());
+    payment(&screen, cx, true, false);
+    click(cx, "tree-item-update-guest-checkout-Payment form");
+    assert!(cx.debug_bounds("refresh-Awaiting approval").is_some());
+    assert!(cx.debug_bounds("refresh-comment-0").is_none());
+    click(cx, "approve-refresh");
+    payment(&screen, cx, false, true);
+}
+
+#[gpui::test]
+fn approval_rejects_the_whole_cycle_and_both_policies_retry(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::Blocked));
+    assert!(cx.debug_bounds("refresh-Approval blocked").is_some());
+    assert!(cx.debug_bounds("refresh-warning").is_some());
+    payment(&screen, cx, true, false);
+    screen.read_with(cx, |g, cx| {
+        let data = g.session().inspector.read(cx).details(PAYMENT, true);
+        assert!(!data.depends_on.iter().any(|(doc, _)| doc.name == "Receipt"));
+    });
+    click(cx, "retry-refresh");
+    assert!(cx.debug_bounds("refresh-Refreshing").is_some());
+    finish(cx);
+    click(cx, "approve-refresh");
+    payment(&screen, cx, false, true);
+
+    screen.update(cx, |g, cx| reset(g, View::Refresh(Scenario::Automatic), cx));
+    cx.run_until_parked();
+    click(cx, "start-refresh");
+    finish(cx);
+    assert!(cx.debug_bounds("refresh-Retrying automatically").is_some());
+    assert!(cx.debug_bounds("refresh-warning").is_some());
+    payment(&screen, cx, true, false);
+    finish(cx);
+    assert!(cx.debug_bounds("refresh-Approved automatically").is_some());
+    assert!(cx.debug_bounds("approve-refresh").is_none());
+    let after = payment(&screen, cx, false, true);
+    click(cx, "start-refresh");
+    finish(cx);
+    assert!(cx.debug_bounds("refresh-no-edits").is_some());
+    assert_eq!(payment(&screen, cx, false, true), after);
+}
+
+#[gpui::test]
+fn unsaved_edits_pause_approval_and_a_saved_change_is_not_overwritten(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::Edits));
+    click(cx, "tab-Payment form");
+    let body = cx.debug_bounds("editor-Body").unwrap();
+    cx.simulate_click(body.origin + point(px(40.), px(12.)), Modifiers::none());
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Submit payment");
+    click(cx, "tab-Review · Payment form");
+    assert!(cx.debug_bounds("refresh-Approval paused").is_some());
+    click(cx, "approve-refresh");
+    payment(&screen, cx, true, false);
+    click(cx, "save-file");
+    click(cx, "approve-refresh");
+    assert!(cx.debug_bounds("refresh-Approval blocked").is_some());
+    click(cx, "retry-refresh");
+    finish(cx);
+    click(cx, "approve-refresh");
+    payment(&screen, cx, false, true);
+    screen.read_with(cx, |g, cx| {
+        let model = g.session().inspector.read(cx);
+        assert_eq!(
+            model.saved_value(PAYMENT, Content, "Body").unwrap(),
+            "Submit payment"
+        );
+    });
+}
+
+#[gpui::test]
+fn refresh_is_available_for_valid_collections_and_respects_read_only_files(
+    cx: &mut TestAppContext,
+) {
+    let (screen, cx) = workspace(cx, View::Inspection { failed: false });
+    assert!(cx.debug_bounds("toggle-refresh").is_none());
+    click(cx, "tree-item-local-main");
+    assert!(cx.debug_bounds("toggle-refresh").is_none());
+    screen.update(cx, |g, cx| {
+        g.branch = 0;
+        open_file(g, go::CONTEXT, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("toggle-refresh").is_none());
+    click(cx, "activity-Workspace");
+    click(cx, "tree-item-Design/Cart drawer");
+    click(cx, "toggle-refresh");
+    click(cx, "start-refresh");
+    assert!(cx.debug_bounds("refresh-warning").is_some());
+    assert!(cx.debug_bounds("refresh-Refreshing").is_none());
+    click(cx, "review-open-entity");
+    click(cx, "entity-parent");
+    assert!(cx.debug_bounds("status-Fresh").is_some());
+    click(cx, "toggle-refresh");
+    click(cx, "refresh-feedback");
+    cx.simulate_input("Check the checkout screens.");
+    cx.simulate_keystrokes("enter");
+    assert!(cx.debug_bounds("status-Outdated").is_some());
+    click(cx, "start-refresh");
+    finish(cx);
+    assert!(cx.debug_bounds("refresh-no-edits").is_some());
+    assert!(cx.debug_bounds("status-Outdated").is_some());
+    click(cx, "approve-refresh");
+    assert!(cx.debug_bounds("status-Fresh").is_some());
+}
+
+#[test]
+fn feedback_and_input_versions_belong_to_the_attempt_that_read_them() {
+    let mut model = Inspector::new(catalog());
+    model.change("Checkout", Content, "Summary", "First".into());
+    model.save("Checkout");
+    model.change(PAYMENT, Brief, "Intent", "First".into());
+    model.save(PAYMENT);
+    model.add_feedback(PAYMENT, "First request");
+    let request = model.begin_refresh(PAYMENT).unwrap();
+    assert_eq!(request.feedback, ["First request"]);
+    assert!(request.dependencies.contains(&("Checkout", 0xd983)));
+    assert!(model.begin_refresh(PAYMENT).is_none());
+    model.add_feedback(PAYMENT, "Second request");
+    model.change("Checkout", Content, "Summary", "Second".into());
+    model.save("Checkout");
+    model.change(PAYMENT, Brief, "Intent", "Second".into());
+    model.save(PAYMENT);
+    model.finish_refresh(PAYMENT, Outcome::Success(Report::default()));
+    model.approve_refresh(PAYMENT, false);
+    let details = model.details(PAYMENT, true);
+    assert_eq!(
+        details.outdated_reason.as_deref(),
+        Some("Checkout changed from @d983 to @d984.")
+    );
+    let retry = model.begin_refresh(PAYMENT).unwrap();
+    assert_eq!(retry.feedback, ["Second request"]);
+    model.finish_refresh(PAYMENT, Outcome::Success(Report::default()));
+    model.approve_refresh(PAYMENT, false);
+    assert!(model.details(PAYMENT, true).outdated_reason.is_none());
+    model.revert(PAYMENT, Brief, "Intent");
+    assert!(model.details(PAYMENT, true).outdated_reason.is_some());
+}
+
+#[test]
+fn invalid_proposal_leaves_all_fields_and_versions_untouched() {
+    let mut model = Inspector::new(catalog());
+    assert!(model.begin_refresh(go::CONTEXT).is_none());
+    assert!(model.begin_refresh("Cart drawer").is_none());
+    model.begin_refresh(PAYMENT).unwrap();
+    model.finish_refresh(
+        PAYMENT,
+        Outcome::Success(Report {
+            edits: vec![
+                Edit::Content(SIGN_IN, false.into()),
+                Edit::Content("Status", "Published".into()),
+            ],
+            ..Report::default()
+        }),
+    );
+    model.approve_refresh(PAYMENT, false);
+    assert_eq!(model.value(PAYMENT, Content, SIGN_IN).unwrap(), true);
+    assert!(model.details(PAYMENT, true).outdated_reason.is_some());
+    assert_eq!(model.begin_refresh(PAYMENT).unwrap().attempt, 2);
+}

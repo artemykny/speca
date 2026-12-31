@@ -23,6 +23,9 @@ fn pane(
             left_sidebar::panel(g, activity, path, window_layout::open_file, window, cx)
         }
         Pane::Center(Page::Agent) => workspace::tab(cx),
+        Pane::Center(Page::Review(path)) => {
+            entity_view::refresh::review(g, path, workspace::mode(g, cx).inset(g, cx), window, cx)
+        }
         Pane::Center(Page::Entity(file)) => entity_view::panel(
             g,
             file,

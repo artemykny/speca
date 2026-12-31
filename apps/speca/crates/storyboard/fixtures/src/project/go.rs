@@ -20,6 +20,10 @@ type Name = &'static str;
 pub(crate) const MODULE: Name = "Code/shop";
 pub(crate) const CHECKOUT: Name = "Code/shop/internal/checkout";
 pub(crate) const SERVICE: Name = "Code/shop/internal/checkout/service.go";
+pub(crate) const SERVICE_TEST: Name = "Code/shop/internal/checkout/service_test.go";
+pub(crate) const GUEST_TEST: Name = "Code/shop/internal/checkout/service_test.go/TestGuestCheckout";
+pub(crate) const RETRY: Name = "Code/shop/internal/checkout/retry.go";
+pub(crate) const RETRY_SOURCE: Name = include_str!("go/proposals/retry.go");
 pub(crate) const PLACE_ORDER: Name = "Code/shop/internal/checkout/service.go/Service.PlaceOrder";
 pub(crate) const CONTEXT: Name = "Go/context/context.go/Context";
 pub(crate) const RETRY_TEST: Name =
@@ -80,37 +84,40 @@ fn add_package(entries: &mut Vec<Entry>, dir: Name, intent: Name, files: &[(Name
     ));
     for &(file, responsibility, source) in files {
         let path = format!("{path}/{file}");
-        let tree = syntax::parse(source);
-        let declarations =
-            syntax::declarations_in(source, file.ends_with("_test.go"), &tree).expect(file);
-        entries.push(Entry::new(
-            &path,
-            "Go source file",
-            responsibility,
-            json!({"Source":source, "Imports":syntax::import_values(source,&tree)}),
-        ));
-        for mut decl in declarations {
-            if let Some(collection) = member_field(decl.kind)
-                && let Some(fields) = decl.content[collection].as_array_mut()
-            {
-                for field in fields {
-                    let name = field["Name"].as_str().unwrap();
-                    field["Description"] =
-                        briefs::description(&format!("{}/{name}", decl.path)).into();
-                }
+        add_file(entries, &path, responsibility, source);
+    }
+}
+
+fn add_file(entries: &mut Vec<Entry>, path: &str, responsibility: Name, source: Name) {
+    let tree = syntax::parse(source);
+    let declarations =
+        syntax::declarations_in(source, path.ends_with("_test.go"), &tree).expect(path);
+    entries.push(Entry::new(
+        path,
+        "Go source file",
+        responsibility,
+        json!({"Source":source, "Imports":syntax::import_values(source,&tree)}),
+    ));
+    for mut decl in declarations {
+        if let Some(collection) = member_field(decl.kind)
+            && let Some(fields) = decl.content[collection].as_array_mut()
+        {
+            for field in fields {
+                let name = field["Name"].as_str().unwrap();
+                field["Description"] = briefs::description(&format!("{}/{name}", decl.path)).into();
             }
-            let intent = decl
-                .comment
-                .clone()
-                .map(|range| syntax::comment_text(source, range))
-                .unwrap_or_else(|| briefs::intent(&decl));
-            entries.push(Entry::new(
-                format!("{path}/{}", decl.path),
-                decl.kind,
-                &intent,
-                decl.content,
-            ));
         }
+        let intent = decl
+            .comment
+            .clone()
+            .map(|range| syntax::comment_text(source, range))
+            .unwrap_or_else(|| briefs::intent(&decl));
+        entries.push(Entry::new(
+            format!("{path}/{}", decl.path),
+            decl.kind,
+            &intent,
+            decl.content,
+        ));
     }
 }
 
@@ -185,6 +192,13 @@ static SHOP: LazyLock<Vec<Entry>> = LazyLock::new(|| {
         "validation.go" => "Check the order ID, cart total and receipt address before payment.",
         "service_test.go" => "Test guest checkout, declined cards and retries. Benchmark order placement.",
         "validation_test.go" => "Exercise invalid email addresses with examples and fuzz tests."
+    );
+    // Reserve identities for the package proposal without exposing them in the original branch.
+    add_file(
+        &mut entries,
+        RETRY,
+        "Reject changes to a previously placed order.",
+        RETRY_SOURCE,
     );
     package!(
         entries,
@@ -299,6 +313,8 @@ fn dependencies(entry: &'static Entry) -> Vec<Name> {
             "ErrPaymentDeclined",
         ],
         "Request.Validate" => &["ValidateEmail", "Cart.Total"],
+        "Request.checkRetry" => &["RetryConflict", "Cart.Total", "order.go/Order"],
+        "RetryConflict" => &["order.go/ID"],
         "ValidateEmail" => &["ErrEmptyEmail", "ErrInvalidEmail", "MaxEmailLength"],
         "TestGuestCheckout"
         | "TestPaymentDeclined"
@@ -346,7 +362,7 @@ fn dependencies(entry: &'static Entry) -> Vec<Name> {
     deps
 }
 
-pub(super) fn entries() -> impl Iterator<Item = (Name, Document, &'static Value)> {
+pub(super) fn entries(with_retry: bool) -> impl Iterator<Item = (Name, Document, &'static Value)> {
     static LINKS: LazyLock<Vec<Vec<Name>>> = LazyLock::new(|| {
         let references = links::imported_references();
         all_entries()
@@ -363,17 +379,36 @@ pub(super) fn entries() -> impl Iterator<Item = (Name, Document, &'static Value)
             })
             .collect()
     });
-    all_entries().enumerate().map(|(i, entry)| {
-        let doc = Document {
-            name: entry.key(),
-            file: Some(source::file(entry.key())),
-            kind: entry.kind,
-            version: 0xb000 + i as u32,
-            external_source: entry.external_source,
-            child_field: entry.collection(),
-            dependencies: &LINKS[i],
-            ..Document::default()
-        };
-        (entry.path.as_str(), doc, &entry.values)
-    })
+    static RETRY_LINKS: LazyLock<Vec<Name>> = LazyLock::new(|| {
+        let index = all_entries().position(|e| e.key() == PLACE_ORDER).unwrap();
+        let mut deps = LINKS[index].clone();
+        deps.push("Code/shop/internal/checkout/retry.go/Request.checkRetry");
+        deps
+    });
+    all_entries()
+        .enumerate()
+        .filter(move |(_, entry)| {
+            if with_retry {
+                entry.key() != GUEST_TEST
+            } else {
+                source::file(entry.key()) != RETRY
+            }
+        })
+        .map(move |(i, entry)| {
+            let doc = Document {
+                name: entry.key(),
+                file: Some(source::file(entry.key())),
+                kind: entry.kind,
+                version: 0xb000 + i as u32,
+                external_source: entry.external_source,
+                child_field: entry.collection(),
+                dependencies: if with_retry && entry.key() == PLACE_ORDER {
+                    &RETRY_LINKS
+                } else {
+                    &LINKS[i]
+                },
+                ..Document::default()
+            };
+            (entry.path.as_str(), doc, &entry.values)
+        })
 }

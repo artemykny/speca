@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn reviews_reopen_next_to_their_file_and_keep_the_agent_in_context() {
+    let mut nav = Navigation::new(&["a", "b"]);
+    nav.visit(Tab::Review("a"));
+    nav.visit(Tab::File("b"));
+    nav.visit(Tab::Review("b"));
+    nav.visit(Tab::Review("a"));
+    assert_eq!(
+        nav.tabs,
+        [
+            Tab::File("a"),
+            Tab::Review("a"),
+            Tab::File("b"),
+            Tab::Review("b")
+        ]
+    );
+    nav.visit(Tab::Agent);
+    assert_eq!(nav.review_path(), Some("a"));
+    nav.close(4);
+    assert_eq!(nav.current(), Some(Tab::Review("a")));
+    nav.close(1);
+    assert_eq!(nav.review_path(), Some("b"));
+}
+
+#[test]
 fn closing_agent_restores_the_previous_tab_and_preserves_forward_history() {
     let mut nav = Navigation::new(&["a.md", "b.md", "c.md"]);
     let files = nav.tabs.clone();

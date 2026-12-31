@@ -3,6 +3,7 @@ use crate::{
     chat::{self, ChatState},
     files,
     project::go,
+    refresh::{self, Scenario},
     sidebar, window_layout,
 };
 use app::{
@@ -37,6 +38,7 @@ pub(crate) enum View {
     Inspection { failed: bool },
     AfterRestart,
     UnsavedFiles,
+    Refresh(Scenario),
 }
 
 impl View {
@@ -45,8 +47,10 @@ impl View {
         let mut app = WorkspaceScreen::new(sidebar, 0, Some(chat::client()), theme, cx);
         sidebar::populate(&app, cx);
         chat::seed_reply(&mut app, 1, cx);
+        app.set_refresher(refresh::run);
         match self {
             Self::Workspace => {}
+            Self::Refresh(scenario) => refresh::init(&app, scenario, cx),
             Self::AfterRestart => chat::after_restart(&mut app, cx),
             Self::UnsavedFiles => {
                 app.activity = Activity::Changes;
@@ -281,5 +285,13 @@ pub const WORKSPACE: Example = Example::new(
         View::Inspection { failed: true },
         View::AfterRestart,
         View::UnsavedFiles,
+        View::Refresh(Scenario::Feedback),
+        View::Refresh(Scenario::Edits),
+        View::Refresh(Scenario::Code),
+        View::Refresh(Scenario::Package),
+        View::Refresh(Scenario::NoEdits),
+        View::Refresh(Scenario::Failed),
+        View::Refresh(Scenario::Blocked),
+        View::Refresh(Scenario::Automatic),
     ],
 );

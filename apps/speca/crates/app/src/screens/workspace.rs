@@ -1,4 +1,5 @@
 mod layout;
+mod refresh;
 
 use crate::{
     session::{BranchSession, FileState},
@@ -16,6 +17,7 @@ pub struct WorkspaceScreen {
     embedded: bool,
     panel: Option<Box<Panel>>,
     client: Option<Rc<dyn ChatClient>>,
+    pub(crate) refresher: Option<Box<refresh::Refresher>>,
     pub branch: usize,
     pub activity: Activity,
     pub sidebar: Sidebar,
@@ -50,6 +52,7 @@ impl WorkspaceScreen {
             embedded: false,
             panel: None,
             client,
+            refresher: None,
             branch,
             activity: Activity::Workspace,
             sidebar,
@@ -100,11 +103,12 @@ impl WorkspaceScreen {
                 .is_none()
     }
 
-    pub(crate) fn save_file(&self, path: &'static str, cx: &mut Context<Self>) {
+    pub(crate) fn save_file(&mut self, path: &'static str, cx: &mut Context<Self>) {
         let name = self.sidebar.catalog.key(path);
         let session = self.session();
         if self.can_edit(name, cx) && session.file_state(path, cx) == FileState::Unsaved {
             session.inspector.update(cx, |model, _| model.save(name));
+            self.resume_approvals(name, cx);
             cx.notify();
         }
     }
@@ -122,9 +126,10 @@ impl WorkspaceScreen {
     }
 
     pub(crate) fn add_branch(&mut self, branch: usize, cx: &mut App) {
+        let catalog = self.session().inspector.read(cx).original_catalog().clone();
         self.sessions.insert(
             branch,
-            BranchSession::new(&[], self.sidebar.catalog.clone(), self.client.clone(), cx),
+            BranchSession::new(&[], catalog, self.client.clone(), cx),
         );
     }
 
@@ -156,6 +161,7 @@ impl WorkspaceScreen {
 
 impl Render for WorkspaceScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sidebar.catalog = self.session().inspector.read(cx).catalog().clone();
         if !self.embedded {
             self.theme = Theme::from_appearance(window.appearance());
         }

@@ -4,7 +4,7 @@ use components::Icon;
 pub(super) const STORY: Story = Story::screen(
     "Workspace screen",
     Icon::Sidebar,
-    "Inspect branches, edit entities or ask the workspace agent. Git operations and replies are simulated.",
+    "Inspect branches, edit or refresh an entity, or ask the workspace agent. Git and agent actions are simulated.",
     fixtures::WORKSPACE,
 )
 .cases(&[
@@ -14,4 +14,12 @@ pub(super) const STORY: Story = Story::screen(
     "Activation failed",
     "After restart",
     "Unsaved files",
+    "Refresh feedback",
+    "Review edits",
+    "Review code",
+    "Review package",
+    "Review without edits",
+    "Refresh failed",
+    "Approval blocked",
+    "Automatic retry",
 ]);

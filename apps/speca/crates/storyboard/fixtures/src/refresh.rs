@@ -1,0 +1,247 @@
+mod code;
+mod payment;
+
+use crate::{project::go, sidebar};
+use app::{
+    WorkspaceScreen,
+    models::inspector::{
+        Group::Content,
+        Inspector,
+        refresh::{Check, Edit, Outcome, Report, Request},
+    },
+    views::window_layout,
+};
+use gpui::{App, Context, Task};
+use std::time::Duration;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scenario {
+    Feedback,
+    Edits,
+    Code,
+    Package,
+    NoEdits,
+    Failed,
+    Blocked,
+    Automatic,
+}
+
+const PAYMENT: &str = "Payment form";
+const SIGN_IN: &str = "Requires sign-in";
+const ACTION: &str = "Primary action";
+
+pub(crate) fn init(g: &WorkspaceScreen, scenario: Scenario, cx: &mut Context<WorkspaceScreen>) {
+    // These runs are independent of the sample propagation in Shop design.
+    g.sidebar.branches.update(cx, |branches, _| {
+        let branch = branches.local.get_mut(&g.branch).unwrap();
+        branch.review = &[];
+        branch.completed = None;
+        branch.waiting = &[];
+    });
+    if matches!(scenario, Scenario::Code | Scenario::Package) {
+        let (target, feedback) = if scenario == Scenario::Package {
+            (
+                go::CHECKOUT,
+                "Return a typed error for conflicting retries and test both email and total changes.",
+            )
+        } else {
+            (
+                go::PLACE_ORDER,
+                "Check the order details on retries and stop before charging cancelled requests.",
+            )
+        };
+        g.session().navigation.update(cx, |nav, _| {
+            *nav = window_layout::Navigation::new(if scenario == Scenario::Package {
+                &[go::CHECKOUT, go::SERVICE, go::SERVICE_TEST]
+            } else {
+                &[go::PLACE_ORDER, go::SERVICE, go::CHECKOUT]
+            });
+        });
+        sidebar::focus_checkout(g, cx);
+        g.session().inspector.update(cx, |model, _| {
+            model.add_feedback(target, feedback);
+            let request = model.begin_refresh(target).unwrap();
+            let outcome = check(request, false);
+            model.finish_refresh(target, outcome);
+        });
+        window_layout::open_review(g, target, cx);
+        return;
+    }
+    g.session().inspector.update(cx, |model, _| {
+        if scenario == Scenario::NoEdits {
+            model.change(PAYMENT, Content, SIGN_IN, false.into());
+            model.save(PAYMENT);
+        }
+        if scenario == Scenario::Edits {
+            model.change(PAYMENT, Content, "Body", payment::BEFORE.into());
+            model.add(PAYMENT, model.catalog().document("Orders"));
+            model.save(PAYMENT);
+            model.add_feedback(PAYMENT, "Use Cart instead of Orders for the payment total.");
+        }
+        if matches!(scenario, Scenario::Blocked | Scenario::Automatic) {
+            model.add_feedback(
+                PAYMENT,
+                "Add Receipt as a dependency to check the handoff after payment.",
+            );
+            if scenario == Scenario::Automatic {
+                model.set_autonomy(PAYMENT, 2);
+                return;
+            }
+        } else {
+            model.add_feedback(PAYMENT, "Let guests pay without signing in.");
+            if matches!(scenario, Scenario::Feedback | Scenario::Edits) {
+                model.add_feedback(PAYMENT, "Use “Place order” for the payment button.");
+            }
+            if scenario == Scenario::Feedback {
+                return;
+            }
+            model.add_feedback(PAYMENT, "Run the guest checkout test.");
+        }
+        let request = model.begin_refresh(PAYMENT).unwrap();
+        let outcome = check(request, scenario == Scenario::Failed);
+        model.finish_refresh(PAYMENT, outcome);
+        if scenario == Scenario::Blocked {
+            model.approve_refresh(PAYMENT, false);
+        }
+    });
+    window_layout::open_review(g, PAYMENT, cx);
+}
+
+pub(crate) fn run(_: &Inspector, request: &Request, cx: &App) -> Task<Outcome> {
+    let outcome = check(request, false);
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(Duration::from_secs(2)).await;
+        outcome
+    })
+}
+
+pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
+    let mut report = Report::default();
+    if request.name == go::CHECKOUT {
+        return code::package(request);
+    } else if let Some(source) = &request.source {
+        if let Some((updated, summary)) = code::proposal(request.name, &source.text) {
+            report.edits.push(Edit::Source(updated));
+            report.summary = summary.into();
+        } else {
+            report.summary = "No source changes needed.".into();
+        }
+    } else if request.name == PAYMENT
+        && request
+            .dependencies
+            .iter()
+            .any(|(name, _)| *name == "Checkout")
+    {
+        let needs_sign_in = request.content.get(SIGN_IN).and_then(|v| v.as_bool()) == Some(true);
+        let mut changes = Vec::new();
+        if needs_sign_in {
+            changes.push("Allow guest payments.".to_string());
+            if let Some(body) = request.content.get("Body").and_then(|v| v.as_str())
+                && body.contains("alongside the saved card")
+            {
+                let updated = if body == payment::BEFORE {
+                    payment::AFTER.to_owned()
+                } else {
+                    body.replacen(
+                        "alongside the saved card",
+                        "above the card fields for guests",
+                        1,
+                    )
+                };
+                report.edits.push(Edit::Content("Body", updated.into()));
+            }
+        }
+        report.checks.push(Check::Passed(
+            "Sign-in matches Checkout’s guest access rule.".into(),
+        ));
+        if test_failure {
+            if needs_sign_in {
+                report.edits.push(Edit::Content(SIGN_IN, false.into()));
+            }
+            report.summary =
+                "The test runner failed to start. Guest payment changes are still pending.".into();
+            report
+                .checks
+                .push(Check::Unfinished("Guest checkout test did not run.".into()));
+            return Outcome::Failure {
+                report,
+                addressed: vec![0],
+            };
+        }
+
+        // Two feedback examples drive the editable checkout preview.
+        if let Some(label) = request
+            .feedback
+            .iter()
+            .rev()
+            .find_map(|comment| button_label(comment))
+            && request.content.get(ACTION).and_then(|v| v.as_str()) != Some(label)
+        {
+            changes.push(format!("Rename the button to “{label}”."));
+            report.edits.push(Edit::Content(ACTION, label.into()));
+        }
+        if needs_sign_in {
+            report.edits.push(Edit::Content(SIGN_IN, false.into()));
+        }
+        if request
+            .feedback
+            .iter()
+            .any(|text| text.contains("Cart instead of Orders"))
+        {
+            if request
+                .dependencies
+                .iter()
+                .any(|(name, _)| *name == "Orders")
+            {
+                report.edits.push(Edit::RemoveDependency("Orders"));
+            }
+            if !request.dependencies.iter().any(|(name, _)| *name == "Cart") {
+                report.edits.push(Edit::AddDependency("Cart"));
+            }
+            changes.push("Use the cart total.".into());
+        }
+        if request.feedback.iter().any(|comment| {
+            let text = comment.to_lowercase();
+            text.contains("receipt") && text.contains("dependency")
+        }) {
+            changes.push("Link the confirmation step to Receipt.".into());
+            report.edits.push(Edit::AddDependency("Receipt"));
+        }
+        report.summary = if changes.is_empty() {
+            "The form already lets guests pay without signing in.".into()
+        } else {
+            changes.join(" ")
+        };
+        report
+            .checks
+            .push(Check::Passed("Guest checkout test passed.".into()));
+    } else {
+        report.summary = "The current entity satisfies its brief and dependencies.".into();
+        report
+            .checks
+            .push(Check::Passed("All required fields are valid.".into()));
+        if !request.dependencies.is_empty() {
+            report
+                .checks
+                .push(Check::Passed("All dependency references resolve.".into()));
+        }
+    }
+    if !request.feedback.is_empty() {
+        let message = match request.feedback.len() {
+            1 => "1 comment addressed.".into(),
+            count => format!("{count} comments addressed."),
+        };
+        report.checks.push(Check::Passed(message));
+    }
+    Outcome::Success(report)
+}
+
+fn button_label(comment: &str) -> Option<&str> {
+    let text = comment.to_lowercase();
+    if !text.contains("button") && !text.contains("primary action") {
+        return None;
+    }
+    let (_, rest) = comment.split_once(['“', '"'])?;
+    let (label, _) = rest.split_once(['”', '"'])?;
+    (!label.trim().is_empty()).then_some(label.trim())
+}

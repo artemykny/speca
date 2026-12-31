@@ -4,8 +4,8 @@ mod workspace;
 
 use crate::{
     WorkspaceScreen,
-    entities::Catalog,
-    models::{branches::Branches, repository::Repository},
+    entities::{Catalog, file_name},
+    models::{branches::Branches, inspector::refresh::Phase, repository::Repository},
     views::window_layout,
 };
 use components::{Collapsible, Icon, Item, Theme, Tooltip, UiText};
@@ -303,16 +303,60 @@ fn changes(
 ) -> Div {
     let t = g.theme;
     let branch = branches::current(g, cx);
-    let selected = selected.or_else(|| branch.review.first().map(|&(name, _)| name));
+    let model = g.session().inspector.read(cx);
+    let live: Vec<_> = model
+        .refreshes
+        .iter()
+        .filter(|(_, r)| r.phase != Phase::Ready)
+        .map(|(&name, r)| {
+            let detail = r.blocked.as_deref().unwrap_or(&r.report.summary);
+            (name, r.phase, detail.to_owned())
+        })
+        .collect();
+    let review: Vec<_> = branch
+        .review
+        .iter()
+        .copied()
+        .filter(|(name, _)| model.refresh_phase(name).is_none())
+        .collect();
+    let waiting: Vec<_> = branch
+        .waiting
+        .iter()
+        .copied()
+        .filter(|(name, _)| model.refresh_phase(name).is_none())
+        .collect();
+    let completed = branch
+        .completed
+        .filter(|(name, _)| model.refresh_phase(name).is_none());
+    let has_reviews = !review.is_empty();
+    let waiting_count = waiting.len();
+    let selected = selected
+        .or_else(|| live.first().map(|&(name, ..)| name))
+        .or_else(|| review.first().map(|&(name, _)| name));
     let mut file =
         |name: &'static str, status: SharedString, detail: SharedString, icon: Icon, color| {
-            let item = Item::compact(name, icon, color).action(meta(status, t));
+            let item = Item::compact(file_name(name), icon, color).action(meta(status, t));
             let trigger = choice(name, item, selected, t, cx)
                 .aria_description(detail.clone())
                 .pl(px(CHILD_PADDING));
             Tooltip::new(name, trigger, detail).render(t, window, cx)
         };
-    let complete = branch.completed.map(|(name, detail)| {
+    let has_refreshes = !live.is_empty();
+    let refreshes = stack().children(live.into_iter().map(|(name, phase, detail)| {
+        let (status, icon, tint) = phase.indicator(t);
+        file(
+            name,
+            status.into(),
+            if detail.is_empty() {
+                status.into()
+            } else {
+                detail.into()
+            },
+            icon,
+            tint,
+        )
+    }));
+    let complete = completed.map(|(name, detail)| {
         file(
             name,
             "Updated".into(),
@@ -321,7 +365,7 @@ fn changes(
             t.chart[2],
         )
     });
-    let current = stack().children(branch.review.iter().map(|&(name, detail)| {
+    let current = stack().children(review.iter().map(|&(name, detail)| {
         file(
             name,
             "Updated".into(),
@@ -330,7 +374,7 @@ fn changes(
             t.blue(),
         )
     }));
-    let waiting = stack().children(branch.waiting.iter().map(|&(name, dependency)| {
+    let waiting = stack().children(waiting.iter().map(|&(name, dependency)| {
         file(
             name,
             format!("← {dependency}").into(),
@@ -339,18 +383,23 @@ fn changes(
             t.chart[4],
         )
     }));
-    let body = stack().gap(px(8.)).when_some(complete, |s, completed| {
-        s.child(section(
-            g,
-            "Iteration 1",
-            "Complete",
-            branch.review.is_empty(),
-            completed,
-            cx,
-        ))
-    });
-    if branch.review.is_empty() {
-        return body.when(branch.completed.is_none(), |s| {
+    let body = stack()
+        .gap(px(8.))
+        .when(has_refreshes, |s| {
+            s.child(section(g, "Refreshes", "", true, refreshes, cx))
+        })
+        .when_some(complete, |s, completed| {
+            s.child(section(
+                g,
+                "Iteration 1",
+                "Complete",
+                !has_reviews,
+                completed,
+                cx,
+            ))
+        });
+    if !has_reviews {
+        return body.when(completed.is_none() && !has_refreshes, |s| {
             s.child(meta("No changes to review", t).p_2())
         });
     }
@@ -362,11 +411,11 @@ fn changes(
         current,
         cx,
     ))
-    .when(!branch.waiting.is_empty(), |s| {
+    .when(waiting_count != 0, |s| {
         s.child(section(
             g,
             "Waiting to refresh",
-            branch.waiting.len().to_string(),
+            waiting_count.to_string(),
             true,
             waiting,
             cx,
@@ -385,6 +434,10 @@ fn choice(
         .debug_selector(move || format!("select-{name}"))
         .on_click(cx.listener(move |g, _, _, cx| {
             select(g, name, cx);
+            if g.session().inspector.read(cx).refresh_phase(name).is_some() {
+                window_layout::open_review(g, name, cx);
+                return;
+            }
             if !g.standalone()
                 && branches::current(g, cx)
                     .review

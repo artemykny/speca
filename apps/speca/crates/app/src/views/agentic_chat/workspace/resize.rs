@@ -218,13 +218,15 @@ impl Workspace {
             (area.width - margin * 2.).max(px(0.)),
             (area.height - margin * 2.).max(px(0.)),
         );
-        let center = if wide {
-            area.width * 0.5
-        } else {
-            (document.start + document.end) * 0.5
-        };
         let width = self.width(cx);
-        let x = placement.origin.map_or(center - width * 0.5, |p| p.x);
+        let default_x = if wide {
+            (area.width - width) * 0.5
+        } else if self.review {
+            document.end - width - margin
+        } else {
+            (document.start + document.end - width) * 0.5
+        };
+        let x = placement.origin.map_or(default_x, |p| p.x);
         let left = (x - margin).clamp(px(0.), available.width - width);
         // Keep the title bar in place until the composer needs room to grow upward.
         let space = match placement.origin {
