@@ -1,7 +1,8 @@
 use crate::catalog::Story;
 use fixtures::{Activity, Example};
 
-const fn sidebar(activity: Activity, description: &'static str) -> Story {
+#[track_caller]
+pub(super) const fn sidebar(activity: Activity, description: &'static str) -> Story {
     Story::view(
         activity.name(),
         activity.icon(),

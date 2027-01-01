@@ -45,6 +45,7 @@ pub struct EntityState {
 
 struct FieldHighlight {
     entity: &'static str,
+    group: Group,
     field: &'static str,
     reveal: Cell<Option<ScrollHandle>>,
     bottom_inset: f32,
@@ -56,13 +57,17 @@ impl EntityState {
         &mut self,
         path: &'static str,
         entity: &'static str,
-        field: &'static str,
+        (group, field): (Group, &'static str),
         bottom_inset: f32,
         cx: &mut Context<Self>,
     ) {
+        if group == Group::Brief {
+            self.show_brief(path);
+        }
         let scroll = self.scroll.entry(path).or_default().clone();
         self.highlight = Some(FieldHighlight {
             entity,
+            group,
             field,
             reveal: Cell::new(Some(scroll)),
             bottom_inset,

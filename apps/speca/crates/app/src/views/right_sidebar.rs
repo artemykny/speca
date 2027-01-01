@@ -34,7 +34,7 @@ fn tip(text: String) -> Div {
     div().max_w(px(174.)).child(text)
 }
 
-fn freshness(
+pub(super) fn freshness(
     g: &WorkspaceScreen,
     invalid_reason: Option<String>,
     outdated_reason: Option<String>,

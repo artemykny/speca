@@ -78,6 +78,16 @@ impl Gallery {
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
         let command = key.modifiers.platform || key.modifiers.control;
+        // The gallery owns focus immediately after choosing a screen.
+        if command
+            && self.focus.is_focused(window)
+            && self.empty_section.is_none()
+            && self.review.is_none()
+            && !self.picking
+            && self.story.example.search_shortcut(event, window, cx)
+        {
+            return;
+        }
         match key.key.as_str() {
             "q" if command => cx.quit(),
             "tab" if key.modifiers.shift => window.focus_prev(cx),

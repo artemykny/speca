@@ -2,7 +2,8 @@ use std::{rc::Rc, time::Duration};
 
 use gpui::{
     Animation, AnimationExt, AnyElement, App, ElementId, FocusHandle, FontWeight, MouseButton,
-    Role, SharedString, Window, anchored, black, deferred, div, point, prelude::*, px,
+    Pixels, Role, SharedString, Size, Window, anchored, black, deferred, div, point, prelude::*,
+    px,
 };
 
 use super::{Listener, drawer::DragHandle};
@@ -16,6 +17,7 @@ pub enum DialogAction {
 
 pub(super) enum Layout {
     Center,
+    Popup(Size<Pixels>),
     Alert {
         small: bool,
         media: Option<Icon>,
@@ -159,6 +161,17 @@ impl Dialog {
         self.render_panel(Layout::Center, theme, window, cx)
     }
 
+    /// Center a custom body within its parent, keeping the dialog's focus and dismissal behavior.
+    pub fn render_popup(
+        self,
+        size: Size<Pixels>,
+        theme: Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        self.render_panel(Layout::Popup(size), theme, window, cx)
+    }
+
     pub(super) fn render_panel(
         self,
         layout: Layout,
@@ -209,13 +222,15 @@ impl Dialog {
         };
         let drawer = matches!(layout, Layout::Drawer { .. });
         let sheet = matches!(layout, Layout::Sheet { .. });
-        let show_header = !matches!(
-            layout,
-            Layout::Sheet {
-                show_header: false,
-                ..
-            }
-        );
+        let popup = matches!(layout, Layout::Popup(_));
+        let show_header = !popup
+            && !matches!(
+                layout,
+                Layout::Sheet {
+                    show_header: false,
+                    ..
+                }
+            );
         let show_close = self.show_close && !drawer && !alert;
         let size = window.viewport_size();
         let narrow = size.width < px(640.);
@@ -324,13 +339,16 @@ impl Dialog {
             .text_color(t.foreground)
             .ui_text()
             .shadow(shadows)
-            .when(side.is_none(), |s| s.p_4().gap(px(self.content_gap)))
+            .when(side.is_none() && !popup, |s| {
+                s.p_4().gap(px(self.content_gap))
+            })
             .when(drawer, |s| {
                 s.border_1()
                     .border_color(if t.dark { t.border } else { t.popover })
             })
             .when(sheet, |s| s.border_color(t.border))
             .tab_group()
+            .when(modal, |s| s.key_context("Dialog"))
             .track_focus(&focused.start)
             .on_key_down({
                 let cancel = cancel.clone();
@@ -362,6 +380,9 @@ impl Dialog {
             })
             .when(show_header, |s| s.child(header.flex_none()))
             .when_some(self.body, |s, body| {
+                if popup {
+                    return s.child(body);
+                }
                 s.child(
                     div()
                         .id("body")
@@ -414,6 +435,22 @@ impl Dialog {
                         }
                     }),
             );
+        }
+        if let Layout::Popup(extent) = layout {
+            return layer
+                .absolute()
+                .inset_0()
+                .size_full()
+                .justify_center()
+                .items_center()
+                .child(
+                    panel
+                        .w(extent.width)
+                        .h(extent.height)
+                        .rounded(px(Theme::RADIUS_XL))
+                        .overflow_hidden(),
+                )
+                .into_any_element();
         }
         let mut drag_offset = px(0.);
         if let Some(side) = side {

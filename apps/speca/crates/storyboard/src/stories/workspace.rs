@@ -29,4 +29,5 @@ pub(super) const STORY: Story = Story::screen(
     "Current iteration",
     "Refresh conflict",
     "Child actions",
+    "Entity search",
 ]);

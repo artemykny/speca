@@ -24,6 +24,7 @@ mod direction;
 mod drawer;
 mod dropdown_menu;
 mod empty;
+mod entity_search;
 mod entity_view;
 mod field;
 mod hover_card;
@@ -159,6 +160,7 @@ pub static STORIES: &[Story] = &[
     window_layout::STORY,
     entity_view::STORY,
     left_sidebar::WORKSPACE,
+    entity_search::STORY,
     left_sidebar::CHANGES,
     left_sidebar::COMMIT,
     left_sidebar::BRANCHES,

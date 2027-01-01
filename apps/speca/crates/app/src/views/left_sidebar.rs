@@ -13,7 +13,7 @@ use crate::{
         },
         repository::Repository,
     },
-    views::{propagation, window_layout},
+    views::{entity_search, propagation, window_layout},
 };
 use components::{Collapsible, Icon, Item, Theme, Tooltip, TreeItem, UiText};
 use gpui::{
@@ -28,17 +28,25 @@ const PANEL_INSET: f32 = 6.;
 pub enum Activity {
     #[default]
     Workspace,
+    Search,
     Changes,
     Commit,
     Branches,
 }
 
 impl Activity {
-    pub const ALL: [Self; 4] = [Self::Workspace, Self::Changes, Self::Commit, Self::Branches];
+    pub const ALL: [Self; 5] = [
+        Self::Workspace,
+        Self::Search,
+        Self::Changes,
+        Self::Commit,
+        Self::Branches,
+    ];
 
     pub const fn name(self) -> &'static str {
         match self {
             Self::Workspace => "Workspace",
+            Self::Search => "Search",
             Self::Changes => "Changes",
             Self::Commit => "Commit",
             Self::Branches => "Branches",
@@ -48,6 +56,7 @@ impl Activity {
     pub const fn icon(self) -> Icon {
         match self {
             Self::Workspace => Icon::Folder,
+            Self::Search => Icon::Search,
             Self::Changes => Icon::GitDiff,
             Self::Commit => Icon::CheckCircle,
             Self::Branches => Icon::Branch,
@@ -105,6 +114,7 @@ impl Sidebar {
 
 pub struct BranchSidebar {
     pub repository: Entity<Repository>,
+    pub(crate) search: entity_search::Search,
     focus: FocusHandle,
     version_control: version_control::State,
     selections: [Option<&'static str>; Activity::ALL.len()],
@@ -130,6 +140,7 @@ impl BranchSidebar {
     pub(crate) fn new(catalog: &Catalog, cx: &mut App) -> Self {
         Self {
             repository: cx.new(|_| Repository::default()),
+            search: entity_search::Search::new(cx),
             focus: cx.focus_handle().tab_index(0).tab_stop(true),
             version_control: version_control::State::default(),
             selections: [None; Activity::ALL.len()],
@@ -213,6 +224,7 @@ pub(crate) fn panel(
                 )
                 .child(files)
         }
+        Activity::Search => panel.child(entity_search::sidebar(g, on_select, window, cx)),
         Activity::Branches => {
             let root = cx.entity();
             panel.child(gpui::container_query(move |size, window, cx| {

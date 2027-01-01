@@ -39,7 +39,7 @@ pub(super) fn group(
                             });
                         let highlight =
                             g.session().editor.read(cx).highlight.as_ref().filter(|h| {
-                                group == Group::Content && h.entity == entity && h.field == name
+                                h.group == group && h.entity == entity && h.field == name
                             });
                         let row = column()
                             .when_some(highlight, |s, h| {

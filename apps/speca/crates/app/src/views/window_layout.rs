@@ -1,6 +1,7 @@
-use super::Activity;
+use super::{Activity, entity_search};
 use crate::WorkspaceScreen;
 use crate::entities::Catalog;
+use crate::models::inspector::Group;
 use components::{Button, Icon, OverlaySide, Placement, Resizable, Tabs, Theme, Tooltip, UiText};
 use gpui::{
     AnyElement, Context, Div, Pixels, Role, SharedString, Size, Stateful, Transformation, Window,
@@ -311,11 +312,20 @@ pub(super) fn open_dependency(
     let path = g.sidebar.catalog.path(target).unwrap_or(target);
     open_file(g, path, cx);
     if let Some(field) = g.sidebar.catalog.reference_field(owner, target) {
-        let inset = super::agentic_chat::workspace::mode(g, cx).inset(g, cx);
-        g.session().editor.update(cx, |editor, cx| {
-            editor.reveal_field(path, target, field, inset, cx);
-        });
+        reveal_field(g, path, (Group::Content, field), cx);
     }
+}
+
+pub(super) fn reveal_field(
+    g: &WorkspaceScreen,
+    path: &'static str,
+    field: (Group, &'static str),
+    cx: &mut Context<WorkspaceScreen>,
+) {
+    let inset = super::agentic_chat::workspace::mode(g, cx).inset(g, cx);
+    g.session().editor.update(cx, |editor, cx| {
+        editor.reveal_field(path, g.sidebar.catalog.key(path), field, inset, cx);
+    });
 }
 
 fn column() -> Div {
@@ -334,7 +344,7 @@ fn header(t: Theme) -> Div {
         .border_color(t.border.opacity(0.6))
 }
 
-fn set_panel(g: &mut WorkspaceScreen, label: &'static str, open: bool, compact: bool) {
+pub(super) fn set_panel(g: &mut WorkspaceScreen, label: &'static str, open: bool, compact: bool) {
     g.set_expanded(label, open);
     if compact {
         g.set_expanded(if label == RIGHT { LEFT } else { RIGHT }, false);
@@ -372,7 +382,11 @@ fn activity_bar(
                 t.muted_foreground
             };
             let item = Button::icon_action(name, name, icon.render(16., color))
-                .on_click(cx.listener(move |g, _, _, cx| {
+                .on_click(cx.listener(move |g, _, window, cx| {
+                    if activity == Activity::Search && !active && !g.standalone() {
+                        entity_search::open_sidebar(g, window, cx);
+                        return;
+                    }
                     g.activity = activity;
                     set_panel(g, LEFT, !active, compact);
                     cx.notify();
@@ -382,7 +396,12 @@ fn activity_bar(
                 .aria_expanded(active)
                 .size(px(26.))
                 .when(active, |s| s.bg(t.accent));
-            Tooltip::new(name, item, name)
+            let hint = if activity == Activity::Search {
+                entity_search::SIDEBAR_HINT
+            } else {
+                name
+            };
+            Tooltip::new(name, item, hint)
                 .placement(Placement::new(OverlaySide::Right))
                 .render(t, window, cx)
         }))
@@ -665,6 +684,7 @@ pub fn render_with(
                 layout(g, size.width.into(), left_width, render_pane, window, cx);
             body.relative()
                 .children(overlay.and_then(|render| render(g, size, document, cx)))
+                .children(entity_search::popup(g, size, window, cx))
         })
     })
     .into_any_element()
@@ -748,13 +768,19 @@ fn layout(
     title = title
         .child(document_tabs(g.session().navigation.read(cx), true, cx))
         .children(branch_status(g, window, cx));
+    let search = (!g.standalone()).then(|| entity_search::trigger(g, right_open, window, cx));
     let right_panel = if right_open {
         Some(sidebar(
             RIGHT,
-            header(t).justify_end().child(right_toggle),
+            header(t)
+                .justify_end()
+                .gap(px(6.))
+                .children(search)
+                .child(right_toggle),
             render_pane(g, Pane::Right(path), window, cx),
         ))
     } else {
+        title = title.children(search);
         if !propagation {
             title = title.child(right_toggle);
         }

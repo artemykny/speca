@@ -3,7 +3,7 @@ mod refresh;
 
 use crate::{
     session::{BranchSession, FileState},
-    views::{Activity, agentic_chat::ChatClient, left_sidebar::Sidebar},
+    views::{Activity, agentic_chat::ChatClient, entity_search::Search, left_sidebar::Sidebar},
 };
 use components::Theme;
 use gpui::{AnyElement, App, Context, FocusHandle, KeyDownEvent, Window, div, prelude::*, px};
@@ -21,6 +21,7 @@ pub struct WorkspaceScreen {
     pub branch: usize,
     pub activity: Activity,
     pub sidebar: Sidebar,
+    pub(crate) search_popup: Option<Search>,
     pub left_width: Option<f32>,
     pub right_width: Option<f32>,
     pub(crate) compact: bool,
@@ -57,6 +58,7 @@ impl WorkspaceScreen {
             branch,
             activity: Activity::Workspace,
             sidebar,
+            search_popup: None,
             left_width: None,
             right_width: None,
             compact: false,
@@ -176,7 +178,11 @@ impl Render for WorkspaceScreen {
         div()
             .id(id)
             .debug_selector(|| "speca".into())
+            .track_focus(&self.focus)
             .capture_key_down(cx.listener(|g, event: &KeyDownEvent, window, cx| {
+                if g.search_shortcut(event, window, cx) || g.search_popup.is_some() {
+                    return;
+                }
                 let key = &event.keystroke;
                 let command = if cfg!(target_os = "macos") {
                     key.modifiers.platform
@@ -195,8 +201,7 @@ impl Render for WorkspaceScreen {
                 }
             }))
             .when(!self.embedded, |root| {
-                root.track_focus(&self.focus)
-                    .on_key_down(cx.listener(Self::key_down))
+                root.on_key_down(cx.listener(Self::key_down))
             })
             .size_full()
             .overflow_hidden()

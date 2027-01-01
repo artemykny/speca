@@ -34,6 +34,7 @@ pub(crate) enum View {
     Sidebar(Activity),
     RightSidebar { outdated: bool },
     Workspace,
+    EntitySearch,
     GoShop,
     Inspection { failed: bool },
     AfterRestart,
@@ -74,6 +75,7 @@ impl View {
             | Self::FieldDependencies {
                 sidebar_only: false,
             } => {}
+            Self::EntitySearch => app.search_entities(Some("delivery"), cx),
             Self::ChildActions => {
                 let session = app.session();
                 session.navigation.update(cx, |nav, _| {
@@ -302,6 +304,19 @@ pub struct ExampleState {
     screen: OnceCell<Entity<WorkspaceScreen>>,
 }
 
+impl ExampleState {
+    pub fn search_shortcut(
+        &self,
+        event: &gpui::KeyDownEvent,
+        window: &mut gpui::Window,
+        cx: &mut App,
+    ) -> bool {
+        self.screen
+            .get()
+            .is_some_and(|screen| screen.update(cx, |g, cx| g.search_shortcut(event, window, cx)))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Example {
     default: View,
@@ -418,5 +433,6 @@ pub const WORKSPACE: Example = Example::new(
         View::CurrentIteration,
         View::Refresh(Scenario::Conflict),
         View::ChildActions,
+        View::EntitySearch,
     ],
 );

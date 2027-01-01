@@ -267,12 +267,37 @@ fn activity_bar_restores_the_last_story_in_a_section(cx: &mut TestAppContext) {
 
 #[cfg(debug_assertions)]
 #[gpui::test]
+fn workspace_search_and_story_search_have_separate_shortcuts(cx: &mut TestAppContext) {
+    let (_, cx) = cx.add_window_view(Gallery::new);
+    cx.run_until_parked();
+    click(cx, "section-Screens");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-p"
+    } else {
+        "ctrl-p"
+    });
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.run_until_parked();
+    let stage = cx.debug_bounds("story-stage").unwrap();
+    let popup = cx.debug_bounds("entity-search-popup").unwrap();
+    assert_eq!(stage.center(), popup.center());
+    cx.simulate_input("payment form");
+    cx.simulate_keystrokes("enter");
+    assert!(cx.debug_bounds("entity-Design/Payment form").is_some());
+    assert!(cx.debug_bounds("entity-search-popup").is_none());
+    cx.simulate_keystrokes("ctrl-k b r a n c h e s enter");
+    assert!(cx.debug_bounds("sidebar-Branches").is_some());
+}
+
+#[cfg(debug_assertions)]
+#[gpui::test]
 fn sidebar_search_finds_only_the_grouped_views(cx: &mut TestAppContext) {
     let (gallery, cx) = cx.add_window_view(Gallery::new);
     cx.run_until_parked();
     click(cx, "section-Views");
     let stories = [
         ("story-Workspace", "sidebar-Workspace"),
+        ("story-Search", "sidebar-Search"),
         ("story-Changes", "sidebar-Changes"),
         ("story-Commit", "sidebar-Commit"),
         ("story-Branches", "sidebar-Branches"),
