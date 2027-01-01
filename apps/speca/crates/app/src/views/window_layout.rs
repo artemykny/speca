@@ -302,6 +302,22 @@ pub fn open_file(g: &mut WorkspaceScreen, path: &'static str, cx: &mut Context<W
     });
 }
 
+pub(super) fn open_dependency(
+    g: &mut WorkspaceScreen,
+    owner: &'static str,
+    target: &'static str,
+    cx: &mut Context<WorkspaceScreen>,
+) {
+    let path = g.sidebar.catalog.path(target).unwrap_or(target);
+    open_file(g, path, cx);
+    if let Some(field) = g.sidebar.catalog.reference_field(owner, target) {
+        let inset = super::agentic_chat::workspace::mode(g, cx).inset(g, cx);
+        g.session().editor.update(cx, |editor, cx| {
+            editor.reveal_field(path, target, field, inset, cx);
+        });
+    }
+}
+
 fn column() -> Div {
     div().size_full().flex().flex_col()
 }

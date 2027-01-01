@@ -417,15 +417,17 @@ fn pending(g: &WorkspaceScreen, candidate: Candidate, cx: &Context<WorkspaceScre
         .changed_inputs
         .into_iter()
         .filter_map(|(source, from, to)| {
-            let path = model.catalog().path(source)?;
+            model.catalog().path(source)?;
             let label = format!(
                 "{} @{from:04x} → @{to:04x}",
-                g.sidebar.catalog.label(source)
+                g.sidebar.catalog.dependency_label(name, source)
             );
             let button = Button::new((name.into(), source), label)
                 .variant(ButtonVariant::Ghost)
                 .size(ButtonSize::ExtraSmall)
-                .on_click(cx.listener(move |g, _, _, cx| window_layout::open_file(g, path, cx)));
+                .on_click(cx.listener(move |g, _, _, cx| {
+                    window_layout::open_dependency(g, name, source, cx)
+                }));
             let button = if model.catalog().document(source).external_source.is_some() {
                 button.icon(Icon::Lock)
             } else {

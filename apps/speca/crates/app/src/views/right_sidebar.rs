@@ -10,7 +10,9 @@ use components::{
     Button, ButtonSize, ButtonVariant, ContextMenu, DropdownMenu, DropdownMenuSize, Icon, Item,
     MenuItem, OverlayAlign, OverlaySide, Placement, Tooltip, UiText,
 };
-use gpui::{AnyElement, Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px, relative,
+};
 
 /// Custom entity sections use the inspector's disclosure and spacing.
 pub fn section(
@@ -126,7 +128,7 @@ fn add_dependency(
         return trigger;
     }
     let items = available.iter().enumerate().map(|(index, &doc)| {
-        MenuItem::new(index, g.sidebar.catalog.label(doc.name))
+        MenuItem::new(index, g.sidebar.catalog.dependency_label(source, doc.name))
             .icon(g.sidebar.catalog.icon(doc.kind, t).0)
     });
     DropdownMenu::new("available-dependencies", trigger, items)
@@ -152,6 +154,30 @@ enum Relation {
     Review(Dependency),
 }
 
+fn version_tip(title: String, recorded: u32, current: u32) -> Div {
+    stack()
+        .max_w(px(236.))
+        .min_w(px(124.))
+        .py(px(2.))
+        .child(
+            div()
+                .font_weight(FontWeight::MEDIUM)
+                .pb(px(4.))
+                .child(title),
+        )
+        .children(
+            [("Recorded", recorded), ("Current", current)].map(|(label, version)| {
+                div()
+                    .flex()
+                    .justify_between()
+                    .gap(px(18.))
+                    .debug_selector(move || format!("dependency-{label}-{version:04x}"))
+                    .child(div().opacity(0.8).child(label))
+                    .child(format!("@{version:04x}"))
+            }),
+        )
+}
+
 fn relation(
     g: &WorkspaceScreen,
     source: Document,
@@ -160,34 +186,41 @@ fn relation(
     cx: &mut Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
     let t = g.theme;
-    let (related, version) = match link {
-        Relation::DependsOn(doc, version) => (doc, version),
-        Relation::UsedBy(doc, _) => (doc, doc.version),
-        Relation::Review(dep) => (dep.target, dep.proposed.or(dep.recorded).unwrap()),
+    let (owner, target, version) = match link {
+        Relation::DependsOn(doc, version) => (source, doc, version),
+        Relation::UsedBy(doc, version) => (doc, source, version),
+        Relation::Review(dep) => (source, dep.target, dep.proposed.or(dep.recorded).unwrap()),
     };
+    let reverse = matches!(link, Relation::UsedBy(..));
+    let related = if reverse { owner } else { target };
     let name = related.name;
-    // Built-in types have a catalog name but no entry in the file tree.
-    let path = g.sidebar.catalog.path(name).unwrap_or(name);
     let (icon, tint) = g.sidebar.catalog.icon(related.kind, t);
     let catalog = &g.sidebar.catalog;
-    let mut label = catalog.label(name);
-    if matches!(link, Relation::DependsOn(..))
-        && let Some(field) = catalog.reference_field(source.name, name)
-    {
-        label = format!("{label}.{field}").into();
+    let field = catalog.reference_field(owner.name, target.name);
+    let label = catalog.dependency_label(owner.name, target.name);
+    let destination = if reverse {
+        catalog.label(name)
+    } else {
+        label.clone()
+    };
+    let mut item = Item::compact(catalog.label(name), icon, tint);
+    if let Some(field) = field {
+        item = item.title_suffix(
+            div()
+                .flex_none()
+                .max_w(relative(0.5))
+                .truncate()
+                .text_color(t.muted_foreground)
+                .when(reverse, |s| s.ml_auto().pl(px(4.)))
+                .debug_selector(move || format!("relation-field-{name}"))
+                .child(format!(".{field}")),
+        );
     }
-    let mut item = Item::compact(label.clone(), icon, tint);
     if related.external_source.is_some() {
         item = item.action(Icon::Lock.render(13., t.muted_foreground));
     }
-    let mut detail = match link {
-        Relation::UsedBy(_, recorded) => {
-            format!("{label} uses {}@{recorded:04x}", catalog.label(source.name))
-        }
-        _ if related.kind == "Folder" => format!("Parent · {label}@{version:04x}"),
-        _ if related.kind == "Entity type" => format!("Type definition · {label}@{version:04x}"),
-        _ => format!("Uses @{version:04x} · Current @{:04x}", related.version),
-    };
+    let detail;
+    let content;
     if let Relation::Review(dep) = link
         && dep.recorded != dep.proposed
     {
@@ -199,7 +232,7 @@ fn relation(
             .debug_selector(move || format!("review-dependency-{name}"));
         let change = match (dep.recorded, dep.proposed) {
             (Some(old), Some(new)) => {
-                detail = format!("Update {name} from @{old:04x} to @{new:04x}");
+                detail = format!("Update {label} from @{old:04x} to @{new:04x}");
                 change
                     .child(version_text(old))
                     .child(Icon::ArrowRight.render(13., t.muted_foreground))
@@ -215,7 +248,7 @@ fn relation(
                 } else {
                     ("Remove", Icon::Minus, t.destructive)
                 };
-                detail = format!("{action} dependency {name}@{version:04x}");
+                detail = format!("{action} dependency {label}@{version:04x}");
                 change
                     .rounded(px(4.))
                     .px(px(4.))
@@ -226,14 +259,46 @@ fn relation(
             (None, None) => unreachable!(),
         };
         item = item.action(change);
+        content = tip(detail.clone());
     } else if related.kind == "Unknown" {
         detail = format!("{label} no longer exists.");
+        content = tip(detail.clone());
         item = item.action(meta("Unresolved", t).text_color(t.destructive));
     } else {
-        if version != related.version {
-            item = item.action(Icon::Warning.render(14., t.chart[4]));
-        }
-        item = item.action(meta(format!("@{version:04x}"), t));
+        let current = match link {
+            Relation::Review(dep) => dep.current,
+            _ => g
+                .session()
+                .inspector
+                .read(cx)
+                .dependency_version(owner.name, target),
+        };
+        let title = match link {
+            Relation::UsedBy(..) => format!("{destination} uses {label}"),
+            _ if target.kind == "Folder" => format!("Parent · {label}"),
+            _ if target.kind == "Entity type" => format!("Type definition · {label}"),
+            _ => label.to_string(),
+        };
+        detail = format!("{title}. Recorded @{version:04x}. Current @{current:04x}.");
+        content = version_tip(title, version, current);
+        let version_label = meta(format!("@{version:04x}"), t)
+            .debug_selector(move || format!("relation-version-{name}-{version:04x}"));
+        let versions = div()
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(6.))
+            // Align field names in Used by across current and outdated references.
+            .when(reverse && field.is_some(), |s| s.min_w(px(62.)))
+            .when(version != current, |s| {
+                s.child(
+                    Icon::Warning
+                        .render(14., t.chart[4])
+                        .debug_selector(move || format!("relation-warning-{name}")),
+                )
+            })
+            .child(version_label);
+        item = item.action(versions);
     }
     let trigger = if related.kind == "Unknown" {
         item.render(t)
@@ -241,11 +306,18 @@ fn relation(
             .aria_label(format!("Unresolved reference to {label}"))
     } else {
         item.render_selectable(name, false, t)
-            .aria_label(format!("Open {label}"))
-            .on_click(cx.listener(move |g, _, _, cx| super::window_layout::open_file(g, path, cx)))
+            .aria_label(format!("Open {destination}"))
+            .on_click(cx.listener(move |g, _, _, cx| {
+                if reverse {
+                    let path = g.sidebar.catalog.path(name).unwrap_or(name);
+                    super::window_layout::open_file(g, path, cx);
+                } else {
+                    super::window_layout::open_dependency(g, owner.name, name, cx);
+                }
+            }))
     }
     .debug_selector(move || format!("relation-{name}"))
-    .aria_description(detail.clone())
+    .aria_description(detail)
     .pl(px(CHILD_PADDING));
     let tooltip = if matches!(link, Relation::DependsOn(..)) && g.can_edit(source.name, cx) {
         let menu = ContextMenu::new(
@@ -262,9 +334,9 @@ fn relation(
         }))
         .render(t, window, cx)
         .w_full();
-        Tooltip::new(name, menu, tip(detail)).for_child()
+        Tooltip::new(name, menu, content).for_child()
     } else {
-        Tooltip::new(name, trigger, tip(detail))
+        Tooltip::new(name, trigger, content)
     };
     tooltip.render(t, window, cx)
 }

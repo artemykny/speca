@@ -80,10 +80,11 @@ fn shop() -> Inspector {
         doc("Specification", "Entity type", &[]),
     ];
     Inspector::new(
-        Catalog::new(&paths, &docs, SCHEMAS, []).with_field_reference(
-            "Orders",
+        Catalog::new(&paths, &docs, SCHEMAS, []).with_field_references(
+            &["Orders"],
             "Guest checkout",
             "Body",
+            2,
         ),
     )
 }

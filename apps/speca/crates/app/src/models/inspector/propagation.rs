@@ -137,8 +137,9 @@ impl Inspector {
             let mut blockers = Vec::new();
             let mut changed_inputs = Vec::new();
             for (dep, recorded) in inputs.depends_on {
-                if dep.version != recorded {
-                    changed_inputs.push((dep.name, recorded, dep.version));
+                let current = self.dependency_version(name, dep);
+                if current != recorded {
+                    changed_inputs.push((dep.name, recorded, current));
                 }
                 self.blockers(dep.name, &incomplete, &mut seen, &mut blockers);
             }

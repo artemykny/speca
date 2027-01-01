@@ -42,6 +42,7 @@ pub(crate) enum View {
     Propagation { external: bool },
     CurrentIteration,
     ChildActions,
+    FieldDependencies { sidebar_only: bool },
 }
 
 impl View {
@@ -51,17 +52,28 @@ impl View {
             sidebar.catalog = crate::project::propagation_catalog();
         }
         if matches!(self, Self::ChildActions) {
-            sidebar.catalog =
-                sidebar
-                    .catalog
-                    .with_field_reference("Orders", "Guest checkout", "Body");
+            sidebar.catalog = sidebar.catalog.with_field_references(
+                &["Orders"],
+                "Guest checkout",
+                "Body",
+                0x4abc,
+            );
+        }
+        if matches!(self, Self::FieldDependencies { .. }) {
+            sidebar.catalog = sidebar
+                .catalog
+                .with_field_references(&["Payment form", "Orders"], "Checkout", "Labels", 0xf821)
+                .with_field_references(&["Receipt"], "Payment form", "Status", 0x3672);
         }
         let mut app = WorkspaceScreen::new(sidebar, 0, Some(chat::client()), theme, cx);
         sidebar::populate(&app, cx);
         chat::seed_reply(&mut app, 1, cx);
         app.set_refresher(refresh::run);
         match self {
-            Self::Workspace => {}
+            Self::Workspace
+            | Self::FieldDependencies {
+                sidebar_only: false,
+            } => {}
             Self::ChildActions => {
                 let session = app.session();
                 session.navigation.update(cx, |nav, _| {
@@ -205,34 +217,36 @@ impl View {
                     left_sidebar::render(app, activity, window, cx)
                 })
             }
-            Self::RightSidebar { outdated } => app.set_content(move |app, window, cx| {
-                let t = app.theme;
-                let placeholder = div()
-                    .h(px(66.))
-                    .mx(px(6.))
-                    .rounded(px(7.))
-                    .border_1()
-                    .border_color(t.border)
-                    .bg(t.muted.opacity(0.5))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .gap(px(6.))
-                    .meta_text()
-                    .text_color(t.muted_foreground)
-                    .child(Icon::Layers.render(14., t.muted_foreground))
-                    .child("Extension point")
-                    .debug_selector(|| "extension-placeholder".into())
-                    .into_any_element();
-                right_sidebar::render(
-                    app,
-                    active_path(app, cx).unwrap_or("Design/Payment form"),
-                    outdated,
-                    Some(placeholder),
-                    window,
-                    cx,
-                )
-            }),
+            Self::RightSidebar { .. } | Self::FieldDependencies { sidebar_only: true } => app
+                .set_content(move |app, window, cx| {
+                    let outdated = !matches!(self, Self::RightSidebar { outdated: false });
+                    let t = app.theme;
+                    let placeholder = div()
+                        .h(px(66.))
+                        .mx(px(6.))
+                        .rounded(px(7.))
+                        .border_1()
+                        .border_color(t.border)
+                        .bg(t.muted.opacity(0.5))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(6.))
+                        .meta_text()
+                        .text_color(t.muted_foreground)
+                        .child(Icon::Layers.render(14., t.muted_foreground))
+                        .child("Extension point")
+                        .debug_selector(|| "extension-placeholder".into())
+                        .into_any_element();
+                    right_sidebar::render(
+                        app,
+                        active_path(app, cx).unwrap_or("Design/Payment form"),
+                        outdated,
+                        Some(placeholder),
+                        window,
+                        cx,
+                    )
+                }),
         };
         app
     }
@@ -373,12 +387,18 @@ pub const ENTITIES: Example = Example::new(
 
 pub const RIGHT_SIDEBAR: Example = Example::new(
     View::RightSidebar { outdated: true },
-    &[View::RightSidebar { outdated: false }],
+    &[
+        View::RightSidebar { outdated: false },
+        View::FieldDependencies { sidebar_only: true },
+    ],
 );
 
 pub const WORKSPACE: Example = Example::new(
     View::Workspace,
     &[
+        View::FieldDependencies {
+            sidebar_only: false,
+        },
         View::GoShop,
         View::Inspection { failed: false },
         View::Inspection { failed: true },

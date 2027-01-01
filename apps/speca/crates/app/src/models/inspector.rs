@@ -54,7 +54,7 @@ impl Document {
             .copied()
     }
 
-    fn initial_version(self, target: Document, outdated: bool) -> Option<u32> {
+    fn initial_version(self, catalog: &Catalog, target: Document, outdated: bool) -> Option<u32> {
         if !self.dependencies.contains(&target.name) {
             return None;
         }
@@ -66,7 +66,13 @@ impl Document {
         {
             return Some(*version);
         }
-        Some(target.version)
+        Some(
+            catalog
+                .reference_field(self.name, target.name)
+                .map_or(target.version, |field| {
+                    catalog.field_version(target.name, field)
+                }),
+        )
     }
 }
 
@@ -96,6 +102,8 @@ struct Changes {
     editor: Edits,
     saved: Edits,
     revision: u32,
+    // Each content field keeps the working revision in which it last changed.
+    field_revisions: HashMap<Name, u32>,
     baseline: Edits,
     // An in-flight refresh can still approve the revision it read.
     pinned: bool,
@@ -219,51 +227,55 @@ impl Inspector {
         if self.changed(name, group, field) == Some(&value) {
             return;
         }
-        let revision = self.changes.get(name).map_or(0, |c| c.revision);
+        let change = self.changes.entry(name).or_default();
         if group == Group::Content {
             // Keep one working revision until a dependency records it.
-            let version = self.catalog.document(name).version + revision;
-            if revision == 0
-                || self.changes.get(name).is_some_and(|change| change.pinned)
-                || self
-                    .changes
-                    .values()
-                    .any(|c| c.editor.dependencies.get(name) == Some(&Some(version)))
-            {
-                let change = self.changes.entry(name).or_default();
+            if change.revision == 0 || change.pinned {
                 change.revision += 1;
                 change.pinned = false;
             }
+            change.field_revisions.insert(field, change.revision);
         }
-        self.changes
-            .entry(name)
-            .or_default()
-            .editor
-            .fields
-            .insert(key, value);
+        change.editor.fields.insert(key, value);
     }
 
     pub fn revert(&mut self, name: Name, group: Group, field: Name) {
         if let Some(changes) = self.changes.get_mut(name) {
             changes.editor.fields.remove(&(group, field));
+            if group == Group::Content {
+                changes.field_revisions.remove(field);
+            }
         }
     }
 
     fn current(&self, mut doc: Document) -> Document {
         if let Some(changes) = self.changes.get(doc.name)
-            && changes
-                .editor
-                .fields
-                .keys()
-                .any(|(group, _)| *group == Group::Content)
+            && !changes.field_revisions.is_empty()
         {
             doc.version += changes.revision;
         }
         doc
     }
 
+    pub(crate) fn dependency_version(&self, owner: Name, target: Document) -> u32 {
+        let Some(field) = self.catalog.reference_field(owner, target.name) else {
+            return target.version;
+        };
+        self.catalog.field_version(target.name, field)
+            + self
+                .changes
+                .get(target.name)
+                .and_then(|c| c.field_revisions.get(field))
+                .copied()
+                .unwrap_or_default()
+    }
+
     pub fn add(&mut self, source: Name, target: Document) {
-        self.set_dependency(source, target.name, Some(target.version));
+        let version = self.dependency_version(source, target);
+        self.set_dependency(source, target.name, Some(version));
+        if let Some(change) = self.changes.get_mut(target.name) {
+            change.pinned = true;
+        }
     }
 
     pub fn remove(&mut self, source: Name, target: Name) {
@@ -276,7 +288,7 @@ impl Inspector {
             return;
         }
         let dependencies = &mut self.changes.entry(source).or_default().editor.dependencies;
-        if version == document.initial_version(self.catalog.document(target), true) {
+        if version == document.initial_version(&self.catalog, self.catalog.document(target), true) {
             dependencies.remove(target);
         } else {
             dependencies.insert(target, version);
@@ -288,7 +300,7 @@ impl Inspector {
             .get(source.name)
             .and_then(|c| c.editor.dependencies.get(target.name))
             .copied()
-            .unwrap_or_else(|| source.initial_version(target, outdated))
+            .unwrap_or_else(|| source.initial_version(&self.catalog, target, outdated))
     }
 
     fn candidates(&self, doc: Document) -> Vec<Name> {
@@ -318,15 +330,16 @@ impl Inspector {
                 .get(name)
                 .and_then(|c| c.baseline.dependencies.get(target.name))
                 .copied()
-                .unwrap_or_else(|| active.initial_version(target, outdated));
+                .unwrap_or_else(|| active.initial_version(&self.catalog, target, outdated));
             changed |= recorded != baseline;
             let target = self.current(target);
             if let Some(version) = recorded {
                 depends_on.push((target, version));
-                if version != target.version {
+                let current = self.dependency_version(name, target);
+                if version != current {
                     outdated_reason = Some(format!(
-                        "{} changed from @{version:04x} to @{:04x}.",
-                        target.name, target.version
+                        "{} changed from @{version:04x} to @{current:04x}.",
+                        self.catalog.dependency_label(name, target.name)
                     ));
                 }
             } else if target.kind != "Unknown" {

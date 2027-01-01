@@ -127,13 +127,12 @@ impl Inspector {
                 .iter()
                 .enumerate()
                 .map(|(i, &name)| {
-                    let label = catalog.label(name);
-                    if i > 1
-                        && let Some(field) = catalog.reference_field(cycle[i - 1], name)
-                    {
-                        return format!("{label}.{field}");
+                    if i > 1 {
+                        catalog.dependency_label(cycle[i - 1], name)
+                    } else {
+                        catalog.label(name)
                     }
-                    label.to_string()
+                    .to_string()
                 })
                 .collect::<Vec<_>>()
                 .join(" → ");

@@ -27,6 +27,7 @@ pub enum ItemMedia {
 
 pub struct Item {
     title: SharedString,
+    title_suffix: Option<AnyElement>,
     description: Option<SharedString>,
     size: ItemSize,
     variant: ItemVariant,
@@ -40,6 +41,7 @@ impl Item {
     pub fn new(title: impl Into<SharedString>) -> Self {
         Self {
             title: title.into(),
+            title_suffix: None,
             description: None,
             size: ItemSize::Default,
             variant: ItemVariant::Default,
@@ -73,6 +75,12 @@ impl Item {
 
     pub fn description(mut self, value: impl Into<SharedString>) -> Self {
         self.description = Some(value.into());
+        self
+    }
+
+    /// Keep a qualifier visible when a long title is truncated.
+    pub fn title_suffix(mut self, suffix: impl IntoElement) -> Self {
+        self.title_suffix = Some(suffix.into_any_element());
         self
     }
 
@@ -128,22 +136,31 @@ impl Item {
                     ItemMedia::Custom(el) => el,
                 })
         });
+        let title = div()
+            .truncate()
+            .font_weight(if compact {
+                FontWeight::NORMAL
+            } else {
+                FontWeight::MEDIUM
+            })
+            .child(super::selection::text(self.title));
+        let title = if let Some(suffix) = self.title_suffix {
+            div()
+                .flex()
+                .items_center()
+                .min_w_0()
+                .child(title.min_w_0())
+                .child(suffix)
+        } else {
+            title
+        };
         let summary = div()
             .flex()
             .flex_col()
             .flex_1()
             .min_w_0()
             .when(!compact, |s| s.gap(px(1.)))
-            .child(
-                div()
-                    .truncate()
-                    .font_weight(if compact {
-                        FontWeight::NORMAL
-                    } else {
-                        FontWeight::MEDIUM
-                    })
-                    .child(super::selection::text(self.title)),
-            )
+            .child(title)
             .when_some(self.description, |s, text| {
                 s.child(
                     div()

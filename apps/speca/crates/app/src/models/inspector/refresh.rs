@@ -88,6 +88,7 @@ pub struct FileEdit {
 #[derive(Clone, Copy)]
 pub(crate) struct Dependency {
     pub target: Document,
+    pub current: u32,
     pub recorded: Option<u32>,
     pub proposed: Option<u32>,
 }
@@ -433,17 +434,19 @@ impl Inspector {
             let original = self.catalog.document(target);
             let recorded = self.reference(doc, original, true);
             if recorded.is_some() {
-                let current = self.current(original);
-                dependencies.push((target, current.version));
+                let document = self.current(original);
+                let current = self.dependency_version(name, document);
+                dependencies.push((target, current));
                 comparison.push(Dependency {
-                    target: current,
+                    target: document,
+                    current,
                     recorded,
-                    proposed: Some(current.version),
+                    proposed: Some(current),
                 });
                 if let Some(change) = self.changes.get_mut(target) {
                     change.pinned = true;
                 }
-            } else if doc.initial_version(original, true).is_some() {
+            } else if doc.initial_version(&self.catalog, original, true).is_some() {
                 baseline.dependencies.insert(target, None);
             }
         }
@@ -495,7 +498,7 @@ impl Inspector {
             // Each proposal describes all its changes against the original dependencies.
             refresh.dependencies.retain(|d| d.recorded.is_some());
             for d in &mut refresh.dependencies {
-                d.proposed = Some(d.target.version);
+                d.proposed = Some(d.current);
             }
         }
         match outcome {
@@ -503,7 +506,7 @@ impl Inspector {
             Outcome::Revised { earlier, latest } => {
                 for report in earlier {
                     let mut dependencies = refresh.dependencies.clone();
-                    self.propose_dependencies(&report, &mut dependencies);
+                    self.propose_dependencies(name, &report, &mut dependencies);
                     refresh.revisions.push(Revision {
                         report,
                         dependencies,
@@ -519,7 +522,7 @@ impl Inspector {
                 refresh.report = report;
             }
         }
-        self.propose_dependencies(&refresh.report, &mut refresh.dependencies);
+        self.propose_dependencies(name, &refresh.report, &mut refresh.dependencies);
         for dependency in &refresh.dependencies {
             if dependency.recorded.is_none()
                 && let Some(change) = self.changes.get_mut(dependency.target.name)
@@ -531,7 +534,12 @@ impl Inspector {
         self.check_saved_file(name);
     }
 
-    fn propose_dependencies(&self, report: &Report, dependencies: &mut Vec<Dependency>) {
+    fn propose_dependencies(
+        &self,
+        owner: Name,
+        report: &Report,
+        dependencies: &mut Vec<Dependency>,
+    ) {
         for edit in &report.edits {
             match edit {
                 Edit::AddDependency(target) => {
@@ -539,10 +547,12 @@ impl Inspector {
                         continue;
                     }
                     let doc = self.current(self.catalog.document(target));
+                    let current = self.dependency_version(owner, doc);
                     dependencies.push(Dependency {
                         target: doc,
+                        current,
                         recorded: None,
-                        proposed: Some(doc.version),
+                        proposed: Some(current),
                     });
                 }
                 Edit::RemoveDependency(target) => {
@@ -852,12 +862,12 @@ impl Inspector {
                 && dep.proposed.is_some()
                 && target == self.catalog.file_key(name)
             {
-                dep.proposed = Some(self.current(original).version);
+                dep.proposed = Some(self.dependency_version(name, self.current(original)));
             }
             if self.reference(doc, original, true) == dep.recorded {
                 self.set_dependency(name, target, dep.proposed);
             }
-            if dep.proposed != doc.initial_version(original, true) {
+            if dep.proposed != doc.initial_version(&self.catalog, original, true) {
                 baseline.dependencies.insert(target, dep.proposed);
             } else {
                 baseline.dependencies.remove(target);

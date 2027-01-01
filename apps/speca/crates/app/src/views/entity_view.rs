@@ -7,7 +7,11 @@ pub(crate) mod refresh;
 pub use markdown::plain_text;
 pub use refresh::{ReviewMode, source_diff};
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use super::left_sidebar::SelectFile;
 use crate::{
@@ -35,10 +39,45 @@ pub struct EntityState {
     expanded_briefs: HashSet<&'static str>,
     collapsed: HashSet<(&'static str, &'static str)>,
     scroll: HashMap<&'static str, ScrollHandle>,
+    highlight: Option<FieldHighlight>,
     item_focus: HashMap<(&'static str, Option<usize>), FocusHandle>,
 }
 
+struct FieldHighlight {
+    entity: &'static str,
+    field: &'static str,
+    reveal: Cell<Option<ScrollHandle>>,
+    bottom_inset: f32,
+    _timer: gpui::Task<()>,
+}
+
 impl EntityState {
+    pub(super) fn reveal_field(
+        &mut self,
+        path: &'static str,
+        entity: &'static str,
+        field: &'static str,
+        bottom_inset: f32,
+        cx: &mut Context<Self>,
+    ) {
+        let scroll = self.scroll.entry(path).or_default().clone();
+        self.highlight = Some(FieldHighlight {
+            entity,
+            field,
+            reveal: Cell::new(Some(scroll)),
+            bottom_inset,
+            _timer: cx.spawn(async move |editor, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(1500))
+                    .await;
+                let _ = editor.update(cx, |editor, cx| {
+                    editor.highlight = None;
+                    cx.notify();
+                });
+            }),
+        });
+    }
+
     pub fn reveal_children(&mut self, path: &'static str) {
         self.scroll.entry(path).or_default().scroll_to_bottom();
     }
@@ -315,6 +354,29 @@ pub fn render(
 
 fn column() -> Div {
     div().flex().flex_col().flex_none().min_w_0()
+}
+
+// Keep the target above the floating chat control, even on a short screen.
+fn reveal_row(row: Div, scroll: ScrollHandle, bottom_inset: f32) -> Div {
+    row.on_children_prepainted(move |children, window, _| {
+        let (Some(first), Some(last)) = (children.first(), children.last()) else {
+            return;
+        };
+        let viewport = scroll.bounds();
+        let top = viewport.top() + px(6.);
+        let bottom = viewport.bottom() - px(bottom_inset.max(48.));
+        let delta = if first.top() < top || last.bottom() - first.top() > bottom - top {
+            top - first.top()
+        } else if last.bottom() > bottom {
+            bottom - last.bottom()
+        } else {
+            return;
+        };
+        let mut offset = scroll.offset();
+        offset.y += delta;
+        scroll.set_offset(offset);
+        window.on_next_frame(|window, _| window.refresh());
+    })
 }
 
 fn heading(label: &'static str) -> Div {

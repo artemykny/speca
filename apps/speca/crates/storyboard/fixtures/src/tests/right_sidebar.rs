@@ -58,6 +58,81 @@ fn used_by_and_depends_on_open_entities_in_workspace_history(cx: &mut TestAppCon
     assert!(cx.debug_bounds("entity-Entity type").is_some());
 }
 
+#[gpui::test]
+fn field_links_reveal_the_field_and_compare_the_same_versions_both_ways(cx: &mut TestAppContext) {
+    let (_, cx) = open(
+        cx,
+        View::FieldDependencies {
+            sidebar_only: false,
+        },
+    );
+    // The target starts below the visible part of the editor.
+    cx.simulate_resize(size(px(940.), px(330.)));
+    cx.run_until_parked();
+    let follow = |cx: &mut gpui::VisualTestContext, row| {
+        let link = cx.debug_bounds(row).unwrap();
+        assert_eq!(link.size.height, px(22.));
+        cx.simulate_mouse_move(link.center(), None, Modifiers::none());
+        assert!(cx.debug_bounds("dependency-Recorded-c4e7").is_some());
+        assert!(cx.debug_bounds("dependency-Current-f821").is_some());
+        click(cx, row);
+    };
+    assert!(cx.debug_bounds("relation-warning-Checkout").is_some());
+    follow(cx, "relation-Checkout");
+    let view = cx.debug_bounds("entity-Product/Checkout").unwrap();
+    let field = cx.debug_bounds("highlight-field-Labels").unwrap();
+    assert!(
+        field.top() >= view.top() && field.bottom() <= view.bottom(),
+        "{field:?} in {view:?}"
+    );
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(2));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("field-Labels").is_some());
+
+    cx.simulate_resize(size(px(1100.), px(540.)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("status-Fresh").is_some());
+    assert!(cx.debug_bounds("relation-version-Orders-f821").is_some());
+    assert!(cx.debug_bounds("relation-warning-Orders").is_none());
+    assert!(cx.debug_bounds("relation-warning-Payment form").is_some());
+    let fresh = cx.debug_bounds("relation-field-Orders").unwrap();
+    let stale = cx.debug_bounds("relation-field-Payment form").unwrap();
+    assert_eq!(fresh.right(), stale.right());
+    follow(cx, "relation-Payment form");
+    assert!(cx.debug_bounds("entity-Design/Payment form").is_some());
+    assert!(cx.debug_bounds("status-Outdated").is_some());
+    assert!(cx.debug_bounds("relation-version-Receipt-3672").is_some());
+    assert!(
+        cx.debug_bounds("relation-version-Card selector-8b16")
+            .is_some()
+    );
+}
+
+#[gpui::test]
+fn narrow_field_rows_keep_the_version_and_support_keyboard_navigation(cx: &mut TestAppContext) {
+    let (_, cx) = open(cx, View::FieldDependencies { sidebar_only: true });
+    cx.simulate_resize(size(px(220.), px(500.)));
+    cx.run_until_parked();
+    let field = cx.debug_bounds("relation-field-Checkout").unwrap();
+    let version = cx.debug_bounds("relation-version-Checkout-c4e7").unwrap();
+    assert!(field.size.width > px(30.) && field.right() < version.left());
+    assert!(version.right() <= px(220.));
+    click(cx, "group-Used by");
+    cx.simulate_keystrokes("shift-tab");
+    assert!(cx.debug_bounds("dependency-Current-f821").is_some());
+    cx.simulate_keystrokes("enter");
+    cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("enter").unwrap(),
+    });
+    assert!(cx.debug_bounds("status-Fresh").is_some());
+    click(cx, "group-Used by");
+    assert!(
+        cx.debug_bounds("relation-version-Payment form-c4e7")
+            .is_some()
+    );
+}
+
 fn right_click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
     let target = cx.debug_bounds(selector).unwrap().center();
     cx.simulate_mouse_down(target, MouseButton::Right, Modifiers::none());

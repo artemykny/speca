@@ -37,10 +37,29 @@ pub(super) fn group(
                                     .problem(value.as_ref(), &g.sidebar.catalog)
                                     .map(str::to_owned)
                             });
+                        let highlight =
+                            g.session().editor.read(cx).highlight.as_ref().filter(|h| {
+                                group == Group::Content && h.entity == entity && h.field == name
+                            });
                         let row = column()
+                            .when_some(highlight, |s, h| {
+                                s.mx(px(-6.))
+                                    .px(px(6.))
+                                    .rounded(px(Theme::RADIUS_MD))
+                                    .bg(g.theme.selection_fill())
+                                    .when_some(h.reveal.take(), |s, scroll| {
+                                        super::reveal_row(s, scroll, h.bottom_inset)
+                                    })
+                            })
                             .id(name)
                             .group("property")
-                            .debug_selector(move || format!("field-{name}"))
+                            .debug_selector(|| {
+                                if highlight.is_some() {
+                                    format!("highlight-field-{name}")
+                                } else {
+                                    format!("field-{name}")
+                                }
+                            })
                             .gap(px(4.));
                         let row = if let Some(draft) = draft {
                             editor(row, &draft, lead, g, window, cx)

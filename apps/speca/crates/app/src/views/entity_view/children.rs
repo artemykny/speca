@@ -227,31 +227,9 @@ fn editor_row(
     if !editor.take_reveal() {
         return TableRow::spanning(input);
     }
-    // Reveal the draft and validation message above the floating chat control.
     let scroll = g.session().editor.read(cx).scroll[dest.parent].clone();
-    let content = div()
-        .flex()
-        .flex_1()
-        .min_w_0()
-        .child(input)
-        .on_children_prepainted(move |children, window, _| {
-            let Some(row) = children.first() else { return };
-            let viewport = scroll.bounds();
-            let top = viewport.top() + px(6.);
-            let bottom = viewport.bottom() - px(bottom_inset.max(48.));
-            let delta = if row.top() < top {
-                top - row.top()
-            } else if row.bottom() > bottom {
-                bottom - row.bottom()
-            } else {
-                return;
-            };
-            let mut offset = scroll.offset();
-            offset.y += delta;
-            scroll.set_offset(offset);
-            window.on_next_frame(|window, _| window.refresh());
-        });
-    TableRow::spanning(content)
+    let content = div().flex().flex_1().min_w_0().child(input);
+    TableRow::spanning(super::reveal_row(content, scroll, bottom_inset))
 }
 
 fn brief_value(field: Field, value: &Value, g: &WorkspaceScreen) -> Div {

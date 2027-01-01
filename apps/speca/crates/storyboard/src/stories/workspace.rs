@@ -9,6 +9,7 @@ pub(super) const STORY: Story = Story::screen(
 )
 .cases(&[
     "Shop design",
+    "Field dependencies",
     "Go shop",
     "Inactive branch",
     "Activation failed",

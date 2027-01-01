@@ -78,6 +78,7 @@ struct Index {
     values: HashMap<Name, Value>,
     labels: HashMap<Name, SharedString>,
     field_targets: HashMap<(Name, Name), Name>,
+    field_versions: HashMap<(Name, Name), u32>,
     created: usize,
 }
 
@@ -115,15 +116,35 @@ impl Catalog {
         self
     }
 
-    pub fn with_field_reference(mut self, owner: Name, target: Name, field: Name) -> Self {
-        Arc::make_mut(&mut self.index)
-            .field_targets
-            .insert((owner, target), field);
+    pub fn with_field_references(
+        mut self,
+        owners: &[Name],
+        target: Name,
+        field: Name,
+        version: u32,
+    ) -> Self {
+        let index = Arc::make_mut(&mut self.index);
+        index.field_versions.insert((target, field), version);
+        for &owner in owners {
+            index.field_targets.insert((owner, target), field);
+        }
         self
     }
 
     pub(crate) fn reference_field(&self, owner: Name, target: Name) -> Option<Name> {
         self.index.field_targets.get(&(owner, target)).copied()
+    }
+
+    pub(crate) fn field_version(&self, target: Name, field: Name) -> u32 {
+        self.index.field_versions[&(target, field)]
+    }
+
+    pub(crate) fn dependency_label(&self, owner: Name, target: Name) -> SharedString {
+        let label = self.label(target);
+        match self.reference_field(owner, target) {
+            Some(field) => format!("{label}.{field}").into(),
+            None => label,
+        }
     }
 
     /// Keep a file's declarations, metadata and tree position together when only
@@ -179,6 +200,7 @@ impl Catalog {
         let index = Arc::make_mut(&mut merged.index);
         index.labels.clone_from(&self.index.labels);
         index.field_targets.clone_from(&self.index.field_targets);
+        index.field_versions.clone_from(&self.index.field_versions);
         index.created = self.index.created;
         index.children.clear();
         for &path in paths.iter().chain(&index.external) {

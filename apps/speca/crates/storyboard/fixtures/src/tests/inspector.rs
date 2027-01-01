@@ -4,6 +4,61 @@ use app::models::inspector::{Group, Inspector};
 use serde_json::Value;
 
 #[test]
+fn field_dependencies_track_only_the_field_and_record_the_version_read_by_refresh() {
+    use app::models::inspector::refresh::{Outcome, Report};
+
+    let mut model =
+        Inspector::new(catalog().with_field_references(&["Orders"], "Checkout", "Labels", 0xf821));
+    let reason = |model: &Inspector| model.details("Orders", true).outdated_reason;
+    model.change("Checkout", Group::Content, "Summary", "New summary".into());
+    assert_eq!(reason(&model), None);
+    let edit_labels = |model: &mut Inspector, label| {
+        model.change(
+            "Checkout",
+            Group::Content,
+            "Labels",
+            serde_json::json!({"guest": label}),
+        );
+    };
+    edit_labels(&mut model, "Guest checkout");
+    assert_eq!(
+        reason(&model).as_deref(),
+        Some("Checkout.Labels changed from @f821 to @f822.")
+    );
+    model.revert("Checkout", Group::Content, "Labels");
+    assert_eq!(reason(&model), None);
+
+    edit_labels(&mut model, "Guest checkout");
+    model.save("Checkout");
+    let request = model.begin_refresh("Orders").unwrap();
+    assert!(request.dependencies.contains(&("Checkout", 0xf822)));
+    model.change(
+        "Checkout",
+        Group::Content,
+        "Summary",
+        "Another change".into(),
+    );
+    model.finish_refresh("Orders", Outcome::Success(Report::default()));
+    model.approve_refresh("Orders", false);
+    assert_eq!(reason(&model), None);
+    edit_labels(&mut model, "Continue without an account");
+    assert_eq!(
+        reason(&model).as_deref(),
+        Some("Checkout.Labels changed from @f822 to @f823.")
+    );
+
+    model.remove("Orders", "Checkout");
+    model.add("Orders", model.details("Checkout", true).document);
+    assert!(
+        model
+            .details("Checkout", true)
+            .used_by
+            .iter()
+            .any(|(doc, version)| { doc.name == "Orders" && *version == 0xf823 })
+    );
+}
+
+#[test]
 fn dependency_summary_tracks_removed_dependencies_and_their_versions() {
     let mut inspector = Inspector::new(catalog());
     let name = "Payment form";
