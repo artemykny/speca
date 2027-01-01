@@ -442,7 +442,11 @@ fn changes(
     };
     let updated = |name, detail| file(name, "Updated".into(), detail, Icon::GitDiff, t.blue());
     let result = |name, r: &Refresh| {
-        let detail = r.report.summary.clone().into();
+        let detail = if r.phase == Phase::Approved {
+            format!("{} · {}", r.completion_label(), r.report.summary).into()
+        } else {
+            r.report.summary.clone().into()
+        };
         if r.unchanged() {
             file(
                 name,
@@ -450,6 +454,14 @@ fn changes(
                 detail,
                 Icon::CheckRegular,
                 t.muted_foreground,
+            )
+        } else if r.phase == Phase::Approved && !r.conflicts.is_empty() {
+            file(
+                name,
+                r.completion_label().into(),
+                r.report.summary.clone().into(),
+                Icon::CheckCircle,
+                t.chart[2],
             )
         } else if r.phase == Phase::Approved {
             completed(name, detail)
@@ -488,6 +500,12 @@ fn changes(
             summary = "Ready";
         } else if run.stage == Stage::Refreshing {
             summary = "Refreshing";
+        } else if run
+            .current
+            .iter()
+            .any(|&name| model.refresh_phase(name) == Some(Phase::Conflict))
+        {
+            summary = "Resolve conflicts";
         }
         for &name in &run.current {
             let Some(r) = model.refreshes.get(name) else {

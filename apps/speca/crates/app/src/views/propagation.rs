@@ -213,6 +213,13 @@ pub(crate) fn render(
         Stage::Preview => ("Nothing to refresh".into(), None),
         Stage::Refreshing => (format!("Iteration {iteration}"), Some("Refreshing")),
         Stage::Canceled if current.is_empty() => ("Propagation stopped".into(), None),
+        Stage::Review | Stage::Canceled
+            if current
+                .iter()
+                .any(|&name| model.refresh_phase(name) == Some(Phase::Conflict)) =>
+        {
+            (format!("Iteration {iteration}"), Some("Resolve conflicts"))
+        }
         Stage::Review | Stage::Canceled => {
             (format!("Iteration {iteration}"), Some("Awaiting approval"))
         }
@@ -238,15 +245,12 @@ pub(crate) fn render(
         .when_some(status, |title, status| {
             title.aria_description(status).child(meta(status, t))
         });
-    let approve_together = selected.is_none()
-        && run.stage == Stage::Review
-        && !current.is_empty()
-        && current.iter().all(|&name| {
-            model
-                .refreshes
-                .get(name)
-                .is_some_and(|r| r.phase == Phase::Review && r.report.edits.is_empty())
-        });
+    let can_approve_all = enabled && selected.is_none() && model.can_approve_iteration();
+    let no_edits = can_approve_all
+        && current
+            .iter()
+            .all(|&name| model.refreshes[name].unchanged());
+    let approval_error = run.approval_error.clone().filter(|_| can_approve_all);
     let has_diff = current.iter().any(|&name| {
         model.refresh_result(name).is_some_and(|(report, _)| {
             report
@@ -269,24 +273,24 @@ pub(crate) fn render(
     if !expandable.is_empty() {
         actions = actions.child(expansion_controls(g, expandable, cx));
     }
-    if approve_together {
-        let names = current.clone();
+    if can_approve_all {
+        let (id, label) = if no_edits {
+            ("approve-iteration", "Approve iteration")
+        } else {
+            ("approve-all-changes", "Approve all changes")
+        };
         actions = actions.child(
-            Button::new("approve-iteration", "Approve iteration")
+            Button::new(id, label)
                 .icon(Icon::CheckRegular)
                 .size(ButtonSize::Small)
                 .disabled(
-                    names
+                    current
                         .iter()
                         .any(|&name| session.review_file(name, cx).1.unsaved()),
                 )
-                .on_click(cx.listener(move |g, _, _, cx| {
-                    for &name in &names {
-                        g.approve_refresh(g.branch, name, false, cx);
-                    }
-                }))
+                .on_click(cx.listener(|g, _, _, cx| g.approve_iteration(cx)))
                 .render(t)
-                .debug_selector(|| "approve-iteration".into()),
+                .debug_selector(move || id.into()),
         );
     }
     let header = row()
@@ -341,7 +345,7 @@ pub(crate) fn render(
         if g.session().inspector.read(cx).refresh_phase(name).is_some() {
             body = body.child(
                 window.with_element_namespace(("change".into(), name), |window| {
-                    change(g, name, approve_together, window, cx)
+                    change(g, name, no_edits, window, cx)
                 }),
             );
         }
@@ -356,6 +360,22 @@ pub(crate) fn render(
         .flex_col()
         .ui_text()
         .child(header)
+        .when_some(approval_error, |page, reason| {
+            page.child(
+                refresh::note(
+                    "iteration-approval-error",
+                    Icon::Warning,
+                    t.destructive,
+                    &format!("No changes applied. {reason}"),
+                )
+                .role(Role::Alert)
+                .debug_selector(|| "iteration-approval-error".into())
+                .flex_none()
+                .px(px(18.))
+                .py(px(10.))
+                .bg(t.destructive.opacity(0.08)),
+            )
+        })
         .child(
             div()
                 .id("propagation-list")
@@ -420,6 +440,24 @@ fn toggle(
     expanded: bool,
     cx: &Context<WorkspaceScreen>,
 ) -> impl IntoElement + use<> {
+    review_toggle(g, name, expanded, cx)
+        .debug_selector(move || format!("propagation-toggle-{name}"))
+        .on_click(cx.listener(move |g, _, _, cx| {
+            g.session().inspector.update(cx, |m, _| {
+                if !m.propagation.expanded.remove(name) {
+                    m.propagation.expanded.insert(name);
+                }
+            });
+            cx.notify();
+        }))
+}
+
+pub(super) fn review_toggle(
+    g: &WorkspaceScreen,
+    name: Name,
+    expanded: bool,
+    cx: &Context<WorkspaceScreen>,
+) -> gpui::Stateful<Div> {
     let t = g.theme;
     let catalog = g.session().inspector.read(cx).catalog();
     let (icon, color) = catalog.icon(catalog.kind(name), t);
@@ -439,21 +477,12 @@ fn toggle(
         .flex_1()
         .min_w_0()
         .h(px(28.))
-        .debug_selector(move || format!("propagation-toggle-{name}"))
-        .on_click(cx.listener(move |g, _, _, cx| {
-            g.session().inspector.update(cx, |m, _| {
-                if !m.propagation.expanded.remove(name) {
-                    m.propagation.expanded.insert(name);
-                }
-            });
-            cx.notify();
-        }))
 }
 
 fn change(
     g: &WorkspaceScreen,
     name: Name,
-    approve_together: bool,
+    no_edits: bool,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> impl IntoElement + use<> {
@@ -468,7 +497,7 @@ fn change(
     let (status, _, tint) = r.phase.indicator(t);
     let (icon, color) = model.catalog().icon(model.catalog().kind(name), t);
     let label = file_name(name);
-    let mut line = row().min_h(px(28.));
+    let mut line = row().min_h(px(28.)).flex_wrap();
     if running {
         line = line
             .child(Item::compact(label, icon, color).render(t).flex_1())
@@ -490,10 +519,19 @@ fn change(
                     .child(Icon::CheckCircle.render(15., t.chart[2]))
                     .child(meta(NO_CHANGES, t)),
             );
+        } else if r.phase == Phase::Approved {
+            let label = r.completion_label();
+            line = line.child(
+                meta(label, t)
+                    .id("approval")
+                    .role(Role::Status)
+                    .aria_label(label)
+                    .text_color(tint),
+            );
         } else if r.phase != Phase::Review {
             line = line.child(meta(status, t).text_color(tint));
         }
-        if expanded && !approve_together && r.phase != Phase::Approved {
+        if expanded && !no_edits && r.phase != Phase::Approved {
             let state = session.review_file(name, cx).1;
             line = line.children(refresh::action_button(
                 name,

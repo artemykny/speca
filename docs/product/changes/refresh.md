@@ -39,7 +39,7 @@ Speca [checks for unsaved edits](../workspace/configuration.md#direct-edits) and
 
 Before applying edits, Speca compares each affected file on disk with the version the Refresher used. If a file changed, Speca reports the conflict and pauses edits to that file alone.
 
-The user can keep the disk version, accept the proposed version, or merge the two manually or with AI assistance. The user can ask the Verify agent to check the merged content.
+The user can keep the disk version or accept the proposed version.
 
 If the user keeps the disk version and the entity is still outdated, Speca automatically refreshes it again. During propagation, the [iteration rules](propagation.md#iterations) determine when it runs.
 

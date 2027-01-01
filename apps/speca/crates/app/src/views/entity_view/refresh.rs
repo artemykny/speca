@@ -3,7 +3,7 @@ pub use diff::{Mode as ReviewMode, source_diff};
 pub(crate) use diff::{mode_switch, open_diff};
 
 use super::{FileState, WorkspaceScreen, column, document, file_name, page_content};
-use crate::models::inspector::refresh::{Phase, Refresh};
+use crate::models::inspector::refresh::{Approval, Conflict, Phase, Refresh, Resolution};
 use crate::views::window_layout;
 use components::{Button, ButtonSize, ButtonVariant, Icon, Spinner, Textarea, Theme, UiText};
 use gpui::{
@@ -13,12 +13,42 @@ use gpui::{
 
 type Name = &'static str;
 
+impl Resolution {
+    fn label(self) -> Name {
+        match self {
+            Self::Disk => "Kept disk version",
+            Self::Refresh => "Accepted refresh",
+        }
+    }
+}
+
+impl Refresh {
+    fn file_conflict(&self) -> Option<&Conflict> {
+        self.conflicts.iter().find(|c| c.file == self.request.name)
+    }
+
+    pub(crate) fn completion_label(&self) -> Name {
+        if let Some(choice) = self.file_conflict().and_then(|c| c.resolution) {
+            return choice.label();
+        }
+        if !self.conflicts.is_empty() {
+            return "Refresh complete";
+        }
+        match self.approval {
+            Approval::Automatic => "Approved automatically",
+            Approval::Joint => "Approved together",
+            Approval::Individual => "Approved individually",
+        }
+    }
+}
+
 impl Phase {
     pub(crate) fn indicator(self, t: Theme) -> (Name, Icon, Hsla) {
         match self {
             Self::Ready => ("Refresh", Icon::ArrowClockwise, t.muted_foreground),
             Self::Running => ("Refreshing", Icon::ArrowClockwise, t.blue()),
             Self::Review => ("Review refresh", Icon::GitDiff, t.blue()),
+            Self::Conflict => ("Conflict", Icon::Warning, t.chart[4]),
             Self::Failed => ("Refresh failed", Icon::XCircle, t.destructive),
             Self::Blocked => ("Approval blocked", Icon::Warning, t.chart[4]),
             Self::Approved => ("Refreshed", Icon::CheckCircle, t.chart[2]),
@@ -56,7 +86,7 @@ fn line() -> Div {
     div().flex().min_w_0().items_center().gap(px(6.))
 }
 
-fn note(id: impl Into<ElementId>, icon: Icon, color: Hsla, text: &str) -> Stateful<Div> {
+pub(crate) fn note(id: impl Into<ElementId>, icon: Icon, color: Hsla, text: &str) -> Stateful<Div> {
     line()
         .id(id)
         .role(Role::Label)
@@ -84,7 +114,7 @@ pub(crate) fn review(
         let (pending, state) = g.session().review_file(path, cx);
         let model = g.session().inspector.read(cx);
         let r = &model.refreshes[name];
-        let paused = r.phase == Phase::Review && state.unsaved();
+        let paused = matches!(r.phase, Phase::Review | Phase::Conflict) && state.unsaved();
         let problem = if state == FileState::Incomplete {
             Some("Finish editing the invalid field before refreshing.".into())
         } else {
@@ -106,7 +136,7 @@ pub(crate) fn review(
             Some(file_warning.as_str())
         } else if paused && state == FileState::Unsaved {
             Some("Save this file to check the proposal against your edits.")
-        } else if r.phase == Phase::Running && r.automatic {
+        } else if r.phase == Phase::Running && r.approval == Approval::Automatic {
             r.request.retry_reason.as_deref()
         } else {
             r.blocked.as_deref().or(problem.as_deref())
@@ -245,13 +275,15 @@ fn header(r: &Refresh, independent: bool, paused: bool, invalid: bool, t: Theme)
     let title = match r.phase {
         Phase::Ready if invalid => "Cannot refresh",
         Phase::Ready => "Ready to refresh",
-        Phase::Running if r.automatic && r.request.retry_reason.is_some() => {
+        Phase::Running if r.approval == Approval::Automatic && r.request.retry_reason.is_some() => {
             "Retrying automatically"
         }
         Phase::Review if paused => "Approval paused",
         Phase::Review => "Awaiting approval",
-        Phase::Approved if r.automatic => "Approved automatically",
-        Phase::Approved => "Approved",
+        Phase::Approved if r.approval == Approval::Individual && r.conflicts.is_empty() => {
+            "Approved"
+        }
+        Phase::Approved => r.completion_label(),
         _ => status,
     };
     let detail = match r.phase {
@@ -334,9 +366,15 @@ pub(crate) fn action_button(
     invalid: bool,
     t: Theme,
     cx: &Context<WorkspaceScreen>,
-) -> Option<Stateful<Div>> {
+) -> Option<AnyElement> {
     let (id, label) = match r.phase {
         Phase::Ready => ("start-refresh", "Start refresh"),
+        Phase::Conflict => {
+            return Some(
+                diff::conflicts::actions(t, name, name, r.file_conflict()?.revision, paused, cx)
+                    .into_any_element(),
+            );
+        }
         Phase::Running => return None,
         Phase::Review if r.report.edits.is_empty() => ("approve-refresh", "Approve refresh"),
         Phase::Review => ("approve-refresh", "Approve edits"),
@@ -360,7 +398,12 @@ pub(crate) fn action_button(
             .disabled(invalid)
             .on_click(cx.listener(move |g, _, _, cx| g.start_refresh(g.branch, name, cx)))
     };
-    Some(button.render(t).debug_selector(move || id.into()))
+    Some(
+        button
+            .render(t)
+            .debug_selector(move || id.into())
+            .into_any_element(),
+    )
 }
 
 fn submit(g: &WorkspaceScreen, name: Name, cx: &mut Context<WorkspaceScreen>) {

@@ -25,4 +25,5 @@ pub(super) const STORY: Story = Story::screen(
     "Propagate edits",
     "External update",
     "Current iteration",
+    "Refresh conflict",
 ]);

@@ -373,5 +373,6 @@ pub const WORKSPACE: Example = Example::new(
         View::Propagation { external: false },
         View::Propagation { external: true },
         View::CurrentIteration,
+        View::Refresh(Scenario::Conflict),
     ],
 );

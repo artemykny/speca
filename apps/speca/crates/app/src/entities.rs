@@ -24,6 +24,7 @@ pub type SidebarRenderer =
     fn(&WorkspaceScreen, Name, &mut Window, &mut Context<WorkspaceScreen>) -> Option<AnyElement>;
 
 /// An entity can own a whole file or a declaration within one.
+#[derive(Clone)]
 pub struct SourceSnapshot {
     pub file: Name,
     pub first_line: usize,
@@ -59,8 +60,8 @@ pub struct CustomType {
 #[derive(Clone, Default)]
 pub struct Catalog {
     /// Workspace paths in display order. External entities have a separate hierarchy.
-    pub entries: &'static [Name],
-    pub(crate) documents: &'static [Document],
+    pub entries: Arc<[Name]>,
+    pub(crate) documents: Arc<[Document]>,
     schemas: &'static [Schema],
     custom_types: &'static [CustomType],
     index: Arc<Index>,
@@ -78,8 +79,8 @@ struct Index {
 
 impl Catalog {
     pub fn new(
-        entries: &'static [Name],
-        documents: &'static [Document],
+        entries: &[Name],
+        documents: &[Document],
         schemas: &'static [Schema],
         values: impl IntoIterator<Item = (Name, Value)>,
     ) -> Self {
@@ -97,8 +98,8 @@ impl Catalog {
         index.add_paths(external.iter().copied(), None);
         index.external = external;
         Self {
-            entries,
-            documents,
+            entries: entries.into(),
+            documents: documents.into(),
             schemas,
             custom_types: &[],
             index: Arc::new(index),
@@ -108,6 +109,55 @@ impl Catalog {
     pub fn with_custom_types(mut self, types: &'static [CustomType]) -> Self {
         self.custom_types = types;
         self
+    }
+
+    /// Keep a file's declarations, metadata and tree position together when only
+    /// part of a package can be published.
+    pub(crate) fn with_files_from(
+        &self,
+        source: &Self,
+        files: &std::collections::HashSet<Name>,
+    ) -> Self {
+        if files.is_empty() || Arc::ptr_eq(&self.index, &source.index) {
+            return self.clone();
+        }
+        let included = |catalog: &Self, path| files.contains(catalog.file_key(catalog.key(path)));
+        let mut paths: Vec<_> = self
+            .entries
+            .iter()
+            .copied()
+            .filter(|&p| !included(self, p))
+            .collect();
+        let mut at = 0;
+        for &path in source.entries.iter() {
+            if included(source, path) {
+                paths.insert(at, path);
+                at += 1;
+            } else if let Some(position) = paths[at..].iter().position(|&p| p == path) {
+                at += position + 1;
+            }
+        }
+        let documents: Vec<_> = self
+            .documents
+            .iter()
+            .filter(|doc| !included(self, doc.name))
+            .chain(
+                source
+                    .documents
+                    .iter()
+                    .filter(|doc| included(source, doc.name)),
+            )
+            .copied()
+            .collect();
+        let values = documents.iter().filter_map(|doc| {
+            let catalog = if included(source, doc.name) {
+                source
+            } else {
+                self
+            };
+            Some((doc.name, catalog.values(doc.name)?.clone()))
+        });
+        Self::new(&paths, &documents, self.schemas, values).with_custom_types(self.custom_types)
     }
 
     pub fn custom_type(&self, kind: &str) -> Option<&'static CustomType> {

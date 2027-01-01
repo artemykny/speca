@@ -20,6 +20,7 @@ pub(crate) enum Scenario {
     Edits,
     Code,
     Package,
+    Conflict,
     NoEdits,
     Failed,
     Blocked,
@@ -38,8 +39,16 @@ pub(crate) fn init(g: &WorkspaceScreen, scenario: Scenario, cx: &mut Context<Wor
         branch.completed = None;
         branch.waiting = &[];
     });
-    if matches!(scenario, Scenario::Code | Scenario::Package) {
-        let (target, feedback) = if scenario == Scenario::Package {
+    if matches!(
+        scenario,
+        Scenario::Code | Scenario::Package | Scenario::Conflict
+    ) {
+        let (target, feedback) = if scenario == Scenario::Conflict {
+            (
+                go::CHECKOUT,
+                "Check order details on retries and test three attempts.",
+            )
+        } else if scenario == Scenario::Package {
             (
                 go::CHECKOUT,
                 "Return a typed error for conflicting retries and test both email and total changes.",
@@ -51,7 +60,7 @@ pub(crate) fn init(g: &WorkspaceScreen, scenario: Scenario, cx: &mut Context<Wor
             )
         };
         g.session().navigation.update(cx, |nav, _| {
-            *nav = window_layout::Navigation::new(if scenario == Scenario::Package {
+            *nav = window_layout::Navigation::new(if target == go::CHECKOUT {
                 &[go::CHECKOUT, go::SERVICE, go::SERVICE_TEST]
             } else {
                 &[go::PLACE_ORDER, go::SERVICE, go::CHECKOUT]
@@ -60,6 +69,10 @@ pub(crate) fn init(g: &WorkspaceScreen, scenario: Scenario, cx: &mut Context<Wor
         sidebar::focus_checkout(g, cx);
         g.session().inspector.update(cx, |model, _| {
             model.add_feedback(target, feedback);
+            if scenario == Scenario::Conflict {
+                code::conflict(model);
+                return;
+            }
             let request = model.begin_refresh(target).unwrap();
             let outcome = check(request, false);
             model.finish_refresh(target, outcome);

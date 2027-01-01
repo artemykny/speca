@@ -15,13 +15,14 @@ pub(crate) enum Stage {
     Canceled,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Propagation {
     pub stage: Stage,
     pub iteration: usize,
     pub current: Vec<Name>,
     pub completed: Vec<(usize, Name)>,
     pub expanded: HashSet<Name>,
+    pub approval_error: Option<String>,
     automatic: bool,
     // Results stay private until every refresh in this iteration succeeds.
     finished: Vec<(Name, Report)>,
@@ -51,6 +52,7 @@ impl Propagation {
         if !self.current.contains(&name) {
             return;
         }
+        self.approval_error = None;
         self.current.retain(|&key| key != name);
         self.completed.push((self.iteration, name));
         if self.expanded.remove(name)
@@ -107,12 +109,12 @@ impl Inspector {
 
     pub(crate) fn propagation_plan(&self, incomplete: impl Fn(Name) -> bool) -> Plan {
         let mut plan = Plan::default();
-        for &path in self.catalog.entries {
+        for &path in self.catalog.entries.iter() {
             let name = self.catalog.key(path);
             if self.catalog.document(name).external_source.is_some()
                 || matches!(
                     self.refresh_phase(name),
-                    Some(Phase::Review | Phase::Running)
+                    Some(Phase::Review | Phase::Conflict | Phase::Running)
                 )
             {
                 continue;
@@ -169,6 +171,17 @@ impl Inspector {
 
     pub(crate) fn can_advance(&self) -> bool {
         self.propagation.active() && self.propagation.current.is_empty()
+    }
+
+    pub(crate) fn can_approve_iteration(&self) -> bool {
+        let run = &self.propagation;
+        run.stage == Stage::Review
+            && !run.automatic
+            && !run.current.is_empty()
+            && run
+                .current
+                .iter()
+                .all(|&name| self.refresh_phase(name) == Some(Phase::Review))
     }
 
     pub(crate) fn propagating(&self) -> bool {
@@ -234,7 +247,7 @@ impl Inspector {
             !self.propagation.finished(key)
                 && !matches!(
                     self.refresh_phase(key),
-                    Some(Phase::Review | Phase::Approved)
+                    Some(Phase::Review | Phase::Conflict | Phase::Approved)
                 )
         }) {
             return Vec::new();
@@ -272,6 +285,7 @@ impl Inspector {
         }
         let run = &mut self.propagation;
         run.stage = Stage::Canceled;
+        run.approval_error = None;
         run.finished.clear();
         let mut stopped = Vec::new();
         for name in std::mem::take(&mut run.current) {
@@ -283,7 +297,7 @@ impl Inspector {
                     r.phase = Phase::Ready;
                     stopped.push(name);
                 }
-                Phase::Review => run.current.push(name),
+                Phase::Review | Phase::Conflict => run.current.push(name),
                 _ => {}
             }
         }

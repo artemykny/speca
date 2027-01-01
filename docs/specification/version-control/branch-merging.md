@@ -27,7 +27,6 @@
 | Work on `checkout` | State after the attempt |
 | --- | --- |
 | The Refresher is updating `tax` outside propagation. | The refresh continues. |
-| The Verify agent is checking a resolution to a refresh conflict. | Verification continues. |
 | Propagation is refreshing `tax`. | Propagation continues. |
 | Propagation awaits approval of edits with no agent running. | The same edits await approval. |
 | Propagation awaits conflict resolution with no agent running. | The conflict remains open in the same iteration. |

@@ -1,6 +1,6 @@
 use crate::{
     entities::Catalog,
-    models::inspector::{Inspector, propagation::Plan},
+    models::inspector::{Inspector, propagation::Plan, refresh::Phase},
     views::{
         agentic_chat::{Agent, ChatClient},
         entity_view::{EntityState, ReviewMode},
@@ -52,9 +52,16 @@ impl BranchSession {
         model
             .refreshes
             .get(model.catalog().key(path))
-            .filter(|r| r.phase == crate::models::inspector::refresh::Phase::Review)
+            .filter(|r| matches!(r.phase, Phase::Review | Phase::Conflict))
             .into_iter()
-            .flat_map(|r| r.report.edited_files())
+            .flat_map(|r| {
+                r.report.edited_files().filter(|&file| {
+                    r.phase == Phase::Review
+                        || r.conflicts
+                            .iter()
+                            .any(|c| c.file == file && c.resolution.is_none())
+                })
+            })
             .map(|path| (path, self.file_state(path, cx)))
             .find(|(_, state)| state.unsaved())
             .unwrap_or(file)

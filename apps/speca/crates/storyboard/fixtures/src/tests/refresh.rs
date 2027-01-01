@@ -729,7 +729,151 @@ fn removed_struct_keeps_its_original_fields_after_approval(cx: &mut TestAppConte
 }
 
 #[gpui::test]
-fn unsaved_package_file_pauses_approval_and_retry_preserves_edits(cx: &mut TestAppContext) {
+fn file_choices_are_independent_and_reset_restores_the_conflict(cx: &mut TestAppContext) {
+    let view = View::Refresh(Scenario::Conflict);
+    let (screen, cx) = workspace(cx, view);
+    cx.simulate_accessibility_activation();
+    cx.simulate_resize(size(px(820.), px(560.)));
+    cx.run_until_parked();
+    let keep = "keep-disk-Code/shop/internal/checkout/service_test.go";
+    let accept = "accept-refresh-Code/shop/internal/checkout/service_test.go";
+    for (action, attempts) in [(keep, "i < 4"), (accept, "i < 3")] {
+        assert!(
+            cx.debug_bounds("conflict-Applied-Code/shop/internal/checkout/service.go")
+                .is_some()
+        );
+        assert!(cx.debug_bounds("review-mode").is_some());
+        assert!(cx.debug_bounds("source-diff").is_some());
+        click(cx, "toggle-Side by side");
+        let before = cx.debug_bounds("source-before-56").unwrap();
+        let after = cx.debug_bounds("source-after-56").unwrap();
+        assert!(before.right() < after.left());
+        assert_eq!(before.top(), after.top());
+        click(cx, "toggle-Before");
+        assert!(cx.debug_bounds("source-before-56").is_some());
+        assert!(cx.debug_bounds("source-after-56").is_none());
+        click(cx, "toggle-After");
+        assert!(cx.debug_bounds("source-before-56").is_none());
+        assert!(cx.debug_bounds("source-after-56").is_some());
+        click(cx, "toggle-Inline");
+        let left = cx.debug_bounds(keep).unwrap();
+        let right = cx.debug_bounds(accept).unwrap();
+        assert!(left.right() < right.left());
+        assert!(
+            cx.debug_bounds("review-content")
+                .unwrap()
+                .contains(&right.center())
+        );
+        click(cx, action);
+        assert!(cx.debug_bounds("refresh-Refresh complete").is_some());
+        assert!(cx.debug_bounds(keep).is_none());
+        assert!(cx.debug_bounds(accept).is_none());
+        screen.read_with(cx, |g, cx| {
+            let m = g.session().inspector.read(cx);
+            let source = |file| {
+                m.saved_value(file, Content, "Source")
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+            };
+            assert!(source(go::SERVICE_TEST).contains(attempts));
+            assert!(source(go::SERVICE).contains("order details changed"));
+        });
+        screen.update(cx, |g, cx| reset(g, view, cx));
+        cx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+fn a_method_conflict_compares_and_selects_the_whole_file(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::Code));
+    cx.simulate_accessibility_activation();
+    screen.update(cx, |g, cx| {
+        g.session().inspector.update(cx, |model, _| {
+            let source = model
+                .saved_value(go::SERVICE, Content, "Source")
+                .unwrap()
+                .as_str()
+                .unwrap();
+            let disk = format!("// Saved outside the method\n{source}");
+            model.change(go::SERVICE, Content, "Source", disk.into());
+            model.save(go::SERVICE);
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "approve-refresh");
+    let labels =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    assert!(cx.debug_bounds("refresh-Conflict").is_some());
+    click(cx, "toggle-Before");
+    assert!(labels(cx).contains("Saved outside the method"));
+    click(cx, "toggle-After");
+    assert!(!labels(cx).contains("Saved outside the method"));
+    assert!(labels(cx).contains("ctx.Err()"));
+    click(cx, "accept-refresh-Code/shop/internal/checkout/service.go");
+    screen.read_with(cx, |g, cx| {
+        let model = g.session().inspector.read(cx);
+        let source = model
+            .saved_value(go::SERVICE, Content, "Source")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        assert!(source.contains("ctx.Err()"));
+        assert!(!source.contains("Saved outside the method"));
+    });
+}
+
+#[gpui::test]
+fn accepting_one_file_preserves_an_earlier_resolution_and_later_edits(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::Package));
+    cx.simulate_accessibility_activation();
+    let save = |target, cx: &mut VisualTestContext| {
+        screen.update(cx, |g, cx| {
+            g.session().inspector.update(cx, |m, _| {
+                let old = m
+                    .saved_value(target, Content, "Source")
+                    .unwrap()
+                    .as_str()
+                    .unwrap();
+                let edited = format!("// Local change\n{old}");
+                m.change(target, Content, "Source", edited.into());
+                m.save(target);
+            });
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    save(go::SERVICE, cx);
+    save(go::SERVICE_TEST, cx);
+    click(cx, "approve-refresh");
+    click(cx, "keep-disk-Code/shop/internal/checkout/service.go");
+    assert!(cx.debug_bounds("refresh-Conflict").is_some());
+    save(go::SERVICE, cx);
+    click(cx, "conflict-toggle-Code/shop/internal/checkout/service.go");
+    click(
+        cx,
+        "accept-refresh-Code/shop/internal/checkout/service_test.go",
+    );
+    assert!(cx.debug_bounds("refresh-Refresh complete").is_some());
+    screen.read_with(cx, |g, cx| {
+        let m = g.session().inspector.read(cx);
+        assert!(m.catalog().path(go::GUEST_TEST).is_none());
+        assert!(m.catalog().path(go::RETRY).is_some());
+        let source = |file| {
+            m.saved_value(file, Content, "Source")
+                .unwrap()
+                .as_str()
+                .unwrap()
+        };
+        assert!(source(go::SERVICE).starts_with("// Local change\n// Local change"));
+        assert!(!source(go::SERVICE).contains("req.checkRetry"));
+        assert!(source(go::SERVICE_TEST).contains("err.(*RetryConflict)"));
+    });
+}
+
+#[gpui::test]
+fn saved_package_conflict_keeps_the_file_and_its_declarations(cx: &mut TestAppContext) {
     let (screen, cx) = workspace(cx, View::Refresh(Scenario::Package));
     screen.update(cx, |g, cx| {
         g.session().inspector.update(cx, |model, _| {
@@ -749,27 +893,26 @@ fn unsaved_package_file_pauses_approval_and_retry_preserves_edits(cx: &mut TestA
     assert!(cx.debug_bounds("refresh-Approval paused").is_some());
     click(cx, "save-file");
     click(cx, "approve-refresh");
-    assert!(cx.debug_bounds("refresh-Approval blocked").is_some());
-    click(cx, "retry-refresh");
-    finish(cx);
-    click(cx, "approve-refresh");
-    assert!(cx.debug_bounds("refresh-Approved").is_some());
+    assert!(cx.debug_bounds("refresh-Conflict").is_some());
+    assert!(cx.debug_bounds("approve-refresh").is_none());
+    click(cx, "keep-disk-Code/shop/internal/checkout/service_test.go");
+    assert!(cx.debug_bounds("refresh-Refresh complete").is_some());
     screen.read_with(cx, |g, cx| {
-        let tests = g
-            .session()
-            .inspector
-            .read(cx)
+        let model = g.session().inspector.read(cx);
+        assert!(model.catalog().path(go::RETRY).is_some());
+        assert!(model.catalog().path(go::GUEST_TEST).is_some());
+        let tests = model
             .saved_value(go::SERVICE_TEST, Content, "Source")
             .unwrap()
             .as_str()
             .unwrap();
         assert!(tests.starts_with("// Local change"));
-        assert!(tests.contains("err.(*RetryConflict)"));
+        assert!(!tests.contains("err.(*RetryConflict)"));
     });
 }
 
 #[test]
-fn invalid_or_stale_package_file_prevents_partial_approval() {
+fn only_a_conflict_allows_other_valid_package_files_to_be_applied() {
     for stale in [false, true] {
         let mut model = Inspector::new(catalog());
         let req = model.begin_refresh(go::CHECKOUT).unwrap();
@@ -797,13 +940,20 @@ fn invalid_or_stale_package_file_prevents_partial_approval() {
             .clone();
         model.finish_refresh(go::CHECKOUT, Outcome::Success(report));
         model.approve_refresh(go::CHECKOUT, false);
-        assert!(model.refresh_result(go::CHECKOUT).unwrap().1.is_some());
+        assert_eq!(
+            model.refresh_result(go::CHECKOUT).unwrap().1.is_none(),
+            stale
+        );
         assert_eq!(
             model.saved_value(go::SERVICE_TEST, Content, "Source"),
             Some(&previous)
         );
-        assert!(model.changed(go::SERVICE, Content, "Source").is_none());
-        assert!(model.catalog().path(go::RETRY).is_none());
+        assert_eq!(
+            model.changed(go::SERVICE, Content, "Source").is_some(),
+            stale
+        );
+        assert_eq!(model.catalog().path(go::RETRY).is_some(), stale);
+        assert!(model.catalog().path(go::GUEST_TEST).is_some());
     }
 }
 
@@ -854,13 +1004,8 @@ fn invalid_code_edits_and_stale_snapshots_do_not_overwrite_source() {
         model.saved_value(go::SERVICE, Content, "Source").unwrap(),
         &edited
     );
-    assert!(
-        model
-            .begin_refresh(go::PLACE_ORDER)
-            .unwrap()
-            .retry_reason
-            .is_some()
-    );
+    assert!(model.refresh_result(go::PLACE_ORDER).unwrap().1.is_none());
+    assert!(model.begin_refresh(go::PLACE_ORDER).is_none());
 }
 
 #[gpui::test]
@@ -1004,17 +1149,57 @@ fn unsaved_edits_pause_approval_and_a_saved_change_is_not_overwritten(cx: &mut T
     click(cx, "approve-refresh");
     payment(&screen, cx, true, false);
     click(cx, "save-file");
-    click(cx, "approve-refresh");
-    assert!(cx.debug_bounds("refresh-Approval blocked").is_some());
-    click(cx, "retry-refresh");
-    finish(cx);
-    click(cx, "approve-refresh");
-    payment(&screen, cx, false, true);
+    assert!(cx.debug_bounds("refresh-Conflict").is_some());
+    assert!(cx.debug_bounds("retry-refresh").is_none());
+    assert!(cx.debug_bounds("refresh-diff-Body").is_some());
+    click(cx, "toggle-Side by side");
+    assert!(cx.debug_bounds("review-before").is_some());
+    assert!(cx.debug_bounds("review-after").is_some());
+    click(cx, "keep-disk-Payment form");
+    payment(&screen, cx, true, true);
     screen.read_with(cx, |g, cx| {
         let model = g.session().inspector.read(cx);
         assert_eq!(
             model.saved_value(PAYMENT, Content, "Body").unwrap(),
             "Submit payment"
+        );
+    });
+}
+
+#[gpui::test]
+fn keeping_disk_refreshes_again_only_if_inputs_advanced(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Refresh(Scenario::Edits));
+    screen.update(cx, |g, cx| {
+        g.session().inspector.update(cx, |model, _| {
+            model.change(PAYMENT, Content, "Body", "Pay at checkout".into());
+            model.save(PAYMENT);
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "approve-refresh");
+    screen.update(cx, |g, cx| {
+        g.session().inspector.update(cx, |model, _| {
+            model.change("Checkout", Content, "Summary", "Update the total".into());
+            model.save("Checkout");
+            model.change(PAYMENT, Content, "Body", "Pay by card".into());
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "accept-refresh-Payment form");
+    assert!(cx.debug_bounds("refresh-Conflict").is_some());
+    click(cx, "save-file");
+    click(cx, "keep-disk-Payment form");
+    assert!(cx.debug_bounds("refresh-Refreshing").is_some());
+    finish(cx);
+    click(cx, "approve-refresh");
+    payment(&screen, cx, false, true);
+    screen.read_with(cx, |g, cx| {
+        let m = g.session().inspector.read(cx);
+        assert_eq!(
+            m.saved_value(PAYMENT, Content, "Body").unwrap(),
+            "Pay by card"
         );
     });
 }

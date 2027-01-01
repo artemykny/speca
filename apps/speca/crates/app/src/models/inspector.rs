@@ -100,7 +100,7 @@ struct Changes {
     pinned: bool,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Inspector {
     catalog: Catalog,
     original_catalog: Catalog,
@@ -155,6 +155,7 @@ impl Inspector {
                 changes.saved.clone_from(&changes.editor);
             }
         }
+        self.update_conflict(file);
     }
 
     pub(crate) fn discard_edits(&mut self) {

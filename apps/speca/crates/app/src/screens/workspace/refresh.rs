@@ -1,7 +1,8 @@
 use super::WorkspaceScreen;
+use crate::entities::Catalog;
 use crate::models::inspector::{
     Inspector,
-    refresh::{Outcome, Phase, Request},
+    refresh::{Outcome, Phase, Request, Resolution},
 };
 use gpui::{App, Context, Task};
 
@@ -64,12 +65,17 @@ impl WorkspaceScreen {
                 r.phase == Phase::Review
                     && (model.catalog().file_key(target) == file
                         || r.report.edited_files().any(|path| path == file))
-                    && model.automatic_approval(target)
             })
             .map(|(&target, _)| target)
             .collect();
         for target in pending {
-            self.approve_refresh(self.branch, target, true, cx);
+            if self.session().inspector.read(cx).automatic_approval(target) {
+                self.approve_refresh(self.branch, target, true, cx);
+            } else {
+                self.session()
+                    .inspector
+                    .update(cx, |m, _| m.check_saved_file(target));
+            }
         }
         self.advance_propagation(self.branch, cx);
     }
@@ -81,41 +87,143 @@ impl WorkspaceScreen {
         automatic: bool,
         cx: &mut Context<Self>,
     ) {
-        let session = self.session_for(branch);
-        if !self.sidebar.branches.read(cx).local[&branch].active
-            || session.review_file(name, cx).1.unsaved()
+        self.apply_review(branch, name, automatic, None, cx);
+    }
+
+    pub(crate) fn approve_iteration(&mut self, cx: &mut Context<Self>) {
+        let branch = self.branch;
+        let branches = self.sidebar.branches.read(cx);
+        let session = self.session();
+        let model = session.inspector.read(cx);
+        if branch == branches.primary
+            || !branches.local[&branch].active
+            || session.navigation.read(cx).selected_iteration().is_some()
+            || !model.can_approve_iteration()
+            || model
+                .propagation
+                .current
+                .iter()
+                .any(|&name| session.review_file(name, cx).1.unsaved())
         {
             return;
         }
-        let previous = session.inspector.read(cx).catalog().clone();
-        session
+        let previous = model.catalog().clone();
+        let names = model.propagation.current.clone();
+        if session
             .inspector
-            .update(cx, |model, _| model.approve_refresh(name, automatic));
+            .update(cx, |model, _| model.approve_iteration())
+        {
+            for name in names {
+                self.sync_review(branch, name, &previous, None, cx);
+            }
+            self.advance_propagation(branch, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn resolve_conflict(
+        &mut self,
+        name: Name,
+        file: Name,
+        revision: usize,
+        choice: Resolution,
+        cx: &mut Context<Self>,
+    ) {
+        let model = self.session().inspector.read(cx);
+        if !model.refreshes.get(name).is_some_and(|r| {
+            r.conflicts
+                .iter()
+                .any(|c| c.file == file && c.revision == revision && c.resolution.is_none())
+        }) {
+            return;
+        }
+        self.apply_review(self.branch, name, false, Some((file, choice)), cx);
+    }
+
+    fn apply_review(
+        &mut self,
+        branch: usize,
+        name: Name,
+        automatic: bool,
+        resolution: Option<(Name, Resolution)>,
+        cx: &mut Context<Self>,
+    ) {
+        let session = self.session_for(branch);
+        if !self.sidebar.branches.read(cx).local[&branch].active
+            || match resolution {
+                Some((file, _)) => {
+                    session.file_state(file, cx).unsaved() || session.file_state(name, cx).unsaved()
+                }
+                None => session.review_file(name, cx).1.unsaved(),
+            }
+        {
+            return;
+        }
+        let model = session.inspector.read(cx);
+        let previous = model.catalog().clone();
+        let standalone = !model.propagation.current.contains(&name);
+        session.inspector.update(cx, |model, _| match resolution {
+            Some((file, choice)) => model.resolve_conflict(name, file, choice),
+            None => model.approve_refresh(name, automatic),
+        });
+        self.sync_review(branch, name, &previous, resolution, cx);
+        let model = session.inspector.read(cx);
+        if let Some(refresh) = model.refreshes.get(name) {
+            let refresh_again = standalone
+                && refresh.phase == Phase::Approved
+                && refresh
+                    .conflicts
+                    .iter()
+                    .any(|c| c.resolution == Some(Resolution::Disk))
+                && model.details(name, true).outdated_reason.is_some();
+            if refresh_again || automatic && refresh.phase == Phase::Blocked {
+                self.start_refresh(branch, name, cx);
+            }
+        }
+        self.advance_propagation(branch, cx);
+        cx.notify();
+    }
+
+    fn sync_review(
+        &self,
+        branch: usize,
+        name: Name,
+        previous: &Catalog,
+        resolution: Option<(Name, Resolution)>,
+        cx: &mut Context<Self>,
+    ) {
+        let session = self.session_for(branch);
         let model = session.inspector.read(cx);
         let Some(refresh) = model.refreshes.get(name) else {
             return;
         };
-        match refresh.phase {
-            Phase::Approved if !refresh.report.edits.is_empty() => {
-                let files: Vec<_> = refresh.report.edited_files().collect();
-                if !files.is_empty() {
-                    let current = model.catalog().clone();
-                    session
-                        .navigation
-                        .update(cx, |nav, _| nav.close_removed(&previous, &current));
-                }
-                session.editor.update(cx, |state, _| {
-                    state.reload_content(name);
-                    for file in files {
-                        state.reload_content(file);
-                    }
-                });
+        if matches!(refresh.phase, Phase::Approved | Phase::Conflict)
+            && !refresh.report.edits.is_empty()
+        {
+            let approved = refresh.phase == Phase::Approved;
+            let files: Vec<_> = refresh
+                .report
+                .edited_files()
+                .filter(|&file| match resolution {
+                    Some((target, choice)) => file == target && choice == Resolution::Refresh,
+                    None => !refresh.conflicts.iter().any(|c| c.file == file),
+                })
+                .collect();
+            if !files.is_empty() {
+                let current = model.catalog().clone();
+                session
+                    .navigation
+                    .update(cx, |nav, _| nav.close_removed(previous, &current));
             }
-            Phase::Blocked if automatic => self.start_refresh(branch, name, cx),
-            _ => {}
+            session.editor.update(cx, |state, _| {
+                if approved {
+                    state.reload_content(name);
+                }
+                for file in files {
+                    state.reload_content(file);
+                }
+            });
         }
-        self.advance_propagation(branch, cx);
-        cx.notify();
     }
 
     pub fn start_propagation(&mut self, cx: &mut Context<Self>) {

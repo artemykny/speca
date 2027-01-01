@@ -1,11 +1,12 @@
 mod blocks;
+pub(super) mod conflicts;
 mod source;
 pub use source::source_diff;
 
 use super::{Name, WorkspaceScreen, column, line, note, window_layout};
 use crate::{
     models::{
-        fields::Kind,
+        fields::{Field, Kind},
         inspector::{
             Group,
             refresh::{Edit, Phase},
@@ -21,7 +22,10 @@ use gpui::{
     StyledText, Window, combine_highlights, container_query, div, prelude::*, px,
 };
 use serde_json::Value;
-use std::{cell::OnceCell, collections::HashSet};
+use std::{
+    cell::OnceCell,
+    collections::{HashMap, HashSet},
+};
 use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Default)]
@@ -255,6 +259,13 @@ pub(super) fn render(
                 .child(selector),
         )
     };
+    if !r.conflicts.is_empty() && matches!(r.phase, Phase::Conflict | Phase::Approved) {
+        return Comparison {
+            toolbar: toolbar(),
+            body: Some(conflicts::render(g, name, mode, window, cx)),
+            side_by_side,
+        };
+    }
     if r.report.package().is_some()
         && let Some(render) = model
             .catalog()
@@ -294,7 +305,6 @@ pub(super) fn render(
             _ => None,
         })
         .collect();
-    let mut body = column();
     if edits.is_empty() {
         let message = if r.report.edits.is_empty() {
             "No edits needed"
@@ -303,7 +313,7 @@ pub(super) fn render(
         };
         return Comparison {
             body: matches!(r.phase, Phase::Review | Phase::Approved).then(|| {
-                body.child(
+                column().child(
                     note("no-edits", Icon::FileText, t.muted_foreground, message)
                         .debug_selector(|| "refresh-no-edits".into())
                         .font_weight(FontWeight::MEDIUM),
@@ -313,13 +323,39 @@ pub(super) fn render(
         };
     }
     let fields = model.catalog().schema(model.catalog().kind(name)).fields;
+    Comparison {
+        toolbar: toolbar(),
+        body: Some(content_diff(
+            fields,
+            &r.request.content,
+            &edits,
+            &state,
+            mode,
+            t,
+            cx,
+        )),
+        side_by_side,
+    }
+}
+
+fn content_diff(
+    fields: &[Field],
+    original: &HashMap<Name, Value>,
+    edits: &[(Name, &Value)],
+    state: &Entity<State>,
+    mode: Mode,
+    t: Theme,
+    cx: &Context<WorkspaceScreen>,
+) -> Div {
+    let mut body = column();
+    let side_by_side = mode == Mode::SideBySide;
     if mode.is_diff() {
         for (index, &(field, after)) in edits.iter().enumerate() {
             let kind = fields
                 .iter()
                 .find(|f| f.group == Group::Content && f.name == field)
                 .map_or(Kind::Text, |f| f.kind);
-            let before = r.request.content.get(field).unwrap_or(&Value::Null);
+            let before = original.get(field).unwrap_or(&Value::Null);
             let row = field_row(field, kind, side_by_side, t)
                 .id(("edit", index))
                 .role(Role::Group)
@@ -328,7 +364,7 @@ pub(super) fn render(
             let row = if matches!(kind, Kind::Markdown)
                 && let (Some(old), Some(new)) = (before.as_str(), after.as_str())
             {
-                row.child(blocks::render(field, old, new, &state, mode, t, cx))
+                row.child(blocks::render(field, old, new, state, mode, t, cx))
             } else {
                 let left = value_change(kind, before, false, t);
                 let right = value_change(kind, after, true, t);
@@ -353,7 +389,7 @@ pub(super) fn render(
                 .find_map(|&(key, value)| (key == label).then_some(value));
             let value = proposed
                 .filter(|_| mode == Mode::After)
-                .or_else(|| r.request.content.get(label))
+                .or_else(|| original.get(label))
                 .unwrap_or(&Value::Null);
             let row = field_row(label, field.kind, false, t)
                 .id(label)
@@ -363,7 +399,7 @@ pub(super) fn render(
             {
                 row.role(Role::Group)
                     .aria_label(label)
-                    .child(blocks::render(label, text, text, &state, mode, t, cx))
+                    .child(blocks::render(label, text, text, state, mode, t, cx))
             } else {
                 row.role(Role::Label)
                     .aria_label(format!("{label} · {}", readable(field.kind, value)))
@@ -372,11 +408,7 @@ pub(super) fn render(
             body = body.child(row);
         }
     }
-    Comparison {
-        toolbar: toolbar(),
-        body: Some(body),
-        side_by_side,
-    }
+    body
 }
 
 fn field_row(field: Name, kind: Kind, side_by_side: bool, t: Theme) -> Div {

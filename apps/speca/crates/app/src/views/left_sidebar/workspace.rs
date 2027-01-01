@@ -92,7 +92,7 @@ fn toggle(g: &mut WorkspaceScreen, path: Name, all: bool, cx: &mut Context<Works
         let (entries, collapsed) = if catalog.document(path).external_source.is_some() {
             (catalog.external_entries(), &mut state.external_collapsed)
         } else {
-            (catalog.entries, &mut state.collapsed)
+            (catalog.entries.as_ref(), &mut state.collapsed)
         };
         if all {
             if collapsed.contains(path) {
@@ -120,7 +120,7 @@ pub(super) fn tree(
     let reveal = state.update(cx, |explorer, _| explorer.reveal(catalog, selected));
     let explorer = state.read(cx);
     let items = explorer
-        .rows(catalog.entries, selected)
+        .rows(&catalog.entries, selected)
         .map(|row| row.item(&g.sidebar, t, select, cx));
     let mut tree = Tree::new("files", &explorer.scroll, [])
         .section(super::tree_heading("Files", t).mb_1(), items);

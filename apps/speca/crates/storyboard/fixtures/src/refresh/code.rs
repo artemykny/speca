@@ -1,5 +1,45 @@
 use crate::project::go;
-use app::models::inspector::refresh::{Edit, FileEdit, Outcome, PackageEdit, Report, Request};
+use app::models::inspector::{
+    Inspector,
+    refresh::{Edit, FileEdit, Outcome, PackageEdit, Report, Request},
+};
+
+pub(super) fn conflict(model: &mut Inspector) {
+    model.set_autonomy(go::CHECKOUT, 2);
+    let request = model.begin_refresh(go::CHECKOUT).unwrap();
+    let source = |file| &request.files.iter().find(|s| s.file == file).unwrap().text;
+    let tests = source(go::SERVICE_TEST);
+    let files = vec![
+        FileEdit {
+            path: go::SERVICE,
+            text: Some(proposal(go::SERVICE, source(go::SERVICE)).unwrap().0),
+        },
+        FileEdit {
+            path: go::SERVICE_TEST,
+            text: Some(tests.replace("i < 2", "i < 3")),
+        },
+    ];
+    let disk = tests.replace("i < 2", "i < 4");
+    let view = model
+        .catalog()
+        .custom_type("Go source file")
+        .unwrap()
+        .source
+        .as_ref()
+        .unwrap();
+    (view.save)(model, go::SERVICE_TEST, &disk).unwrap();
+    model.save(go::SERVICE_TEST);
+    let package = PackageEdit {
+        catalog: model.catalog().clone(),
+        files,
+    };
+    model.finish_refresh(go::CHECKOUT, Outcome::Success(Report {
+        summary: "Check for changed order details on retries and test a single charge across repeated attempts.".into(),
+        edits: vec![Edit::Package(package)],
+        ..Report::default()
+    }));
+    model.approve_refresh(go::CHECKOUT, true);
+}
 
 // Match the original Go fragments so a retry never overwrites unrelated edits.
 pub(super) fn proposal(name: &str, text: &str) -> Option<(String, &'static str)> {

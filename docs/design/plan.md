@@ -4,8 +4,9 @@ Prototype the remaining interactions in the [Workspace screen](../../apps/speca/
 
 ## Refresh and propagate changes
 
-1. Use the [merge editor mockup](mockups/index.html) to explore [per-file conflicts](../specification/changes/refresh-conflicts.md). Show where users can keep either version, merge edits and request verification.
-2. Connect [iteration history](../specification/changes/iteration-history.md) to the current review. Distinguish automatic progress from [individual and joint approval](../specification/changes/iteration-approval.md).
+In **Refresh conflict**, review [conflicting files](../specification/changes/refresh-conflicts.md) in the propagation diff viewer. **Before** shows the disk version and **After** shows the refresh proposal. Choose **Keep disk** or **Accept refresh** in the file header. The [workspace mockup](mockups/index.html) uses the same controls.
+
+In **Current iteration**, select an [iteration title](../specification/changes/iteration-history.md) to open its review. [Approve edits](../specification/changes/iteration-approval.md) on an individual row or use **Approve all changes** in the header. Completed rows show how the edits were approved.
 
 ## Other workspace views
 

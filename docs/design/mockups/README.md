@@ -1,3 +1,3 @@
 # Workspace mockups
 
-- [Workspace](index.html) includes change propagation, a side-by-side merge editor for refresh conflicts, and version control.
+- [Workspace](index.html) includes refresh conflicts, change propagation, and version control.

@@ -1,3 +1,6 @@
+mod conflict;
+pub(crate) use conflict::{Conflict, Resolution, Version};
+
 use super::{Changes, Document, Edits, Group, Inspector, Name, Value};
 use crate::{
     entities::{Catalog, SourceSnapshot},
@@ -6,7 +9,7 @@ use crate::{
 use std::collections::{HashMap, HashSet};
 
 /// The Refresher reads these inputs once. Edits and comments can arrive during review.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Request {
     pub name: Name,
     pub attempt: usize,
@@ -16,18 +19,22 @@ pub struct Request {
     pub source: Option<SourceSnapshot>,
     pub files: Vec<SourceSnapshot>,
     pub dependencies: Vec<(Name, u32)>,
-    catalog: Catalog,
-    package_changes: HashMap<Name, Changes>,
+    pub(crate) catalog: Catalog,
+    source_changes: HashMap<Name, Changes>,
     baseline: Edits,
 }
 
 impl Request {
+    fn source_model(&self, catalog: &Catalog) -> Inspector {
+        let mut model = Inspector::new(catalog.clone());
+        model.changes.clone_from(&self.source_changes);
+        model
+    }
+
     /// Keep field descriptions and other metadata that do not live in the source text.
     pub fn package_models(&self, proposal: &PackageEdit) -> (Inspector, Inspector) {
-        let mut original = Inspector::new(self.catalog.clone());
-        original.changes.clone_from(&self.package_changes);
-        let mut proposed = Inspector::new(proposal.catalog.clone());
-        proposed.changes.clone_from(&self.package_changes);
+        let original = self.source_model(&self.catalog);
+        let mut proposed = self.source_model(&proposal.catalog);
         for edit in &proposal.files {
             if let Some(text) = &edit.text
                 && let Some(view) = proposed.catalog.source_view(edit.path)
@@ -40,6 +47,7 @@ impl Request {
     }
 }
 
+#[derive(Clone)]
 pub enum Edit {
     Content(Name, Value),
     Source(String),
@@ -49,11 +57,13 @@ pub enum Edit {
 }
 
 /// The integration supplies the identities of the proposed files and declarations.
+#[derive(Clone)]
 pub struct PackageEdit {
     pub catalog: Catalog,
     pub files: Vec<FileEdit>,
 }
 
+#[derive(Clone)]
 pub struct FileEdit {
     pub path: Name,
     pub text: Option<String>,
@@ -66,12 +76,13 @@ pub(crate) struct Dependency {
     pub proposed: Option<u32>,
 }
 
+#[derive(Clone)]
 pub enum Check {
     Passed(String),
     Unfinished(String),
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Report {
     pub summary: String,
     pub edits: Vec<Edit>,
@@ -115,21 +126,31 @@ pub(crate) enum Phase {
     Ready,
     Running,
     Review,
+    Conflict,
     Failed,
     Blocked,
     Approved,
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Approval {
+    #[default]
+    Individual,
+    Joint,
+    Automatic,
+}
+
+#[derive(Clone, Default)]
 pub(crate) struct Refresh {
     pub draft: String,
     pub feedback: Vec<String>,
     pub phase: Phase,
     pub request: Request,
     pub report: Report,
+    pub conflicts: Vec<Conflict>,
     pub dependencies: Vec<Dependency>,
     pub blocked: Option<String>,
-    pub automatic: bool,
+    pub approval: Approval,
     pub dismissed: bool,
 }
 
@@ -140,7 +161,7 @@ impl Refresh {
 
     pub(super) fn has_feedback(&self) -> bool {
         !self.feedback.is_empty()
-            || matches!(self.phase, Phase::Review | Phase::Blocked)
+            || matches!(self.phase, Phase::Review | Phase::Conflict | Phase::Blocked)
                 && !self.request.feedback.is_empty()
     }
 
@@ -242,10 +263,9 @@ impl Inspector {
         if doc.external_source.is_some()
             || doc.kind == "Unknown"
             || self.entity_problem(name).is_some()
-            || self
-                .refreshes
-                .get(name)
-                .is_some_and(|r| matches!(r.phase, Phase::Running | Phase::Review))
+            || self.refreshes.get(name).is_some_and(|r| {
+                matches!(r.phase, Phase::Running | Phase::Review | Phase::Conflict)
+            })
         {
             return None;
         }
@@ -264,12 +284,17 @@ impl Inspector {
                 Some((view.snapshot)(self, key))
             })
             .collect();
-        let mut package_changes = HashMap::new();
-        if !files.is_empty() {
-            let paths: HashSet<_> = files.iter().map(|s| s.file).collect();
+        let mut source_changes = HashMap::new();
+        let mut paths: HashSet<_> = files.iter().map(|s| s.file).collect();
+        if let Some(snapshot) = &source
+            && snapshot.file != name
+        {
+            paths.insert(snapshot.file);
+        }
+        if !paths.is_empty() {
             for (&path, changes) in &self.changes {
                 if paths.contains(self.catalog.file_key(path)) {
-                    package_changes.insert(path, changes.clone());
+                    source_changes.insert(path, changes.clone());
                 }
             }
         }
@@ -311,11 +336,12 @@ impl Inspector {
             source,
             files,
             catalog: self.catalog.clone(),
-            package_changes,
+            source_changes,
             dependencies,
             baseline,
         };
         refresh.report = Report::default();
+        refresh.conflicts.clear();
         refresh.phase = Phase::Running;
         Some(&refresh.request)
     }
@@ -385,17 +411,12 @@ impl Inspector {
             }
         }
         self.refreshes.insert(name, refresh);
+        self.check_saved_file(name);
     }
 
     fn approval_problem(&self, name: Name, refresh: &Refresh) -> Option<String> {
         if let Some(problem) = self.entity_problem(name) {
             return Some(problem);
-        }
-        if !refresh.report.edits.is_empty() && self.content(name) != refresh.request.content {
-            return Some(
-                "The saved content changed during this refresh. Retry to use the saved version."
-                    .into(),
-            );
         }
         let doc = self.catalog.document(name);
         let mut edited_targets = HashSet::new();
@@ -460,29 +481,28 @@ impl Inspector {
 
     fn apply_source(&mut self, name: Name, refresh: &Refresh) -> Result<(), Name> {
         if let Some(package) = refresh.report.package() {
-            return self.apply_package(name, &refresh.request, package);
+            return self.apply_package(name, &refresh.request, package, |file| {
+                !refresh.conflicts.iter().any(|c| c.file == file)
+            });
         }
         let Some(text) = refresh.report.source() else {
             return Ok(());
         };
-        let (Some(view), Some(original)) =
-            (self.catalog.source_view(name), &refresh.request.source)
-        else {
-            return Err("This entity has no editable source.");
-        };
-        if (view.snapshot)(self, name).text != original.text {
-            return Err("The source changed during this refresh. Retry with the saved version.");
-        }
+        let view = self
+            .catalog
+            .source_view(name)
+            .ok_or("This entity has no editable source.")?;
         (view.save)(self, name, text)
     }
 
-    // Validate every file in isolation from the branch. A bad last file must leave
-    // earlier files, new declarations, and saved revisions untouched.
+    // Validate the whole proposal before publishing any file. Conflicts defer
+    // individual writes, including the declarations owned by those files.
     fn apply_package(
         &mut self,
         name: Name,
         request: &Request,
         proposal: &PackageEdit,
+        publish: impl Fn(Name) -> bool,
     ) -> Result<(), Name> {
         let mut staged = Self::new(proposal.catalog.clone());
         staged.changes.clone_from(&self.changes);
@@ -493,14 +513,7 @@ impl Inspector {
                 return Err("The proposal contains duplicate edits to one file.");
             }
             let before = request.files.iter().find(|s| s.file == file);
-            let current = self
-                .catalog
-                .source_view(file)
-                .map(|view| (view.snapshot)(self, file));
-            if before.map(|s| &s.text) != current.as_ref().map(|s| &s.text) {
-                return Err("A file changed during this refresh. Retry with the saved version.");
-            }
-            if before.is_some() && self.catalog.parent(file) != Some(name) {
+            if before.is_some() && request.catalog.parent(file) != Some(name) {
                 return Err("The file is outside this package.");
             }
             match &edit.text {
@@ -517,8 +530,8 @@ impl Inspector {
             }
         }
         for (from, to) in [
-            (&self.catalog, &staged.catalog),
-            (&staged.catalog, &self.catalog),
+            (&request.catalog, &staged.catalog),
+            (&staged.catalog, &request.catalog),
         ] {
             if from.entries.iter().any(|&path| {
                 let key = from.key(path);
@@ -527,6 +540,21 @@ impl Inspector {
                 return Err("The package contains changes outside the reviewed files.");
             }
         }
+        let (published, held): (HashSet<_>, HashSet<_>) =
+            paths.into_iter().partition(|&file| publish(file));
+        if !held.is_empty() {
+            staged
+                .changes
+                .retain(|&key, _| !held.contains(staged.catalog.file_key(key)));
+            staged.changes.extend(
+                self.changes
+                    .iter()
+                    .filter(|&(&key, _)| held.contains(self.catalog.file_key(key)))
+                    .map(|(&key, changes)| (key, changes.clone())),
+            );
+        }
+        // Keep files already published by other proposals from the same starting catalog.
+        staged.catalog = self.catalog.with_files_from(&staged.catalog, &published);
         // A removed declaration can belong to a file that is still present.
         let keep = |key| self.catalog.path(key).is_none() || staged.catalog.path(key).is_some();
         staged.changes.retain(|&key, _| keep(key));
@@ -537,7 +565,78 @@ impl Inspector {
         Ok(())
     }
 
-    /// Check the entire proposal before writing any field or recording the baseline.
+    fn review_unsaved(&self, name: Name, refresh: &Refresh) -> bool {
+        self.unsaved(self.catalog.file_key(name))
+            || refresh.report.edited_files().any(|file| self.unsaved(file))
+    }
+
+    pub(crate) fn approve_iteration(&mut self) -> bool {
+        if !self.can_approve_iteration()
+            || self
+                .propagation
+                .current
+                .iter()
+                .any(|&name| self.review_unsaved(name, &self.refreshes[name]))
+        {
+            return false;
+        }
+        match self.stage_iteration() {
+            Ok(staged) => {
+                *self = staged;
+                true
+            }
+            Err(reason) => {
+                self.propagation.approval_error = Some(reason);
+                false
+            }
+        }
+    }
+
+    fn stage_iteration(&self) -> Result<Self, String> {
+        // Check each proposal against the same saved inputs. Publish the worktree,
+        // refresh baselines and approval history only after checking the final graph.
+        let mut staged = self.clone();
+        staged.propagation.approval_error = None;
+        let mut files = HashSet::new();
+        for &name in &self.propagation.current {
+            let refresh = &self.refreshes[name];
+            if let Some(reason) = self.approval_problem(name, refresh) {
+                return Err(format!("{name} · {reason}"));
+            }
+            if !staged.refreshes.contains_key(name) {
+                return Err(format!("{name} was removed by another proposal."));
+            }
+            staged.apply_approval(name, Approval::Joint, None);
+            let result = &staged.refreshes[name];
+            if let Some(reason) = &result.blocked {
+                return Err(format!("{name} · {reason}"));
+            }
+            // Only a change on disk should offer Keep disk / Accept refresh.
+            if result.phase == Phase::Conflict && result.conflicts != self.conflicts(name, refresh)
+            {
+                return Err(format!(
+                    "{name} overlaps another proposal in this iteration."
+                ));
+            }
+            files.extend(refresh.report.edited_files());
+        }
+        let affected = staged.catalog.documents.iter().filter_map(|doc| {
+            files
+                .contains(staged.catalog.file_key(doc.name))
+                .then_some(doc.name)
+        });
+        for name in self.propagation.current.iter().copied().chain(affected) {
+            if !staged.refreshes.contains_key(name) && self.propagation.includes(name) {
+                return Err(format!("{name} was removed by another proposal."));
+            }
+            if let Some(reason) = staged.entity_problem(name) {
+                return Err(format!("{name} · {reason}"));
+            }
+        }
+        Ok(staged)
+    }
+
+    /// Validate first, then publish only files that still match the request.
     pub fn approve_refresh(&mut self, name: Name, automatic: bool) {
         let Some(refresh) = self
             .refreshes
@@ -546,51 +645,94 @@ impl Inspector {
         else {
             return;
         };
-        if self.unsaved(self.catalog.file_key(name))
-            || refresh.report.edited_files().any(|file| self.unsaved(file))
-        {
+        if self.review_unsaved(name, refresh) {
             return;
         }
         let problem = self.approval_problem(name, refresh);
+        if self.propagation.includes(name) {
+            self.propagation.approval_error = None;
+        }
+        let approval = if automatic {
+            Approval::Automatic
+        } else {
+            Approval::Individual
+        };
+        self.apply_approval(name, approval, problem);
+    }
+
+    fn apply_approval(&mut self, name: Name, approval: Approval, problem: Option<String>) {
         let mut refresh = self.refreshes.remove(name).unwrap();
-        refresh.automatic = automatic;
-        let problem =
-            problem.or_else(|| self.apply_source(name, &refresh).err().map(str::to_owned));
+        refresh.approval = approval;
+        refresh.conflicts = self.conflicts(name, &refresh);
+        let problem = problem.or_else(|| {
+            if !refresh.conflicts.is_empty() && refresh.report.package().is_none() {
+                return None;
+            }
+            self.apply_source(name, &refresh).err().map(str::to_owned)
+        });
         if let Some(problem) = problem {
+            refresh.conflicts.clear();
             refresh.phase = Phase::Blocked;
             refresh.blocked = Some(problem);
-        } else {
-            let doc = self.catalog.document(name);
-            let mut baseline = std::mem::take(&mut refresh.request.baseline);
-            for dep in &mut refresh.dependencies {
-                let target = dep.target.name;
-                let original = self.catalog.document(target);
-                // Editing a declaration also advances its own source file.
-                if refresh.report.source().is_some()
-                    && dep.proposed.is_some()
-                    && target == self.catalog.file_key(name)
-                {
-                    dep.proposed = Some(self.current(original).version);
-                }
-                if self.reference(doc, original, true) == dep.recorded {
-                    self.set_dependency(name, target, dep.proposed);
-                }
-                if dep.proposed != doc.initial_version(original, true) {
-                    baseline.dependencies.insert(target, dep.proposed);
-                } else {
-                    baseline.dependencies.remove(target);
-                }
+        } else if !refresh.conflicts.is_empty() {
+            refresh.phase = Phase::Conflict;
+            if self.propagation.includes(name) {
+                self.propagation.expanded.insert(name);
             }
+        } else {
+            self.complete_refresh(name, &mut refresh);
+        }
+        self.refreshes.insert(name, refresh);
+    }
+
+    fn complete_refresh(&mut self, name: Name, refresh: &mut Refresh) {
+        let kept = refresh.report.package().is_none()
+            && refresh
+                .conflicts
+                .iter()
+                .any(|c| c.resolution == Some(Resolution::Disk));
+        let doc = self.catalog.document(name);
+        let mut baseline = std::mem::take(&mut refresh.request.baseline);
+        if kept {
+            refresh.dependencies.retain(|dep| dep.recorded.is_some());
+        }
+        for dep in &mut refresh.dependencies {
+            let target = dep.target.name;
+            let original = self.catalog.document(target);
+            if kept {
+                dep.proposed = refresh
+                    .request
+                    .dependencies
+                    .iter()
+                    .find_map(|&(id, version)| (id == target).then_some(version));
+            }
+            // Editing a declaration also advances its own source file.
+            if refresh.report.source().is_some()
+                && dep.proposed.is_some()
+                && target == self.catalog.file_key(name)
+            {
+                dep.proposed = Some(self.current(original).version);
+            }
+            if self.reference(doc, original, true) == dep.recorded {
+                self.set_dependency(name, target, dep.proposed);
+            }
+            if dep.proposed != doc.initial_version(original, true) {
+                baseline.dependencies.insert(target, dep.proposed);
+            } else {
+                baseline.dependencies.remove(target);
+            }
+        }
+        // A conflict has already selected the entire file, including unchanged fields.
+        if refresh.conflicts.is_empty() {
             for edit in &refresh.report.edits {
                 if let Edit::Content(field, value) = edit {
                     self.change(name, Group::Content, field, value.clone());
                 }
             }
-            self.changes.entry(name).or_default().baseline = baseline;
-            self.save(name);
-            refresh.phase = Phase::Approved;
-            self.propagation.approved(name);
         }
-        self.refreshes.insert(name, refresh);
+        self.changes.entry(name).or_default().baseline = baseline;
+        self.save(name);
+        refresh.phase = Phase::Approved;
+        self.propagation.approved(name);
     }
 }

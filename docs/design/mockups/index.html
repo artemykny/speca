@@ -233,8 +233,16 @@
     .section-actions button, .child-row button { font-size: 12px; }
     .child-row { padding: 8px 0; border-top: 1px solid #ddd; }
     .child-row .entity-link { flex: 1; min-width: 10ch; }
-    .conflict-versions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
-    .conflict-versions pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 28vh; overflow: auto; }
+    .diff-modes, .diff-choices { display: flex; align-items: center; flex-wrap: wrap; font-size: 12px; }
+    .diff-modes { width: fit-content; margin-bottom: 12px; background: #f3f3f3; padding: 2px; border-radius: 6px; }
+    .diff-modes button { border-color: transparent; background: transparent; }
+    .diff-modes [aria-pressed=true] { border-color: #ccc; background: white; }
+    .diff-choices { gap: 6px; margin-left: auto; }
+    .diff-choices span { font-weight: 600; margin-right: 6px; }
+    .diff-choices .removed { color: #843f36; }
+    .diff-choices .added { color: #2c6540; }
+    .diff-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .diff-split h3 { grid-column: 1 / -1; }
     .type-package-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
     .field-skeleton { max-width: 34ch; padding: 3px 0; }
     .field-skeleton::before, .field-skeleton::after { content: ''; display: block; height: 6px; background: #e9e9e9; margin: 4px 0; border-radius: 2px; }
@@ -1435,7 +1443,8 @@
         rounds.forEach((round, index) => {
           const pending = index === propagation.iterations.length;
           const title = 'Iteration ' + (index + 1);
-          const status = pending ? 'Not started' : round.complete ? 'Complete' : roundReady(round) ? 'Awaiting approval' : 'Needs attention';
+          const status = pending ? 'Not started' : round.complete ? 'Complete' : !roundReady(round) ? 'Needs attention'
+            : round.files.some(file => refreshConflict(file.session)) ? 'Resolve conflicts' : 'Awaiting approval';
           const openRound = () => { propagation.selected = index; openItem(propagationPage); };
           const { li, row, spacer } = entry(history, title, status,
             activeKey === 'propagation' && index === propagation.selected, openRound);
@@ -1557,7 +1566,7 @@
         render();
       };
       function inputField(container, label, name, value, options) {
-        const caption = el('label', label), input = el(options ? 'select' : name === 'text' || name.startsWith('merge-') ? 'textarea' : 'input');
+        const caption = el('label', label), input = el(options ? 'select' : name === 'text' ? 'textarea' : 'input');
         input.id = 'entity-input-' + name;
         caption.htmlFor = input.id;
         if (options) options.forEach(([key, text]) => input.append(new Option(text, key)));
@@ -2031,65 +2040,45 @@
       }
       function refreshConflict(session) {
         const last = session.iterations.at(-1), entity = entities[session.entity];
-        return !!entity && !!last && !session.approved && entity.version !== last.diskVersion
-          && JSON.stringify(last.content) !== JSON.stringify(entity.content);
+        return !!entity && last?.state === 'ready' && !session.approved && entity.version !== last.diskVersion
+          && hasRefreshEdit(session) && JSON.stringify(last.content) !== JSON.stringify(entity.content);
       }
-      function resolveConflict(session) {
+      function conflictChoices(session) {
         const entity = entities[session.entity], last = session.iterations.at(-1);
         const diskVersion = entity.version;
-        let mode;
-        const inputs = {};
-        entityDialog('Resolve refresh conflict', 'Use selected version', fields => {
-          fields.append(el('p', entity.name + ' changed after the agent read it.'));
-          mode = inputField(fields, 'Resolution', 'resolution', 'disk', [
-            ['disk', 'Keep disk version'], ['refresh', 'Accept refresh version'], ['merge', 'Merge versions']
-          ]);
-          for (const field of Object.keys(last.content)) {
-            const comparison = el('div', undefined, 'conflict-versions');
-            for (const [label, value] of [['Disk', entity.content[field]], ['Refresh', last.content[field]]]) {
-              const panel = el('div'); panel.append(el('strong', label), el('pre', value)); comparison.append(panel);
-            }
-            fields.append(comparison);
-            inputs[field] = inputField(fields, 'Merged ' + field, 'merge-' + field, last.content[field] ?? '');
-            inputs[field].rows = 6;
+        const round = session.propagation && propagation.iterations.find(r => r.files.some(f => f.session === session));
+        const actions = el('div', undefined, 'diff-choices');
+        function choose(keepDisk) {
+          if (entity.version !== diskVersion || last !== session.iterations.at(-1) || !refreshConflict(session)) return render();
+          last.comparison = { disk: { ...entity.content }, proposal: last.content };
+          if (keepDisk) {
+            last.content = { ...entity.content };
+            last.comments = [];
           }
-          const verification = el('p', '', 'muted'); verification.setAttribute('role', 'status');
-          const assist = propagationButton('Suggest merge', () => {
-            for (const [field, input] of Object.entries(inputs)) {
-              const disk = entity.content[field] ?? '', proposed = last.content[field] ?? '', base = last.diskContent[field] ?? '';
-              input.value = disk === base ? proposed : proposed === base || proposed === disk ? disk
-                : disk + '\n\n' + proposed;
-            }
-            verification.textContent = 'Simulated merge suggestion. Review the merged fields.';
-          });
-          const verify = propagationButton('Run Verify agent', () => {
-            verification.textContent = Object.values(inputs).some(input => !input.value.trim())
-              ? 'Verify found an empty merged field. Review it against the brief.'
-              : 'Simulated Verify review completed. Check the merged content against the brief and feedback.';
-          });
-          fields.append(assist, verify, verification);
-          mode.onchange = () => {
-            for (const input of Object.values(inputs)) {
-              input.hidden = input.previousElementSibling.hidden = mode.value !== 'merge';
-            }
-            [assist, verify, verification].forEach(control => { control.hidden = mode.value !== 'merge'; });
-          };
-          mode.onchange();
-        }, () => {
-          if (entity.version !== diskVersion) return 'The disk version changed again. Reopen the conflict to compare it.';
-          last.content = mode.value === 'disk' ? { ...entity.content } : mode.value === 'refresh' ? last.content
-            : Object.fromEntries(Object.entries(inputs).map(([field, input]) => [field, input.value]));
-          if (mode.value === 'disk') last.comments = [];
           last.diskVersion = diskVersion;
-          if (session.propagation) approvePropagationFile(propagation.iterations.find(round => round.files.some(file => file.session === session)), session);
-          else finishRefresh(session);
-        });
+          last.resolution = keepDisk ? 'Kept disk version' : 'Accepted refresh';
+          if (round) approvePropagationFile(round, session);
+          else if (finishRefresh(session) && keepDisk && isOutdated(session.entity)) {
+            const next = newRefreshSession(session.entity, false);
+            addRefreshIteration(next, 'ready');
+          }
+          render();
+        }
+        for (const [action, keepDisk] of [['Keep disk', true], ['Accept refresh', false]]) {
+          const button = propagationButton(action, () => choose(keepDisk));
+          const sign = el('span', keepDisk ? '−' : '+', keepDisk ? 'removed' : 'added');
+          sign.setAttribute('aria-hidden', 'true');
+          button.prepend(sign);
+          button.disabled = !!refreshProblem(session) || (session.propagation && (!round || !roundReady(round)));
+          actions.append(button);
+        }
+        return actions;
       }
-      function finishRefresh(session) {
+      function finishRefresh(session, approval = 'Approved individually') {
         if (session.approved) return true;
         const entity = entities[session.entity], last = session.iterations.at(-1);
         if (!entity || !last || last.state !== 'ready' || refreshProblem(session) || refreshConflict(session)) return false;
-        changeContent(session.entity, last.content);
+        if (hasRefreshEdit(session)) changeContent(session.entity, last.content);
         entity.checkedBrief = { ...last.briefVersions };
         entity.checkedDependencies = structuredClone(last.dependencies);
         for (const ref of entity.dependencies) {
@@ -2100,21 +2089,23 @@
         last.remaining = [...entity.comments];
         currentBranch().dirty = true;
         session.approved = true;
+        session.approval = approval;
         return true;
       }
       function roundReady(round) {
         return round.files.every(({ session }) => session.removed || (!refreshProblem(session) && session.iterations.at(-1).state === 'ready'));
       }
       function hasRefreshEdit(session) {
-        return !session.removed && (refreshConflict(session) || JSON.stringify(session.before) !== JSON.stringify(session.iterations.at(-1).content));
+        const last = session.iterations.at(-1);
+        return !session.removed && !!last && (!!last.comparison || JSON.stringify(session.before) !== JSON.stringify(last.content));
       }
       function approvePropagationFile(round, session) {
         if (!round || !roundReady(round)) return;
         if (!finishRefresh(session)) return;
-        if (round.files.every(file => file.session.approved || !hasRefreshEdit(file.session))) finishRound(round);
+        if (round.files.every(file => file.session.approved || !hasRefreshEdit(file.session))) finishRound(round, 'No changes');
       }
-      function finishRound(round) {
-        round.files.forEach(file => finishRefresh(file.session));
+      function finishRound(round, approval = 'Approved automatically') {
+        round.files.forEach(file => finishRefresh(file.session, approval));
         round.complete = round.files.every(file => file.session.approved || file.session.removed);
       }
       function advancePropagation() {
@@ -2156,13 +2147,44 @@
         openItem(propagationPage);
         get('propagation-history').querySelector('[aria-current="page"]')?.focus();
       }
-      function renderEntityDiff(target, before, after) {
-        target.replaceChildren();
-        let changes = 0;
-        Object.entries(after).forEach(([field, content]) => {
+      // One mode switch drives every expanded file in the review.
+      function diffViewer(target, review) {
+        const modes = el('div', undefined, 'diff-modes'), comparisons = [];
+        modes.setAttribute('role', 'group');
+        modes.setAttribute('aria-label', 'Review mode');
+        target.replaceChildren(modes);
+        modes.hidden = true;
+        function select(mode) {
+          review.diffMode = mode;
+          for (const button of modes.children) button.setAttribute('aria-pressed', String(button.textContent === mode));
+          comparisons.forEach(draw => draw(mode));
+        }
+        for (const mode of ['Inline', 'Side by side', 'Before', 'After']) {
+          modes.append(propagationButton(mode, () => select(mode)));
+        }
+        select(review.diffMode || 'Inline');
+        return (body, session, iteration, conflict) => {
+          const before = conflict ? entities[session.entity].content : iteration.comparison?.disk || session.before;
+          const after = iteration.comparison?.proposal || iteration.content;
+          if (JSON.stringify(before) === JSON.stringify(after)) {
+            body.replaceChildren(el('p', 'No content changes.', 'muted'));
+            return;
+          }
+          modes.hidden = false;
+          function draw(mode) {
+            body.replaceChildren();
+            if (mode === 'Before' || mode === 'After') entityModel.renderContent(body, mode === 'Before' ? before : after);
+            else renderChangedFields(body, before, after, mode === 'Side by side');
+          }
+          comparisons.push(draw);
+          draw(review.diffMode);
+        };
+      }
+      function renderChangedFields(target, before, after, split) {
+        new Set([...Object.keys(before), ...Object.keys(after)]).forEach(field => {
+          const content = after[field];
           if (before[field] === content) return;
-          changes++;
-          const section = el('section', undefined, 'diff-field');
+          const section = el('section', undefined, split ? 'diff-field diff-split' : 'diff-field');
           section.append(el('h3', field === 'Body' ? 'Content' : field));
           [['removed', '−', before[field] || '(Empty)'], ['added', '+', content || '(Empty)']].forEach(([kind, sign, text]) => {
             const line = el('div', undefined, 'diff-line diff-' + kind);
@@ -2172,10 +2194,10 @@
           });
           target.append(section);
         });
-        if (!changes) target.append(el('p', 'No content changes.', 'muted'));
       }
       function openPropagationFile(file) {
         if (!file.session) return;
+        file.session.diffMode = propagation.diffMode;
         openItem({ ...entityItem(file.id), page: 'refresh:' + file.id, refresh: true, change: 'propagation', session: file.session });
       }
       const propagationContentExpanded = new Map();
@@ -2185,21 +2207,23 @@
         const files = round?.files || pendingPropagationFiles().map(id => ({ id }));
         const review = round && !round.complete && roundReady(round);
         const hasEdits = round?.files.some(file => hasRefreshEdit(file.session));
-        get('approve-propagation').hidden = !review;
+        const conflicts = round?.files.some(file => refreshConflict(file.session));
+        get('approve-propagation').hidden = !review || conflicts;
         get('approve-propagation').textContent = hasEdits ? 'Approve all changes' : 'Approve iteration';
-        get('propagation-status').textContent = round?.complete ? 'Completed' : review ? 'Review the refresh results and approve this iteration.' : round ? 'A refresh needs attention.' : files.length ? 'Ready to refresh' : 'No files ready.';
+        get('propagation-status').textContent = round?.complete ? 'Completed' : review && conflicts ? 'Choose a version for each conflicting file.' : review ? 'Review the refresh results and approve this iteration.' : round ? 'A refresh needs attention.' : files.length ? 'Ready to refresh' : 'No files ready.';
         get('propagation-current-title').textContent = files.length ? 'Iteration ' + (propagation.selected + 1) : 'Files';
         get('propagation-latest').hidden = !round || (round === current && !pendingPropagationFiles().length);
-        const target = get('propagation-files'); target.replaceChildren();
+        const target = get('propagation-files'), compare = diffViewer(target, propagation);
         files.forEach(file => {
+          const conflict = round && refreshConflict(file.session);
           const article = el('article', undefined, 'propagation-file');
           const row = el('div', undefined, 'propagation-file-heading');
           article.append(row);
           if (round) {
-            row.append(el('small', file.policy), el('small', file.session.approved ? 'Approved' : refreshResultLabel(file.session)));
-            if (review && hasRefreshEdit(file.session) && !file.session.approved) row.append(propagationButton(refreshConflict(file.session) ? 'Resolve conflict' : 'Approve entity', () => {
-              if (refreshConflict(file.session)) resolveConflict(file.session);
-              else { approvePropagationFile(round, file.session); render(); }
+            row.append(el('small', file.policy), el('small', refreshResultLabel(file.session)));
+            if (review && !conflict && hasRefreshEdit(file.session) && !file.session.approved) row.append(propagationButton('Approve entity', () => {
+              approvePropagationFile(round, file.session);
+              render();
             }));
             article.append(el('p', refreshProblem(file.session) || file.session.messages.at(-1).text, 'refresh-summary'));
           } else {
@@ -2212,9 +2236,13 @@
           const previewKey = JSON.stringify([currentBranchId, propagation.selected, file.id]);
           const content = el('div', undefined, 'propagation-content');
           content.id = 'propagation-content-' + file.id;
-          entityModel.renderContent(content, file.session?.iterations.at(-1).content || entities[file.id].content);
+          const choices = conflict && conflictChoices(file.session);
+          if (choices) row.append(choices);
+          if (file.session && hasRefreshEdit(file.session)) compare(content, file.session, file.session.iterations.at(-1), conflict);
+          else entityModel.renderContent(content, file.session?.iterations.at(-1).content || entities[file.id].content);
+          const expanded = () => propagationContentExpanded.get(previewKey) ?? !!conflict;
           const toggle = propagationButton('', () => {
-            propagationContentExpanded.set(previewKey, !propagationContentExpanded.get(previewKey));
+            propagationContentExpanded.set(previewKey, !expanded());
             updatePreview();
           });
           toggle.className = 'propagation-content-toggle';
@@ -2222,10 +2250,10 @@
           const chevron = el('span'); chevron.setAttribute('aria-hidden', 'true');
           toggle.append(chevron, el('span', file.session?.name || entityModel.label(file.id)));
           function updatePreview() {
-            const expanded = !!propagationContentExpanded.get(previewKey);
-            content.hidden = !expanded;
-            chevron.textContent = expanded ? '▾' : '▸';
-            toggle.setAttribute('aria-expanded', String(expanded));
+            content.hidden = !expanded();
+            if (choices) choices.hidden = content.hidden;
+            chevron.textContent = expanded() ? '▾' : '▸';
+            toggle.setAttribute('aria-expanded', String(expanded()));
           }
           updatePreview();
           row.insertBefore(toggle, row.firstChild);
@@ -2238,11 +2266,9 @@
       }
       get('approve-propagation').addEventListener('click', () => {
         const round = propagation.iterations[propagation.selected];
-        if (!round || round.complete || !roundReady(round)) return;
-        finishRound(round);
+        if (!round || round.complete || !roundReady(round) || round.files.some(file => refreshConflict(file.session))) return;
+        finishRound(round, 'Approved together');
         render();
-        const blocked = round.files.find(file => refreshConflict(file.session));
-        if (blocked) resolveConflict(blocked.session);
       });
       get('propagation-latest').addEventListener('click', () => {
         propagation.selected = pendingPropagationFiles().length ? propagation.iterations.length : propagation.iterations.length - 1;
@@ -2275,6 +2301,8 @@
         if (session.removed) return 'Entity deleted';
         if (refreshProblem(session)) return 'Invalid';
         const latest = session.iterations.at(-1);
+        if (session.approved) return latest.resolution || session.approval;
+        if (refreshConflict(session)) return 'Conflict';
         if (latest.state !== 'ready') return refreshLabels[latest.state];
         return hasRefreshEdit(session) ? 'Content updated' : 'No content change';
       }
@@ -2389,7 +2417,7 @@
         if (message) session.messages.push({ role: 'You', text: message });
         session.messages.push({ role: 'Refresher', text: reply });
         session.iterations.push({ state, content: proposed, messages: structuredClone(session.messages),
-          diskVersion: previous?.diskVersion || current.version, diskContent: previous?.diskContent || { ...current.content },
+          diskVersion: previous?.diskVersion || current.version,
           comments, remaining, briefVersions: { ...current.briefVersions }, dependencies: dependencyVersions(session.entity) });
         session.selected = session.iterations.length - 1;
         session.draft = '';
@@ -2428,12 +2456,21 @@
         get('refresh-skeleton').hidden = !waiting;
         get('refresh-diff').hidden = waiting;
         get('refresh-latest').hidden = latest;
-        renderEntityDiff(get('refresh-diff'), session.before, iteration.content);
-        get('refresh-approval-note').textContent = !latest ? 'Viewing a previous iteration' : problem || (session.propagation
-          ? (stale ? 'Dependencies changed since this refresh.' : session.approved ? 'Iteration complete' : 'Request changes here or return to the iteration to review all results.')
+        const conflict = latest && refreshConflict(session);
+        const target = get('refresh-diff'), compare = diffViewer(target, session);
+        if (conflict || iteration.resolution) {
+          const row = el('div', undefined, 'propagation-file-heading');
+          row.append(el('strong', session.name), el('small', iteration.resolution || 'Conflict'));
+          if (conflict) row.append(conflictChoices(session));
+          target.append(row);
+        }
+        const content = el('div');
+        target.append(content);
+        compare(content, session, iteration, conflict);
+        get('refresh-approval-note').textContent = !latest ? 'Viewing a previous iteration' : problem || (conflict ? 'Changed on disk' : session.propagation
+          ? (stale ? 'Dependencies changed since this refresh.' : session.approved ? session.approval : 'Request changes here or return to the iteration to review all results.')
           : stale ? 'Dependencies changed. The entity will remain outdated.' : session.approved ? 'Approved by you' : '');
-        get('approve-refresh').hidden = session.approved || session.propagation || !entities[session.entity];
-        get('approve-refresh').textContent = refreshConflict(session) ? 'Resolve conflict' : 'Approve';
+        get('approve-refresh').hidden = conflict || session.approved || session.propagation || !entities[session.entity];
         get('approve-refresh').disabled = !latest || !!problem || iteration.state !== 'ready';
         get('refresh-messages').replaceChildren();
         iteration.messages.forEach(message => {
@@ -2446,7 +2483,7 @@
           article.append(author, text);
           get('refresh-messages').append(article);
         });
-        const readOnly = !latest || session.approved || session.removed || !!problem;
+        const readOnly = !latest || conflict || session.approved || session.removed || !!problem;
         get('configure-comments').hidden = readOnly;
         get('refresh-message').value = latest ? session.draft : '';
         get('refresh-message').placeholder = waiting && session.manual && firstContent(session.entity) ? 'Text to add to this entity…' : 'Tell the agent what to adjust…';
@@ -2527,7 +2564,6 @@
         const session = activeRefresh();
         const latest = session.iterations.at(-1);
         if (session.propagation || session.approved || session.selected !== session.iterations.length - 1 || latest?.state !== 'ready') return;
-        if (refreshConflict(session)) { resolveConflict(session); return; }
         finishRefresh(session);
         render();
         get('refresh-back').focus();

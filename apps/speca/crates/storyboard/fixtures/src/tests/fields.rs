@@ -32,7 +32,7 @@ fn each_workspace_entry_has_a_schema_and_a_unique_key() {
     let model = Inspector::new(catalog());
     let catalog = model.catalog();
     let mut names = std::collections::HashSet::new();
-    for &path in catalog.entries {
+    for &path in catalog.entries.iter() {
         let name = catalog.key(path);
         assert!(names.insert(name), "Duplicate entity key {name}");
         assert_eq!(catalog.path(name), Some(path));
