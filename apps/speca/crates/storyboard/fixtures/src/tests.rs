@@ -1,6 +1,7 @@
 mod agent;
 mod branch;
 mod chat;
+mod child_actions;
 mod entity_view;
 mod fields;
 mod go;

@@ -206,5 +206,6 @@ impl Render for WorkspaceScreen {
             .text_size(px(14.))
             .line_height(px(20.))
             .child(body)
+            .children(crate::views::child_actions::dialog(self, window, cx))
     }
 }

@@ -39,6 +39,24 @@ pub struct EntityState {
 }
 
 impl EntityState {
+    pub fn reveal_children(&mut self, path: &'static str) {
+        self.scroll.entry(path).or_default().scroll_to_bottom();
+    }
+
+    pub(crate) fn show_brief(&mut self, path: &'static str) {
+        self.expanded_briefs.insert(path);
+    }
+
+    pub(crate) fn after_delete(&mut self, catalog: &Catalog) {
+        self.drafts.retain(|&(key, _, _), draft| {
+            catalog.path(key).is_some() && !matches!(draft.field.kind, Kind::Entity(_))
+        });
+        self.incomplete
+            .retain(|((key, _, _), _)| catalog.path(key).is_some());
+        self.custom
+            .retain(|(key, _), _| catalog.path(key).is_some());
+    }
+
     pub(crate) fn reload_content(&mut self, name: &'static str) {
         self.drafts
             .retain(|&(entity, group, _), _| entity != name || group != Group::Content);
@@ -401,7 +419,7 @@ pub(crate) fn panel(
             .when(state.unsaved() && editable, |s| {
                 s.child(
                     Button::new("save-file", "Save")
-                        .aria_label(format!("Save {}", file_name(path)))
+                        .aria_label(format!("Save {}", catalog.label(path)))
                         .variant(ButtonVariant::Outline)
                         .size(ButtonSize::ExtraSmall)
                         .disabled(state != FileState::Unsaved)
@@ -412,12 +430,12 @@ pub(crate) fn panel(
             })
             .when_some(catalog.parent(path), |s, parent| {
                 let label = if parent == "brief.md" {
-                    "Workspace"
+                    gpui::SharedString::from("Workspace")
                 } else {
-                    file_name(parent)
+                    catalog.label(parent)
                 };
                 s.child(
-                    Button::new("parent", label)
+                    Button::new("parent", label.clone())
                         .aria_label(format!("Open parent {label}"))
                         .icon(Icon::ArrowUp)
                         .icon_color(t.muted_foreground)
@@ -457,7 +475,7 @@ pub(crate) fn panel(
                     window,
                     cx,
                 ))
-                .children(children::tables(path, open, g, cx));
+                .children(children::tables(path, open, bottom_inset, g, window, cx));
         }
         let doc = page_content(bottom_inset)
             .child(actions)
@@ -470,7 +488,7 @@ pub(crate) fn panel(
             .child(doc);
         document(id, t, &scroll)
             .debug_selector(move || format!("entity-{path}"))
-            .aria_label(file_name(path))
+            .aria_label(catalog.label(path))
             .child(doc)
             .into_any_element()
     })

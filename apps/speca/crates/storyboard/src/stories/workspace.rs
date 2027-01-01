@@ -27,4 +27,5 @@ pub(super) const STORY: Story = Story::screen(
     "External update",
     "Current iteration",
     "Refresh conflict",
+    "Child actions",
 ]);

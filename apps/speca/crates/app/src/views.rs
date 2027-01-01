@@ -1,4 +1,5 @@
 pub mod agentic_chat;
+pub(crate) mod child_actions;
 pub mod entity_view;
 pub mod left_sidebar;
 pub(crate) mod propagation;

@@ -314,9 +314,9 @@ impl Inspector {
         })
     }
 
-    fn dependencies(&self, name: Name) -> impl Iterator<Item = Name> + '_ {
+    pub(super) fn dependencies(&self, name: Name) -> impl Iterator<Item = Name> + '_ {
         let source = self.catalog.document(name);
-        source.candidates().filter(move |&target| {
+        self.candidates(source).into_iter().filter(move |&target| {
             self.reference(source, self.catalog.document(target), true)
                 .is_some()
         })
@@ -324,7 +324,10 @@ impl Inspector {
 
     fn reference_problem(&self, source: Name, target: Name) -> Option<String> {
         if self.catalog.kind(target) == "Unknown" {
-            return Some(format!("The dependency {target} no longer exists."));
+            return Some(format!(
+                "The dependency {} no longer exists.",
+                self.catalog.label(target)
+            ));
         }
         if let Some(path) = self.catalog.path(target)
             && self
@@ -341,7 +344,7 @@ impl Inspector {
         None
     }
 
-    fn path_to(
+    pub(super) fn path_to(
         &self,
         name: Name,
         end: Name,
@@ -426,7 +429,7 @@ impl Inspector {
         }
         let mut dependencies = Vec::new();
         let mut comparison = Vec::new();
-        for target in doc.candidates() {
+        for target in self.candidates(doc) {
             let original = self.catalog.document(target);
             let recorded = self.reference(doc, original, true);
             if recorded.is_some() {

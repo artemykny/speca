@@ -6,12 +6,7 @@ use super::{
     Action, Button, ButtonSize, ButtonVariant, Chat, ChatClient, Conversation, Icon, Panel, Phase,
     ReplyState, Request, ResponseStream, Theme, Tooltip, click, column, row,
 };
-use crate::{
-    WorkspaceScreen,
-    entities::{Catalog, file_name},
-    models::chat::AgentRole,
-    views::window_layout,
-};
+use crate::{WorkspaceScreen, entities::Catalog, models::chat::AgentRole, views::window_layout};
 use components::{DropdownMenu, DropdownMenuSize, MenuItem, Spinner, UiText};
 use gpui::{
     AnyElement, App, Context, Div, Entity, FontWeight, Pixels, Role, SharedString, Size,
@@ -167,7 +162,7 @@ pub(in crate::views) fn show_reply(
 
 pub(super) struct Workspace {
     root: WeakEntity<WorkspaceScreen>,
-    catalog: Catalog,
+    pub(super) catalog: Catalog,
     branch: usize,
     pub(super) branch_name: SharedString,
     active_branch: bool,
@@ -447,7 +442,7 @@ impl Chat {
             } else if run.is_some_and(|run| run.request.entity == Some(path)) {
                 prompt.placeholder("Ask a follow-up…")
             } else {
-                prompt.placeholder(format!("Ask about {}…", file_name(path)))
+                prompt.placeholder(format!("Ask about {}…", workspace.catalog.label(path)))
             };
         }
         let footer = column()

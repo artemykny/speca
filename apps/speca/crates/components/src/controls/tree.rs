@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use super::Listener;
-use crate::{Button, Icon, Theme, UiText};
+use crate::{Button, ContextMenu, DropdownMenuSize, Icon, MenuItem, Theme, UiText};
 
 const CARET_SIZE: f32 = 15.;
 const INDENT: f32 = 8.;
@@ -23,6 +23,8 @@ pub struct TreeItem {
     branch: Option<(bool, Rc<Listener<Modifiers>>)>,
     activate: Option<Rc<Listener<Modifiers>>>,
     close: Option<Rc<Listener<Modifiers>>>,
+    menu: Option<(Vec<MenuItem>, Rc<Listener<usize>>)>,
+    editor: Option<AnyElement>,
 }
 
 impl TreeItem {
@@ -39,6 +41,8 @@ impl TreeItem {
             branch: None,
             activate: None,
             close: None,
+            menu: None,
+            editor: None,
         }
     }
 
@@ -65,6 +69,20 @@ impl TreeItem {
 
     pub fn text_color(mut self, color: Hsla) -> Self {
         self.color = Some(color);
+        self
+    }
+
+    pub fn context_menu(
+        mut self,
+        items: Vec<MenuItem>,
+        select: impl Fn(&usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.menu = Some((items, Rc::new(select)));
+        self
+    }
+
+    pub fn editor(mut self, content: impl IntoElement) -> Self {
+        self.editor = Some(content.into_any_element());
         self
     }
 
@@ -97,7 +115,7 @@ impl TreeItem {
     }
 
     /// Render a separately focusable row when the surrounding list owns scrolling.
-    pub fn render_row(self, t: Theme) -> Stateful<Div> {
+    pub fn render_row(mut self, t: Theme) -> Stateful<Div> {
         self.render(t, false)
             .tab_index(0)
             .focus_visible(|s| s.shadow(vec![t.focus_ring(1.).spread_radius(px(1.)).inset()]))
@@ -114,7 +132,7 @@ impl TreeItem {
             })
     }
 
-    fn render(&self, t: Theme, focus_visible: bool) -> Stateful<Div> {
+    fn render(&mut self, t: Theme, focus_visible: bool) -> Stateful<Div> {
         let left = 8. + self.depth as f32 * INDENT;
         let id = self.id.clone();
         let activate = self
@@ -189,6 +207,9 @@ impl TreeItem {
             row = row.aria_expanded(expanded).child(disclosure);
         } else {
             row = row.child(div().flex_none().w(px(CARET_SIZE)));
+        }
+        if let Some(editor) = self.editor.take() {
+            return row.h_auto().py_1().child(editor);
         }
         let label = div()
             .debug_selector(|| format!("tree-label-{}", self.id))
@@ -281,7 +302,7 @@ impl Tree {
         }
     }
 
-    pub fn render(self, t: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    pub fn render(mut self, t: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         let handles: Vec<FocusHandle> = self
             .items
             .iter()
@@ -310,12 +331,22 @@ impl Tree {
             .compact_text()
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
-            .children(self.items.iter().enumerate().map(|(i, item)| {
+            .children(self.items.iter_mut().enumerate().map(|(i, item)| {
                 let focus_visible =
                     handles[i].is_focused(window) && window.last_input_was_keyboard();
-                let row = item
-                    .render(t, focus_visible)
-                    .track_focus(&handles[i].clone().tab_stop(i == stop));
+                let focus = handles[i].clone().tab_stop(i == stop);
+                let row = item.render(t, focus_visible);
+                let row = if let Some((items, select)) = item.menu.take() {
+                    ContextMenu::new(("menu".into(), item.id.clone()), row.w_full(), items)
+                        .focus_handle(&focus)
+                        .size(DropdownMenuSize::Small)
+                        .on_select(move |index, window, cx| select(index, window, cx))
+                        .render(t, window, cx)
+                        .flex_none()
+                        .w_full()
+                } else {
+                    row.track_focus(&focus)
+                };
                 // Keep one scroll target per item, including the first row of each section.
                 if let Some((_, heading)) = headings.next_if(|(index, _)| *index == i) {
                     div()

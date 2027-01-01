@@ -4,7 +4,10 @@ use components::{Icon, Theme, Tree, TreeItem};
 use gpui::{Context, Div, ScrollHandle, Stateful, Window, prelude::*};
 
 use super::{SelectFile, Sidebar, WorkspaceScreen};
-use crate::entities::{Catalog, file_name};
+use crate::{
+    entities::Catalog,
+    views::child_actions::{self, Edit, Editor, Origin},
+};
 
 type Name = &'static str;
 
@@ -14,15 +17,11 @@ pub(super) fn is_descendant(path: &str, ancestor: &str) -> bool {
         .is_some_and(|rest| rest.starts_with('/'))
 }
 
-fn has_children(entries: &[&str], path: &str) -> bool {
-    entries.iter().any(|entry| is_descendant(entry, path))
-}
-
-fn containers(entries: &[&'static str]) -> HashSet<&'static str> {
+fn containers(catalog: &Catalog, entries: &[Name]) -> HashSet<Name> {
     entries
         .iter()
         .copied()
-        .filter(|path| has_children(entries, path))
+        .flat_map(|p| catalog.ancestors(p))
         .collect()
 }
 
@@ -32,18 +31,20 @@ pub(super) struct Explorer {
     external_collapsed: HashSet<Name>,
     scroll: ScrollHandle,
     selected: Option<Name>,
+    pub(super) reveal_selection: bool,
 }
 
 impl Explorer {
     pub(super) fn new(catalog: &Catalog) -> Self {
         Self {
-            external_collapsed: containers(catalog.external_entries()),
+            external_collapsed: containers(catalog, catalog.external_entries()),
             ..Self::default()
         }
     }
 
     fn reveal(&mut self, catalog: &Catalog, selected: Option<Name>) -> bool {
-        if self.selected == selected {
+        let reveal = std::mem::take(&mut self.reveal_selection);
+        if !reveal && self.selected == selected {
             return false;
         }
         let previous = self.selected;
@@ -56,27 +57,29 @@ impl Explorer {
                 .retain(|parent| !is_descendant(path, parent));
             return true;
         }
-        previous.is_some_and(|p| catalog.document(p).external_source.is_some())
+        reveal || previous.is_some_and(|p| catalog.document(p).external_source.is_some())
     }
 
-    fn rows(&self, entries: &[Name], selected: Option<&str>) -> impl Iterator<Item = Row> {
-        visible_rows(entries, &self.collapsed, selected)
+    fn rows(&self, catalog: &Catalog, selected: Option<Name>) -> impl Iterator<Item = Row> {
+        visible_rows(catalog, &catalog.entries, &self.collapsed, selected)
     }
 }
 
 fn visible_rows(
+    catalog: &Catalog,
     entries: &[Name],
     collapsed: &HashSet<Name>,
-    selected: Option<&str>,
+    selected: Option<Name>,
 ) -> impl Iterator<Item = Row> {
     entries
         .iter()
         .copied()
-        .filter(|&path| !collapsed.iter().any(|parent| is_descendant(path, parent)))
+        .filter(|&path| !catalog.ancestors(path).any(|p| collapsed.contains(p)))
         .map(move |path| {
-            let expanded = has_children(entries, path).then(|| !collapsed.contains(path));
-            let active = selected.is_some_and(|file| {
-                file == path || (expanded == Some(false) && is_descendant(file, path))
+            let expanded = (path != "brief.md" && catalog.children(path).next().is_some())
+                .then(|| !collapsed.contains(path));
+            let active = selected.is_some_and(|p| {
+                p == path || (expanded == Some(false) && catalog.ancestors(p).any(|a| a == path))
             });
             Row {
                 path,
@@ -98,7 +101,7 @@ fn toggle(g: &mut WorkspaceScreen, path: Name, all: bool, cx: &mut Context<Works
             if collapsed.contains(path) {
                 collapsed.clear();
             } else {
-                *collapsed = containers(entries);
+                *collapsed = containers(catalog, entries);
             }
         } else if !collapsed.remove(path) {
             collapsed.insert(path);
@@ -118,10 +121,44 @@ pub(super) fn tree(
     let catalog = &g.sidebar.catalog;
     let state = &g.session().sidebar.explorer;
     let reveal = state.update(cx, |explorer, _| explorer.reveal(catalog, selected));
+    let mut rows = state.read(cx).rows(catalog, selected).collect::<Vec<_>>();
+    let mut adding = None;
+    if let Some(editor) = Editor::current(g, Origin::Tree)
+        && let Edit::New(dest, kind) = editor.edit
+        && let Some(parent) = rows.iter_mut().find(|row| row.path == dest.parent)
+    {
+        let depth = if dest.parent == "brief.md" {
+            0
+        } else {
+            parent.expanded = Some(true);
+            catalog.ancestors(dest.parent).count() + 1
+        };
+        let index = rows
+            .iter()
+            .rposition(|row| {
+                row.path == dest.parent || catalog.ancestors(row.path).any(|p| p == dest.parent)
+            })
+            .unwrap()
+            + 1;
+        let item = TreeItem::new("new-child", format!("New {kind}"), depth)
+            .editor(editor.render(g, window, cx));
+        adding = Some((index, item, editor.take_reveal()));
+    }
+    let mut items = rows
+        .into_iter()
+        .map(|row| {
+            let path = row.path;
+            let item = row.item(&g.sidebar, t, select, cx);
+            child_actions::tree_item(item, path, g, window, cx)
+        })
+        .collect::<Vec<_>>();
     let explorer = state.read(cx);
-    let items = explorer
-        .rows(&catalog.entries, selected)
-        .map(|row| row.item(&g.sidebar, t, select, cx));
+    if let Some((index, item, reveal_editor)) = adding {
+        items.insert(index, item);
+        if reveal_editor {
+            explorer.scroll.scroll_to_item(index);
+        }
+    }
     let mut tree = Tree::new("files", &explorer.scroll, [])
         .section(super::tree_heading("Files", t).mb_1(), items);
     let label = if catalog.external_entries().is_empty() {
@@ -154,7 +191,7 @@ fn external_items(
     let catalog = &g.sidebar.catalog;
     let collapsed = &explorer.external_collapsed;
     let mut groups = BTreeMap::<Name, Vec<Row>>::new();
-    for row in visible_rows(catalog.external_entries(), collapsed, selected) {
+    for row in visible_rows(catalog, catalog.external_entries(), collapsed, selected) {
         let source = catalog.document(row.path).external_source.unwrap();
         groups.entry(source).or_default().push(row);
     }
@@ -208,15 +245,12 @@ impl Row {
             expanded,
             active,
         } = self;
-        let folder = path.ends_with('/');
-        let depth = if sidebar.catalog.document(path).external_source.is_some() {
-            1 + std::iter::successors(sidebar.catalog.parent(path), |&p| sidebar.catalog.parent(p))
-                .count()
-        } else {
-            path.trim_end_matches('/').matches('/').count()
-        };
+        let folder =
+            path.ends_with('/') || sidebar.catalog.kind(sidebar.catalog.key(path)) == "Folder";
+        let depth = sidebar.catalog.ancestors(path).count()
+            + usize::from(sidebar.catalog.document(path).external_source.is_some());
         let (icon, tint) = sidebar.file_icon(path, t);
-        let mut item = TreeItem::new(path, file_name(path), depth)
+        let mut item = TreeItem::new(path, sidebar.catalog.label(path), depth)
             .selected(active)
             .icon(icon, if active && !folder { t.blue() } else { tint });
         if let Some(open) = expanded {
@@ -227,7 +261,7 @@ impl Row {
                 }),
             );
         }
-        if folder {
+        if folder && expanded.is_some() {
             return item;
         }
         item.text_color(t.foreground.blend(t.muted_foreground.opacity(0.2)))

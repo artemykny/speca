@@ -29,6 +29,13 @@ pub(crate) struct Propagation {
 }
 
 impl Propagation {
+    pub(super) fn remove_entity(&mut self, name: Name) {
+        self.current.retain(|&key| key != name);
+        self.completed.retain(|&(_, key)| key != name);
+        self.finished.retain(|(key, _)| *key != name);
+        self.expanded.remove(name);
+    }
+
     pub fn active(&self) -> bool {
         matches!(
             self.stage,

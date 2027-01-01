@@ -6,7 +6,6 @@ use super::{
 };
 use crate::{
     WorkspaceScreen,
-    entities::file_name,
     models::inspector::{
         propagation::{Candidate, Stage},
         refresh::{Edit, Phase},
@@ -327,7 +326,7 @@ pub(crate) fn render(
         let path = model.catalog().path(name).unwrap_or(name);
         let open = Button::icon_action(
             ("open-file".into(), name),
-            format!("Open {}", file_name(name)),
+            format!("Open {}", g.sidebar.catalog.label(name)),
             Icon::ArrowSquareOut.render(15., t.muted_foreground),
         )
         .on_click(cx.listener(move |g, _, _, cx| window_layout::open_file(g, path, cx)))
@@ -407,7 +406,7 @@ fn pending(g: &WorkspaceScreen, candidate: Candidate, cx: &Context<WorkspaceScre
     let model = g.session().inspector.read(cx);
     let path = model.catalog().path(name).unwrap_or(name);
     let (icon, tint) = model.catalog().icon(model.catalog().kind(name), t);
-    let entity = Item::compact(file_name(name), icon, tint)
+    let entity = Item::compact(g.sidebar.catalog.label(name), icon, tint)
         .render_selectable(name, false, t)
         .flex_1()
         .min_w_0()
@@ -419,7 +418,10 @@ fn pending(g: &WorkspaceScreen, candidate: Candidate, cx: &Context<WorkspaceScre
         .into_iter()
         .filter_map(|(source, from, to)| {
             let path = model.catalog().path(source)?;
-            let label = format!("{} @{from:04x} → @{to:04x}", file_name(source));
+            let label = format!(
+                "{} @{from:04x} → @{to:04x}",
+                g.sidebar.catalog.label(source)
+            );
             let button = Button::new((name.into(), source), label)
                 .variant(ButtonVariant::Ghost)
                 .size(ButtonSize::ExtraSmall)
@@ -474,7 +476,7 @@ pub(super) fn review_toggle(
     let media = row()
         .child(chevron.render(14., t.muted_foreground))
         .child(icon.render(16., color));
-    Item::new(file_name(name))
+    Item::new(g.sidebar.catalog.label(name))
         .size(ItemSize::Compact)
         .media(ItemMedia::Custom(media.into_any_element()))
         .render_selectable(("expand".into(), name), false, t)
@@ -501,11 +503,11 @@ fn change(
     let expanded = model.propagation.expanded.contains(name);
     let (status, _, tint) = r.phase.indicator(t);
     let (icon, color) = model.catalog().icon(model.catalog().kind(name), t);
-    let label = file_name(name);
+    let label = g.sidebar.catalog.label(name);
     let mut line = row().min_h(px(28.)).flex_wrap();
     if running {
         line = line
-            .child(Item::compact(label, icon, color).render(t).flex_1())
+            .child(Item::compact(label.clone(), icon, color).render(t).flex_1())
             .child(if finished {
                 Icon::CheckCircle.render(15., t.chart[2]).into_any_element()
             } else {

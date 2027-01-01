@@ -4,7 +4,7 @@ mod workspace;
 
 use crate::{
     WorkspaceScreen,
-    entities::{Catalog, file_name},
+    entities::Catalog,
     models::{
         branches::Branches,
         inspector::{
@@ -84,7 +84,7 @@ impl Sidebar {
     }
 
     fn file_icon(&self, path: &'static str, theme: Theme) -> (Icon, gpui::Hsla) {
-        if path.ends_with('/') {
+        if path.ends_with('/') || self.catalog.kind(self.catalog.key(path)) == "Folder" {
             return (Icon::Folder, theme.chart[1]);
         }
         let key = self.catalog.key(path);
@@ -112,6 +112,21 @@ pub struct BranchSidebar {
 }
 
 impl BranchSidebar {
+    pub(crate) fn expand_parent(&self, parent: &'static str, cx: &mut App) {
+        self.explorer.update(cx, |state, _| {
+            state.collapsed.remove(parent);
+        });
+    }
+
+    pub(crate) fn reveal_child(&self, catalog: &Catalog, path: &'static str, cx: &mut App) {
+        self.explorer.update(cx, |state, _| {
+            state.reveal_selection = true;
+            for parent in catalog.ancestors(path) {
+                state.collapsed.remove(parent);
+            }
+        });
+    }
+
     pub(crate) fn new(catalog: &Catalog, cx: &mut App) -> Self {
         Self {
             repository: cx.new(|_| Repository::default()),
@@ -389,7 +404,7 @@ fn changes(
         nav.current_file().map(|path| model.catalog().key(path))
     };
     let file = |name, status: SharedString, detail: SharedString, icon, color| {
-        let item = Item::compact(file_name(name), icon, color).action(
+        let item = Item::compact(model.catalog().label(name), icon, color).action(
             meta(status.clone(), t)
                 .id("change-status")
                 .role(Role::Label)
@@ -538,7 +553,7 @@ fn changes(
             let dependencies = item
                 .blockers
                 .into_iter()
-                .map(file_name)
+                .map(|name| model.catalog().label(name).to_string())
                 .collect::<Vec<_>>()
                 .join(", ");
             waiting.push(blocked(item.name, &dependencies));

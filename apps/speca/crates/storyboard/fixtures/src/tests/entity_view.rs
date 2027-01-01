@@ -112,8 +112,8 @@ fn keyboard_opens_a_child_from_the_table(cx: &mut TestAppContext) {
     click(cx, "entity-parent");
     click(cx, "toggle-brief");
     click(cx, "toggle-brief");
-    // Parent link, section disclosure, then the first child.
-    cx.simulate_keystrokes("tab tab tab enter");
+    // Parent link, section disclosure, add button, then the first child.
+    cx.simulate_keystrokes("tab tab tab tab enter");
     cx.simulate_event(gpui::KeyUpEvent {
         keystroke: gpui::Keystroke::parse("enter").unwrap(),
     });

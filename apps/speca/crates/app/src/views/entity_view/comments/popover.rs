@@ -2,7 +2,7 @@ use super::{
     Name, Phase, Target, WorkspaceScreen, available, begin, excerpt, finish, meta, picking, remove,
     stack,
 };
-use crate::{entities::file_name, models::inspector::refresh::Refresh};
+use crate::models::inspector::refresh::Refresh;
 use components::{
     Button, ButtonSize, ButtonVariant, Icon, OverlayAlign, OverlaySide, Placement, Popover, Theme,
     Tooltip, UiText,
@@ -22,7 +22,7 @@ pub(crate) fn button(
     let state = picking(g, name, cx);
     let refresh = g.session().inspector.read(cx).refreshes.get(name);
     let count = refresh.map_or(0, |r| r.feedback.len());
-    let label = file_name(name);
+    let label = g.sidebar.catalog.label(name);
     let editing = state.read(cx).draft.is_some();
     let description = match count {
         _ if editing => format!("Close comment editor for {label}"),

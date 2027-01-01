@@ -1,3 +1,4 @@
+pub(crate) mod children;
 pub(crate) mod propagation;
 pub mod refresh;
 
@@ -290,6 +291,18 @@ impl Inspector {
             .unwrap_or_else(|| source.initial_version(target, outdated))
     }
 
+    fn candidates(&self, doc: Document) -> Vec<Name> {
+        let mut names: Vec<_> = doc.candidates().collect();
+        if let Some(changes) = self.changes.get(doc.name) {
+            for &target in changes.editor.dependencies.keys() {
+                if !names.contains(&target) {
+                    names.push(target);
+                }
+            }
+        }
+        names
+    }
+
     fn inputs(&self, name: Name, outdated: bool) -> Details {
         let active = self.catalog.document(name);
 
@@ -297,7 +310,8 @@ impl Inspector {
         let mut depends_on = Vec::new();
         let mut outdated_reason = None;
         let mut changed = false;
-        for target in active.candidates().map(|name| self.catalog.document(name)) {
+        for key in self.candidates(active) {
+            let target = self.catalog.document(key);
             let recorded = self.reference(active, target, outdated);
             let baseline = self
                 .changes
@@ -315,7 +329,7 @@ impl Inspector {
                         target.name, target.version
                     ));
                 }
-            } else {
+            } else if target.kind != "Unknown" {
                 available.push(target);
             }
         }

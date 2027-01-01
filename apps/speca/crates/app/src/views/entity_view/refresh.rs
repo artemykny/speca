@@ -3,7 +3,7 @@ mod revisions;
 pub use diff::{Mode as ReviewMode, source_diff};
 pub(crate) use diff::{mode_switch, open_diff};
 
-use super::{FileState, WorkspaceScreen, column, document, file_name, page_content};
+use super::{FileState, WorkspaceScreen, column, document, page_content};
 use crate::models::inspector::refresh::{Approval, Conflict, Phase, Refresh, Resolution};
 use crate::views::window_layout;
 use components::{Button, ButtonSize, ButtonVariant, Icon, Spinner, Theme, UiText};
@@ -129,12 +129,12 @@ pub(crate) fn review(
             file_warning = if state == FileState::Incomplete {
                 format!(
                     "Finish editing {} before approving the package.",
-                    file_name(pending)
+                    g.sidebar.catalog.label(pending)
                 )
             } else {
                 format!(
                     "Save {} to check the proposal against your edits.",
-                    file_name(pending)
+                    g.sidebar.catalog.label(pending)
                 )
             };
             Some(file_warning.as_str())
@@ -147,7 +147,7 @@ pub(crate) fn review(
         };
         let open = Button::icon_action(
             "open-source",
-            format!("Open {}", file_name(path)),
+            format!("Open {}", g.sidebar.catalog.label(path)),
             Icon::ArrowSquareOut.render(16., t.muted_foreground),
         )
         .on_click(cx.listener(move |g, _, _, cx| window_layout::open_file(g, path, cx)))
@@ -166,7 +166,7 @@ pub(crate) fn review(
                     .text_size(px(if package { 18. } else { 22. }))
                     .line_height(px(30.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(file_name(path)),
+                    .child(g.sidebar.catalog.label(path)),
             )
             .when(package, |s| {
                 s.child(
@@ -284,7 +284,10 @@ pub(crate) fn review(
             .size_full()
             .role(Role::Document)
             .debug_selector(move || format!("review-{path}"))
-            .aria_label(format!("Refresh review for {}", file_name(path)))
+            .aria_label(format!(
+                "Refresh review for {}",
+                g.sidebar.catalog.label(path)
+            ))
             .child(column().items_center().px(relative(0.045)).child(header))
             .child(
                 document("review-content", t, &scroll)

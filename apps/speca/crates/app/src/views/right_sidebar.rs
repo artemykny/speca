@@ -1,7 +1,6 @@
 use super::left_sidebar::{CHILD_PADDING, group_heading, meta, stack};
 use crate::{
     WorkspaceScreen,
-    entities::file_name,
     models::inspector::{
         Details, Document,
         refresh::{Dependency, Phase},
@@ -89,7 +88,7 @@ fn identity(g: &WorkspaceScreen, doc: Document, status: AnyElement) -> Div {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(file_name(doc.name))
+                        .child(g.sidebar.catalog.label(doc.name))
                         .text_size(px(14.))
                         .font_weight(FontWeight::MEDIUM),
                 )
@@ -127,7 +126,8 @@ fn add_dependency(
         return trigger;
     }
     let items = available.iter().enumerate().map(|(index, &doc)| {
-        MenuItem::new(index, file_name(doc.name)).icon(g.sidebar.catalog.icon(doc.kind, t).0)
+        MenuItem::new(index, g.sidebar.catalog.label(doc.name))
+            .icon(g.sidebar.catalog.icon(doc.kind, t).0)
     });
     DropdownMenu::new("available-dependencies", trigger, items)
         .size(DropdownMenuSize::Small)
@@ -169,14 +169,23 @@ fn relation(
     // Built-in types have a catalog name but no entry in the file tree.
     let path = g.sidebar.catalog.path(name).unwrap_or(name);
     let (icon, tint) = g.sidebar.catalog.icon(related.kind, t);
-    let mut item = Item::compact(file_name(name), icon, tint);
+    let catalog = &g.sidebar.catalog;
+    let mut label = catalog.label(name);
+    if matches!(link, Relation::DependsOn(..))
+        && let Some(field) = catalog.reference_field(source.name, name)
+    {
+        label = format!("{label}.{field}").into();
+    }
+    let mut item = Item::compact(label.clone(), icon, tint);
     if related.external_source.is_some() {
         item = item.action(Icon::Lock.render(13., t.muted_foreground));
     }
     let mut detail = match link {
-        Relation::UsedBy(_, recorded) => format!("{name} uses {}@{recorded:04x}", source.name),
-        _ if related.kind == "Folder" => format!("Parent · {name}@{version:04x}"),
-        _ if related.kind == "Entity type" => format!("Type definition · {name}@{version:04x}"),
+        Relation::UsedBy(_, recorded) => {
+            format!("{label} uses {}@{recorded:04x}", catalog.label(source.name))
+        }
+        _ if related.kind == "Folder" => format!("Parent · {label}@{version:04x}"),
+        _ if related.kind == "Entity type" => format!("Type definition · {label}@{version:04x}"),
         _ => format!("Uses @{version:04x} · Current @{:04x}", related.version),
     };
     if let Relation::Review(dep) = link
@@ -217,19 +226,27 @@ fn relation(
             (None, None) => unreachable!(),
         };
         item = item.action(change);
+    } else if related.kind == "Unknown" {
+        detail = format!("{label} no longer exists.");
+        item = item.action(meta("Unresolved", t).text_color(t.destructive));
     } else {
         if version != related.version {
             item = item.action(Icon::Warning.render(14., t.chart[4]));
         }
         item = item.action(meta(format!("@{version:04x}"), t));
     }
-    let trigger = item
-        .render_selectable(name, false, t)
-        .debug_selector(move || format!("relation-{name}"))
-        .aria_label(format!("Open {name}"))
-        .aria_description(detail.clone())
-        .pl(px(CHILD_PADDING))
-        .on_click(cx.listener(move |g, _, _, cx| super::window_layout::open_file(g, path, cx)));
+    let trigger = if related.kind == "Unknown" {
+        item.render(t)
+            .id(name)
+            .aria_label(format!("Unresolved reference to {label}"))
+    } else {
+        item.render_selectable(name, false, t)
+            .aria_label(format!("Open {label}"))
+            .on_click(cx.listener(move |g, _, _, cx| super::window_layout::open_file(g, path, cx)))
+    }
+    .debug_selector(move || format!("relation-{name}"))
+    .aria_description(detail.clone())
+    .pl(px(CHILD_PADDING));
     let tooltip = if matches!(link, Relation::DependsOn(..)) && g.can_edit(source.name, cx) {
         let menu = ContextMenu::new(
             ("dependency".into(), name),
@@ -467,7 +484,7 @@ fn sidebar(
         div()
             .id(id)
             .role(Role::Complementary)
-            .aria_label(file_name(name))
+            .aria_label(g.sidebar.catalog.label(name))
             .size_full()
             .flex()
             .flex_col()

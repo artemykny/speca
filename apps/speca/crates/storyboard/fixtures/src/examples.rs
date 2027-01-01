@@ -41,6 +41,7 @@ pub(crate) enum View {
     Refresh(Scenario),
     Propagation { external: bool },
     CurrentIteration,
+    ChildActions,
 }
 
 impl View {
@@ -49,12 +50,33 @@ impl View {
         if matches!(self, Self::Propagation { .. } | Self::CurrentIteration) {
             sidebar.catalog = crate::project::propagation_catalog();
         }
+        if matches!(self, Self::ChildActions) {
+            sidebar.catalog =
+                sidebar
+                    .catalog
+                    .with_field_reference("Orders", "Guest checkout", "Body");
+        }
         let mut app = WorkspaceScreen::new(sidebar, 0, Some(chat::client()), theme, cx);
         sidebar::populate(&app, cx);
         chat::seed_reply(&mut app, 1, cx);
         app.set_refresher(refresh::run);
         match self {
             Self::Workspace => {}
+            Self::ChildActions => {
+                let session = app.session();
+                session.navigation.update(cx, |nav, _| {
+                    *nav = Navigation::new(&["Product/Checkout", "Product/", "Product/Cart"]);
+                });
+                sidebar::expand_checkout(&app, cx);
+                session
+                    .editor
+                    .update(cx, |editor, _| editor.reveal_children("Product/Checkout"));
+                session.inspector.update(cx, |model, _| {
+                    model.add("Orders", model.catalog().document("Guest checkout"));
+                    model.save("Orders");
+                    model.set_autonomy("Cart", 2);
+                });
+            }
             Self::Propagation { external } => propagation(&mut app, external, cx),
             Self::CurrentIteration => {
                 propagation(&mut app, false, cx);
@@ -375,5 +397,6 @@ pub const WORKSPACE: Example = Example::new(
         View::Propagation { external: true },
         View::CurrentIteration,
         View::Refresh(Scenario::Conflict),
+        View::ChildActions,
     ],
 );

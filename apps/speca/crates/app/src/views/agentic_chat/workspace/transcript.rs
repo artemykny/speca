@@ -1,6 +1,6 @@
 use super::{
     Button, ButtonSize, ButtonVariant, COLUMN_INSET, COLUMN_WIDTH, Chat, Icon, Mode, Phase,
-    Tooltip, Workspace, click, column, file_name, row, window_layout,
+    Tooltip, Workspace, click, column, row, window_layout,
 };
 use crate::{
     models::chat::{AgentRole, Run},
@@ -76,10 +76,10 @@ impl Chat {
                 .compact(compact)
                 .render(t);
         };
-        let name = file_name(path);
+        let name = workspace.catalog.label(path);
         let kind = workspace.catalog.kind(workspace.catalog.key(path));
         let (icon, tint) = workspace.catalog.icon(kind, t);
-        let mut empty = Empty::new(name).compact(compact);
+        let mut empty = Empty::new(name.clone()).compact(compact);
         if !compact {
             empty = empty.media(icon.render(30., tint)).description(format!(
                 "Ask about this {}’s brief and content.",
@@ -170,7 +170,7 @@ impl Chat {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let t = self.theme;
-        let name = file_name(path);
+        let name = workspace.catalog.label(path);
         let (icon, tint) = workspace
             .catalog
             .icon(workspace.catalog.kind(workspace.catalog.key(path)), t);
@@ -182,7 +182,7 @@ impl Chat {
                 .child(div().truncate().child(name))
                 .into_any_element();
         }
-        let source = Button::new(("agent-source", index), name)
+        let source = Button::new(("agent-source", index), name.clone())
             .variant(ButtonVariant::Ghost)
             .size(ButtonSize::ExtraSmall)
             .aria_label(format!("Open {name}"))
@@ -202,8 +202,12 @@ impl Chat {
             .ml(px(-6.))
             .text_color(t.muted_foreground)
             .child(Icon::ArrowSquareOut.render(11., t.muted_foreground));
-        Tooltip::new(("source-tip", index), source, format!("Open {path}"))
-            .render(t, window, cx)
-            .into_any_element()
+        Tooltip::new(
+            ("source-tip", index),
+            source,
+            format!("Open {}", workspace.catalog.display_path(path)),
+        )
+        .render(t, window, cx)
+        .into_any_element()
     }
 }

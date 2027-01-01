@@ -1,5 +1,4 @@
 use super::{Action, Chat, Icon, Mode, Panel, Query, ReplyState};
-use crate::entities::file_name;
 use components::{Command, Dialog, SelectOption};
 use gpui::{AnyElement, Context, Window};
 
@@ -40,10 +39,11 @@ impl Chat {
         self.draft.prompt.clear();
         match command {
             "/summarize" | "/dependencies" => {
-                let Some(path) = self.workspace.as_ref().unwrap().path else {
+                let workspace = self.workspace.as_ref().unwrap();
+                let Some(path) = workspace.path else {
                     return;
                 };
-                let name = file_name(path);
+                let name = workspace.catalog.label(path);
                 let (message, query) = if command == "/summarize" {
                     (format!("Summarize {name}"), Query::Summary)
                 } else {

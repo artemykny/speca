@@ -44,6 +44,7 @@ impl<T: Into<SharedString>> From<T> for TableColumn {
 pub struct TableRow {
     id: Option<ElementId>,
     cells: Vec<AnyElement>,
+    spanning: Option<AnyElement>,
     selected: Option<bool>,
     label: Option<SharedString>,
     on_click: Option<Box<Listener<ClickEvent>>>,
@@ -52,6 +53,14 @@ pub struct TableRow {
 impl TableRow {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Render one cell across all columns without changing their measured widths.
+    pub fn spanning(content: impl IntoElement) -> Self {
+        Self {
+            spanning: Some(content.into_any_element()),
+            ..Self::default()
+        }
     }
 
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
@@ -211,7 +220,21 @@ impl RenderOnce for TableContent {
             let footer = i > last_body_row;
             let id = row.id.take().unwrap_or_else(|| i.into());
             let selected = row.selected == Some(true);
+            let spanning = row.spanning.take();
             let (element, mut contents) = row.into_parts(id.clone(), i, footer, t);
+            if let Some(content) = spanning {
+                let cell = div()
+                    .id(0)
+                    .role(Role::Cell)
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .px(px(CELL_PADDING_X))
+                    .py(px(6.))
+                    .child(content);
+                measured.push((element.child(cell), Vec::new()));
+                continue;
+            }
 
             // Keep the remaining column edges aligned even in sparse rows.
             if contents.len() < table.columns.len() {
@@ -263,11 +286,14 @@ impl RenderOnce for TableContent {
                             .items_center()
                             .whitespace_nowrap()
                             .into_any_element();
-                        let intrinsic = content.layout_as_root(
-                            size(AvailableSpace::MaxContent, AvailableSpace::MaxContent),
-                            window,
-                            cx,
-                        );
+                        // Premeasurement must use the same cell ID as the paint pass.
+                        let intrinsic = window.with_element_namespace(j, |window| {
+                            content.layout_as_root(
+                                size(AvailableSpace::MaxContent, AvailableSpace::MaxContent),
+                                window,
+                                cx,
+                            )
+                        });
                         if j == widths.len() {
                             widths.push(px(0.));
                         }

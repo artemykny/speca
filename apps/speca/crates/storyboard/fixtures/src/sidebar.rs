@@ -84,3 +84,12 @@ pub(crate) fn focus_checkout(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScre
         cx,
     );
 }
+
+pub(crate) fn expand_checkout(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) {
+    g.session().sidebar.set_collapsed_folders(
+        ["Product/Emails/", "Design/", go::MODULE]
+            .into_iter()
+            .chain(collapsed(g)),
+        cx,
+    );
+}

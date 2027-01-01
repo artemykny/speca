@@ -105,12 +105,18 @@ impl InputValue {
             (Self::Text(text), Kind::Choice(_) | Kind::Entity(_)) => {
                 let options = kind.options(&g.sidebar.catalog);
                 let selected = options.iter().position(|&s| s == text);
-                Select::new("choice", options.iter().copied())
+                let labels = options.iter().map(|&s| match kind {
+                    Kind::Entity(_) => g.sidebar.catalog.label(s),
+                    _ => s.into(),
+                });
+                Select::new("choice", labels)
                     .small(true)
                     .selected(selected)
                     .disabled(draft.empty)
                     .placeholder(if text.is_empty() {
                         "Choose an option".into()
+                    } else if matches!(kind, Kind::Entity(_)) {
+                        g.sidebar.catalog.reference_label(text).to_string()
                     } else {
                         text.clone()
                     })

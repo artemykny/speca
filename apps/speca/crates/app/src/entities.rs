@@ -6,7 +6,7 @@ use crate::{
     },
 };
 use components::{Icon, Theme};
-use gpui::{AnyElement, Context, HighlightStyle, Hsla, Window};
+use gpui::{AnyElement, Context, HighlightStyle, Hsla, SharedString, Window};
 use serde_json::Value;
 use std::{collections::HashMap, ops::Range, sync::Arc};
 
@@ -57,7 +57,7 @@ pub struct CustomType {
     pub sidebar: Option<SidebarRenderer>,
 }
 
-/// Immutable definitions and original field values shared by the branches of one workspace.
+/// Branches share the initial catalog until an edit changes their hierarchy.
 #[derive(Clone, Default)]
 pub struct Catalog {
     /// Workspace paths in display order. External entities have a separate hierarchy.
@@ -68,7 +68,7 @@ pub struct Catalog {
     index: Arc<Index>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Index {
     documents: HashMap<Name, Document>,
     external: Vec<Name>,
@@ -76,6 +76,9 @@ struct Index {
     parents: HashMap<Name, Name>,
     children: HashMap<Name, Vec<Name>>,
     values: HashMap<Name, Value>,
+    labels: HashMap<Name, SharedString>,
+    field_targets: HashMap<(Name, Name), Name>,
+    created: usize,
 }
 
 impl Catalog {
@@ -110,6 +113,17 @@ impl Catalog {
     pub fn with_custom_types(mut self, types: &'static [CustomType]) -> Self {
         self.custom_types = types;
         self
+    }
+
+    pub fn with_field_reference(mut self, owner: Name, target: Name, field: Name) -> Self {
+        Arc::make_mut(&mut self.index)
+            .field_targets
+            .insert((owner, target), field);
+        self
+    }
+
+    pub(crate) fn reference_field(&self, owner: Name, target: Name) -> Option<Name> {
+        self.index.field_targets.get(&(owner, target)).copied()
     }
 
     /// Keep a file's declarations, metadata and tree position together when only
@@ -158,7 +172,29 @@ impl Catalog {
             };
             Some((doc.name, catalog.values(doc.name)?.clone()))
         });
-        Self::new(&paths, &documents, self.schemas, values).with_custom_types(self.custom_types)
+        let mut merged = Self::new(&paths, &documents, self.schemas, values)
+            .with_custom_types(self.custom_types);
+        // A package can replace its files while other entities have been moved
+        // or created. Their stable handles no longer encode their parents.
+        let index = Arc::make_mut(&mut merged.index);
+        index.labels.clone_from(&self.index.labels);
+        index.field_targets.clone_from(&self.index.field_targets);
+        index.created = self.index.created;
+        index.children.clear();
+        for &path in paths.iter().chain(&index.external) {
+            let parents = if included(source, path) {
+                &source.index.parents
+            } else {
+                &self.index.parents
+            };
+            if let Some(&parent) = parents.get(path) {
+                index.parents.insert(path, parent);
+                index.children.entry(parent).or_default().push(path);
+            } else {
+                index.parents.remove(path);
+            }
+        }
+        merged
     }
 
     pub fn custom_type(&self, kind: &str) -> Option<&'static CustomType> {
@@ -233,6 +269,157 @@ impl Catalog {
         self.children(path)
             .filter(move |&entry| self.document(self.key(entry)).child_field == field)
     }
+
+    pub(crate) fn types(&self) -> impl Iterator<Item = Name> {
+        self.schemas.iter().map(|schema| schema.name)
+    }
+
+    // Fixture paths remain stable handles for tabs, revisions and drafts. Derive
+    // the visible path from the current parent chain and the editable labels.
+    pub(crate) fn label(&self, path: Name) -> SharedString {
+        self.index
+            .labels
+            .get(self.key(path))
+            .cloned()
+            .unwrap_or_else(|| file_name(path).into())
+    }
+
+    pub(crate) fn reference_label(&self, key: &str) -> SharedString {
+        self.index
+            .labels
+            .get(key)
+            .cloned()
+            .unwrap_or_else(|| key.to_owned().into())
+    }
+
+    pub(crate) fn ancestors(&self, path: Name) -> impl Iterator<Item = Name> {
+        std::iter::successors(self.parent(path), |&p| self.parent(p))
+            .take_while(|&p| p != "brief.md")
+    }
+
+    pub(crate) fn display_path(&self, path: Name) -> String {
+        if path == "brief.md" {
+            return "Workspace".into();
+        }
+        let mut parts: Vec<_> = std::iter::once(path)
+            .chain(self.ancestors(path))
+            .map(|p| self.label(p).to_string())
+            .collect();
+        parts.reverse();
+        parts.join("/")
+    }
+
+    pub(crate) fn subtree(&self, path: Name) -> Vec<Name> {
+        let mut paths = vec![path];
+        for child in self.children(path) {
+            paths.extend(self.subtree(child));
+        }
+        paths
+    }
+
+    pub(crate) fn rename(&mut self, path: Name, label: &str) {
+        let key = self.key(path);
+        Arc::make_mut(&mut self.index)
+            .labels
+            .insert(key, label.to_owned().into());
+    }
+
+    pub(crate) fn create(&mut self, parent: Name, field: Name, kind: Name, label: &str) -> Name {
+        let index = Arc::make_mut(&mut self.index);
+        let name = loop {
+            let key = child_key(index.created);
+            index.created += 1;
+            if !index.documents.contains_key(key) {
+                break key;
+            }
+        };
+        let doc = Document {
+            name,
+            kind,
+            child_field: field,
+            version: 1,
+            ..Document::default()
+        };
+        index.paths.insert(name, name);
+        index.documents.insert(name, doc);
+        index.labels.insert(name, label.to_owned().into());
+        self.documents = self.documents.iter().copied().chain([doc]).collect();
+        self.reparent(name, parent, field);
+        name
+    }
+
+    pub(crate) fn reparent(&mut self, path: Name, parent: Name, field: Name) {
+        let key = self.key(path);
+        let moving = self.subtree(path);
+        let mut entries: Vec<_> = self
+            .entries
+            .iter()
+            .copied()
+            .filter(|p| !moving.contains(p))
+            .collect();
+        let at = entries
+            .iter()
+            .rposition(|&p| p == parent || self.ancestors(p).any(|a| a == parent))
+            .map_or(entries.len(), |i| i + 1);
+        entries.splice(at..at, moving);
+        self.entries = entries.into();
+        let index = Arc::make_mut(&mut self.index);
+        if let Some(old) = index.parents.insert(path, parent) {
+            index.children.get_mut(old).unwrap().retain(|&p| p != path);
+        }
+        index.children.entry(parent).or_default().push(path);
+        if let Some(doc) = index.documents.get_mut(key)
+            && doc.child_field != field
+        {
+            doc.child_field = field;
+            Arc::make_mut(&mut self.documents)
+                .iter_mut()
+                .find(|d| d.name == key)
+                .unwrap()
+                .child_field = field;
+        }
+    }
+
+    pub(crate) fn remove_subtree(&mut self, paths: &[Name]) {
+        let keys: std::collections::HashSet<_> = paths.iter().map(|&p| self.key(p)).collect();
+        self.entries = self
+            .entries
+            .iter()
+            .copied()
+            .filter(|p| !paths.contains(p))
+            .collect();
+        self.documents = self
+            .documents
+            .iter()
+            .copied()
+            .filter(|d| !keys.contains(d.name))
+            .collect();
+        let index = Arc::make_mut(&mut self.index);
+        for &path in paths {
+            if let Some(parent) = index.parents.remove(path)
+                && let Some(siblings) = index.children.get_mut(parent)
+            {
+                siblings.retain(|&p| p != path);
+            }
+            index.children.remove(path);
+        }
+        for key in keys {
+            index.documents.remove(key);
+            index.paths.remove(key);
+            index.values.remove(key);
+        }
+    }
+}
+
+// The prototype uses static keys. Reuse the same opaque slots across branches
+// and Storyboard resets. User-entered names belong to the branch's catalog.
+fn child_key(slot: usize) -> Name {
+    static KEYS: std::sync::Mutex<Vec<Name>> = std::sync::Mutex::new(Vec::new());
+    let mut keys = KEYS.lock().unwrap();
+    if slot == keys.len() {
+        keys.push(format!("child-{slot}").leak());
+    }
+    keys[slot]
 }
 
 impl Index {

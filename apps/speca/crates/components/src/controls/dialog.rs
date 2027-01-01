@@ -41,6 +41,7 @@ pub struct Dialog {
     footer: Option<AnyElement>,
     cancel: Option<SharedString>,
     confirm: Option<SharedString>,
+    confirm_variant: ButtonVariant,
     confirm_disabled: bool,
     submit_field: Option<FocusHandle>,
     show_close: bool,
@@ -87,6 +88,7 @@ impl Dialog {
             footer: None,
             cancel: None,
             confirm: None,
+            confirm_variant: ButtonVariant::Default,
             confirm_disabled: false,
             submit_field: None,
             show_close: true,
@@ -122,6 +124,11 @@ impl Dialog {
 
     pub fn confirm_disabled(mut self, disabled: bool) -> Self {
         self.confirm_disabled = disabled;
+        self
+    }
+
+    pub fn confirm_variant(mut self, variant: ButtonVariant) -> Self {
+        self.confirm_variant = variant;
         self
     }
 
@@ -283,9 +290,11 @@ impl Dialog {
                     .when_some(self.confirm, |s, label| {
                         s.child(
                             Button::new("confirm", label)
+                                .variant(self.confirm_variant)
                                 .disabled(self.confirm_disabled)
                                 .on_click(move |_, w, cx| action(&DialogAction::Confirm, w, cx))
                                 .render(t)
+                                .debug_selector(|| "dialog-confirm".into())
                                 .when(small, |s| s.flex_1()),
                         )
                     })

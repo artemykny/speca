@@ -1,6 +1,6 @@
 use super::Activity;
 use crate::WorkspaceScreen;
-use crate::entities::{Catalog, file_name};
+use crate::entities::Catalog;
 use components::{Button, Icon, OverlaySide, Placement, Resizable, Tabs, Theme, Tooltip, UiText};
 use gpui::{
     AnyElement, Context, Div, Pixels, Role, SharedString, Size, Stateful, Transformation, Window,
@@ -31,10 +31,10 @@ enum Tab {
 }
 
 impl Tab {
-    fn name(self) -> SharedString {
+    fn name(self, catalog: &Catalog) -> SharedString {
         match self {
-            Self::File(path) => file_name(path).into(),
-            Self::Review(path) => format!("Review · {}", file_name(path)).into(),
+            Self::File(path) => catalog.label(path),
+            Self::Review(path) => format!("Review · {}", catalog.label(path)).into(),
             Self::Propagation(None) => "Propagation".into(),
             Self::Propagation(Some(number)) => format!("Iteration {number}").into(),
             Self::Result { id, title, .. } => format!("{title} #{id}").into(),
@@ -485,7 +485,12 @@ fn tab_strip(
             |s, selected| {
                 let documents = tabs.iter().map(|&id| {
                     let icon = match id {
-                        Tab::File(path) if path.ends_with('/') => Icon::Folder,
+                        Tab::File(path)
+                            if path.ends_with('/')
+                                || catalog.kind(catalog.key(path)) == "Folder" =>
+                        {
+                            Icon::Folder
+                        }
                         Tab::File(path) => catalog
                             .custom_type(catalog.kind(catalog.key(path)))
                             .map_or(Icon::FileText, |ty| ty.icon),
@@ -495,14 +500,14 @@ fn tab_strip(
                         Tab::Result { .. } => Icon::Table,
                         _ => Icon::FileText,
                     };
-                    let name = id.name();
+                    let name = id.name(catalog);
                     let label = if let Tab::File(path) = id
                         && tabs
                             .iter()
-                            .any(|&other| other != id && other.name() == name)
+                            .any(|&other| other != id && other.name(catalog) == name)
                         && let Some(parent) = catalog.parent(path)
                     {
-                        format!("{} / {name}", file_name(parent)).into()
+                        format!("{} / {name}", catalog.label(parent)).into()
                     } else {
                         name
                     };
@@ -702,7 +707,7 @@ fn layout(
         Some(Tab::Agent) => Page::Agent,
         Some(Tab::Untitled(_)) | None => Page::Empty(
             current
-                .map(Tab::name)
+                .map(|tab| tab.name(&g.sidebar.catalog))
                 .unwrap_or_else(|| "No open tabs".into()),
         ),
     };
