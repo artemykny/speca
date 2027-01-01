@@ -76,7 +76,7 @@ impl View {
                                 | "Delivery area"
                         )
                     {
-                        gpui::Task::ready(refresh::check(request, false))
+                        gpui::Task::ready(refresh::current_iteration(request))
                     } else {
                         refresh::run(model, request, cx)
                     }

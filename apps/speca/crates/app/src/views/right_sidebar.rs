@@ -337,8 +337,10 @@ fn details(
     let edit_dependencies = editable && review.is_none();
     let mut changes = String::new();
     let dependencies: Vec<_> = if let Some(r) = review {
-        let count = r
-            .dependencies
+        let dependencies = r
+            .selected()
+            .map_or(&r.dependencies, |revision| &revision.dependencies);
+        let count = dependencies
             .iter()
             .filter(|dep| dep.recorded != dep.proposed)
             .count();
@@ -347,11 +349,7 @@ fn details(
             1 => "1 change".to_owned(),
             _ => format!("{count} changes"),
         };
-        r.dependencies
-            .iter()
-            .copied()
-            .map(Relation::Review)
-            .collect()
+        dependencies.iter().copied().map(Relation::Review).collect()
     } else {
         data.depends_on
             .into_iter()

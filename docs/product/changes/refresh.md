@@ -33,6 +33,8 @@ When the refresh completes, Speca records the brief field and dependency version
 
 Outside propagation, Speca automatically approves valid, conflict-free results for **Act independently**. For **Ask first**, the user approves the result even when no edits are needed.
 
+Users can inspect earlier proposals for the same refresh. Only the latest proposal can be approved.
+
 Speca [checks for unsaved edits](../workspace/configuration.md#direct-edits) and can block approval if proposed edits fail validation, including when they would violate a [dependency graph constraint](../entities/validity.md#graph-constraints). For [joint approval](propagation.md#approval), Speca validates the combined edits. Once an entity’s edits pass approval, Speca applies them to the branch’s [worktree](../version-control/worktrees.md).
 
 ## Conflicts

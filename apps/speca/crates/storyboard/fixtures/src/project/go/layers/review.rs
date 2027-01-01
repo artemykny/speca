@@ -362,8 +362,8 @@ struct Package {
 }
 
 impl Package {
-    fn load(model: &Inspector, name: Name) -> Self {
-        let (request, proposal) = model.package_review(name).unwrap();
+    fn load(model: &Inspector, name: Name, revision: Option<usize>) -> Self {
+        let (request, proposal) = model.package_review(name, revision).unwrap();
         let (before, after) = request.package_models(proposal);
         let mut paths: Vec<_> = request.files.iter().map(|s| s.file).collect();
         for change in &proposal.files {
@@ -461,36 +461,41 @@ struct Viewer<'a> {
 
 #[derive(Default)]
 struct ReviewState {
-    attempt: usize,
+    proposal: (usize, Option<usize>),
     layers: Option<Entity<Layers>>,
 }
 
 pub(in crate::project::go) fn render(
     g: &WorkspaceScreen,
     name: Name,
+    revision: Option<usize>,
     mode: ReviewMode,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> Div {
     let package = window
-        .use_keyed_state("revisions", cx, |_, cx| {
-            Rc::new(Package::load(g.session().inspector.read(cx), name))
+        .use_keyed_state(("revisions", revision.map_or(0, |i| i + 1)), cx, |_, cx| {
+            Rc::new(Package::load(
+                g.session().inspector.read(cx),
+                name,
+                revision,
+            ))
         })
         .read(cx)
         .clone();
-    let attempt = g
+    let request = g
         .session()
         .inspector
         .read(cx)
-        .package_review(name)
+        .package_review(name, revision)
         .unwrap()
-        .0
-        .attempt;
+        .0;
+    let proposal = (request.attempt, revision);
     let state = g.session().editor.update(cx, |editor, cx| {
         let saved = editor.view_state::<ReviewState>(name, cx);
         saved.update(cx, |review, cx| {
-            if review.attempt != attempt {
-                review.attempt = attempt;
+            if review.proposal != proposal {
+                review.proposal = proposal;
                 review.layers = None;
             }
             review

@@ -142,6 +142,7 @@ impl Inspector {
         let conflicts = self.conflicts(name, r);
         if !conflicts.is_empty() {
             let r = self.refreshes.get_mut(name).unwrap();
+            r.selected_revision = None;
             r.conflicts = conflicts;
             r.phase = Phase::Conflict;
             if self.propagation.includes(name) {

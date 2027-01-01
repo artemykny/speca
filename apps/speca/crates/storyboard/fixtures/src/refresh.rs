@@ -128,6 +128,43 @@ pub(crate) fn run(_: &Inspector, request: &Request, cx: &App) -> Task<Outcome> {
     })
 }
 
+pub(crate) fn current_iteration(request: &Request) -> Outcome {
+    let result = check(request, false);
+    if request.name != PAYMENT {
+        return result;
+    }
+    let Outcome::Success(latest) = result else {
+        return result;
+    };
+    let body = request.content["Body"].as_str().unwrap();
+    let earlier = [
+        ("Continue as guest", "below the order summary"),
+        ("Pay as guest", "below the order summary"),
+        ("Continue to payment", "above the payment options"),
+        ("Continue", "beside the payment options"),
+        ("Review order", "at the top of the form"),
+        ("Confirm order", "above the billing address"),
+        ("Submit order", "next to the payment button"),
+        ("Pay securely", "above the card fields for guests"),
+        ("Confirm payment", "above the card fields for guests"),
+    ]
+    .into_iter()
+    .map(|(label, position)| Report {
+        summary: format!("Show the total {position}. Label the button “{label}”."),
+        edits: vec![
+            Edit::Content(
+                "Body",
+                body.replace("alongside the saved card", position).into(),
+            ),
+            Edit::Content(ACTION, label.into()),
+            Edit::Content(SIGN_IN, false.into()),
+        ],
+        ..Report::default()
+    })
+    .collect();
+    Outcome::Revised { earlier, latest }
+}
+
 pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
     let mut report = Report::default();
     if request.name == go::CHECKOUT {

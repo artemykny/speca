@@ -111,8 +111,14 @@ impl Report {
     }
 }
 
+#[derive(Clone)]
 pub enum Outcome {
     Success(Report),
+    /// A successful review with earlier proposals against the same saved inputs.
+    Revised {
+        earlier: Vec<Report>,
+        latest: Report,
+    },
     Failure {
         report: Report,
         /// Indices in the feedback sent with this attempt.
@@ -140,8 +146,16 @@ pub(crate) enum Approval {
     Automatic,
 }
 
+#[derive(Clone)]
+pub(crate) struct Revision {
+    pub report: Report,
+    pub dependencies: Vec<Dependency>,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct Refresh {
+    pub revisions: Vec<Revision>,
+    pub selected_revision: Option<usize>,
     pub draft: String,
     pub feedback: Vec<String>,
     pub phase: Phase,
@@ -155,6 +169,16 @@ pub(crate) struct Refresh {
 }
 
 impl Refresh {
+    pub(crate) fn selected(&self) -> Option<&Revision> {
+        self.revisions.get(self.selected_revision?)
+    }
+
+    fn ready_for_review(&mut self, report: Report) {
+        self.feedback.drain(..self.request.feedback.len());
+        self.phase = Phase::Review;
+        self.report = report;
+    }
+
     pub(crate) fn unchanged(&self) -> bool {
         matches!(self.phase, Phase::Review | Phase::Approved) && self.report.edits.is_empty()
     }
@@ -175,9 +199,17 @@ impl Refresh {
 }
 
 impl Inspector {
-    pub fn package_review(&self, name: Name) -> Option<(&Request, &PackageEdit)> {
+    pub fn package_review(
+        &self,
+        name: Name,
+        revision: Option<usize>,
+    ) -> Option<(&Request, &PackageEdit)> {
         let r = self.refreshes.get(name)?;
-        Some((&r.request, r.report.package()?))
+        let report = match revision {
+            Some(index) => &r.revisions.get(index)?.report,
+            None => &r.report,
+        };
+        Some((&r.request, report.package()?))
     }
 
     pub fn refresh_result(&self, name: Name) -> Option<(&Report, Option<&str>)> {
@@ -324,6 +356,8 @@ impl Inspector {
             }
         }
         let refresh = self.refreshes.entry(name).or_default();
+        refresh.revisions.clear();
+        refresh.selected_revision = None;
         refresh.submit();
         refresh.dependencies = comparison;
         refresh.dismissed = false;
@@ -361,15 +395,21 @@ impl Inspector {
             return;
         }
         let mut refresh = self.refreshes.remove(name).unwrap();
-        let count = refresh.request.feedback.len();
         match outcome {
-            Outcome::Success(report) => {
-                refresh.feedback.drain(..count);
-                refresh.phase = Phase::Review;
-                refresh.report = report;
+            Outcome::Success(report) => refresh.ready_for_review(report),
+            Outcome::Revised { earlier, latest } => {
+                for report in earlier {
+                    let mut dependencies = refresh.dependencies.clone();
+                    self.propose_dependencies(&report, &mut dependencies);
+                    refresh.revisions.push(Revision {
+                        report,
+                        dependencies,
+                    });
+                }
+                refresh.ready_for_review(latest);
             }
             Outcome::Failure { report, addressed } => {
-                for index in (0..count).rev() {
+                for index in (0..refresh.request.feedback.len()).rev() {
                     if addressed.contains(&index) {
                         refresh.feedback.remove(index);
                     }
@@ -378,29 +418,34 @@ impl Inspector {
                 refresh.report = report;
             }
         }
-        for edit in &refresh.report.edits {
+        self.propose_dependencies(&refresh.report, &mut refresh.dependencies);
+        for dependency in &refresh.dependencies {
+            if dependency.recorded.is_none()
+                && let Some(change) = self.changes.get_mut(dependency.target.name)
+            {
+                change.pinned = true;
+            }
+        }
+        self.refreshes.insert(name, refresh);
+        self.check_saved_file(name);
+    }
+
+    fn propose_dependencies(&self, report: &Report, dependencies: &mut Vec<Dependency>) {
+        for edit in &report.edits {
             match edit {
                 Edit::AddDependency(target) => {
-                    if refresh
-                        .dependencies
-                        .iter()
-                        .any(|dep| dep.target.name == *target)
-                    {
+                    if dependencies.iter().any(|dep| dep.target.name == *target) {
                         continue;
                     }
                     let doc = self.current(self.catalog.document(target));
-                    refresh.dependencies.push(Dependency {
+                    dependencies.push(Dependency {
                         target: doc,
                         recorded: None,
                         proposed: Some(doc.version),
                     });
-                    if let Some(change) = self.changes.get_mut(target) {
-                        change.pinned = true;
-                    }
                 }
                 Edit::RemoveDependency(target) => {
-                    if let Some(dependency) = refresh
-                        .dependencies
+                    if let Some(dependency) = dependencies
                         .iter_mut()
                         .find(|dep| dep.target.name == *target && dep.recorded.is_some())
                     {
@@ -410,8 +455,6 @@ impl Inspector {
                 Edit::Content(..) | Edit::Source(_) | Edit::Package(_) => {}
             }
         }
-        self.refreshes.insert(name, refresh);
-        self.check_saved_file(name);
     }
 
     fn approval_problem(&self, name: Name, refresh: &Refresh) -> Option<String> {
@@ -662,6 +705,7 @@ impl Inspector {
 
     fn apply_approval(&mut self, name: Name, approval: Approval, problem: Option<String>) {
         let mut refresh = self.refreshes.remove(name).unwrap();
+        refresh.selected_revision = None;
         refresh.approval = approval;
         refresh.conflicts = self.conflicts(name, &refresh);
         let problem = problem.or_else(|| {

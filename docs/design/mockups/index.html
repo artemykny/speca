@@ -172,7 +172,7 @@
     #refresh-view, #propagation-view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
     .refresh-heading { flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; margin: 0; padding: 7px 12px; min-height: 44px; border-bottom: 1px solid #ccc; }
     .refresh-heading h2 { flex: 1; min-width: 0; margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .refresh-heading select { width: 190px; max-width: 48%; font-size: 12px; }
+    .refresh-heading select { width: auto; max-width: 54%; font-size: 12px; }
     .refresh-heading .icon-button { flex-shrink: 0; }
     .refresh-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); }
     .refresh-document, .refresh-chat { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -325,7 +325,7 @@
         <section id="refresh-view" aria-labelledby="refresh-title" hidden>
           <div class="refresh-layout">
             <section class="refresh-document" aria-label="Entity content and changes">
-              <header class="heading refresh-heading"><button type="button" class="icon-button" id="refresh-back" aria-label="View entity" title="View entity">←</button><h2 id="refresh-title">Refresh</h2><select id="refresh-iteration" aria-label="Iteration"></select><button type="button" id="refresh-latest" hidden>Latest</button></header>
+              <header class="heading refresh-heading"><button type="button" class="icon-button" id="refresh-back" aria-label="View entity" title="View entity">←</button><h2 id="refresh-title">Refresh</h2><select id="refresh-iteration" aria-label="Revision"></select><button type="button" id="refresh-latest" hidden>Latest</button></header>
               <div class="refresh-document-body">
                 <section class="refresh-comments" id="refresh-comments" aria-labelledby="refresh-comments-title" hidden>
                   <h3 id="refresh-comments-title">Open comments</h3>
@@ -385,6 +385,7 @@
       <fieldset id="mock-comment-options" hidden><legend>Comments addressed in the next response</legend></fieldset>
     </div>
     <label for="mock-package-head">Example package repository HEAD</label><select id="mock-package-head"><option value="86db481">86db481 · Research notes and interviews</option><option value="7a932cf">7a932cf · Interview type removed</option></select>
+    <p><a href="?example=revisions" target="_blank" rel="noopener">Open a refresh with 10 revisions</a></p>
     <p><a href="?checkout=fix-login-redirect" target="_blank" rel="noopener">Open demo with uncommitted changes on fix-login-redirect</a></p>
     <button type="button" id="reset-demo">Reset this demo…</button>
     <p class="muted" id="mock-configuration-empty">Open a refresh or agent chat to configure responses.</p>
@@ -1513,8 +1514,7 @@
           const session = item.session || refreshSessions.get(item.entity);
           if (session?.propagation) item = { ...item, change: 'propagation', session };
         }
-        const index = openTabs.findIndex(open => item.change === 'propagation'
-          ? open.change === 'propagation' : keyFor(open) === keyFor(item));
+        const index = openTabs.findIndex(open => keyFor(open) === keyFor(item));
         if (index >= 0) openTabs[index] = item;
         else openTabs.push(item);
         selectTab(item);
@@ -2198,6 +2198,7 @@
       function openPropagationFile(file) {
         if (!file.session) return;
         file.session.diffMode = propagation.diffMode;
+        file.session.selected = file.session.iterations.length - 1;
         openItem({ ...entityItem(file.id), page: 'refresh:' + file.id, refresh: true, change: 'propagation', session: file.session });
       }
       const propagationContentExpanded = new Map();
@@ -2257,7 +2258,7 @@
           }
           updatePreview();
           row.insertBefore(toggle, row.firstChild);
-          if (file.session) row.append(propagationButton('Open refresh', () => openPropagationFile(file)));
+          if (file.session) row.append(propagationButton('Open diff in new tab', () => openPropagationFile(file)));
           article.append(content);
           target.append(article);
         });
@@ -2439,19 +2440,16 @@
         get('refresh-title').textContent = (session.propagation ? '' : session.manual ? 'Chat · ' : 'Refresh · ') + session.name;
         const select = get('refresh-iteration');
         select.replaceChildren();
+        const total = session.iterations.filter(entry => entry.state === 'ready').length;
+        let revision = 0;
         session.iterations.forEach((entry, index) => {
           const option = document.createElement('option');
           option.value = index;
-          option.textContent = 'Iteration ' + (index + 1) + ' · ' + (session.approved && index === session.iterations.length - 1 ? (session.propagation ? 'Completed' : 'Approved') : refreshLabels[entry.state]);
-          select.append(option);
+          option.textContent = entry.state === 'ready' ? 'Revision ' + (++revision) + ' of ' + total
+            : 'Attempt ' + (index + 1) + ' · ' + refreshLabels[entry.state];
+          select.prepend(option);
         });
-        select.disabled = waiting;
-        if (waiting) {
-          const option = document.createElement('option');
-          option.value = -1;
-          option.textContent = 'No iterations yet';
-          select.append(option);
-        }
+        select.hidden = session.iterations.length < 2;
         select.value = session.selected;
         get('refresh-skeleton').hidden = !waiting;
         get('refresh-diff').hidden = waiting;
@@ -2467,10 +2465,10 @@
         const content = el('div');
         target.append(content);
         compare(content, session, iteration, conflict);
-        get('refresh-approval-note').textContent = !latest ? 'Viewing a previous iteration' : problem || (conflict ? 'Changed on disk' : session.propagation
-          ? (stale ? 'Dependencies changed since this refresh.' : session.approved ? session.approval : 'Request changes here or return to the iteration to review all results.')
+        get('refresh-approval-note').textContent = !latest ? 'Viewing a previous revision' : problem || (conflict ? 'Changed on disk' : session.propagation
+          ? (stale ? 'Dependencies changed since this refresh.' : session.approved ? session.approval : 'Return to the iteration to approve changes.')
           : stale ? 'Dependencies changed. The entity will remain outdated.' : session.approved ? 'Approved by you' : '');
-        get('approve-refresh').hidden = conflict || session.approved || session.propagation || !entities[session.entity];
+        get('approve-refresh').hidden = !latest || conflict || session.approved || session.propagation || !entities[session.entity];
         get('approve-refresh').disabled = !latest || !!problem || iteration.state !== 'ready';
         get('refresh-messages').replaceChildren();
         iteration.messages.forEach(message => {
@@ -2484,6 +2482,7 @@
           get('refresh-messages').append(article);
         });
         const readOnly = !latest || conflict || session.approved || session.removed || !!problem;
+        get('refresh-composer').hidden = readOnly || (session.propagation && iteration.state === 'ready' && !remaining.length && !stale);
         get('configure-comments').hidden = readOnly;
         get('refresh-message').value = latest ? session.draft : '';
         get('refresh-message').placeholder = waiting && session.manual && firstContent(session.entity) ? 'Text to add to this entity…' : 'Tell the agent what to adjust…';
@@ -2534,7 +2533,7 @@
         const session = activeRefresh();
         session.selected = session.iterations.length - 1;
         render();
-        get('refresh-message').focus();
+        get('refresh-iteration').focus();
       });
       get('refresh-message').addEventListener('input', () => {
         const session = activeRefresh();
@@ -2586,7 +2585,7 @@
         get('tabs').replaceChildren();
         openTabs.forEach(item => {
           const key = keyFor(item);
-          const label = item.change ? propagationPage.entity : (item.refresh ? (refreshSessions.get(item.entity)?.manual ? 'Chat · ' : 'Refresh · ') : '') + entityLabel(item) + (item.field ? ' / ' + item.field : '');
+          const label = item.page === 'propagation' ? propagationPage.entity : (item.refresh ? (refreshSessions.get(item.entity)?.manual ? 'Chat · ' : 'Refresh · ') : '') + entityLabel(item) + (item.field ? ' / ' + item.field : '');
           const tab = document.createElement('div');
           tab.className = 'workspace-tab' + (key === activeKey ? ' active' : '');
           const select = document.createElement('button');
@@ -2715,7 +2714,42 @@
           ({ openTabs, activeKey, policies } = context);
         } else { openTabs = []; activeKey = null; }
       }
+      function openRevisionExample() {
+        syncRefreshBranch();
+        setActivity('changes');
+        const id = 'setup-spec', session = newRefreshSession(id, false, true);
+        const proposals = [
+          ['New members', 'Require members to finish all setup steps.'],
+          ['New members', 'Let members skip the workspace tour.'],
+          ['New members', 'Let members skip optional steps.'],
+          ['New members', 'Save completed steps when a member leaves setup.'],
+          ['New members', 'Resume at the first unfinished step.'],
+          ['All members', 'Allow members to skip optional steps and return later.'],
+          ['All members', 'Open the weekly schedule after setup.'],
+          ['All members', 'Allow members to skip onboarding and return from Settings.'],
+          ['All members', 'Allow members to skip onboarding and open the schedule.'],
+          ['New members', 'Allow members to skip onboarding and open the weekly schedule.']
+        ];
+        addRefreshIteration(session, 'ready');
+        const base = session.iterations[0];
+        session.iterations = proposals.map(([audience, completion]) => ({
+          ...base,
+          content: { Body: '# Member onboarding\n\n## Audience\n' + audience + '\n\n## Completion\n' + completion },
+          messages: [{ role: 'Refresher', text: 'Show onboarding to ' + audience.toLowerCase() + '. ' + completion }]
+        }));
+        session.messages = [...session.iterations.at(-1).messages];
+        const file = { id, policy: entityPolicy(id), session };
+        propagation.iterations.push({ files: [file], complete: false });
+        propagation.selected = 0;
+        propagation.running = true;
+        openItem(propagationPage);
+        openPropagationFile(file);
+      }
       function startWorkspace() {
+        if (new URLSearchParams(location.search).get('example') === 'revisions') {
+          openRevisionExample();
+          return;
+        }
         function ready(saved) {
           if (saved) restoreSession(saved);
           if (!currentBranchId) setActivity('vc');

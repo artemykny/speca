@@ -1,14 +1,6 @@
 # Workspace design plan
 
-Prototype the remaining interactions in the [Workspace screen](../../apps/speca/crates/app/src/screens/workspace.rs). Use the same checkout project and [shared controls](../../apps/speca/crates/components/) across [Storyboard iterations](README.md#design-in-small-iterations). Open comparisons and approvals in a separate review tab.
-
-## Refresh and propagate changes
-
-In **Refresh conflict**, review [conflicting files](../specification/changes/refresh-conflicts.md) in the propagation diff viewer. **Before** shows the disk version and **After** shows the refresh proposal. Choose **Keep disk** or **Accept refresh** in the file header. The [workspace mockup](mockups/index.html) uses the same controls.
-
-In **Current iteration**, select an [iteration title](../specification/changes/iteration-history.md) to open its review. [Approve edits](../specification/changes/iteration-approval.md) on an individual row or use **Approve all changes** in the header. Completed rows show how the edits were approved.
-
-## Other workspace views
+Prototype the remaining interactions in the [Workspace screen](../../apps/speca/crates/app/src/screens/workspace.rs). Use the same checkout project and [shared controls](../../apps/speca/crates/components/) across [Storyboard iterations](README.md#design-in-small-iterations).
 
 | Area | Open design question |
 | --- | --- |

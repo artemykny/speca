@@ -1,6 +1,6 @@
 use super::{
     Inspector, Name,
-    refresh::{Outcome, Phase, Report},
+    refresh::{Outcome, Phase},
 };
 use std::collections::HashSet;
 
@@ -25,7 +25,7 @@ pub(crate) struct Propagation {
     pub approval_error: Option<String>,
     automatic: bool,
     // Results stay private until every refresh in this iteration succeeds.
-    finished: Vec<(Name, Report)>,
+    finished: Vec<(Name, Outcome)>,
 }
 
 impl Propagation {
@@ -238,11 +238,11 @@ impl Inspector {
                 Vec::new()
             };
         }
-        let Outcome::Success(report) = outcome else {
+        if matches!(outcome, Outcome::Failure { .. }) {
             self.finish_refresh(name, outcome);
             return Vec::new();
-        };
-        self.propagation.finished.push((name, report));
+        }
+        self.propagation.finished.push((name, outcome));
         if self.propagation.current.iter().any(|&key| {
             !self.propagation.finished(key)
                 && !matches!(
@@ -259,8 +259,8 @@ impl Inspector {
             .all(|&key| self.independent(key));
         self.propagation.automatic = automatic;
         let mut approvals = Vec::new();
-        for (key, report) in std::mem::take(&mut self.propagation.finished) {
-            self.finish_refresh(key, Outcome::Success(report));
+        for (key, result) in std::mem::take(&mut self.propagation.finished) {
+            self.finish_refresh(key, result);
             if automatic {
                 approvals.push(key);
             }

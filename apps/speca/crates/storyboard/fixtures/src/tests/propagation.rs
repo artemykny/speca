@@ -277,6 +277,54 @@ fn external_source_stays_read_only_and_only_consumers_refresh(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn only_the_entity_review_browses_earlier_revisions(cx: &mut TestAppContext) {
+    let (screen, cx) = open(cx, View::CurrentIteration);
+    cx.simulate_resize(size(px(1150.), px(790.)));
+    cx.simulate_accessibility_activation();
+    cx.run_until_parked();
+    let labels =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    assert!(cx.debug_bounds("revision-picker").is_none());
+    click(cx, "propagation-open-Payment form");
+    assert!(labels(cx).contains("Revision 10 of 10"));
+    assert!(!labels(cx).contains("Request revisions"));
+    click(cx, "toggle-After");
+    assert!(labels(cx).contains("Primary action · Place order"));
+    click(cx, "revision-picker");
+    click(cx, "menu-0-row-1");
+    assert!(labels(cx).contains("Revision 9 of 10"));
+    assert!(labels(cx).contains("Primary action · Confirm payment"));
+    assert!(cx.debug_bounds("approve-refresh").is_none());
+    assert!(cx.debug_bounds("refresh-feedback").is_none());
+    click(cx, "revision-picker");
+    click(cx, "menu-0-row-0");
+    assert!(cx.debug_bounds("approve-refresh").is_some());
+    click(cx, "revision-picker");
+    click(cx, "menu-0-row-9");
+    assert!(labels(cx).contains("Revision 1 of 10"));
+    assert!(labels(cx).contains("Primary action · Continue as guest"));
+    click(cx, "tab-Propagation");
+    assert!(cx.debug_bounds("revision-picker").is_none());
+    click(cx, "expand-all");
+    click(cx, "toggle-After");
+    assert!(labels(cx).contains("Primary action · Place order"));
+    let saved = |cx: &VisualTestContext| {
+        screen.read_with(cx, |g, cx| {
+            g.session()
+                .inspector
+                .read(cx)
+                .saved_value("Payment form", Content, "Primary action")
+                .unwrap()
+                .clone()
+        })
+    };
+    assert_ne!(saved(cx), "Place order");
+    click(cx, APPROVE_ALL);
+    assert_eq!(saved(cx), "Place order");
+    assert!(cx.debug_bounds("propagation-result-Receipt").is_some());
+}
+
+#[gpui::test]
 fn approve_all_saves_the_review_and_advances_once(cx: &mut TestAppContext) {
     let (screen, cx) = open(cx, View::CurrentIteration);
     cx.simulate_resize(size(px(1150.), px(790.)));

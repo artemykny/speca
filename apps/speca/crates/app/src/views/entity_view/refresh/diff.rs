@@ -42,10 +42,10 @@ pub(super) enum View<'a> {
 
 #[derive(Default)]
 struct State {
-    attempt: usize,
+    proposal: (usize, Option<usize>),
     mode: Mode,
     expanded: HashSet<(Name, usize)>,
-    // The source snapshot is immutable for one attempt. Reuse its syntax spans in each theme.
+    // Each proposal has its own source diff. Reuse its syntax spans in each theme.
     code: [OnceCell<source::Diff>; 2],
 }
 
@@ -199,18 +199,21 @@ fn split_heading(field: Name, t: Theme) -> Div {
     )
 }
 
-fn state(g: &WorkspaceScreen, name: Name, cx: &mut Context<WorkspaceScreen>) -> Entity<State> {
-    let attempt = g.session().inspector.read(cx).refreshes[name]
-        .request
-        .attempt;
+fn state(
+    g: &WorkspaceScreen,
+    name: Name,
+    proposal: (usize, Option<usize>),
+    cx: &mut Context<WorkspaceScreen>,
+) -> Entity<State> {
     let state = g
         .session()
         .editor
         .update(cx, |editor, cx| editor.view_state::<State>(name, cx));
-    if state.read(cx).attempt != attempt {
+    if state.read(cx).proposal != proposal {
         state.update(cx, |s, _| {
             *s = State {
-                attempt,
+                proposal,
+                mode: s.mode,
                 ..State::default()
             }
         });
@@ -219,7 +222,12 @@ fn state(g: &WorkspaceScreen, name: Name, cx: &mut Context<WorkspaceScreen>) -> 
 }
 
 pub(crate) fn open_diff(g: &WorkspaceScreen, name: Name, cx: &mut Context<WorkspaceScreen>) {
-    state(g, name, cx).update(cx, |s, _| s.mode = g.session().propagation_mode);
+    let attempt = g.session().inspector.update(cx, |model, _| {
+        let r = model.refreshes.get_mut(name).unwrap();
+        r.selected_revision = None;
+        r.request.attempt
+    });
+    state(g, name, (attempt, None), cx).update(cx, |s, _| s.mode = g.session().propagation_mode);
     window_layout::open_review(g, name, cx);
 }
 
@@ -231,7 +239,13 @@ pub(super) fn render(
     cx: &mut Context<WorkspaceScreen>,
 ) -> Comparison {
     let t = g.theme;
-    let state = state(g, name, cx);
+    let r = &g.session().inspector.read(cx).refreshes[name];
+    let revision = match view {
+        View::Tab(_) => r.selected_revision,
+        View::Propagation => None,
+    };
+    let attempt = r.request.attempt;
+    let state = state(g, name, (attempt, revision), cx);
     let mode = match view {
         View::Tab(_) => state.read(cx).mode,
         View::Propagation => g.session().propagation_mode,
@@ -239,6 +253,7 @@ pub(super) fn render(
     let side_by_side = mode == Mode::SideBySide;
     let model = g.session().inspector.read(cx);
     let r = &model.refreshes[name];
+    let report = revision.map_or(&r.report, |i| &r.revisions[i].report);
     let toolbar = || {
         let View::Tab(scroll) = view else {
             return None;
@@ -259,23 +274,25 @@ pub(super) fn render(
                 .child(selector),
         )
     };
-    if !r.conflicts.is_empty() && matches!(r.phase, Phase::Conflict | Phase::Approved) {
+    if revision.is_none()
+        && !r.conflicts.is_empty()
+        && matches!(r.phase, Phase::Conflict | Phase::Approved)
+    {
         return Comparison {
             toolbar: toolbar(),
             body: Some(conflicts::render(g, name, mode, window, cx)),
             side_by_side,
         };
     }
-    if r.report.package().is_some()
+    if report.package().is_some()
         && let Some(render) = model
             .catalog()
             .custom_type(model.catalog().kind(name))
             .and_then(|ty| ty.review_package)
     {
         let toolbar = toolbar();
-        let attempt = r.request.attempt;
         let body = window.with_element_namespace(("package", attempt), |window| {
-            render(g, name, mode, window, cx)
+            render(g, name, revision, mode, window, cx)
         });
         return Comparison {
             toolbar,
@@ -286,7 +303,7 @@ pub(super) fn render(
     if let (Some(view), Some(before), Some(after)) = (
         model.catalog().source_view(name),
         r.request.source.as_ref(),
-        r.report.source(),
+        report.source(),
     ) {
         let diff = state.read(cx).code[usize::from(t.dark)]
             .get_or_init(|| source::Diff::new(view, before, after, before.first_line, false, t));
@@ -296,8 +313,7 @@ pub(super) fn render(
             side_by_side,
         };
     }
-    let edits: Vec<_> = r
-        .report
+    let edits: Vec<_> = report
         .edits
         .iter()
         .filter_map(|edit| match edit {
@@ -306,19 +322,21 @@ pub(super) fn render(
         })
         .collect();
     if edits.is_empty() {
-        let message = if r.report.edits.is_empty() {
+        let message = if report.edits.is_empty() {
             "No edits needed"
         } else {
             "No content edits"
         };
         return Comparison {
-            body: matches!(r.phase, Phase::Review | Phase::Approved).then(|| {
-                column().child(
-                    note("no-edits", Icon::FileText, t.muted_foreground, message)
-                        .debug_selector(|| "refresh-no-edits".into())
-                        .font_weight(FontWeight::MEDIUM),
-                )
-            }),
+            body: (revision.is_some() || matches!(r.phase, Phase::Review | Phase::Approved)).then(
+                || {
+                    column().child(
+                        note("no-edits", Icon::FileText, t.muted_foreground, message)
+                            .debug_selector(|| "refresh-no-edits".into())
+                            .font_weight(FontWeight::MEDIUM),
+                    )
+                },
+            ),
             ..Default::default()
         };
     }

@@ -1,4 +1,5 @@
 mod diff;
+mod revisions;
 pub use diff::{Mode as ReviewMode, source_diff};
 pub(crate) use diff::{mode_switch, open_diff};
 
@@ -112,16 +113,22 @@ pub(crate) fn review(
             .read(cx)
             .clone();
         let (pending, state) = g.session().review_file(path, cx);
+        let picker = revisions::picker(g, name, &scroll, window, cx);
         let model = g.session().inspector.read(cx);
         let r = &model.refreshes[name];
-        let paused = matches!(r.phase, Phase::Review | Phase::Conflict) && state.unsaved();
+        let previous = r.selected();
+        let paused = previous.is_none()
+            && matches!(r.phase, Phase::Review | Phase::Conflict)
+            && state.unsaved();
         let problem = if state == FileState::Incomplete {
             Some("Finish editing the invalid field before refreshing.".into())
         } else {
             model.entity_problem(name)
         };
         let file_warning;
-        let warning = if paused && pending != path {
+        let warning = if previous.is_some() {
+            None
+        } else if paused && pending != path {
             file_warning = if state == FileState::Incomplete {
                 format!(
                     "Finish editing {} before approving the package.",
@@ -150,7 +157,8 @@ pub(crate) fn review(
         .render(t)
         .debug_selector(|| "review-open-entity".into());
         let doc = model.catalog().document(name);
-        let package = r.report.package().is_some();
+        let report = previous.map_or(&r.report, |v| &v.report);
+        let package = report.package().is_some();
         let title = line()
             .when(package, |s| {
                 s.child(model.catalog().icon(doc.kind, t).0.render(18., t.blue()))
@@ -181,6 +189,7 @@ pub(crate) fn review(
                 model.independent(name),
                 paused,
                 problem.is_some(),
+                picker,
                 t,
             )))
             .child(
@@ -197,12 +206,14 @@ pub(crate) fn review(
                                 .debug_selector(|| "save-file".into()),
                         )
                     })
-                    .children(action_button(name, r, paused, problem.is_some(), t, cx)),
+                    .when(previous.is_none(), |s| {
+                        s.children(action_button(name, r, paused, problem.is_some(), t, cx))
+                    }),
             );
         let summary = if matches!(r.phase, Phase::Ready | Phase::Running) {
             model.details(name, true).outdated_reason
         } else {
-            Some(r.report.summary.clone())
+            Some(report.summary.clone())
         };
         let mut header = page_content(0.)
             .pt(px(18.))
@@ -235,7 +246,7 @@ pub(crate) fn review(
             });
         let draft = matches!(r.phase, Phase::Ready | Phase::Failed | Phase::Blocked)
             .then(|| r.draft.clone());
-        let comments = (!r.feedback.is_empty()).then(|| comments(r, t));
+        let comments = (previous.is_none() && !r.feedback.is_empty()).then(|| comments(r, t));
         let mut content = page_content(bottom_inset);
         if !matches!(r.phase, Phase::Ready | Phase::Running) {
             let comparison = diff::render(g, name, diff::View::Tab(&scroll), window, cx);
@@ -270,9 +281,21 @@ pub(crate) fn review(
     })
 }
 
-fn header(r: &Refresh, independent: bool, paused: bool, invalid: bool, t: Theme) -> Div {
-    let (status, icon, tint) = r.phase.indicator(t);
+fn header(
+    r: &Refresh,
+    independent: bool,
+    paused: bool,
+    invalid: bool,
+    picker: Option<Div>,
+    t: Theme,
+) -> Div {
+    let (status, icon, tint) = if r.selected().is_some() {
+        ("Previous revision", Icon::Clock, t.muted_foreground)
+    } else {
+        r.phase.indicator(t)
+    };
     let title = match r.phase {
+        _ if r.selected().is_some() => status,
         Phase::Ready if invalid => "Cannot refresh",
         Phase::Ready => "Ready to refresh",
         Phase::Running if r.approval == Approval::Automatic && r.request.retry_reason.is_some() => {
@@ -303,20 +326,26 @@ fn header(r: &Refresh, independent: bool, paused: bool, invalid: bool, t: Theme)
                 .id("status")
                 .role(Role::Status)
                 .aria_label(title)
-                .aria_description(detail.clone())
+                .when(picker.is_none(), |s| s.aria_description(detail.clone()))
                 .debug_selector(move || format!("refresh-{title}"))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
-        .child(
-            div()
-                .ml(px(4.))
-                .pl(px(10.))
-                .border_l_1()
-                .border_color(t.border)
-                .meta_text()
-                .text_color(t.muted_foreground)
-                .child(detail),
+        .when_else(
+            picker.is_some(),
+            |s| s.children(picker),
+            |s| {
+                s.child(
+                    div()
+                        .ml(px(4.))
+                        .pl(px(10.))
+                        .border_l_1()
+                        .border_color(t.border)
+                        .meta_text()
+                        .text_color(t.muted_foreground)
+                        .child(detail),
+                )
+            },
         )
 }
 

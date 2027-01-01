@@ -16,6 +16,7 @@ pub type EntityRenderer =
 pub type PackageRenderer = fn(
     &WorkspaceScreen,
     Name,
+    Option<usize>,
     crate::views::entity_view::ReviewMode,
     &mut Window,
     &mut Context<WorkspaceScreen>,
