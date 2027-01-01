@@ -1,6 +1,7 @@
 # Later
 
 - Guide new users from opening an existing repository in Speca to making their first change to its code or documentation.
+- Write acceptance scenarios for workspace entity search covering scope, matching, filtering, result order, and opening a result.
 
 ## Research
 

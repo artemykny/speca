@@ -16,7 +16,8 @@ pub struct Commit {
 #[derive(Clone, Copy)]
 pub struct RepositoryActions {
     pub commit: fn(&mut Repository, &str, bool) -> Option<usize>,
-    pub merge: fn(&mut Repository, &Repository, String) -> bool,
+    pub merge: fn(&mut Repository, &Repository, String) -> Result<(), &'static str>,
+    pub remove_worktree: fn(&Repository) -> Result<(), &'static str>,
 }
 
 #[derive(Default)]
@@ -47,9 +48,16 @@ impl Repository {
         (self.actions?.commit)(self, message, all)
     }
 
-    pub(crate) fn merge(&mut self, source: &Self, subject: String) -> bool {
-        self.actions
-            .is_some_and(|actions| (actions.merge)(self, source, subject))
+    pub(crate) fn merge(&mut self, source: &Self, subject: String) -> Result<(), &'static str> {
+        let actions = self.actions.ok_or("This repository is unavailable.")?;
+        (actions.merge)(self, source, subject)
+    }
+
+    pub(crate) fn remove_worktree(&mut self) -> Result<(), &'static str> {
+        let actions = self.actions.ok_or("This repository is unavailable.")?;
+        (actions.remove_worktree)(self)?;
+        self.changes.clear();
+        Ok(())
     }
 
     pub fn incoming<'a>(&'a self, source: &'a Self) -> impl Iterator<Item = &'a Commit> {

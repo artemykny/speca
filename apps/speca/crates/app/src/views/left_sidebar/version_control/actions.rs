@@ -1,16 +1,25 @@
 use super::{WorkspaceScreen, branches};
-use crate::models::{branches::Branch, inspector::refresh::Phase};
+use crate::models::{branches::BranchError, inspector::refresh::Phase};
 use crate::views::agentic_chat::workspace;
 use components::{
-    AlertDialog, ContextMenu, Dialog, DialogAction, DropdownMenuSize, Field, Label, MenuItem,
-    Select, SelectOption,
+    AlertDialog, Button, ContextMenu, Dialog, DialogAction, DropdownMenuSize, Field, Label,
+    MenuItem, Select, SelectOption, control_focus,
 };
 use gpui::{AnyElement, App, Context, Div, Stateful, Window, prelude::*};
 
 #[derive(Clone, Copy)]
+struct MergeFailure {
+    reason: &'static str,
+    attempt: usize,
+}
+
+#[derive(Clone, Copy)]
 enum Action {
     Deactivate,
-    Merge { target: usize },
+    Merge {
+        target: usize,
+        failure: Option<MergeFailure>,
+    },
     Delete,
 }
 
@@ -32,13 +41,14 @@ fn has_changes(g: &WorkspaceScreen, id: usize, cx: &App) -> bool {
         || session.editor.read(cx).has_incomplete_input()
 }
 
-fn blocked(g: &WorkspaceScreen, id: usize, branch: &Branch, cx: &App) -> Option<&'static str> {
+fn blocked(g: &WorkspaceScreen, id: usize, cx: &App) -> Option<&'static str> {
+    let branch = &g.sidebar.branches.read(cx).local[&id];
     let model = g.session_for(id).inspector.read(cx);
+    // Recorded iteration reviews belong to propagation. Standalone reviews can stay pending.
     if branch
         .review
         .iter()
         .any(|(name, _)| model.refresh_phase(name).is_none())
-        || model.refreshes.values().any(|r| r.phase == Phase::Review)
     {
         Some("Awaiting approval")
     } else if model.propagation.active() {
@@ -47,6 +57,60 @@ fn blocked(g: &WorkspaceScreen, id: usize, branch: &Branch, cx: &App) -> Option<
         Some("Agent running")
     } else {
         None
+    }
+}
+
+fn target_blocked(g: &WorkspaceScreen, id: usize, cx: &App) -> Option<&'static str> {
+    let repo = g.session_for(id).sidebar.repository.read(cx);
+    blocked(g, id, cx).or(repo.actions.is_none().then_some("Repository unavailable"))
+}
+
+fn request(
+    g: &mut WorkspaceScreen,
+    source: usize,
+    action: Action,
+    cx: &mut Context<WorkspaceScreen>,
+) {
+    let pending = Pending { source, action };
+    if matches!(action, Action::Deactivate) && !has_changes(g, source, cx) {
+        apply(g, pending, cx);
+    } else {
+        prompt(g, Some(pending), cx);
+    }
+}
+
+impl WorkspaceScreen {
+    pub fn open_merge(
+        &mut self,
+        source: usize,
+        target: usize,
+        error: Option<&'static str>,
+        cx: &mut Context<Self>,
+    ) {
+        let failure = error.map(|reason| MergeFailure { reason, attempt: 1 });
+        request(self, source, Action::Merge { target, failure }, cx);
+    }
+}
+
+pub(super) fn retry_button(
+    g: &WorkspaceScreen,
+    source: usize,
+    error: &BranchError,
+    cx: &Context<WorkspaceScreen>,
+) -> Button {
+    match error {
+        BranchError::Activation(_) => Button::new("retry", "Retry")
+            .disabled(!branches::can_activate(g, source, cx))
+            .on_click(cx.listener(move |g, _, _, cx| {
+                cx.stop_propagation();
+                branches::activate(g, source, cx);
+            })),
+        BranchError::Removal { .. } => Button::new("retry", "Retry removal")
+            .disabled(blocked(g, source, cx).is_some())
+            .on_click(cx.listener(move |g, _, _, cx| {
+                cx.stop_propagation();
+                request(g, source, Action::Deactivate, cx);
+            })),
     }
 }
 
@@ -61,32 +125,25 @@ pub(super) fn menu(
     let local = &list.read(cx).local;
     let branch = &local[&source];
     let active = branch.active;
-    let busy = blocked(g, source, branch, cx);
+    let busy = blocked(g, source, cx);
     let main = list.read(cx).primary;
     let protected = source == main;
     let target = std::iter::once(main)
         .chain(local.keys().copied())
-        .find(|&id| {
-            id != source
-                && blocked(g, id, &local[&id], cx).is_none()
-                && g.session_for(id)
-                    .sidebar
-                    .repository
-                    .read(cx)
-                    .actions
-                    .is_some()
-        });
+        .find(|&id| id != source && target_blocked(g, id, cx).is_none());
     let sidebar = &g.session_for(source).sidebar;
     let dirty = active && has_changes(g, source, cx);
     let mut items = Vec::new();
     if let Some(reason) = busy.or(protected.then_some("Default branch")) {
         items.push(MenuItem::label(reason));
     }
-    let toggle = match (active, dirty) {
-        (false, _) if branch.activation_error.is_some() => "Retry activation",
-        (false, _) => "Activate",
-        (true, false) => "Deactivate",
-        (true, true) => "Deactivate…",
+    let toggle = match (&branch.error, active, dirty) {
+        (Some(BranchError::Activation(_)), _, _) => "Retry activation",
+        (Some(BranchError::Removal { .. }), _, true) => "Retry removal…",
+        (Some(BranchError::Removal { .. }), _, false) => "Retry removal",
+        (_, false, _) => "Activate",
+        (_, true, false) => "Deactivate",
+        (_, true, true) => "Deactivate…",
     };
     items.extend([
         MenuItem::new(0, toggle).disabled(if active {
@@ -104,27 +161,15 @@ pub(super) fn menu(
     ContextMenu::new(("branch-menu", source), row, items)
         .focus_handle(&sidebar.focus)
         .size(DropdownMenuSize::Small)
-        .on_select(cx.listener(move |g, choice, _, cx| {
-            let action = match *choice {
-                0 if !active => {
-                    branches::activate(g, source, cx);
-                    return;
-                }
-                0 => Action::Deactivate,
-                1 => {
-                    let Some(target) = target else { return };
-                    Action::Merge { target }
-                }
-                2 => Action::Delete,
-                _ => return,
-            };
-            let pending = Pending { source, action };
-            if matches!(action, Action::Deactivate) && !dirty {
-                apply(g, pending, cx);
-            } else {
-                prompt(g, Some(pending), cx);
-            }
-        }))
+        .on_select(
+            cx.listener(move |g, choice, _, cx| match (*choice, target) {
+                (0, _) if !active => branches::activate(g, source, cx),
+                (0, _) => request(g, source, Action::Deactivate, cx),
+                (1, Some(target)) => g.open_merge(source, target, None, cx),
+                (2, _) => request(g, source, Action::Delete, cx),
+                _ => {}
+            }),
+        )
         .render(g.theme, window, cx)
         .w_full()
 }
@@ -134,32 +179,41 @@ fn apply(g: &mut WorkspaceScreen, pending: Pending, cx: &mut Context<WorkspaceSc
     let list = &g.sidebar.branches;
     let local = &list.read(cx).local;
     let branch = &local[&source];
-    if blocked(g, source, branch, cx).is_some()
+    if blocked(g, source, cx).is_some()
         || (source == list.read(cx).primary && !matches!(action, Action::Merge { .. }))
     {
         return;
     }
     let active = branch.active;
-    if let Action::Merge { target } = action {
+    let merged_into = if let Action::Merge { target, failure } = action {
         let repo = &g.session_for(source).sidebar.repository;
-        let destination = &list.read(cx).local[&target];
-        if source == target || blocked(g, target, destination, cx).is_some() {
+        let destination = local[&target].name.clone();
+        if source == target || target_blocked(g, target, cx).is_some() {
             return;
         }
-        let subject = format!("Merge {} into {}", branch.name, destination.name);
+        let subject = format!("Merge {} into {destination}", branch.name);
         let other = &g.session_for(target).sidebar.repository;
-        let merged = other.update(cx, |target, cx| target.merge(repo.read(cx), subject));
-        if !merged {
+        if let Err(reason) = other.update(cx, |target, cx| target.merge(repo.read(cx), subject)) {
+            let attempt = failure.map_or(1, |previous| previous.attempt + 1);
+            let failure = Some(MergeFailure { reason, attempt });
+            request(g, source, Action::Merge { target, failure }, cx);
             return;
         }
-    }
-    if active {
-        branches::close(g, source, cx);
-        let sidebar = &mut g.session_for_mut(source).sidebar;
-        sidebar
-            .repository
-            .update(cx, |repo, _| repo.changes.clear());
-        sidebar.version_control = Default::default();
+        Some(destination)
+    } else if let Some(BranchError::Removal { merged_into, .. }) = &branch.error {
+        merged_into.clone()
+    } else {
+        None
+    };
+    if active && let Err(reason) = branches::close(g, source, cx) {
+        g.sidebar.branches.update(cx, |branches, _| {
+            branches.local.get_mut(&source).unwrap().error = Some(BranchError::Removal {
+                merged_into,
+                reason,
+            });
+        });
+        branches::switch(g, source, cx);
+        return;
     }
     match action {
         Action::Deactivate => {}
@@ -172,7 +226,7 @@ fn apply(g: &mut WorkspaceScreen, pending: Pending, cx: &mut Context<WorkspaceSc
             });
             g.remove_branch(source);
         }
-        Action::Merge { target } => {
+        Action::Merge { target, .. } => {
             g.set_expanded("History", true);
             branches::switch(g, target, cx);
         }
@@ -191,12 +245,12 @@ pub(super) fn dialog(
     let branch = list.read(cx).local[&source].clone();
     let name = &branch.name;
     let repo = &g.session_for(source).sidebar.repository;
-    let dirty = has_changes(g, source, cx);
+    let dirty = branch.active && has_changes(g, source, cx);
     let on_action = cx.listener(move |g, event, _, cx| {
+        prompt(g, None, cx);
         if *event == DialogAction::Confirm {
             apply(g, pending, cx);
         }
-        prompt(g, None, cx);
     });
     let t = g.theme;
     let (title, description, confirm) = match action {
@@ -209,80 +263,108 @@ pub(super) fn dialog(
             },
             "Delete branch",
         ),
+        Action::Deactivate if matches!(branch.error, Some(BranchError::Removal { .. })) => (
+            format!("Remove the worktree for “{name}”?"),
+            "This deactivates the branch, closes its tabs, clears pending reviews and discards uncommitted changes. Git history won’t change.",
+            "Discard and remove",
+        ),
         Action::Deactivate => (
             format!("Deactivate “{name}”?"),
             "This closes its tabs and discards uncommitted changes. Committed changes stay on the branch.",
             "Discard and deactivate",
         ),
-        Action::Merge { target } => {
+        Action::Merge { target, failure } => {
             let other = &g.session_for(target).sidebar.repository;
             let count = other.read(cx).incoming(repo.read(cx)).count();
-            let focus = window
-                .use_keyed_state("merge-target-focus", cx, |_, cx| {
-                    cx.focus_handle().tab_index(0).tab_stop(true)
-                })
-                .read(cx)
-                .clone();
-            let local = &list.read(cx).local;
-            let ids = local
-                .keys()
-                .copied()
-                .filter(|&id| id != source)
-                .collect::<Vec<_>>();
-            let options = ids.iter().map(|&id| {
-                let b = &local[&id];
-                let option = SelectOption::new(b.name.clone());
-                match blocked(g, id, b, cx) {
-                    Some(reason) => option.disabled(true).shortcut(reason),
-                    None => option.disabled(
-                        g.session_for(id)
-                            .sidebar
-                            .repository
-                            .read(cx)
-                            .actions
-                            .is_none(),
-                    ),
-                }
-            });
-            let select = Select::new("merge-target", options)
-                .selected(ids.iter().position(|&id| id == target))
-                .focus_handle(&focus)
-                .on_select(cx.listener(move |g, choice: &usize, _, cx| {
-                    let action = Action::Merge {
-                        target: ids[*choice],
-                    };
-                    prompt(g, Some(Pending { source, action }), cx);
-                }))
-                .render(t, window, cx)
-                .w_full()
-                .aria_label("Merge into")
-                .debug_selector(|| "merge-target".into());
             let mut summary = match count {
                 0 => "This branch already contains all the commits.".to_owned(),
-                1 => "1 new commit.".to_owned(),
-                n => format!("{n} new commits."),
+                1 => "1 commit to merge.".to_owned(),
+                n => format!("{n} commits to merge."),
             };
             if count > 0 && branch.active {
+                let inspector = g.session_for(source).inspector.read(cx);
+                let reviews = inspector.refreshes.values().any(|r| {
+                    matches!(
+                        r.phase,
+                        Phase::Review | Phase::Conflict | Phase::Blocked | Phase::Failed
+                    )
+                });
                 summary.push_str(&format!(" Merging will deactivate “{name}”"));
                 summary.push_str(if dirty {
                     " and discard its uncommitted changes."
                 } else {
                     "."
                 });
+                if reviews {
+                    summary.push_str(" This clears pending reviews and retries.");
+                }
             }
-            let field = Field::new(
-                "merge-field",
-                Label::new("Merge into").for_control(&focus),
-                select,
-            )
-            .description(summary)
-            .render(t);
-            return Some(
+            let dialog = if let Some(MergeFailure { reason, attempt }) = failure {
+                let destination = &list.read(cx).local[&target].name;
+                let message = format!("Merge failed. Neither branch changed. {reason}");
+                // Each failed attempt reopens the dialog with focus on Cancel.
+                Dialog::new(
+                    ("merge-failed", attempt),
+                    format!("Merge “{name}” into “{destination}”"),
+                )
+                .description(summary)
+                .body(
+                    Field::error_message(message.clone(), t)
+                        .aria_label(message)
+                        .debug_selector(|| "merge-error".into()),
+                )
+                .confirm(if dirty {
+                    "Discard and retry"
+                } else {
+                    "Retry merge"
+                })
+            } else {
+                let focus = control_focus("merge-target-focus", window, cx);
+                let local = &list.read(cx).local;
+                let ids = local
+                    .keys()
+                    .copied()
+                    .filter(|&id| id != source)
+                    .collect::<Vec<_>>();
+                let options = ids.iter().map(|&id| {
+                    let b = &local[&id];
+                    let option = SelectOption::new(b.name.clone());
+                    match target_blocked(g, id, cx) {
+                        Some(reason) => option.disabled(true).shortcut(reason),
+                        None => option,
+                    }
+                });
+                let select = Select::new("merge-target", options)
+                    .selected(ids.iter().position(|&id| id == target))
+                    .focus_handle(&focus)
+                    .on_select(cx.listener(move |g, choice: &usize, _, cx| {
+                        if ids[*choice] != target {
+                            g.open_merge(source, ids[*choice], None, cx);
+                        }
+                    }))
+                    .render(t, window, cx)
+                    .w_full()
+                    .aria_label("Merge into")
+                    .debug_selector(|| "merge-target".into());
+                let field = Field::new(
+                    "merge-field",
+                    Label::new("Merge into").for_control(&focus),
+                    select,
+                )
+                .description(summary)
+                .render(t);
                 Dialog::new("merge-branch", format!("Merge “{name}”"))
                     .body(field)
-                    .cancel("Cancel")
                     .confirm(if dirty { "Discard and merge" } else { "Merge" })
-                    .confirm_disabled(count == 0)
+            };
+            return Some(
+                dialog
+                    .cancel("Cancel")
+                    .confirm_disabled(
+                        count == 0
+                            || target_blocked(g, target, cx).is_some()
+                            || blocked(g, source, cx).is_some(),
+                    )
                     .on_action(on_action)
                     .render(t, window, cx),
             );

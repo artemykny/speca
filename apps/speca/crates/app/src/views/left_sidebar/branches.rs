@@ -153,13 +153,22 @@ pub(super) fn activate(g: &mut WorkspaceScreen, index: usize, cx: &mut Context<W
     }
     g.sidebar.branches.update(cx, |branches, _| {
         let branch = branches.local.get_mut(&index).unwrap();
-        branch.activation_error = None;
+        branch.error = None;
         branch.active = true;
     });
     switch(g, index, cx);
 }
 
-pub(super) fn close(g: &mut WorkspaceScreen, index: usize, cx: &mut Context<WorkspaceScreen>) {
+pub(super) fn close(
+    g: &mut WorkspaceScreen,
+    index: usize,
+    cx: &mut Context<WorkspaceScreen>,
+) -> Result<(), &'static str> {
+    let sidebar = &mut g.session_for_mut(index).sidebar;
+    sidebar
+        .repository
+        .update(cx, |repo, _| repo.remove_worktree())?;
+    sidebar.version_control = Default::default();
     if g.branch == index {
         switch(g, g.sidebar.branches.read(cx).primary, cx);
     }
@@ -174,10 +183,12 @@ pub(super) fn close(g: &mut WorkspaceScreen, index: usize, cx: &mut Context<Work
     g.sidebar.branches.update(cx, |branches, _| {
         let branch = branches.local.get_mut(&index).unwrap();
         branch.active = false;
+        branch.error = None;
         branch.tabs = &[];
         branch.review = &[];
         branch.waiting = &[];
     });
+    Ok(())
 }
 
 pub(super) fn selector(

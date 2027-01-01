@@ -1,5 +1,8 @@
 use super::{WorkspaceScreen, actions, branches, heading, history::history, stack};
-use crate::{models::branches::Branch, views::window_layout};
+use crate::{
+    models::branches::{Branch, BranchError},
+    views::window_layout,
+};
 use components::{
     Button, ButtonSize, ButtonVariant, Dialog, DialogAction, Field, Icon, Input, Label,
     OverlaySide, Placement, Popover, Select, Tooltip, TreeItem, UiText,
@@ -154,17 +157,41 @@ fn new_branch_dialog(
     )
 }
 
-fn activation_error(
+fn branch_error(
     g: &WorkspaceScreen,
     index: usize,
-    error: &'static str,
+    error: &BranchError,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
     let t = g.theme;
+    let local = &g.sidebar.branches.read(cx).local;
+    let (kind, title, description) = match error {
+        BranchError::Activation(reason) => (
+            "activation",
+            "Activation failed".to_owned(),
+            reason.to_string(),
+        ),
+        BranchError::Removal {
+            merged_into,
+            reason,
+        } => (
+            "removal",
+            match merged_into {
+                Some(target) => format!("Merged into “{target}”"),
+                None => "Worktree removal failed".to_owned(),
+            },
+            format!("“{}” is still active. {reason}", local[&index].name),
+        ),
+    };
     let mut trigger = Button::icon_action(
-        "show-activation-error",
-        "Activation failed",
+        "show-branch-error",
+        if matches!(error, BranchError::Removal { .. }) {
+            "Worktree removal failed"
+        } else {
+            &title
+        }
+        .to_owned(),
         Icon::Warning
             .render(14., t.destructive)
             .group_hover("button", |s| {
@@ -173,22 +200,20 @@ fn activation_error(
     )
     .hover_bg(gpui::transparent_black())
     .render(t)
-    .debug_selector(|| "show-activation-error".into())
+    .debug_selector(move || format!("show-{kind}-error"))
     .size(px(20.))
     .rounded(px(4.));
     // The branch row already supplies the selection highlight.
     trigger.style().background = None;
-    let retry = Button::new("retry-activation", "Retry")
+    if g.sidebar.pending.is_some() {
+        return trigger.ml_auto().mr(px(3.));
+    }
+    let retry = actions::retry_button(g, index, error, cx)
         .variant(ButtonVariant::Ghost)
         .size(ButtonSize::ExtraSmall)
         .icon(Icon::ArrowClockwise)
-        .disabled(!branches::can_activate(g, index, cx))
-        .on_click(cx.listener(move |g, _, _, cx| {
-            cx.stop_propagation();
-            branches::activate(g, index, cx);
-        }))
         .render(t)
-        .debug_selector(|| "retry-activation".into())
+        .debug_selector(move || format!("retry-{kind}"))
         .justify_start()
         .w_full();
     let content = div()
@@ -198,32 +223,33 @@ fn activation_error(
         .gap_1()
         .child(
             div()
-                .id("activation-error")
-                .debug_selector(|| "activation-error".into())
+                .id("branch-error")
+                .debug_selector(move || format!("{kind}-error"))
                 .role(Role::Alert)
-                .aria_label(error)
+                .aria_label(format!("{title}. {description}"))
                 .flex()
                 .flex_col()
                 .px_2()
                 .py_1()
                 .gap_1()
                 .compact_text()
-                .child(
-                    div()
-                        .font_weight(FontWeight::MEDIUM)
-                        .child("Activation failed"),
-                )
+                .child(div().font_weight(FontWeight::MEDIUM).child(title.clone()))
                 .child(
                     div()
                         .meta_text()
                         .text_color(t.muted_foreground)
-                        .child(error),
+                        .child(description),
                 ),
         )
         .child(div().h_px().bg(t.border))
         .child(retry);
-    Popover::new(("activation-failed", index), trigger, content)
-        .compact(px(226.), "Activation failed")
+    let width = if matches!(error, BranchError::Activation(_)) {
+        226.
+    } else {
+        252.
+    };
+    Popover::new((kind, index), trigger, content)
+        .compact(px(width), title)
         .default_open(index == g.branch)
         .open_on_hover()
         .placement(Placement {
@@ -308,7 +334,7 @@ pub(in crate::views::left_sidebar) fn branch_panel(
         local_branches.sort_by_key(|(_, item)| !item.active);
         for (index, item) in local_branches {
             let current = index == selected;
-            let error = item.activation_error;
+            let error = item.error.as_ref();
             let status = if index == primary {
                 "Default"
             } else if item.active {
@@ -339,7 +365,7 @@ pub(in crate::views::left_sidebar) fn branch_panel(
                 .aria_level(2)
                 .aria_description(status)
                 .when_some(error, |s, error| {
-                    s.child(activation_error(g, index, error, window, cx))
+                    s.child(branch_error(g, index, error, window, cx))
                 })
                 .when(narrow && error.is_none(), |s| {
                     s.child(

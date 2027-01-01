@@ -13,6 +13,8 @@ pub(super) const STORY: Story = Story::screen(
     "Go shop",
     "Inactive branch",
     "Activation failed",
+    "Merge failed",
+    "Worktree removal failed",
     "After restart",
     "Unsaved files",
     "Entity comments",

@@ -158,7 +158,7 @@ fn failed_activation_stays_read_only_until_retry(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("editor-Primary action").is_some());
     screen.read_with(cx, |g, cx| {
         let branch = &g.sidebar.branches.read(cx).local[&DELIVERY];
-        assert!(branch.active && branch.activation_error.is_none());
+        assert!(branch.active && branch.error.is_none());
     });
 }
 

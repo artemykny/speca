@@ -110,7 +110,11 @@ fn repository(name: &str) -> Repository {
     Repository {
         changes,
         history,
-        actions: Some(RepositoryActions { commit, merge }),
+        actions: Some(RepositoryActions {
+            commit,
+            merge,
+            remove_worktree: |_| Ok(()),
+        }),
     }
 }
 
@@ -142,10 +146,10 @@ fn commit(repo: &mut Repository, message: &str, all: bool) -> Option<usize> {
     Some(repo.history.len() - 1)
 }
 
-fn merge(repo: &mut Repository, source: &Repository, subject: String) -> bool {
+fn merge(repo: &mut Repository, source: &Repository, subject: String) -> Result<(), &'static str> {
     let mut commits = repo.incoming(source).cloned().collect::<Vec<_>>();
     if commits.is_empty() {
-        return false;
+        return Err("This branch already contains all the commits.");
     }
     if !source.history.starts_with(&repo.history) {
         let mut files = commits
@@ -157,5 +161,5 @@ fn merge(repo: &mut Repository, source: &Repository, subject: String) -> bool {
         commits.push(new_commit(subject, files));
     }
     repo.history.extend(commits);
-    true
+    Ok(())
 }

@@ -4,11 +4,21 @@ use gpui::SharedString;
 
 type Refresh = (&'static str, &'static str);
 
+#[derive(Clone)]
+pub enum BranchError {
+    Activation(&'static str),
+    Removal {
+        // After merging, removal only needs the source worktree.
+        merged_into: Option<SharedString>,
+        reason: &'static str,
+    },
+}
+
 #[derive(Clone, Default)]
 pub struct Branch {
     pub name: SharedString,
     pub active: bool,
-    pub activation_error: Option<&'static str>,
+    pub error: Option<BranchError>,
     pub tabs: &'static [&'static str],
     pub review: &'static [Refresh],
     pub completed: Option<Refresh>,

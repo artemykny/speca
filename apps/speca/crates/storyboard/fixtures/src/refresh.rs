@@ -19,6 +19,7 @@ pub(crate) enum Scenario {
     Comments,
     Feedback,
     Edits,
+    MergeRecovery,
     Code,
     Package,
     Conflict,
@@ -82,6 +83,20 @@ pub(crate) fn init(g: &WorkspaceScreen, scenario: Scenario, cx: &mut Context<Wor
         return;
     }
     g.session().inspector.update(cx, |model, _| {
+        if scenario == Scenario::MergeRecovery {
+            model.add_feedback("Receipt", "Check the guest receipt.");
+            model.begin_refresh("Receipt").unwrap();
+            model.finish_refresh(
+                "Receipt",
+                Outcome::Failure {
+                    report: Report {
+                        summary: "The test runner failed to start.".into(),
+                        ..Report::default()
+                    },
+                    addressed: Vec::new(),
+                },
+            );
+        }
         if matches!(scenario, Scenario::Comments | Scenario::Feedback) {
             for (field, quote, text) in [
                 ("Body", "saved card", "Let guests pay without signing in."),

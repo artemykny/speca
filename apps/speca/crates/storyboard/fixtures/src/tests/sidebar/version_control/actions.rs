@@ -4,8 +4,8 @@ use crate::{
     examples::View,
     tests::{click, menu_for, open},
 };
-use app::views::Activity;
-use gpui::{TestAppContext, VisualTestContext};
+use app::{WorkspaceScreen, views::Activity};
+use gpui::{App, TestAppContext, VisualTestContext};
 
 fn focus_dialog(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.simulate_next_frame(cx));
@@ -19,6 +19,219 @@ fn confirm(cx: &mut VisualTestContext) {
         keystroke: gpui::Keystroke::parse("enter").unwrap(),
     });
     assert!(cx.debug_bounds("dialog-panel").is_none());
+}
+
+fn show_warning(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("popover").is_some());
+}
+
+fn check_checkout(g: &WorkspaceScreen, cx: &App, active: bool) {
+    let branches = g.sidebar.branches.read(cx);
+    let branch = &branches.local[&0];
+    let session = g.session_for(0);
+    assert!(!branches.local[&MAIN].active);
+    assert_eq!(branch.active, active);
+    if !active {
+        assert!(branch.error.is_none());
+    }
+    assert_eq!(!branch.tabs.is_empty(), active);
+    assert_eq!(
+        session.sidebar.repository.read(cx).changes.len(),
+        if active { 4 } else { 0 }
+    );
+    for name in ["Payment form", "Receipt"] {
+        assert_eq!(
+            session.inspector.read(cx).refresh_result(name).is_some(),
+            active
+        );
+    }
+}
+
+#[gpui::test]
+fn retry_merge_confirms_discard_and_keeps_standalone_reviews_until_success(
+    cx: &mut TestAppContext,
+) {
+    let (root, cx) = open(cx, View::MergeFailed);
+    cx.simulate_accessibility_activation();
+    focus_dialog(cx);
+    assert!(cx.debug_bounds("merge-error").is_some());
+    assert!(cx.debug_bounds("merge-target").is_none());
+    assert!(cx.debug_bounds("popover").is_none());
+    cx.simulate_keystrokes("escape");
+    assert!(cx.debug_bounds("dialog-panel").is_none());
+    root.read_with(cx, |g, cx| {
+        check_checkout(g, cx, true);
+        assert!(g.sidebar.branches.read(cx).local[&0].error.is_none());
+        let target = g.session_for(MAIN).sidebar.repository.read(cx);
+        assert_eq!(
+            target
+                .incoming(g.session().sidebar.repository.read(cx))
+                .count(),
+            1
+        );
+    });
+    assert!(cx.debug_bounds("review-Design/Payment form").is_some());
+    menu_for(cx, "tree-item-local-guest-checkout");
+    click(cx, "menu-0-row-1");
+    focus_dialog(cx);
+    assert!(cx.debug_bounds("merge-error").is_none());
+    assert_eq!(property(cx, "Merge into", "value"), "main");
+    click(cx, "dialog-confirm");
+    assert!(cx.debug_bounds("history-Allow guest orders").is_some());
+    root.read_with(cx, |g, cx| {
+        check_checkout(g, cx, false);
+        assert_eq!(g.branch, MAIN);
+        assert!(
+            g.session().sidebar.repository.read(cx).history
+                == g.session_for(0).sidebar.repository.read(cx).history
+        );
+    });
+}
+
+#[gpui::test]
+fn retry_uses_the_original_target_without_asking_again(cx: &mut TestAppContext) {
+    let (root, cx) = open(cx, View::MergeFailed);
+    focus_dialog(cx);
+    assert!(cx.debug_bounds("merge-target").is_none());
+    click(cx, "dialog-confirm");
+    assert!(cx.debug_bounds("history-Allow guest orders").is_some());
+    root.read_with(cx, |g, cx| {
+        assert_eq!(g.branch, MAIN);
+        check_checkout(g, cx, false);
+    });
+}
+
+#[gpui::test]
+fn retry_removal_rechecks_edits_and_never_merges_again(cx: &mut TestAppContext) {
+    let (root, cx) = open(cx, View::RemovalFailed);
+    show_warning(cx);
+    assert!(cx.debug_bounds("dialog-panel").is_none());
+    let history = root.update(cx, |g, cx| {
+        let source = g.session().sidebar.repository.read(cx);
+        let target = &g.session_for(MAIN).sidebar.repository;
+        assert!(source.history == target.read(cx).history);
+        target.update(cx, |repo, _| {
+            repo.actions.as_mut().unwrap().merge = |_, _, _| panic!("merged twice");
+            repo.history.clone()
+        })
+    });
+    click(cx, "retry-removal");
+    focus_dialog(cx);
+    assert!(cx.debug_bounds("merge-target").is_none());
+    cx.simulate_keystrokes("escape");
+    let actions = root.update(cx, |g, cx| {
+        check_checkout(g, cx, true);
+        g.session()
+            .sidebar
+            .repository
+            .update(cx, |repo, _| repo.actions.take())
+    });
+    click(cx, "tree-item-local-main");
+    assert!(cx.debug_bounds("history-Allow guest orders").is_some());
+    menu_for(cx, "tree-item-local-guest-checkout");
+    click(cx, "menu-0-row-0");
+    focus_dialog(cx);
+    confirm(cx);
+    show_warning(cx);
+    root.update(cx, |g, cx| {
+        check_checkout(g, cx, true);
+        g.session_for(0)
+            .sidebar
+            .repository
+            .update(cx, |repo, _| repo.actions = actions);
+    });
+    click(cx, "retry-removal");
+    focus_dialog(cx);
+    confirm(cx);
+    assert!(cx.debug_bounds("show-removal-error").is_none());
+    root.read_with(cx, |g, cx| {
+        check_checkout(g, cx, false);
+        assert!(g.session_for(MAIN).sidebar.repository.read(cx).history == history);
+    });
+}
+
+#[gpui::test]
+fn retry_waits_for_the_source_agent(cx: &mut TestAppContext) {
+    let (root, cx) = open(cx, View::RemovalFailed);
+    click(cx, "agent-restore");
+    click(cx, "prompt-editor");
+    cx.simulate_input("Review guest checkout");
+    cx.simulate_keystrokes("enter");
+    assert!(cx.debug_bounds("agent-working").is_some());
+    click(cx, "show-removal-error");
+    show_warning(cx);
+    click(cx, "retry-removal");
+    assert!(cx.debug_bounds("dialog-panel").is_none());
+    root.read_with(cx, |g, cx| check_checkout(g, cx, true));
+}
+
+#[gpui::test]
+fn failed_merge_remembers_the_target_then_offers_only_removal_on_partial_success(
+    cx: &mut TestAppContext,
+) {
+    let (root, cx) = open(cx, View::Sidebar(Activity::Branches));
+    cx.simulate_accessibility_activation();
+    root.update(cx, |g, cx| {
+        g.session_for(2).sidebar.repository.update(cx, |repo, _| {
+            let actions = repo.actions.as_mut().unwrap();
+            actions.merge = |_, _, _| Err("Repository locked.");
+        });
+        g.session_for(1).sidebar.repository.update(cx, |repo, _| {
+            repo.actions.as_mut().unwrap().remove_worktree = |_| Err("Worktree in use.");
+        });
+    });
+    menu_for(cx, "tree-item-local-saved-carts");
+    click(cx, "menu-0-row-1");
+    focus_dialog(cx);
+    click(cx, "merge-target");
+    click(cx, "picker-option-1");
+    assert_eq!(property(cx, "Merge into", "value"), "order-emails");
+    click(cx, "dialog-confirm");
+    focus_dialog(cx);
+    assert!(cx.debug_bounds("merge-error").is_some());
+    assert!(cx.debug_bounds("popover").is_none());
+    assert!(cx.debug_bounds("merge-target").is_none());
+    assert_eq!(
+        property(cx, "Merge “saved-carts” into “order-emails”", "description"),
+        "1 commit to merge. Merging will deactivate “saved-carts”."
+    );
+    click(cx, "dialog-confirm");
+    focus_dialog(cx);
+    assert!(cx.debug_bounds("merge-target").is_none());
+    root.update(cx, |g, cx| {
+        assert_eq!(g.branch, 0);
+        assert!(g.sidebar.branches.read(cx).local[&1].active);
+        let actions = g.session_for(MAIN).sidebar.repository.read(cx).actions;
+        g.session_for(2).sidebar.repository.update(cx, |repo, _| {
+            assert_eq!(repo.history.len(), 6);
+            repo.actions = actions;
+        });
+    });
+    confirm(cx);
+    show_warning(cx);
+    assert!(cx.debug_bounds("merge-error").is_none());
+    click(cx, "retry-removal");
+    root.update(cx, |g, cx| {
+        assert!(g.sidebar.branches.read(cx).local[&1].active);
+        assert_eq!(
+            g.session_for(2).sidebar.repository.read(cx).history.len(),
+            8
+        );
+        g.session_for(1).sidebar.repository.update(cx, |repo, _| {
+            repo.actions.as_mut().unwrap().remove_worktree = |_| Ok(());
+        });
+    });
+    click(cx, "retry-removal");
+    assert!(cx.debug_bounds("dialog-panel").is_none());
+    root.read_with(cx, |g, cx| {
+        assert!(!g.sidebar.branches.read(cx).local[&1].active);
+        assert_eq!(
+            g.session_for(2).sidebar.repository.read(cx).history.len(),
+            8
+        );
+    });
 }
 
 #[gpui::test]

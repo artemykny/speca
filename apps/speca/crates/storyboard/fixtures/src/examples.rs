@@ -8,7 +8,7 @@ use crate::{
 };
 use app::{
     WorkspaceScreen,
-    models::inspector::Group,
+    models::{branches::BranchError, inspector::Group},
     views::{
         entity_view, left_sidebar, right_sidebar,
         window_layout::{Navigation, active_path, entity_tabs, open_file},
@@ -37,6 +37,8 @@ pub(crate) enum View {
     EntitySearch,
     GoShop,
     Inspection { failed: bool },
+    MergeFailed,
+    RemovalFailed,
     AfterRestart,
     UnsavedFiles,
     Refresh(Scenario),
@@ -147,12 +149,44 @@ impl View {
                 app.activity = Activity::Branches;
                 if failed {
                     app.sidebar.branches.update(cx, |branches, _| {
-                        branches
-                            .local
-                            .get_mut(&sidebar::DELIVERY)
-                            .unwrap()
-                            .activation_error =
-                            Some("Couldn’t restore your changes. They’re still in the stash.");
+                        branches.local.get_mut(&sidebar::DELIVERY).unwrap().error =
+                            Some(BranchError::Activation(
+                                "Couldn’t restore your changes. They’re still in the stash.",
+                            ));
+                    });
+                }
+            }
+            Self::MergeFailed | Self::RemovalFailed => {
+                app.activity = Activity::Branches;
+                refresh::init(&app, Scenario::MergeRecovery, cx);
+                let target = sidebar::MAIN;
+                if matches!(self, Self::MergeFailed) {
+                    app.open_merge(
+                        app.branch,
+                        target,
+                        Some("Wait for the Git lock to clear."),
+                        cx,
+                    );
+                } else {
+                    let source = &app.session().sidebar.repository;
+                    app.session_for(target)
+                        .sidebar
+                        .repository
+                        .update(cx, |repo, cx| {
+                            let actions = repo.actions.unwrap();
+                            (actions.merge)(
+                                repo,
+                                source.read(cx),
+                                "Merge guest-checkout into main".into(),
+                            )
+                            .unwrap();
+                        });
+                    app.sidebar.branches.update(cx, |branches, _| {
+                        let error = BranchError::Removal {
+                            merged_into: Some(branches.local[&target].name.clone()),
+                            reason: "Close the other app using its worktree.",
+                        };
+                        branches.local.get_mut(&app.branch).unwrap().error = Some(error);
                     });
                 }
             }
@@ -417,6 +451,8 @@ pub const WORKSPACE: Example = Example::new(
         View::GoShop,
         View::Inspection { failed: false },
         View::Inspection { failed: true },
+        View::MergeFailed,
+        View::RemovalFailed,
         View::AfterRestart,
         View::UnsavedFiles,
         View::Refresh(Scenario::Comments),
