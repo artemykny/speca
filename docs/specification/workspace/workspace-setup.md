@@ -4,6 +4,7 @@
 
 - [Repository settings](../../product/workspace/configuration.md#repository-settings)
 - [Root entity](../../product/workspace/configuration.md#root-entity)
+- [Direct edits](../../product/workspace/configuration.md#direct-edits)
 - [Package installation](../../product/entity-types/packages.md#installation)
 - [Branch activation](../../product/version-control/branches.md#activation)
 - [Default entity types](../../product/entity-types/default-types.md)
@@ -31,7 +32,10 @@
 | Response | Expected result |
 | --- | --- |
 | Decline | The directory remains unchanged. |
-| Confirm | Speca initializes Git on `main` and commits only the listed files. The branch stays inactive. `app.js` remains intact and untracked. |
+| Confirm without changing the branch name | Speca initializes Git on `main`. |
+| Confirm after changing the branch name to `trunk` | Speca initializes Git on `trunk`. |
+
+In both confirmation cases, Speca commits only the listed files. The branch stays inactive. `app.js` remains intact and untracked.
 
 ### Let Speca create a local root type
 
@@ -62,16 +66,24 @@
 **Then**
 
 - Speca installs `Product`.
-- The user can fill in `goal` and `stage` for the root.
+- The user cannot enter values for `goal` or `stage` during setup.
+- Speca has not created, modified, or deleted any files in the repository since setup began.
 
-**When** the user finishes setup with `goal` set to `Simplify checkout` and `stage` set to `Planning`
+**When** the user confirms workspace initialization
 
 **Then**
 
 - The root uses the `Project` definition from `Product`.
+- `.speca/` contains the settings for `Product`.
 - Speca creates no local `Workspace` definition.
-- The root `brief.md` records `Simplify checkout`.
-- The root’s `stage` is `Planning`.
+- The workspace opens with an empty root `brief.md`.
+- Both `goal` and `stage` are unset.
+
+**When** the user opens the root on an active branch
+
+**Then**
+
+- The user can fill in `goal` and `stage`.
 
 ### Package installation fails
 
@@ -98,3 +110,18 @@
 | --- | --- |
 | No Speca configuration | Setup stops. The conflict report identifies `brief.md`. |
 | Already configured | The workspace opens with `Document checkout` as its root brief. |
+
+### Root brief appears before confirmation
+
+**Given**
+
+- The directory had no Git repository or root `brief.md` when the user opened it in Speca.
+- While Speca waits for confirmation, another process creates `brief.md` at the directory root.
+
+**When** the user confirms workspace initialization
+
+**Then**
+
+- Speca reports that `brief.md` already exists.
+- Setup stops before the first commit.
+- Speca leaves the new file unchanged.

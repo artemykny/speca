@@ -1,3 +1,6 @@
+#[cfg(debug_assertions)]
+mod workspace_setup;
+
 use super::*;
 use gpui::TestAppContext;
 

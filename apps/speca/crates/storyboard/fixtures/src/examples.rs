@@ -1,3 +1,6 @@
+mod workspace_setup;
+
+use self::workspace_setup::SetupCase;
 use crate::{
     Activity,
     chat::{self, ChatState},
@@ -34,6 +37,7 @@ pub(crate) enum View {
     Sidebar(Activity),
     RightSidebar { outdated: bool },
     Workspace,
+    WorkspaceSetup(SetupCase),
     EntitySearch,
     GoShop,
     Inspection { failed: bool },
@@ -73,6 +77,7 @@ impl View {
         chat::seed_reply(&mut app, 1, cx);
         app.set_refresher(refresh::run);
         match self {
+            Self::WorkspaceSetup(case) => workspace_setup::mount(case, &mut app, cx),
             Self::Workspace
             | Self::FieldDependencies {
                 sidebar_only: false,
@@ -439,6 +444,17 @@ pub const RIGHT_SIDEBAR: Example = Example::new(
     &[
         View::RightSidebar { outdated: false },
         View::FieldDependencies { sidebar_only: true },
+    ],
+);
+
+pub const WORKSPACE_SETUP: Example = Example::new(
+    View::WorkspaceSetup(SetupCase::NewFolder),
+    &[
+        View::WorkspaceSetup(SetupCase::Git),
+        View::WorkspaceSetup(SetupCase::BriefExists),
+        View::WorkspaceSetup(SetupCase::BriefAppears),
+        View::WorkspaceSetup(SetupCase::InstallFails),
+        View::WorkspaceSetup(SetupCase::EmptyFolder),
     ],
 );
 

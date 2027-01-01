@@ -56,7 +56,7 @@ impl Branches {
         }
     }
 
-    pub(crate) fn validate(&self, name: &str) -> Result<(), &'static str> {
+    pub(crate) fn validate_name(name: &str) -> Result<(), &'static str> {
         if name.is_empty() {
             return Err("Enter a branch name.");
         }
@@ -73,6 +73,11 @@ impl Branches {
         {
             return Err("Enter a valid branch name.");
         }
+        Ok(())
+    }
+
+    pub(crate) fn validate(&self, name: &str) -> Result<(), &'static str> {
+        Self::validate_name(name)?;
         for branch in self.local.values() {
             let other = branch.name.as_ref();
             if name == other {

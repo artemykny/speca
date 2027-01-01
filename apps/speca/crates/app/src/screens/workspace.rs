@@ -80,6 +80,10 @@ impl WorkspaceScreen {
         self.panel = Some(Box::new(render));
     }
 
+    pub fn clear_content(&mut self) {
+        self.panel = None;
+    }
+
     pub fn bind_window(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
         cx.on_focus_lost(window, |app, window, cx| {

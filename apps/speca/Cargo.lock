@@ -204,6 +204,7 @@ dependencies = [
  "serde_json",
  "similar",
  "unicode-segmentation",
+ "url",
 ]
 
 [[package]]

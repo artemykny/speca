@@ -49,6 +49,7 @@ pub struct TextInput<const MULTILINE: bool> {
     pub(super) invalid: bool,
     pub(super) disabled: bool,
     bordered: bool,
+    select_on_focus: bool,
     cursor_on_sync: Option<usize>,
     highlights: Vec<(Range<usize>, HighlightStyle)>,
     font_family_overrides: Vec<(Range<usize>, SharedString)>,
@@ -101,6 +102,12 @@ pub(super) fn field_border(
 }
 
 impl Input {
+    /// Also select the full value when opening an inline editor with a click.
+    pub fn select_on_focus(mut self) -> Self {
+        self.select_on_focus = true;
+        self
+    }
+
     pub fn size(mut self, size: InputSize) -> Self {
         self.size = size;
         self
@@ -118,6 +125,7 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
             invalid: false,
             disabled: false,
             bordered: true,
+            select_on_focus: false,
             cursor_on_sync: None,
             highlights: Vec::new(),
             font_family_overrides: Vec::new(),
@@ -205,7 +213,13 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
                 edit.focus = focus;
             }
             edit.mode = mode;
-            edit.sync(&self.value, self.cursor_on_sync, self.disabled, window);
+            edit.sync(
+                &self.value,
+                self.cursor_on_sync,
+                self.disabled,
+                self.select_on_focus,
+                window,
+            );
             edit.on_replace = self.on_replace.take();
             edit.on_change = self.on_change.take();
             edit.on_submit = self.on_submit.take();

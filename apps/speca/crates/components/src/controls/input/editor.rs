@@ -169,7 +169,14 @@ impl Editor {
         }
     }
 
-    pub fn sync(&mut self, value: &str, cursor: Option<usize>, disabled: bool, window: &Window) {
+    pub fn sync(
+        &mut self,
+        value: &str,
+        cursor: Option<usize>,
+        disabled: bool,
+        select_on_focus: bool,
+        window: &Window,
+    ) {
         if self.buffer.text != value {
             let cursor = value.floor_char_boundary(cursor.unwrap_or(value.len()));
             self.buffer = Buffer {
@@ -185,7 +192,10 @@ impl Editor {
             self.reveal_caret = true;
         }
         let focused = !disabled && self.focus.is_focused(window);
-        if focused && !self.focused && self.mode == Mode::Single && window.last_input_was_keyboard()
+        if focused
+            && !self.focused
+            && self.mode == Mode::Single
+            && (select_on_focus || window.last_input_was_keyboard())
         {
             self.buffer.set_selection(0..value.len());
         }

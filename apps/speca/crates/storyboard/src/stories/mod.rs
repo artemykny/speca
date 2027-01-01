@@ -68,6 +68,7 @@ mod trace;
 mod tree;
 mod window_layout;
 mod workspace;
+mod workspace_setup;
 
 use crate::catalog::Story;
 use components::Icon;
@@ -166,4 +167,5 @@ pub static STORIES: &[Story] = &[
     left_sidebar::BRANCHES,
     right_sidebar::STORY,
     workspace::STORY,
+    workspace_setup::STORY,
 ];
