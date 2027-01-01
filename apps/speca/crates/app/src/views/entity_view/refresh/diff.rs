@@ -379,24 +379,26 @@ fn content_diff(
                 .role(Role::Group)
                 .aria_label(field)
                 .debug_selector(move || format!("refresh-diff-{field}"));
-            let row = if matches!(kind, Kind::Markdown)
-                && let (Some(old), Some(new)) = (before.as_str(), after.as_str())
-            {
-                row.child(blocks::render(field, old, new, state, mode, t, cx))
-            } else {
-                let left = value_change(kind, before, false, t);
-                let right = value_change(kind, after, true, t);
-                row.child(if side_by_side {
-                    columns(left, right)
+            let row = components::selection::field(field, || {
+                if matches!(kind, Kind::Markdown)
+                    && let (Some(old), Some(new)) = (before.as_str(), after.as_str())
+                {
+                    row.child(blocks::render(field, old, new, state, mode, t, cx))
                 } else {
-                    line()
-                        .flex_wrap()
-                        .gap(px(10.))
-                        .child(left)
-                        .child(Icon::ArrowRight.render(14., t.muted_foreground))
-                        .child(right)
-                })
-            };
+                    let left = value_change(kind, before, false, t);
+                    let right = value_change(kind, after, true, t);
+                    row.child(if side_by_side {
+                        columns(left, right)
+                    } else {
+                        line()
+                            .flex_wrap()
+                            .gap(px(10.))
+                            .child(left)
+                            .child(Icon::ArrowRight.render(14., t.muted_foreground))
+                            .child(right)
+                    })
+                }
+            });
             body = body.child(row);
         }
     } else {
@@ -412,17 +414,19 @@ fn content_diff(
             let row = field_row(label, field.kind, false, t)
                 .id(label)
                 .debug_selector(move || format!("review-preview-{label}"));
-            let row = if matches!(field.kind, Kind::Markdown)
-                && let Some(text) = value.as_str()
-            {
-                row.role(Role::Group)
-                    .aria_label(label)
-                    .child(blocks::render(label, text, text, state, mode, t, cx))
-            } else {
-                row.role(Role::Label)
-                    .aria_label(format!("{label} · {}", readable(field.kind, value)))
-                    .child(display::preview(field.kind, value, t).min_w_0())
-            };
+            let row = components::selection::field(label, || {
+                if matches!(field.kind, Kind::Markdown)
+                    && let Some(text) = value.as_str()
+                {
+                    row.role(Role::Group)
+                        .aria_label(label)
+                        .child(blocks::render(label, text, text, state, mode, t, cx))
+                } else {
+                    row.role(Role::Label)
+                        .aria_label(format!("{label} · {}", readable(field.kind, value)))
+                        .child(display::preview(field.kind, value, t).min_w_0())
+                }
+            });
             body = body.child(row);
         }
     }
@@ -433,7 +437,9 @@ fn field_row(field: Name, kind: Kind, side_by_side: bool, t: Theme) -> Div {
     let heading = if side_by_side && kind.is_block() {
         split_heading(field, t)
     } else {
-        div().font_weight(FontWeight::MEDIUM).child(field)
+        div()
+            .font_weight(FontWeight::MEDIUM)
+            .child(components::selection::text(field))
     };
     let row = div()
         .flex()
@@ -605,10 +611,10 @@ fn marked(
             .debug_selector(|| "review-word-changes".into())
             .text_size(px(14.))
             .line_height(px(23.))
-            .child(
+            .child(components::selection::styled(
                 StyledText::new(doc.text)
                     .with_highlights(combine_highlights(doc.highlights, marks))
                     .with_font_family_overrides(doc.fonts),
-            ),
+            )),
     )
 }

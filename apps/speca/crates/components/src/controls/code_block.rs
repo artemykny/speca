@@ -240,6 +240,7 @@ impl CodeBlock {
                 } else {
                     StyledText::new(line.to_owned())
                 };
+                let text = super::selection::styled(text);
                 div()
                     .flex()
                     .flex_none()

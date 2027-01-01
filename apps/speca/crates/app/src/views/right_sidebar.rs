@@ -450,6 +450,7 @@ fn sidebar(
     window.with_element_namespace(id.clone(), |window| {
         let model = g.session().inspector.read(cx);
         let mut data = model.details(name, outdated);
+        let comments = super::entity_view::comments::available(g, name, cx);
         let (status, extension) = if data.document.external_source.is_some() {
             (meta("External", t).into_any_element(), None)
         } else {
@@ -476,6 +477,9 @@ fn sidebar(
             .compact_text()
             .child(identity(g, data.document, status))
             .child(details(g, data, extension, window, cx))
+            .when(comments, |s| {
+                s.child(super::entity_view::comments::sidebar(g, name, window, cx))
+            })
     })
 }
 

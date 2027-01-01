@@ -14,6 +14,7 @@ pub(super) const STORY: Story = Story::screen(
     "Activation failed",
     "After restart",
     "Unsaved files",
+    "Entity comments",
     "Refresh feedback",
     "Review edits",
     "Review code",

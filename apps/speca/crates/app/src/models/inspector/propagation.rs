@@ -123,8 +123,8 @@ impl Inspector {
             let Some(mut reason) = inputs.outdated_reason else {
                 continue;
             };
-            if let Some(comment) = self.refreshes.get(name).and_then(|r| r.feedback.first()) {
-                reason = format!("“{comment}”");
+            if let Some(entry) = self.refreshes.get(name).and_then(|r| r.feedback.first()) {
+                reason = format!("“{}”", entry.comment.text);
             }
             let mut seen = HashSet::new();
             let mut blockers = Vec::new();
@@ -181,7 +181,7 @@ impl Inspector {
             && run
                 .current
                 .iter()
-                .all(|&name| self.refresh_phase(name) == Some(Phase::Review))
+                .all(|&name| self.refreshes.get(name).is_some_and(|r| r.can_approve()))
     }
 
     pub(crate) fn propagating(&self) -> bool {
@@ -230,6 +230,16 @@ impl Inspector {
 
     /// Return the entities whose refreshed inputs can be recorded automatically.
     pub(crate) fn collect_refresh(&mut self, name: Name, outcome: Outcome) -> Vec<Name> {
+        // Revising a pending proposal keeps the same review open, even if the
+        // other entities that required manual approval are already approved.
+        if self
+            .refreshes
+            .get(name)
+            .is_some_and(|r| r.request.previous_proposal.is_some())
+        {
+            self.finish_refresh(name, outcome);
+            return Vec::new();
+        }
         if !self.propagation.includes(name) {
             self.finish_refresh(name, outcome);
             return if self.refresh_phase(name) == Some(Phase::Review) && self.independent(name) {

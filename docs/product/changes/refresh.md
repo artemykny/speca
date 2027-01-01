@@ -12,7 +12,9 @@ The [Refresher](../agents/roles.md) checks the entity’s content against its co
 
 ## Comments
 
-User comments on an entity guide its next refresh iteration. At the end of the iteration, Speca hides the comments it addressed. If the refresh fails, unaddressed comments remain visible and carry over to the retry.
+Users can comment on an entity or a selected passage, then edit or remove their comments. During review, users can comment on the latest proposal and request a revision before approval.
+
+Comments guide the next refresh iteration. At the end of the iteration, Speca hides the comments it addressed. If the refresh fails, unaddressed comments remain visible and carry over to the retry.
 
 ## Result
 
@@ -33,7 +35,7 @@ When the refresh completes, Speca records the brief field and dependency version
 
 Outside propagation, Speca automatically approves valid, conflict-free results for **Act independently**. For **Ask first**, the user approves the result even when no edits are needed.
 
-Users can inspect earlier proposals for the same refresh. Only the latest proposal can be approved.
+Users can inspect earlier proposals for the same refresh. Only the latest proposal can be approved, and only when the entity has no outstanding [comments](#comments).
 
 Speca [checks for unsaved edits](../workspace/configuration.md#direct-edits) and can block approval if proposed edits fail validation, including when they would violate a [dependency graph constraint](../entities/validity.md#graph-constraints). For [joint approval](propagation.md#approval), Speca validates the combined edits. Once an entity’s edits pass approval, Speca applies them to the branch’s [worktree](../version-control/worktrees.md).
 

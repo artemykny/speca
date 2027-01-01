@@ -7,7 +7,7 @@ use app::{
     models::inspector::{
         Group::Content,
         Inspector,
-        refresh::{Check, Edit, Outcome, Report, Request},
+        refresh::{Check, Comment, Edit, Outcome, Report, Request, Selection},
     },
     views::window_layout,
 };
@@ -16,6 +16,7 @@ use std::time::Duration;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Scenario {
+    Comments,
     Feedback,
     Edits,
     Code,
@@ -81,6 +82,38 @@ pub(crate) fn init(g: &WorkspaceScreen, scenario: Scenario, cx: &mut Context<Wor
         return;
     }
     g.session().inspector.update(cx, |model, _| {
+        if matches!(scenario, Scenario::Comments | Scenario::Feedback) {
+            for (field, quote, text) in [
+                ("Body", "saved card", "Let guests pay without signing in."),
+                (
+                    ACTION,
+                    "Pay now",
+                    "Use “Place order” for the payment button.",
+                ),
+            ] {
+                let value = model
+                    .value(PAYMENT, Content, field)
+                    .unwrap()
+                    .as_str()
+                    .unwrap();
+                let offset = app::views::entity_view::plain_text(value)
+                    .find(quote)
+                    .unwrap();
+                model.add_comment(
+                    PAYMENT,
+                    Comment {
+                        text: text.into(),
+                        selection: Some(Selection {
+                            field: field.into(),
+                            quote: quote.into(),
+                            offset,
+                            revision: None,
+                        }),
+                    },
+                );
+            }
+            return;
+        }
         if scenario == Scenario::NoEdits {
             model.change(PAYMENT, Content, SIGN_IN, false.into());
             model.save(PAYMENT);
@@ -102,11 +135,8 @@ pub(crate) fn init(g: &WorkspaceScreen, scenario: Scenario, cx: &mut Context<Wor
             }
         } else {
             model.add_feedback(PAYMENT, "Let guests pay without signing in.");
-            if matches!(scenario, Scenario::Feedback | Scenario::Edits) {
+            if scenario == Scenario::Edits {
                 model.add_feedback(PAYMENT, "Use “Place order” for the payment button.");
-            }
-            if scenario == Scenario::Feedback {
-                return;
             }
             model.add_feedback(PAYMENT, "Run the guest checkout test.");
         }
@@ -117,7 +147,9 @@ pub(crate) fn init(g: &WorkspaceScreen, scenario: Scenario, cx: &mut Context<Wor
             model.approve_refresh(PAYMENT, false);
         }
     });
-    window_layout::open_review(g, PAYMENT, cx);
+    if scenario != Scenario::Comments {
+        window_layout::open_review(g, PAYMENT, cx);
+    }
 }
 
 pub(crate) fn run(_: &Inspector, request: &Request, cx: &App) -> Task<Outcome> {
@@ -166,6 +198,26 @@ pub(crate) fn current_iteration(request: &Request) -> Outcome {
 }
 
 pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
+    if let Some(previous) = &request.previous_proposal {
+        let mut report = previous.clone();
+        let label = request.feedback.iter().rev().find_map(button_label);
+        if let Some(label) = label.filter(|_| request.name == PAYMENT) {
+            report
+                .edits
+                .retain(|edit| !matches!(edit, Edit::Content(ACTION, _)));
+            if request.content.get(ACTION).and_then(|v| v.as_str()) != Some(label) {
+                report.edits.push(Edit::Content(ACTION, label.into()));
+            }
+            report.summary = format!("Rename the payment button to “{label}”.");
+        } else {
+            report.summary =
+                "Checked the comments against the proposal. No further edits needed.".into();
+        }
+        report
+            .checks
+            .retain(|check| !matches!(check, Check::Passed(text) if text.ends_with(" addressed.")));
+        return checked(report, request);
+    }
     let mut report = Report::default();
     if request.name == go::CHECKOUT {
         return code::package(request);
@@ -179,10 +231,7 @@ pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
     } else if request.name == "Delivery area" {
         report.summary = "Pickup is already available outside the delivery area.".into();
     } else if request.name == "Payment rules"
-        && let Some(label) = request
-            .feedback
-            .iter()
-            .find_map(|comment| button_label(comment))
+        && let Some(label) = request.feedback.iter().find_map(button_label)
         && let Some(body) = request.content.get("Body").and_then(|v| v.as_str())
     {
         report.summary = format!("Use “{label}” in the payment instructions.");
@@ -233,11 +282,7 @@ pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
         }
 
         // Two feedback examples drive the editable checkout preview.
-        if let Some(label) = request
-            .feedback
-            .iter()
-            .rev()
-            .find_map(|comment| button_label(comment))
+        if let Some(label) = request.feedback.iter().rev().find_map(button_label)
             && request.content.get(ACTION).and_then(|v| v.as_str()) != Some(label)
         {
             changes.push(format!("Rename the button to “{label}”."));
@@ -249,7 +294,7 @@ pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
         if request
             .feedback
             .iter()
-            .any(|text| text.contains("Cart instead of Orders"))
+            .any(|comment| comment.text.contains("Cart instead of Orders"))
         {
             if request
                 .dependencies
@@ -264,7 +309,7 @@ pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
             changes.push("Use the cart total.".into());
         }
         if request.feedback.iter().any(|comment| {
-            let text = comment.to_lowercase();
+            let text = comment.text.to_lowercase();
             text.contains("receipt") && text.contains("dependency")
         }) {
             changes.push("Link the confirmation step to Receipt.".into());
@@ -289,6 +334,10 @@ pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
                 .push(Check::Passed("All dependency references resolve.".into()));
         }
     }
+    checked(report, request)
+}
+
+fn checked(mut report: Report, request: &Request) -> Outcome {
     if !request.feedback.is_empty() {
         let message = match request.feedback.len() {
             1 => "1 comment addressed.".into(),
@@ -299,12 +348,18 @@ pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
     Outcome::Success(report)
 }
 
-fn button_label(comment: &str) -> Option<&str> {
-    let text = comment.to_lowercase();
-    if !text.contains("button") && !text.contains("primary action") {
+fn button_label(comment: &Comment) -> Option<&str> {
+    let text = comment.text.to_lowercase();
+    if !text.contains("button")
+        && !text.contains("primary action")
+        && !comment
+            .selection
+            .as_ref()
+            .is_some_and(|s| s.field == ACTION)
+    {
         return None;
     }
-    let (_, rest) = comment.split_once(['“', '"'])?;
+    let (_, rest) = comment.text.split_once(['“', '"'])?;
     let (label, _) = rest.split_once(['”', '"'])?;
     (!label.trim().is_empty()).then_some(label.trim())
 }

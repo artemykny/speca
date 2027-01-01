@@ -1012,11 +1012,14 @@ fn invalid_code_edits_and_stale_snapshots_do_not_overwrite_source() {
 fn approval_applies_the_edit_once_and_the_next_refresh_needs_no_edits(cx: &mut TestAppContext) {
     let (screen, cx) = workspace(cx, View::Workspace);
     click(cx, "toggle-refresh");
+    click(cx, "new-comment");
     click(cx, "refresh-feedback");
     cx.simulate_input("Check guest access.");
     cx.simulate_keystrokes("enter");
     assert!(cx.debug_bounds("refresh-comment-0").is_some());
+    click(cx, "new-comment");
     cx.simulate_input("Run the checkout test.");
+    click(cx, "add-comment");
     click(cx, "start-refresh");
     assert!(cx.debug_bounds("refresh-comment-1").is_some());
     assert!(cx.debug_bounds("approve-refresh").is_none());
@@ -1228,6 +1231,7 @@ fn refresh_is_available_for_valid_collections_and_respects_read_only_files(
     click(cx, "entity-parent");
     assert!(cx.debug_bounds("status-Fresh").is_some());
     click(cx, "toggle-refresh");
+    click(cx, "new-comment");
     click(cx, "refresh-feedback");
     cx.simulate_input("Check the checkout screens.");
     cx.simulate_keystrokes("enter");
@@ -1249,7 +1253,8 @@ fn feedback_and_input_versions_belong_to_the_attempt_that_read_them() {
     model.save(PAYMENT);
     model.add_feedback(PAYMENT, "First request");
     let request = model.begin_refresh(PAYMENT).unwrap();
-    assert_eq!(request.feedback, ["First request"]);
+    assert_eq!(request.feedback.len(), 1);
+    assert_eq!(request.feedback[0].text, "First request");
     assert!(request.dependencies.contains(&("Checkout", 0xd983)));
     assert!(model.begin_refresh(PAYMENT).is_none());
     model.add_feedback(PAYMENT, "Second request");
@@ -1259,13 +1264,20 @@ fn feedback_and_input_versions_belong_to_the_attempt_that_read_them() {
     model.save(PAYMENT);
     model.finish_refresh(PAYMENT, Outcome::Success(Report::default()));
     model.approve_refresh(PAYMENT, false);
+    assert!(model.begin_refresh(PAYMENT).is_none());
+    let revision = model.begin_revision(PAYMENT).unwrap();
+    assert_eq!(revision.feedback.len(), 1);
+    assert_eq!(revision.feedback[0].text, "Second request");
+    assert!(revision.dependencies.contains(&("Checkout", 0xd983)));
+    model.finish_refresh(PAYMENT, Outcome::Success(Report::default()));
+    model.approve_refresh(PAYMENT, false);
     let details = model.details(PAYMENT, true);
     assert_eq!(
         details.outdated_reason.as_deref(),
         Some("Checkout changed from @d983 to @d984.")
     );
     let retry = model.begin_refresh(PAYMENT).unwrap();
-    assert_eq!(retry.feedback, ["Second request"]);
+    assert!(retry.feedback.is_empty());
     model.finish_refresh(PAYMENT, Outcome::Success(Report::default()));
     model.approve_refresh(PAYMENT, false);
     assert!(model.details(PAYMENT, true).outdated_reason.is_none());
@@ -1293,4 +1305,234 @@ fn invalid_proposal_leaves_all_fields_and_versions_untouched() {
     assert_eq!(model.value(PAYMENT, Content, SIGN_IN).unwrap(), true);
     assert!(model.details(PAYMENT, true).outdated_reason.is_some());
     assert_eq!(model.begin_refresh(PAYMENT).unwrap().attempt, 2);
+}
+
+fn select_text(cx: &mut VisualTestContext, selector: &'static str, width: f32) {
+    use gpui::MouseButton::Left;
+    let bounds = cx.debug_bounds(selector).expect(selector);
+    let from = bounds.origin + point(px(1.), px(9.));
+    let to = from + point(px(width), px(0.));
+    cx.simulate_mouse_down(from, Left, Modifiers::none());
+    cx.simulate_mouse_move(to, Left, Modifiers::none());
+    cx.simulate_mouse_up(to, Left, Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("comment-selection").is_some(), "{selector}");
+    click(cx, "comment-selection");
+    let popup = cx.debug_bounds("comment-popup").unwrap();
+    let main = cx
+        .debug_bounds("entity-selection")
+        .or_else(|| cx.debug_bounds("review-selection"))
+        .unwrap();
+    assert!(main.contains(&popup.origin) && main.contains(&popup.bottom_right()));
+    assert!(popup.contains(&cx.debug_bounds("refresh-feedback").unwrap().center()));
+    assert!(cx.debug_bounds("comment-selection").is_none());
+}
+
+#[gpui::test]
+fn comment_on_entity_and_revise_a_selection_without_approving(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::Workspace);
+    cx.simulate_accessibility_activation();
+    select_text(cx, "editor-Body", 100.);
+    cx.simulate_input("Check guest access.");
+    click(cx, "add-comment");
+    assert!(cx.debug_bounds("refresh-comment-0").is_some());
+    assert!(cx.debug_bounds("refresh-feedback").is_none());
+    screen.read_with(cx, |g, cx| {
+        assert_eq!(
+            g.session()
+                .inspector
+                .read(cx)
+                .value(PAYMENT, Content, SIGN_IN)
+                .unwrap(),
+            true
+        );
+    });
+    let labels =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    assert!(labels(cx).contains("Show the order"));
+    click(cx, "toggle-refresh");
+    click(cx, "start-refresh");
+    finish(cx);
+    assert!(cx.debug_bounds("refresh-comment-0").is_none());
+    select_text(cx, "review-word-changes", 94.);
+    cx.simulate_input("Use “Confirm payment” for the button.");
+    cx.simulate_keystrokes("enter");
+    assert!(cx.debug_bounds("request-revisions").is_some());
+    assert!(cx.debug_bounds("approve-refresh").is_none());
+    let word = cx.debug_bounds("review-word-changes").unwrap().origin + point(px(34.), px(9.));
+    cx.simulate_click(word, Modifiers::none());
+    assert!(cx.debug_bounds("save-comment").is_some());
+    click(cx, "cancel-comment");
+    assert!(labels(cx).contains("Revision 1"));
+    click(cx, "request-revisions");
+    assert!(cx.debug_bounds("refresh-Refreshing").is_some());
+    assert!(cx.debug_bounds("approve-refresh").is_none());
+    finish(cx);
+    assert!(labels(cx).contains("Revision 2 of 2"));
+    assert!(labels(cx).contains("Confirm payment"));
+    assert!(cx.debug_bounds("refresh-comment-0").is_none());
+    payment(&screen, cx, true, false);
+    click(cx, "revision-picker");
+    click(cx, "menu-0-row-1");
+    assert!(cx.debug_bounds("approve-refresh").is_none());
+    assert!(cx.debug_bounds("new-comment").is_none());
+    assert!(!labels(cx).contains("Confirm payment"));
+    click(cx, "revision-picker");
+    click(cx, "menu-0-row-0");
+    click(cx, "approve-refresh");
+    payment(&screen, cx, false, true);
+    screen.read_with(cx, |g, cx| {
+        assert_eq!(
+            g.session()
+                .inspector
+                .read(cx)
+                .saved_value(PAYMENT, Content, "Primary action")
+                .unwrap(),
+            "Confirm payment"
+        );
+    });
+}
+
+#[gpui::test]
+fn edit_a_highlight_and_remove_it_from_the_bottom_of_the_sidebar(cx: &mut TestAppContext) {
+    let (_, cx) = workspace(cx, View::Workspace);
+    cx.simulate_accessibility_activation();
+    let labels =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    click(cx, "toggle-Right sidebar");
+    select_text(cx, "editor-Body", 100.);
+    cx.simulate_input("   ");
+    cx.simulate_keystrokes("enter");
+    assert!(cx.debug_bounds("comment-popup").is_some());
+    cx.simulate_keystrokes("escape");
+    assert!(cx.debug_bounds("comment-popup").is_none());
+    assert!(cx.debug_bounds("right-sidebar").is_none());
+    select_text(cx, "editor-Body", 100.);
+    cx.simulate_input("Check guest access.");
+    cx.simulate_keystrokes("enter");
+    let sidebar = cx.debug_bounds("right-sidebar").unwrap();
+    let comments = cx.debug_bounds("sidebar-comments").unwrap();
+    assert_eq!(comments.bottom(), sidebar.bottom());
+    assert!(comments.contains(&cx.debug_bounds("refresh-comment-0").unwrap().center()));
+
+    let body = cx.debug_bounds("editor-Body").unwrap();
+    let word = body.origin + point(px(34.), px(9.));
+    cx.simulate_mouse_move(word, None, Modifiers::none());
+    let icon = cx.debug_bounds("comment-hover").unwrap();
+    assert!(icon.bottom() < word.y);
+    cx.simulate_mouse_move(icon.center(), None, Modifiers::none());
+    click(cx, "comment-hover");
+    assert!(cx.debug_bounds("save-comment").is_some());
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Let guests pay.");
+    click(cx, "save-comment");
+    assert!(labels(cx).contains("Let guests pay."));
+    assert!(!labels(cx).contains("Check guest access."));
+    assert!(cx.debug_bounds("refresh-comment-1").is_none());
+    cx.simulate_click(word, Modifiers::none());
+    assert!(cx.debug_bounds("save-comment").is_some());
+    cx.simulate_input("Cancelled edit");
+    click(cx, "cancel-comment");
+    assert!(!labels(cx).contains("Cancelled edit"));
+    click(cx, "edit-comment-0");
+    assert!(cx.debug_bounds("save-comment").is_some());
+    click(cx, "cancel-comment");
+    click(cx, "remove-comment-0");
+    cx.simulate_mouse_move(word, None, Modifiers::none());
+    assert!(cx.debug_bounds("comment-hover").is_none());
+    assert!(cx.debug_bounds("refresh-comment-0").is_none());
+}
+
+#[gpui::test]
+fn a_code_selection_can_be_removed_before_requesting_revisions(cx: &mut TestAppContext) {
+    let (_, cx) = workspace(cx, View::Refresh(Scenario::Code));
+    click(cx, "toggle-Side by side");
+    select_text(cx, "source-after-50", 102.);
+    cx.simulate_input("Check the total before submitting.");
+    click(cx, "add-comment");
+    assert!(cx.debug_bounds("request-revisions").is_some());
+    click(cx, "edit-comment-0");
+    assert!(cx.debug_bounds("approve-refresh").is_none());
+    click(cx, "remove-comment");
+    assert!(cx.debug_bounds("approve-refresh").is_some());
+    assert!(cx.debug_bounds("request-revisions").is_none());
+    assert!(cx.debug_bounds("refresh-comment-0").is_none());
+}
+
+#[gpui::test]
+fn edits_and_removals_during_refresh_do_not_change_its_snapshot(cx: &mut TestAppContext) {
+    let (_, cx) = workspace(cx, View::Refresh(Scenario::Feedback));
+    cx.simulate_accessibility_activation();
+    click(cx, "start-refresh");
+    click(cx, "remove-comment-0");
+    click(cx, "edit-comment-0");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Use “Confirm payment” instead.");
+    click(cx, "save-comment");
+    finish(cx);
+    let labels =
+        |cx: &mut VisualTestContext| cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    assert!(labels(cx).contains("Place order"));
+    assert!(labels(cx).contains("Use “Confirm payment” instead."));
+    assert!(cx.debug_bounds("refresh-comment-1").is_none());
+    click(cx, "request-revisions");
+    finish(cx);
+    assert!(cx.debug_bounds("refresh-comment-0").is_none());
+    click(cx, "toggle-After");
+    assert!(labels(cx).contains("Primary action · Confirm payment"));
+}
+
+#[gpui::test]
+fn dragging_across_a_linked_row_selects_text_without_opening_it(cx: &mut TestAppContext) {
+    let (_, cx) = workspace(cx, View::Workspace);
+    let cell = "table-cell-Design/Payment form/Card selector-Intent";
+    let from = cx.debug_bounds(cell).unwrap().origin + point(px(9.), px(13.));
+    let to = from + point(px(65.), px(0.));
+    cx.simulate_mouse_down(from, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(to, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(to, gpui::MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds(cell).is_some());
+    click(cx, "comment-selection");
+    cx.simulate_input("Mention the default card.");
+    click(cx, "add-comment");
+    assert!(cx.debug_bounds("refresh-comment-0").is_some());
+    click(cx, cell);
+    assert!(cx.debug_bounds(cell).is_none());
+    assert!(cx.debug_bounds("refresh-comment-0").is_none());
+}
+
+#[gpui::test]
+fn revising_one_proposal_keeps_the_current_iteration_pending(cx: &mut TestAppContext) {
+    let (screen, cx) = workspace(cx, View::CurrentIteration);
+    cx.simulate_accessibility_activation();
+    click(cx, "propagation-open-Payment form");
+    select_text(cx, "review-word-changes", 94.);
+    cx.simulate_input("Use “Confirm payment” for the button.");
+    click(cx, "add-comment");
+    assert!(cx.debug_bounds("approve-refresh").is_none());
+    click(cx, "tab-Propagation");
+    assert!(cx.debug_bounds("approve-all-changes").is_none());
+    assert!(cx.debug_bounds("approve-iteration").is_none());
+    click(cx, "propagation-open-Payment form");
+    click(cx, "request-revisions");
+    finish(cx);
+    let labels = cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    assert!(labels.contains("Revision 11 of 11"));
+    assert!(labels.contains("Confirm payment"));
+    payment(&screen, cx, true, false);
+    click(cx, "tab-Propagation");
+    assert!(cx.debug_bounds("approve-all-changes").is_some());
+    assert!(cx.debug_bounds("propagation-open-Payment form").is_some());
+}
+
+#[gpui::test]
+fn select_text_with_the_keyboard_and_cancel_without_changing_the_entity(cx: &mut TestAppContext) {
+    let (_, cx) = workspace(cx, View::Workspace);
+    click(cx, "editor-Primary action");
+    cx.simulate_keystrokes("ctrl-a");
+    click(cx, "comment-selection");
+    assert!(cx.debug_bounds("comment-popup").is_some());
+    cx.simulate_keystrokes("escape");
+    assert!(cx.debug_bounds("refresh-comment-0").is_none());
 }

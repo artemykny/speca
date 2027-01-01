@@ -46,6 +46,6 @@ impl Label {
                     })
                 },
             )
-            .child(self.text)
+            .child(super::selection::text(self.text))
     }
 }

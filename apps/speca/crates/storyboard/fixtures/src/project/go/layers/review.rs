@@ -174,7 +174,9 @@ impl Entry {
             .line_height(px(18.))
             .py(px(2.))
             .when(open, |s| s.px(px(5.)).meta_text())
-            .child(plain_text(self.brief(viewer.mode)));
+            .child(components::selection::text(plain_text(
+                self.brief(viewer.mode),
+            )));
         let peek = level != state.read(cx).default;
         let row = row_surface(peek, open, t);
         let row = if open {

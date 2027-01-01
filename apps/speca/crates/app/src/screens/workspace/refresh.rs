@@ -18,6 +18,20 @@ impl WorkspaceScreen {
     }
 
     pub(crate) fn start_refresh(&mut self, branch: usize, name: Name, cx: &mut Context<Self>) {
+        self.run_refresh(branch, name, Inspector::begin_refresh, cx);
+    }
+
+    pub(crate) fn request_revision(&mut self, name: Name, cx: &mut Context<Self>) {
+        self.run_refresh(self.branch, name, Inspector::begin_revision, cx);
+    }
+
+    fn run_refresh(
+        &mut self,
+        branch: usize,
+        name: Name,
+        begin: fn(&mut Inspector, Name) -> Option<&Request>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(run) = &self.refresher else { return };
         let session = self.session_for(branch);
         let catalog = session.inspector.read(cx).catalog();
@@ -30,7 +44,7 @@ impl WorkspaceScreen {
             return;
         }
         let Some(result) = session.inspector.update(cx, |model, cx| {
-            model.begin_refresh(name)?;
+            begin(model, name)?;
             Some(run(model, &model.refreshes[name].request, cx))
         }) else {
             return;

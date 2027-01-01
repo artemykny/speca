@@ -91,7 +91,7 @@ pub use dropdown_menu::{DropdownMenu, DropdownMenuSize, MenuItem};
 pub use empty::Empty;
 pub use field::{Field, FieldSet};
 pub use hover_card::HoverCard;
-pub use input::{Input, InputSize, TextInput};
+pub use input::{Input, InputSize, TextInput, selection};
 pub use input_group::InputGroup;
 pub use input_otp::InputOtp;
 pub use item::{Item, ItemGroup, ItemMedia, ItemSize, ItemVariant};

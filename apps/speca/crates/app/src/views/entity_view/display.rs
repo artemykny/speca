@@ -8,6 +8,7 @@ pub(super) fn group(
     entity: &'static str,
     group: Group,
     fields: &[(Field, Option<Value>)],
+    editable: bool,
     g: &WorkspaceScreen,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
@@ -17,7 +18,6 @@ pub(super) fn group(
         .filter(|(field, _)| field.group == group)
         .peekable();
     items.peek()?;
-    let editable = g.can_edit(entity, cx);
     Some(
         FieldSet::group(group.label(), group.label())
             .flex_none()
@@ -27,32 +27,37 @@ pub(super) fn group(
                     group == Group::Content && index == 0 && matches!(field.kind, Kind::Markdown);
                 let draft = editable.then(|| Draft::load(g, entity, *field, cx));
                 let name = field.name;
-                window.with_element_namespace((group.label().into(), name), |window| {
-                    let problem = draft
-                        .as_ref()
-                        .and_then(|draft| draft.result(&g.sidebar.catalog).err())
-                        .or_else(|| {
-                            field
-                                .problem(value.as_ref(), &g.sidebar.catalog)
-                                .map(str::to_owned)
-                        });
-                    let row = column()
-                        .id(name)
-                        .group("property")
-                        .debug_selector(move || format!("field-{name}"))
-                        .gap(px(4.));
-                    let row = if let Some(draft) = draft {
-                        editor(row, &draft, lead, g, window, cx)
-                    } else {
-                        let input =
-                            preview(field.kind, value.as_ref().unwrap_or(&Value::Null), g.theme);
-                        field_row(row, *field, lead, input, None, g.theme)
-                    };
-                    row.when_some(problem, |s, error| {
-                        s.child(
-                            components::Field::error_message(error, g.theme)
-                                .debug_selector(|| "field-error".into()),
-                        )
+                components::selection::field(name, || {
+                    window.with_element_namespace((group.label().into(), name), |window| {
+                        let problem = draft
+                            .as_ref()
+                            .and_then(|draft| draft.result(&g.sidebar.catalog).err())
+                            .or_else(|| {
+                                field
+                                    .problem(value.as_ref(), &g.sidebar.catalog)
+                                    .map(str::to_owned)
+                            });
+                        let row = column()
+                            .id(name)
+                            .group("property")
+                            .debug_selector(move || format!("field-{name}"))
+                            .gap(px(4.));
+                        let row = if let Some(draft) = draft {
+                            editor(row, &draft, lead, g, window, cx)
+                        } else {
+                            let input = preview(
+                                field.kind,
+                                value.as_ref().unwrap_or(&Value::Null),
+                                g.theme,
+                            );
+                            field_row(row, *field, lead, input, None, g.theme)
+                        };
+                        row.when_some(problem, |s, error| {
+                            s.child(
+                                components::Field::error_message(error, g.theme)
+                                    .debug_selector(|| "field-error".into()),
+                            )
+                        })
                     })
                 })
             })),
@@ -177,12 +182,14 @@ pub(super) fn preview(kind: Kind, value: &Value, t: Theme) -> Div {
             .items_center()
             .gap(px(6.))
             .child(Icon::Box.render(15., t.chart[2]))
-            .child(name.clone()),
+            .child(components::selection::text(name.clone())),
         (_, Value::String(text)) if text.is_empty() => {
             div().text_color(t.muted_foreground).child("Empty string")
         }
-        (_, Value::String(text)) => body.child(text.clone()),
-        (_, Value::Bool(yes)) => body.child(if *yes { "Yes" } else { "No" }),
+        (_, Value::String(text)) => body.child(components::selection::text(text.clone())),
+        (_, Value::Bool(yes)) => {
+            body.child(components::selection::text(if *yes { "Yes" } else { "No" }))
+        }
         (Kind::Array(_), Value::Array(values)) if values.is_empty() => empty(),
         (Kind::Array(item), Value::Array(values)) => {
             column().gap(px(4.)).children(values.iter().map(|value| {
@@ -207,12 +214,12 @@ pub(super) fn preview(kind: Kind, value: &Value, t: Theme) -> Div {
                                 .w(relative(0.37))
                                 .max_w(px(162.))
                                 .text_color(t.muted_foreground)
-                                .child(key.clone()),
+                                .child(components::selection::text(key.clone())),
                         )
                         .child(preview(*item, value, t).flex_1().min_w_0())
                 }))
         }
-        _ => body.child(value.to_string()),
+        _ => body.child(components::selection::text(value.to_string())),
     }
 }
 
@@ -259,7 +266,7 @@ pub(super) fn definition(schema: &Schema, custom: Option<&CustomType>, t: Theme)
                                 .child(
                                     div()
                                         .text_color(t.muted_foreground)
-                                        .child(field.kind.label()),
+                                        .child(components::selection::text(field.kind.label())),
                                 )
                                 .child(
                                     div()
@@ -301,7 +308,9 @@ pub(super) fn definition(schema: &Schema, custom: Option<&CustomType>, t: Theme)
                     .child(
                         div()
                             .text_color(t.muted_foreground)
-                            .child(field.kind.unwrap_or("Any entity")),
+                            .child(components::selection::text(
+                                field.kind.unwrap_or("Any entity"),
+                            )),
                     )
             })),
     )

@@ -142,7 +142,7 @@ impl Item {
                     } else {
                         FontWeight::MEDIUM
                     })
-                    .child(self.title),
+                    .child(super::selection::text(self.title)),
             )
             .when_some(self.description, |s, text| {
                 s.child(
@@ -154,7 +154,7 @@ impl Item {
                         )
                         .font_weight(FontWeight::NORMAL)
                         .text_color(t.muted_foreground)
-                        .child(text),
+                        .child(super::selection::text(text)),
                 )
             });
         let body = div()

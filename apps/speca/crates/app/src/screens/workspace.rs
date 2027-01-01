@@ -23,6 +23,7 @@ pub struct WorkspaceScreen {
     pub sidebar: Sidebar,
     pub left_width: Option<f32>,
     pub right_width: Option<f32>,
+    pub(crate) compact: bool,
     expanded: HashMap<String, bool>,
     sessions: HashMap<usize, BranchSession>,
 }
@@ -58,6 +59,7 @@ impl WorkspaceScreen {
             sidebar,
             left_width: None,
             right_width: None,
+            compact: false,
             expanded: HashMap::new(),
             sessions,
         }

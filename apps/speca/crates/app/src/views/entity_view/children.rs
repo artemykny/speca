@@ -136,20 +136,25 @@ fn table(
             .aria_label(format!("Open {name}"))
             .on_click(cx.listener(move |g, _, _, cx| open(g, path, cx)));
         for col in &columns {
-            let value = match col {
+            let value = components::selection::field(name, || match col {
                 Column::Name => div()
                     .flex()
                     .items_center()
                     .font_weight(FontWeight::MEDIUM)
                     .gap(px(6.))
                     .child(icon.render(14., tint))
-                    .child(div().min_w_0().flex_1().child(name)),
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_1()
+                            .child(components::selection::text(name)),
+                    ),
                 Column::Brief(f) => match child.field(f.name) {
                     None => div().text_color(t.muted_foreground).child("—"),
                     Some((_, None)) => div().text_color(t.destructive).child("Unset"),
                     Some((field, Some(value))) => brief_value(*field, value, t),
                 },
-            };
+            });
             row = row.cell(value);
         }
         table = table.row(row);
@@ -171,7 +176,11 @@ fn brief_value(field: Field, value: &Value, t: Theme) -> Div {
             .items_center()
             .gap(px(5.))
             .child(Icon::Box.render(14., t.chart[2]))
-            .child(div().min_w_0().child(s.clone())),
+            .child(
+                div()
+                    .min_w_0()
+                    .child(components::selection::text(s.clone())),
+            ),
         (Kind::Choice(choices), Value::String(s)) if choices.contains(&s.as_str()) => {
             let variant = if s == "Required" {
                 BadgeVariant::Accent

@@ -632,7 +632,9 @@ impl<Style> Picker<Style> {
                     div()
                         .truncate()
                         .when(current.is_none(), |s| s.text_color(theme.muted_foreground))
-                        .child(current.unwrap_or_else(|| self.placeholder.clone()))
+                        .child(super::selection::text(
+                            current.unwrap_or_else(|| self.placeholder.clone()),
+                        ))
                         .when(kind == Kind::Native, |s| {
                             // A native select sizes to its widest option, even when closed.
                             s.child(div().h_0().invisible().children(self.items.iter().map(

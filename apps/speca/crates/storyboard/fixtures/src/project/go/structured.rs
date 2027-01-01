@@ -152,8 +152,11 @@ impl Code {
         })
     }
 
-    fn fragment(&self, span: Range<usize>) -> StyledText {
-        StyledText::new(self.text[span.clone()].to_owned()).with_highlights(self.highlights(span))
+    fn fragment(&self, span: Range<usize>) -> gpui::AnyElement {
+        components::selection::styled(
+            StyledText::new(self.text[span.clone()].to_owned())
+                .with_highlights(self.highlights(span)),
+        )
     }
 
     fn link(
@@ -231,7 +234,7 @@ impl Code {
                     s.w(px(self.advance * token.chars().count() as f32))
                         .h(px(HEIGHT))
                 },
-                |s| s.child(token.to_owned()),
+                |s| s.child(components::selection::text(token.to_owned())),
             )
     }
 
@@ -292,7 +295,7 @@ impl Code {
                             .role(Role::Label)
                             .aria_label(label)
                             .text_color(g.theme.blue())
-                            .child(token.to_owned()),
+                            .child(components::selection::text(token.to_owned())),
                     )
                 } else {
                     line.child(self.link(next, link, false, cx))

@@ -39,7 +39,7 @@ fn links(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
                 .pb(px(3.))
-                .child(title),
+                .child(components::selection::text(title)),
         )
         .when(entries.is_empty(), |s| {
             s.child(div().text_color(t.muted_foreground).child("None"))
@@ -95,7 +95,7 @@ pub(super) fn render(
             div()
                 .heading_text()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
+                .child(components::selection::text(title)),
         )
         .child(div().meta_text().text_color(t.muted_foreground).child(kind))
         .when(kind == "Go module", |s| {

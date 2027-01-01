@@ -3,11 +3,45 @@
 ## Sources
 
 - [Refresh comments](../../product/changes/refresh.md#comments)
+- [Refresh approval](../../product/changes/refresh.md#approval)
 - [Workspace contents](../../product/workspace/configuration.md#workspace-contents)
 - [Entities without content fields](../../product/entities/structure.md#content)
 - [Refresh context](../../product/changes/refresh.md#context)
 
 ## Scenarios
+
+### Revise a selected passage before approval
+
+**Given**
+
+- The latest proposal for `checkout` uses `Pay now` for the payment button.
+- The user has also commented on the delivery instructions.
+
+**When** the user comments `Use Place order` on `Pay now`
+
+**Then**
+
+- The comment identifies the button text in the proposal.
+- The user cannot approve the proposal.
+
+**When** the user edits the comment to say `Use Confirm payment`
+
+**Then**
+
+- The updated comment still refers to `Pay now`.
+
+**When** the user removes the delivery comment
+
+**Then**
+
+- Only the button comment remains.
+
+**When** the user requests a revision
+
+**Then**
+
+- The Refresher receives the proposal and the updated request to replace `Pay now` with `Confirm payment`.
+- The worktree stays unchanged.
 
 ### Comment on a collection without content fields
 

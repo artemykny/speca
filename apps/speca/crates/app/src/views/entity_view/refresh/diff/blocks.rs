@@ -344,7 +344,7 @@ fn table(id: usize, old: &str, new: &str, split: bool, t: Theme) -> Div {
                         .copied()
                         .unwrap_or_default();
                     let cell = if left == right {
-                        div().child(markdown::plain_text(left))
+                        div().child(components::selection::text(markdown::plain_text(left)))
                     } else {
                         words(left, right, pane, t).ui_text()
                     };

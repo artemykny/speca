@@ -1,4 +1,5 @@
 pub(super) mod editor;
+pub mod selection;
 
 use std::ops::Range;
 
@@ -308,6 +309,11 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
                 text
             };
         let layout = text.layout().clone();
+        let text = if !self.disabled && !empty {
+            selection::track(text, Some(state.clone()))
+        } else {
+            text.into_any_element()
+        };
         let scroll = edit.scroll.clone();
 
         if !self.disabled {
@@ -359,7 +365,7 @@ impl<const MULTILINE: bool> TextInput<MULTILINE> {
                 |s| s.flex().whitespace_nowrap().overflow_x_scroll(),
             )
             .child(if MULTILINE {
-                text.into_any_element()
+                text
             } else {
                 // Preserve the full line width for scrolling, including room for the caret.
                 div().flex_none().pr(px(2.)).child(text).into_any_element()

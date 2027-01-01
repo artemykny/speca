@@ -8,13 +8,29 @@ use crate::{
 };
 use std::collections::{HashMap, HashSet};
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Comment {
+    pub selection: Option<Selection>,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Selection {
+    pub field: String,
+    pub quote: String,
+    pub offset: usize,
+    pub revision: Option<usize>,
+}
+
 /// The Refresher reads these inputs once. Edits and comments can arrive during review.
 #[derive(Clone, Default)]
 pub struct Request {
     pub name: Name,
     pub attempt: usize,
     pub retry_reason: Option<String>,
-    pub feedback: Vec<String>,
+    pub feedback: Vec<Comment>,
+    /// A revision updates this proposal against the same saved inputs.
+    pub previous_proposal: Option<Report>,
     pub content: HashMap<Name, Value>,
     pub source: Option<SourceSnapshot>,
     pub files: Vec<SourceSnapshot>,
@@ -152,12 +168,20 @@ pub(crate) struct Revision {
     pub dependencies: Vec<Dependency>,
 }
 
+#[derive(Clone)]
+pub(crate) struct PendingComment {
+    pub id: usize,
+    pub comment: Comment,
+    /// Edits made during a run are new work, even if the original was addressed.
+    pub sent_as: Option<usize>,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct Refresh {
     pub revisions: Vec<Revision>,
     pub selected_revision: Option<usize>,
-    pub draft: String,
-    pub feedback: Vec<String>,
+    next_comment: usize,
+    pub feedback: Vec<PendingComment>,
     pub phase: Phase,
     pub request: Request,
     pub report: Report,
@@ -173,8 +197,19 @@ impl Refresh {
         self.revisions.get(self.selected_revision?)
     }
 
+    fn snapshot_comments(&mut self) -> Vec<Comment> {
+        self.feedback
+            .iter_mut()
+            .enumerate()
+            .map(|(i, entry)| {
+                entry.sent_as = Some(i);
+                entry.comment.clone()
+            })
+            .collect()
+    }
+
     fn ready_for_review(&mut self, report: Report) {
-        self.feedback.drain(..self.request.feedback.len());
+        self.feedback.retain(|entry| entry.sent_as.is_none());
         self.phase = Phase::Review;
         self.report = report;
     }
@@ -189,12 +224,12 @@ impl Refresh {
                 && !self.request.feedback.is_empty()
     }
 
-    pub fn submit(&mut self) {
-        let text = self.draft.trim();
-        if !text.is_empty() {
-            self.feedback.push(text.to_owned());
-            self.draft.clear();
-        }
+    pub(crate) fn can_approve(&self) -> bool {
+        self.phase == Phase::Review && self.feedback.is_empty()
+    }
+
+    pub(crate) fn can_revise(&self) -> bool {
+        self.phase == Phase::Review && self.selected_revision.is_none() && !self.feedback.is_empty()
     }
 }
 
@@ -226,13 +261,49 @@ impl Inspector {
     }
 
     pub fn add_feedback(&mut self, name: Name, text: &str) {
-        let text = text.trim();
-        if !text.is_empty() && self.catalog.document(name).external_source.is_none() {
-            self.refreshes
-                .entry(name)
-                .or_default()
-                .feedback
-                .push(text.into());
+        self.add_comment(
+            name,
+            Comment {
+                text: text.into(),
+                selection: None,
+            },
+        );
+    }
+
+    pub fn add_comment(&mut self, name: Name, mut comment: Comment) {
+        comment.text = comment.text.trim().to_owned();
+        if !comment.text.is_empty() && self.catalog.document(name).external_source.is_none() {
+            let refresh = self.refreshes.entry(name).or_default();
+            let id = refresh.next_comment;
+            refresh.next_comment += 1;
+            refresh.feedback.push(PendingComment {
+                id,
+                comment,
+                sent_as: None,
+            });
+        }
+    }
+
+    pub(crate) fn edit_comment(&mut self, name: Name, id: usize, comment: Comment) {
+        let Some(entry) = self
+            .refreshes
+            .get_mut(name)
+            .and_then(|r| r.feedback.iter_mut().find(|c| c.id == id))
+        else {
+            // The refresh completed while the user was editing its comment.
+            self.add_comment(name, comment);
+            return;
+        };
+        let text = comment.text.trim();
+        if !text.is_empty() && entry.comment.text != text {
+            entry.comment.text = text.to_owned();
+            entry.sent_as = None;
+        }
+    }
+
+    pub(crate) fn remove_comment(&mut self, name: Name, id: usize) {
+        if let Some(r) = self.refreshes.get_mut(name) {
+            r.feedback.retain(|entry| entry.id != id);
         }
     }
 
@@ -288,6 +359,22 @@ impl Inspector {
         }
         path.pop();
         false
+    }
+
+    pub fn begin_revision(&mut self, name: Name) -> Option<&Request> {
+        let r = self.refreshes.get(name)?;
+        if !r.can_revise() || self.review_unsaved(name, r) || self.entity_problem(name).is_some() {
+            return None;
+        }
+        if self.propagation.includes(name) {
+            self.propagation.approval_error = None;
+        }
+        let r = self.refreshes.get_mut(name)?;
+        r.request.feedback = r.snapshot_comments();
+        r.request.attempt += 1;
+        r.request.previous_proposal = Some(std::mem::take(&mut r.report));
+        r.phase = Phase::Running;
+        Some(&r.request)
     }
 
     pub fn begin_refresh(&mut self, name: Name) -> Option<&Request> {
@@ -358,14 +445,14 @@ impl Inspector {
         let refresh = self.refreshes.entry(name).or_default();
         refresh.revisions.clear();
         refresh.selected_revision = None;
-        refresh.submit();
         refresh.dependencies = comparison;
         refresh.dismissed = false;
         refresh.request = Request {
             name,
             attempt: refresh.request.attempt + 1,
             retry_reason: refresh.blocked.take(),
-            feedback: refresh.feedback.clone(),
+            feedback: refresh.snapshot_comments(),
+            previous_proposal: None,
             content,
             source,
             files,
@@ -395,6 +482,17 @@ impl Inspector {
             return;
         }
         let mut refresh = self.refreshes.remove(name).unwrap();
+        if let Some(report) = refresh.request.previous_proposal.take() {
+            refresh.revisions.push(Revision {
+                report,
+                dependencies: refresh.dependencies.clone(),
+            });
+            // Each proposal describes all its changes against the original dependencies.
+            refresh.dependencies.retain(|d| d.recorded.is_some());
+            for d in &mut refresh.dependencies {
+                d.proposed = Some(d.target.version);
+            }
+        }
         match outcome {
             Outcome::Success(report) => refresh.ready_for_review(report),
             Outcome::Revised { earlier, latest } => {
@@ -409,11 +507,9 @@ impl Inspector {
                 refresh.ready_for_review(latest);
             }
             Outcome::Failure { report, addressed } => {
-                for index in (0..refresh.request.feedback.len()).rev() {
-                    if addressed.contains(&index) {
-                        refresh.feedback.remove(index);
-                    }
-                }
+                refresh
+                    .feedback
+                    .retain(|entry| entry.sent_as.is_none_or(|i| !addressed.contains(&i)));
                 refresh.phase = Phase::Failed;
                 refresh.report = report;
             }
@@ -681,11 +777,7 @@ impl Inspector {
 
     /// Validate first, then publish only files that still match the request.
     pub fn approve_refresh(&mut self, name: Name, automatic: bool) {
-        let Some(refresh) = self
-            .refreshes
-            .get(name)
-            .filter(|r| r.phase == Phase::Review)
-        else {
+        let Some(refresh) = self.refreshes.get(name).filter(|r| r.can_approve()) else {
             return;
         };
         if self.review_unsaved(name, refresh) {

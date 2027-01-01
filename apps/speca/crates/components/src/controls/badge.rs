@@ -84,6 +84,6 @@ impl Badge {
             .when(self.variant == BadgeVariant::Link, |s| {
                 s.hover(|s| s.underline())
             })
-            .child(self.label)
+            .child(super::selection::text(self.label))
     }
 }

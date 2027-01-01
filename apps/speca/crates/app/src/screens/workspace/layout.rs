@@ -25,16 +25,28 @@ fn pane(
         Pane::Center(Page::Agent) => workspace::tab(cx),
         Pane::Center(Page::Propagation) => crate::views::propagation::render(g, window, cx),
         Pane::Center(Page::Review(path)) => {
-            entity_view::refresh::review(g, path, workspace::mode(g, cx).inset(g, cx), window, cx)
+            entity_view::comments::document(g, path, true, window, cx, |window, cx| {
+                entity_view::refresh::review(
+                    g,
+                    path,
+                    workspace::mode(g, cx).inset(g, cx),
+                    window,
+                    cx,
+                )
+            })
         }
-        Pane::Center(Page::Entity(file)) => entity_view::panel(
-            g,
-            file,
-            window_layout::open_file,
-            workspace::mode(g, cx).inset(g, cx),
-            window,
-            cx,
-        ),
+        Pane::Center(Page::Entity(file)) => {
+            entity_view::comments::document(g, file, false, window, cx, |window, cx| {
+                entity_view::panel(
+                    g,
+                    file,
+                    window_layout::open_file,
+                    workspace::mode(g, cx).inset(g, cx),
+                    window,
+                    cx,
+                )
+            })
+        }
         Pane::Center(Page::Empty(label)) => Empty::new(label.clone())
             .compact(true)
             .media(Icon::FileText.render(24., g.theme.muted_foreground))

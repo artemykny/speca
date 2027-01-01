@@ -6,7 +6,7 @@ pub(crate) use diff::{mode_switch, open_diff};
 use super::{FileState, WorkspaceScreen, column, document, file_name, page_content};
 use crate::models::inspector::refresh::{Approval, Conflict, Phase, Refresh, Resolution};
 use crate::views::window_layout;
-use components::{Button, ButtonSize, ButtonVariant, Icon, Spinner, Textarea, Theme, UiText};
+use components::{Button, ButtonSize, ButtonVariant, Icon, Spinner, Theme, UiText};
 use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, Hsla, Role, ScrollHandle, Stateful, Window,
     div, prelude::*, px, relative,
@@ -77,10 +77,6 @@ pub(super) fn button(
         .text_size(px(13.))
         .font_weight(FontWeight::NORMAL)
         .text_color(tint)
-        .when_some(refresh.filter(|r| !r.feedback.is_empty()), |s, r| {
-            s.child(Icon::ChatCircle.render(13., t.muted_foreground).ml(px(3.)))
-                .child(div().meta_text().child(r.feedback.len().to_string()))
-        })
 }
 
 fn line() -> Div {
@@ -230,7 +226,9 @@ pub(crate) fn review(
                             .text_size(px(14.))
                             .line_height(px(21.))
                             .debug_selector(|| "refresh-summary".into())
-                            .child(text),
+                            .child(components::selection::field("Summary", || {
+                                components::selection::text(text)
+                            })),
                     )
                 },
             ))
@@ -244,10 +242,8 @@ pub(crate) fn review(
                         .debug_selector(|| "refresh-warning".into()),
                 )
             });
-        let draft = matches!(r.phase, Phase::Ready | Phase::Failed | Phase::Blocked)
-            .then(|| r.draft.clone());
-        let comments = (previous.is_none() && !r.feedback.is_empty()).then(|| comments(r, t));
         let mut content = page_content(bottom_inset);
+        let preview = r.phase == Phase::Ready || previous.is_none() && r.unchanged();
         if !matches!(r.phase, Phase::Ready | Phase::Running) {
             let comparison = diff::render(g, name, diff::View::Tab(&scroll), window, cx);
             if comparison.side_by_side {
@@ -260,9 +256,27 @@ pub(crate) fn review(
             }
             content = content.children(comparison.body);
         }
-        content = content.children(comments).when_some(draft, |s, draft| {
-            s.child(composer(name, draft, t, window, cx))
-        });
+        if preview {
+            let model = g.session().inspector.read(cx);
+            let mut fields = super::fields::values(name, model);
+            let r = &model.refreshes[name];
+            if r.phase != Phase::Ready {
+                for (field, value) in &mut fields {
+                    if field.group == super::Group::Content {
+                        *value = r.request.content.get(field.name).cloned();
+                    }
+                }
+            }
+            content = content.children(super::display::group(
+                name,
+                super::Group::Content,
+                &fields,
+                false,
+                g,
+                window,
+                cx,
+            ));
+        }
         column()
             .id(id.clone())
             .size_full()
@@ -349,36 +363,6 @@ fn header(
         )
 }
 
-fn comments(r: &Refresh, t: Theme) -> Stateful<Div> {
-    let included = if r.phase == Phase::Running {
-        r.request.feedback.len()
-    } else {
-        0
-    };
-    let mut comments = column()
-        .id("comments")
-        .role(Role::Group)
-        .aria_label("Feedback")
-        .gap(px(6.))
-        .when(matches!(r.phase, Phase::Ready | Phase::Running), |s| {
-            s.child(div().font_weight(FontWeight::SEMIBOLD).child("Feedback"))
-        });
-    for (index, text) in r.feedback.iter().enumerate() {
-        if index == included && r.phase != Phase::Ready {
-            comments = comments.child(
-                div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child("For the next refresh"),
-            );
-        }
-        comments = comments.child(
-            note(index, Icon::ChatCircle, t.muted_foreground, text)
-                .debug_selector(move || format!("refresh-comment-{index}")),
-        );
-    }
-    comments
-}
-
 pub(crate) fn inline_diff(
     g: &WorkspaceScreen,
     name: Name,
@@ -405,13 +389,20 @@ pub(crate) fn action_button(
             );
         }
         Phase::Running => return None,
+        Phase::Review if r.can_revise() => ("request-revisions", "Request revisions"),
+        Phase::Review if !r.can_approve() => return None,
         Phase::Review if r.report.edits.is_empty() => ("approve-refresh", "Approve refresh"),
         Phase::Review => ("approve-refresh", "Approve edits"),
         Phase::Approved => ("start-refresh", "Refresh again"),
         Phase::Failed | Phase::Blocked => ("retry-refresh", "Retry refresh"),
     };
     let button = Button::new(id, label).size(ButtonSize::Small);
-    let button = if r.phase == Phase::Review {
+    let button = if r.can_revise() {
+        button
+            .icon(Icon::ArrowClockwise)
+            .disabled(paused || invalid)
+            .on_click(cx.listener(move |g, _, _, cx| g.request_revision(name, cx)))
+    } else if r.can_approve() {
         button
             .icon(Icon::CheckRegular)
             .disabled(paused)
@@ -433,39 +424,4 @@ pub(crate) fn action_button(
             .debug_selector(move || id.into())
             .into_any_element(),
     )
-}
-
-fn submit(g: &WorkspaceScreen, name: Name, cx: &mut Context<WorkspaceScreen>) {
-    g.session().inspector.update(cx, |model, _| {
-        model.refreshes.get_mut(name).unwrap().submit();
-    });
-    cx.notify();
-}
-
-fn composer(
-    name: Name,
-    draft: String,
-    t: Theme,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> Stateful<Div> {
-    Textarea::new("refresh-feedback", draft)
-        .placeholder("What should the Refresher check?")
-        .on_change(cx.listener(move |g, value: &String, _, cx| {
-            g.session().inspector.update(cx, |model, _| {
-                model
-                    .refreshes
-                    .get_mut(name)
-                    .unwrap()
-                    .draft
-                    .clone_from(value);
-            });
-            cx.notify();
-        }))
-        .on_submit(cx.listener(move |g, _, _, cx| submit(g, name, cx)))
-        .render(t, window, cx)
-        .min_h(px(36.))
-        .ui_text()
-        .aria_label("Refresh feedback")
-        .debug_selector(|| "refresh-feedback".into())
 }

@@ -415,7 +415,10 @@ impl Diff {
                     .flex_1()
                     .pr(px(8.))
                     .whitespace_normal()
-                    .child(text),
+                    .child(components::selection::field(
+                        format!("{} · {number}", self.file),
+                        || components::selection::styled(text),
+                    )),
             )
     }
 }

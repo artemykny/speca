@@ -1,4 +1,5 @@
 mod children;
+pub(crate) mod comments;
 mod display;
 mod inputs;
 mod markdown;
@@ -363,6 +364,7 @@ pub(crate) fn panel(
     let catalog = &g.sidebar.catalog;
     let name = catalog.key(path);
     let external = catalog.document(name).external_source;
+    let editable = g.can_edit(name, cx);
     let expanded = external.is_none() && session.editor.read(cx).expanded_briefs.contains(path);
     let scroll = session
         .editor
@@ -376,10 +378,8 @@ pub(crate) fn panel(
         };
         let has_brief = fields.iter().any(|(field, _)| field.group == Group::Brief);
         let state = session.file_state(path, cx);
-        let can_refresh = !g.standalone()
-            && g.refresher.is_some()
-            && g.can_edit(name, cx)
-            && catalog.kind(name) != "Unknown";
+        let can_refresh =
+            !g.standalone() && g.refresher.is_some() && editable && catalog.kind(name) != "Unknown";
         let actions = div()
             .flex()
             .flex_wrap()
@@ -397,7 +397,7 @@ pub(crate) fn panel(
             })
             .when(has_brief, |s| s.child(brief_toggle(path, expanded, t, cx)))
             .when(can_refresh, |s| s.child(refresh::button(g, name, cx)))
-            .when(state.unsaved() && g.can_edit(name, cx), |s| {
+            .when(state.unsaved() && editable, |s| {
                 s.child(
                     Button::new("save-file", "Save")
                         .aria_label(format!("Save {}", file_name(path)))
@@ -442,17 +442,27 @@ pub(crate) fn panel(
                 t,
             ));
         } else if let Some(ty) = catalog.custom_type(catalog.kind(name)) {
-            doc = doc.child((ty.render)(g, path, window, cx));
+            doc = doc.child(components::selection::field(file_name(path), || {
+                (ty.render)(g, path, window, cx)
+            }));
         } else {
             doc = doc
-                .children(display::group(name, Group::Content, &fields, g, window, cx))
+                .children(display::group(
+                    name,
+                    Group::Content,
+                    &fields,
+                    editable,
+                    g,
+                    window,
+                    cx,
+                ))
                 .children(children::tables(path, open, g, cx));
         }
         let doc = page_content(bottom_inset)
             .child(actions)
             .when(expanded, |s| {
                 s.children(
-                    display::group(name, Group::Brief, &fields, g, window, cx)
+                    display::group(name, Group::Brief, &fields, editable, g, window, cx)
                         .map(|brief| brief.pb(px(14.)).border_b_1().border_color(t.border)),
                 )
             })

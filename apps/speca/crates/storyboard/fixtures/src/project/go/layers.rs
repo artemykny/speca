@@ -443,10 +443,13 @@ fn overview(
         Icon::Tag => t.chart[4],
         _ => t.blue(),
     };
-    let symbol = button
-        .ml(px(-45.))
-        .child(icon.render(15., tint))
-        .child(div().ml(px(7.)).font_family(FONT).truncate().child(name));
+    let symbol = button.ml(px(-45.)).child(icon.render(15., tint)).child(
+        div()
+            .ml(px(7.))
+            .font_family(FONT)
+            .truncate()
+            .child(components::selection::text(name)),
+    );
     div()
         .flex()
         .flex_1()

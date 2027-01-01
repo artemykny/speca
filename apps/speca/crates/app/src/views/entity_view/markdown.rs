@@ -229,12 +229,14 @@ impl Document {
     }
 }
 
-fn styled(line: &str, t: Theme) -> StyledText {
+fn styled(line: &str, t: Theme) -> gpui::AnyElement {
     let mut doc = Document::default();
     doc.push_inline(line, 0, false, Some(t));
-    StyledText::new(doc.text)
-        .with_highlights(doc.highlights)
-        .with_font_family_overrides(doc.fonts)
+    components::selection::styled(
+        StyledText::new(doc.text)
+            .with_highlights(doc.highlights)
+            .with_font_family_overrides(doc.fonts),
+    )
 }
 
 pub(super) fn preview(text: &str, t: Theme) -> Div {

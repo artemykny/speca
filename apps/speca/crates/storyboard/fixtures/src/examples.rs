@@ -362,6 +362,7 @@ pub const WORKSPACE: Example = Example::new(
         View::Inspection { failed: true },
         View::AfterRestart,
         View::UnsavedFiles,
+        View::Refresh(Scenario::Comments),
         View::Refresh(Scenario::Feedback),
         View::Refresh(Scenario::Edits),
         View::Refresh(Scenario::Code),

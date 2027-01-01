@@ -314,6 +314,10 @@ fn header(t: Theme) -> Div {
         .border_color(t.border.opacity(0.6))
 }
 
+pub(crate) fn show_inspector(g: &mut WorkspaceScreen) {
+    set_panel(g, RIGHT, true, g.compact);
+}
+
 fn set_panel(g: &mut WorkspaceScreen, label: &'static str, open: bool, compact: bool) {
     g.set_expanded(label, open);
     if compact {
@@ -635,6 +639,7 @@ pub fn render_with(
     let root = cx.entity();
     container_query(move |size, window, cx| {
         root.update(cx, |g, cx| {
+            g.compact = size.width < px(MIN_LEFT + MIN_WORKSPACE + MIN_RIGHT);
             let (body, document) =
                 layout(g, size.width.into(), left_width, render_pane, window, cx);
             body.relative()
@@ -653,7 +658,7 @@ fn layout(
     cx: &mut Context<WorkspaceScreen>,
 ) -> (Div, std::ops::Range<Pixels>) {
     let t = g.theme;
-    let compact = width < MIN_LEFT + MIN_WORKSPACE + MIN_RIGHT;
+    let compact = g.compact;
     let left_open = g.expanded(LEFT, true);
     let propagation = g.session().navigation.read(cx).showing_propagation();
     let right_open = !propagation && g.expanded(RIGHT, true) && !(compact && left_open);
