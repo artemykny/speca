@@ -6,15 +6,19 @@ A workspace can contain ideas, requirements, designs, code, research, and other 
 
 ## Repository settings
 
-A workspace uses a Git repository. If the directory has none, Speca asks the user to confirm setup before changing any files. The prompt describes Git initialization and the files Speca will create and commit. On confirmation, Speca initializes Git on `main` and makes the first commit with only `brief.md` and the configuration files in `.speca/`.
+A workspace uses a Git repository. If the directory has none, Speca asks the user to confirm setup before changing any files. The prompt describes Git initialization and the files Speca will create and commit. On confirmation, Speca initializes Git on `main` and makes the first commit with only `brief.md`, the configuration files in `.speca/`, and any files setup creates for the [root’s type and content](#root-entity).
 
 The workspace root’s [brief](../entities/brief.md) is `brief.md` at the repository root. In a repository without Speca configuration, setup creates this file or, if it already exists, stops and reports the conflict without overwriting it.
 
-Speca stores settings for [default entity types](../entity-types/default-types.md) and [installed packages](../entity-types/packages.md#installation) in `.speca/` at the repository root.
+Speca stores settings for [default entity types](../entity-types/default-types.md) and installed packages in `.speca/` at the repository root.
 
 ## Root entity
 
-During setup, the user configures the available entity types before choosing the [type](../entity-types/definition.md) of the workspace root. The user then fills in the brief and content fields that the chosen type defines.
+During setup, the user can choose the root’s type from an [entity type marketplace](../entity-types/packages.md#installation). Speca installs the package that defines the selected type, then asks the user to fill in the root’s brief and content fields. If installation fails, Speca reports the cause and creates no root.
+
+If the user skips type selection, Speca creates a local [type definition](../entity-types/definition.md) named `Workspace` in the repository. The root is its only instance and starts with an empty brief and no content fields.
+
+`Workspace` initially allows `Directory`, `File`, `Entity type`, and `Entity type package` children. Users can later edit the definition to add brief and content fields, named children, and collections. Changes apply only to that workspace.
 
 ## Direct edits
 
