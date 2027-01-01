@@ -396,6 +396,7 @@ pub(crate) fn panel(
                     .child(source)
             })
             .when(has_brief, |s| s.child(brief_toggle(path, expanded, t, cx)))
+            .children(comments::button(g, name, window, cx))
             .when(can_refresh, |s| s.child(refresh::button(g, name, cx)))
             .when(state.unsaved() && editable, |s| {
                 s.child(

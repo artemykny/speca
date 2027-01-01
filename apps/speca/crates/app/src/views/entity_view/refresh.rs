@@ -110,6 +110,7 @@ pub(crate) fn review(
             .clone();
         let (pending, state) = g.session().review_file(path, cx);
         let picker = revisions::picker(g, name, &scroll, window, cx);
+        let comments = super::comments::button(g, name, window, cx);
         let model = g.session().inspector.read(cx);
         let r = &model.refreshes[name];
         let previous = r.selected();
@@ -191,6 +192,7 @@ pub(crate) fn review(
             .child(
                 line()
                     .flex_wrap()
+                    .children(comments)
                     .when(paused, |s| {
                         s.child(
                             Button::new("save-file", "Save file")

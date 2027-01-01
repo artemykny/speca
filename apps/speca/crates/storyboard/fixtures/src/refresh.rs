@@ -198,9 +198,21 @@ pub(crate) fn current_iteration(request: &Request) -> Outcome {
 }
 
 pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
-    if let Some(previous) = &request.previous_proposal {
-        let mut report = previous.clone();
-        let label = request.feedback.iter().rev().find_map(button_label);
+    let label = request.feedback.iter().rev().find_map(button_label);
+    let mut report = request.previous_proposal.clone().unwrap_or_default();
+    if request.name == "Payment rules"
+        && let Some(label) = label
+        && let Some(body) = request.content.get("Body").and_then(|v| v.as_str())
+    {
+        report.summary = format!("Use “{label}” in the payment instructions.");
+        report
+            .edits
+            .retain(|edit| !matches!(edit, Edit::Content("Body", _)));
+        let updated = body.replace("Pay now", label);
+        if updated != body {
+            report.edits.push(Edit::Content("Body", updated.into()));
+        }
+    } else if request.previous_proposal.is_some() {
         if let Some(label) = label.filter(|_| request.name == PAYMENT) {
             report
                 .edits
@@ -213,13 +225,7 @@ pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
             report.summary =
                 "Checked the comments against the proposal. No further edits needed.".into();
         }
-        report
-            .checks
-            .retain(|check| !matches!(check, Check::Passed(text) if text.ends_with(" addressed.")));
-        return checked(report, request);
-    }
-    let mut report = Report::default();
-    if request.name == go::CHECKOUT {
+    } else if request.name == go::CHECKOUT {
         return code::package(request);
     } else if let Some(source) = &request.source {
         if let Some((updated, summary)) = code::proposal(request.name, &source.text) {
@@ -230,14 +236,6 @@ pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
         }
     } else if request.name == "Delivery area" {
         report.summary = "Pickup is already available outside the delivery area.".into();
-    } else if request.name == "Payment rules"
-        && let Some(label) = request.feedback.iter().find_map(button_label)
-        && let Some(body) = request.content.get("Body").and_then(|v| v.as_str())
-    {
-        report.summary = format!("Use “{label}” in the payment instructions.");
-        report
-            .edits
-            .push(Edit::Content("Body", body.replace("Pay now", label).into()));
     } else if request.name == PAYMENT
         && request
             .dependencies
@@ -282,7 +280,7 @@ pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
         }
 
         // Two feedback examples drive the editable checkout preview.
-        if let Some(label) = request.feedback.iter().rev().find_map(button_label)
+        if let Some(label) = label
             && request.content.get(ACTION).and_then(|v| v.as_str()) != Some(label)
         {
             changes.push(format!("Rename the button to “{label}”."));
@@ -338,6 +336,9 @@ pub(crate) fn check(request: &Request, test_failure: bool) -> Outcome {
 }
 
 fn checked(mut report: Report, request: &Request) -> Outcome {
+    report
+        .checks
+        .retain(|check| !matches!(check, Check::Passed(text) if text.ends_with(" addressed.")));
     if !request.feedback.is_empty() {
         let message = match request.feedback.len() {
             1 => "1 comment addressed.".into(),

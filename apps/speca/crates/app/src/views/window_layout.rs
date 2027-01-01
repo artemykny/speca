@@ -112,6 +112,10 @@ impl Navigation {
         matches!(self.current(), Some(Tab::Propagation(_)))
     }
 
+    pub(crate) fn live_propagation(&self) -> bool {
+        self.current() == Some(Tab::Propagation(None))
+    }
+
     pub(crate) fn selected_iteration(&self) -> Option<usize> {
         match self.current()? {
             Tab::Propagation(number) => number,
@@ -312,10 +316,6 @@ fn header(t: Theme) -> Div {
         .pt(px(1.))
         .border_b_1()
         .border_color(t.border.opacity(0.6))
-}
-
-pub(crate) fn show_inspector(g: &mut WorkspaceScreen) {
-    set_panel(g, RIGHT, true, g.compact);
 }
 
 fn set_panel(g: &mut WorkspaceScreen, label: &'static str, open: bool, compact: bool) {

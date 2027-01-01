@@ -229,7 +229,7 @@ impl Refresh {
     }
 
     pub(crate) fn can_revise(&self) -> bool {
-        self.phase == Phase::Review && self.selected_revision.is_none() && !self.feedback.is_empty()
+        self.phase == Phase::Review && !self.feedback.is_empty()
     }
 }
 
@@ -370,6 +370,8 @@ impl Inspector {
             self.propagation.approval_error = None;
         }
         let r = self.refreshes.get_mut(name)?;
+        // Propagation always shows the latest proposal, even when its tab shows history.
+        r.selected_revision = None;
         r.request.feedback = r.snapshot_comments();
         r.request.attempt += 1;
         r.request.previous_proposal = Some(std::mem::take(&mut r.report));

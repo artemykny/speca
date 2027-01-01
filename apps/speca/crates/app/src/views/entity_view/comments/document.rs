@@ -23,6 +23,7 @@ pub(crate) fn document(
     if !available(g, name, cx) {
         return build(window, cx);
     }
+    let inline = g.session().navigation.read(cx).live_propagation();
     let state = picking(g, name, cx);
     let r = g.session().inspector.read(cx).refreshes.get(name);
     let revision = r
@@ -43,21 +44,36 @@ pub(crate) fn document(
         .collect();
     let (map, body) = TextMap::collect(|| build(window, cx));
     let selected = state.read(cx).range.clone();
-    let mut surface = div()
-        .id(key)
-        .size_full()
-        .relative()
-        .overflow_hidden()
-        .debug_selector(move || key.into())
-        .child(body)
-        .child(highlights(state.clone(), map.clone(), annotations, g.theme));
+    let mut surface = if inline {
+        div()
+            .id(("propagation-selection".into(), name))
+            .debug_selector(move || format!("propagation-selection-{name}"))
+            .w_full()
+            .flex_none()
+            .min_w_0()
+    } else {
+        div()
+            .id(key)
+            .size_full()
+            .overflow_hidden()
+            .debug_selector(move || key.into())
+    }
+    .relative()
+    .child(body)
+    .child(highlights(
+        state.clone(),
+        map.clone(),
+        annotations,
+        inline,
+        g.theme,
+    ));
     if let Some(range) = &selected {
         surface = surface.child(highlight(map.clone(), range.clone(), g.theme));
     }
     if let Some(draft) = state.read(cx).draft.clone() {
         let bounds = state.read(cx).bounds;
         let popup = composer(g, name, &draft, window, cx);
-        let width = px(320.).min(bounds.size.width - px(16.));
+        let (width, offset) = state.read(cx).popup_placement(320.);
         let position = selected.as_ref().map(|r| r.position).or_else(|| {
             let id = draft.editing?;
             state
@@ -67,20 +83,27 @@ pub(crate) fn document(
                 .find(|m| m.0 == id)
                 .map(|m| m.1.top_center())
         });
-        let at = position.unwrap_or_else(|| bounds.center());
-        let x = (at.x - width / 2.).clamp(bounds.left() + px(8.), bounds.right() - width - px(8.));
-        let (y, anchor) = if position.is_none() {
-            (at.y, Anchor::LeftCenter)
-        } else if at.y > bounds.center().y {
-            (at.y - px(7.), Anchor::BottomLeft)
+        let button = state.read(cx).button;
+        let anchor = if position.is_none() && !button.is_empty() {
+            anchored()
+                .attach(button, Anchor::BottomLeft)
+                .anchor(Anchor::TopLeft)
+                .offset(point(offset, px(4.)))
+                .snap_to_window_with_margin(px(8.))
         } else {
-            (at.y + px(27.), Anchor::TopLeft)
+            let at = position.unwrap_or_else(|| bounds.center());
+            let x =
+                (at.x - width / 2.).clamp(bounds.left() + px(8.), bounds.right() - width - px(8.));
+            let (y, anchor) = if position.is_none() {
+                (at.y, Anchor::LeftCenter)
+            } else if at.y > bounds.center().y {
+                (at.y - px(7.), Anchor::BottomLeft)
+            } else {
+                (at.y + px(27.), Anchor::TopLeft)
+            };
+            anchored().position(point(x, y)).anchor(anchor)
         };
-        let position = point(x, y);
-        let popup = anchored()
-            .position(position)
-            .anchor(anchor)
-            .child(popup.w(width));
+        let popup = anchor.child(popup.w(width));
         return surface
             .child(deferred(popup).with_priority(2))
             .into_any_element();
@@ -185,6 +208,17 @@ fn select(
         });
         window.refresh();
     });
+    // A drag that ends in another proposal cannot select text across both.
+    let outside = state.clone();
+    surface = surface.on_mouse_up_out(MouseButton::Left, move |_, window, cx| {
+        if outside.read(cx).down.is_some() {
+            outside.update(cx, |s, _| {
+                s.down = None;
+                s.range = None;
+            });
+            window.refresh();
+        }
+    });
     let keys = state.clone();
     let hits = map.clone();
     surface = surface.capture_key_down(move |event, window, cx| {
@@ -212,11 +246,18 @@ fn highlights(
     paint: Entity<Picking>,
     map: TextMap,
     annotations: Vec<(usize, Selection)>,
+    inline: bool,
     theme: Theme,
 ) -> impl IntoElement {
     let measure = paint.clone();
     canvas(
-        move |bounds, _, cx| {
+        move |bounds, window, cx| {
+            // An iteration row can be much taller or shorter than the visible document.
+            let bounds = if inline {
+                window.content_mask().bounds
+            } else {
+                bounds
+            };
             measure.update(cx, |s, _| s.bounds = bounds);
         },
         move |_, _, window, cx| {
@@ -326,7 +367,8 @@ fn trigger(
             .snap_to_window_with_margin(px(6.))
             .child(button),
     )
-    .with_priority(2)
+    // Keep passage actions below an open comments popover.
+    .with_priority(1)
 }
 
 fn highlight(map: TextMap, range: TextRange, theme: Theme) -> impl IntoElement {

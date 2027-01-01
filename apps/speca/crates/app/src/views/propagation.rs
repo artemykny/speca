@@ -1,4 +1,9 @@
-use super::{agentic_chat::workspace, entity_view::refresh, left_sidebar::meta, window_layout};
+use super::{
+    agentic_chat::workspace,
+    entity_view::{comments, refresh},
+    left_sidebar::meta,
+    window_layout,
+};
 use crate::{
     WorkspaceScreen,
     entities::file_name,
@@ -10,7 +15,7 @@ use crate::{
 use components::{
     Button, ButtonGroup, ButtonSize, ButtonVariant, DropdownMenu, DropdownMenuSize, Icon, Item,
     ItemMedia, ItemSize, MenuItem, OverlayAlign, OverlaySide, Placement, Spinner, Theme, Tooltip,
-    UiText,
+    UiText, selection,
 };
 use gpui::{AnyElement, Context, Div, FontWeight, Role, ScrollHandle, Window, div, prelude::*, px};
 use std::time::Duration;
@@ -485,7 +490,7 @@ fn change(
     no_edits: bool,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
-) -> impl IntoElement + use<> {
+) -> AnyElement {
     let session = g.session();
     let model = session.inspector.read(cx);
     let r = &model.refreshes[name];
@@ -531,7 +536,7 @@ fn change(
         } else if r.phase != Phase::Review {
             line = line.child(meta(status, t).text_color(tint));
         }
-        if expanded && !no_edits && r.phase != Phase::Approved {
+        if (expanded || r.can_revise()) && !no_edits && r.phase != Phase::Approved {
             let state = session.review_file(name, cx).1;
             line = line.children(refresh::action_button(
                 name,
@@ -545,6 +550,7 @@ fn change(
     }
     let summary =
         (expanded && unchanged && !r.report.summary.is_empty()).then(|| r.report.summary.clone());
+    line = line.children(comments::button(g, name, window, cx));
     let action = if running || unchanged {
         "Open refresh in new tab"
     } else {
@@ -564,20 +570,24 @@ fn change(
         .aria_label(label)
         .debug_selector(move || format!("propagation-result-{name}"))
         .child(line.child(Tooltip::new("open-tab", open, action).render(t, window, cx)));
-    if expanded && !running {
-        let details = if let Some(summary) = summary {
-            div().text_color(t.muted_foreground).child(summary)
-        } else {
-            refresh::inline_diff(g, name, window, cx)
-        };
-        body = body.child(
-            details
-                .id("inline-diff")
-                .debug_selector(move || format!("propagation-inline-{name}"))
-                .ml(px(28.))
-                .mr(px(8.))
-                .pb(px(6.)),
-        );
-    }
-    body
+    comments::document(g, name, true, window, cx, |window, cx| {
+        if expanded && !running {
+            let details = if let Some(summary) = summary {
+                div()
+                    .text_color(t.muted_foreground)
+                    .child(selection::field("Summary", || selection::text(summary)))
+            } else {
+                refresh::inline_diff(g, name, window, cx)
+            };
+            body = body.child(
+                details
+                    .id("inline-diff")
+                    .debug_selector(move || format!("propagation-inline-{name}"))
+                    .ml(px(28.))
+                    .mr(px(8.))
+                    .pb(px(6.)),
+            );
+        }
+        body.into_any_element()
+    })
 }
