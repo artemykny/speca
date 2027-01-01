@@ -39,6 +39,9 @@ pub(crate) enum View {
     Workspace,
     WorkspaceSetup(SetupCase),
     EntitySearch,
+    EntityTypes,
+    TypePackages,
+    PackageUpdate { blocked: bool },
     GoShop,
     Inspection { failed: bool },
     MergeFailed,
@@ -57,6 +60,19 @@ impl View {
         let mut sidebar = sidebar::sidebar(cx);
         if matches!(self, Self::Propagation { .. } | Self::CurrentIteration) {
             sidebar.catalog = crate::project::propagation_catalog();
+        }
+        if matches!(
+            self,
+            Self::EntityTypes | Self::TypePackages | Self::PackageUpdate { .. }
+        ) {
+            sidebar.catalog = sidebar
+                .catalog
+                .with_library(crate::project::library(matches!(
+                    self,
+                    Self::PackageUpdate { blocked: true }
+                )))
+                .with_field_references(&["Payment form", "Orders"], "Checkout", "Labels", 0xf821)
+                .with_field_references(&["Orders"], "Guest checkout", "Body", 0x4abc);
         }
         if matches!(self, Self::ChildActions) {
             sidebar.catalog = sidebar.catalog.with_field_references(
@@ -82,6 +98,26 @@ impl View {
             | Self::FieldDependencies {
                 sidebar_only: false,
             } => {}
+            Self::EntityTypes | Self::TypePackages | Self::PackageUpdate { .. } => {
+                let session = app.session();
+                session
+                    .sidebar
+                    .set_collapsed_folders(["Product/", "Design/", go::MODULE], cx);
+                session.inspector.update(cx, |model, _| {
+                    model.add("Orders", model.catalog().document("Guest checkout"));
+                    model.save("Orders");
+                });
+                session.navigation.update(cx, |nav, _| {
+                    *nav = Navigation::new(if matches!(self, Self::EntityTypes) {
+                        &["Entity types/Feature", "Product/Checkout", "Entity types/"]
+                    } else {
+                        &["Entity types/", "Entity types/Feature", "Product/Checkout"]
+                    });
+                });
+                if let Self::PackageUpdate { .. } = self {
+                    app.review_package("Writing", cx);
+                }
+            }
             Self::EntitySearch => app.search_entities(Some("delivery"), cx),
             Self::ChildActions => {
                 let session = app.session();
@@ -486,5 +522,9 @@ pub const WORKSPACE: Example = Example::new(
         View::Refresh(Scenario::Conflict),
         View::ChildActions,
         View::EntitySearch,
+        View::EntityTypes,
+        View::TypePackages,
+        View::PackageUpdate { blocked: false },
+        View::PackageUpdate { blocked: true },
     ],
 );

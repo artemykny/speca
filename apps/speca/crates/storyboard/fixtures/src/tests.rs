@@ -3,6 +3,7 @@ mod branch;
 mod chat;
 mod child_actions;
 mod entity_search;
+mod entity_types;
 mod entity_view;
 mod fields;
 mod go;

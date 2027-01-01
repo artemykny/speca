@@ -9,7 +9,7 @@ use super::{
 use crate::WorkspaceScreen;
 use components::{
     Button, ButtonSize, DropdownMenu, DropdownMenuSize, Empty, Icon, Input, InputGroup, InputSize,
-    MenuItem, OverlayAlign, OverlaySide, Placement, Theme, Tooltip, UiText,
+    MenuItem, OverlayAlign, OverlaySide, Placement, Theme, UiText,
 };
 use gpui::{
     App, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Role, ScrollStrategy, Stateful,
@@ -21,11 +21,6 @@ use std::rc::Rc;
 pub(crate) use popup::render as popup;
 
 type Name = &'static str;
-const SHORTCUT: &str = if cfg!(target_os = "macos") {
-    "⌘P"
-} else {
-    "Ctrl+P"
-};
 pub(super) const SIDEBAR_HINT: &str = if cfg!(target_os = "macos") {
     "Search in sidebar  ⇧⌘F"
 } else {
@@ -94,6 +89,13 @@ impl WorkspaceScreen {
         cx.notify();
     }
 
+    pub(super) fn search_by_type(&mut self, kind: Name, cx: &mut Context<Self>) {
+        let mut search = Search::new(cx);
+        search.query.kind = Some(kind);
+        self.search_popup = Some(search);
+        cx.notify();
+    }
+
     pub fn search_shortcut(
         &mut self,
         event: &KeyDownEvent,
@@ -146,36 +148,6 @@ pub(super) fn open_sidebar(
     window_layout::set_panel(g, LEFT, true, g.compact);
     g.session().sidebar.search.focus.focus(window, cx);
     cx.notify();
-}
-
-pub(super) fn trigger(
-    g: &WorkspaceScreen,
-    wide: bool,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> Stateful<Div> {
-    let t = g.theme;
-    let button = Button::icon_action(
-        "find-entity",
-        "Search entities",
-        Icon::Search.render(15., t.muted_foreground),
-    )
-    .on_click(cx.listener(|g, _, _, cx| g.search_entities(None, cx)))
-    .render(t)
-    .debug_selector(|| "search-entities".into())
-    .when(wide, |s| {
-        s.w_auto()
-            .px_2()
-            .gap(px(6.))
-            .meta_text()
-            .font_weight(FontWeight::NORMAL)
-            .text_color(t.muted_foreground)
-            .child("Search")
-            .child(div().compact_meta_text().child(SHORTCUT))
-    });
-    Tooltip::new("search-tip", button, format!("Search entities  {SHORTCUT}"))
-        .placement(Placement::new(OverlaySide::Bottom))
-        .render(t, window, cx)
 }
 
 fn branch(g: &WorkspaceScreen, cx: &App) -> Div {
@@ -561,6 +533,7 @@ fn type_filter(
     let catalog = &g.sidebar.catalog;
     let kinds = query::entries(catalog)
         .map(|p| catalog.kind(catalog.key(p)))
+        .chain(search.query.kind)
         .collect::<std::collections::BTreeSet<_>>();
     let choices: Vec<_> = std::iter::once(None)
         .chain(kinds.into_iter().map(Some))

@@ -1,6 +1,7 @@
 pub(crate) mod children;
 pub(crate) mod propagation;
 pub mod refresh;
+pub mod types;
 
 use std::collections::HashMap;
 
@@ -146,9 +147,11 @@ impl Inspector {
     }
 
     pub(crate) fn has_edits(&self) -> bool {
-        self.changes
-            .values()
-            .any(|change| !change.editor.is_empty() || !change.saved.is_empty())
+        !std::sync::Arc::ptr_eq(&self.catalog.library, &self.original_catalog.library)
+            || self
+                .changes
+                .values()
+                .any(|change| !change.editor.is_empty() || !change.saved.is_empty())
     }
 
     pub(crate) fn unsaved(&self, file: Name) -> bool {
@@ -315,7 +318,7 @@ impl Inspector {
         names
     }
 
-    fn inputs(&self, name: Name, outdated: bool) -> Details {
+    pub(crate) fn inputs(&self, name: Name, outdated: bool) -> Details {
         let active = self.catalog.document(name);
 
         let mut available = Vec::new();

@@ -173,6 +173,7 @@ pub(super) fn close(
         switch(g, g.sidebar.branches.read(cx).primary, cx);
     }
     window_layout::clear_tabs(g, index, cx);
+    g.session_for_mut(index).type_editor = Default::default();
     let session = g.session_for(index);
     session
         .editor

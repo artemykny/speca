@@ -1,6 +1,6 @@
 # Design
 
-- [Workspace design plan](plan.md) proposes the order of design work.
+- [Workspace design plan](plan.md) lists upcoming design tasks.
 - [Mockups](mockups/) illustrate workspace interactions.
 
 ## Design in small iterations

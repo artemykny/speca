@@ -1,5 +1,7 @@
 mod documents;
 mod fields;
+mod packages;
+pub(crate) use packages::library;
 pub(crate) mod go;
 
 use crate::files::ENTRIES;
@@ -41,6 +43,7 @@ impl Project {
             );
         Catalog::new(&self.paths, &self.documents, fields::SCHEMAS, values)
             .with_custom_types(go::TYPES)
+            .with_library(library(false))
     }
 }
 

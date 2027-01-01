@@ -28,7 +28,9 @@ impl Catalog {
     pub(crate) fn child_types(&self, dest: Destination) -> Vec<Name> {
         let kind = self.kind(self.key(dest.parent));
         if kind != "Brief"
-            && (!self.ordinary_type(kind) || kind == "Folder" && !self.editable_child(dest.parent))
+            && (!self.ordinary_type(kind)
+                || self.custom_entity(self.key(dest.parent)).is_some()
+                || kind == "Folder" && !self.editable_child(dest.parent))
         {
             return vec![];
         }
@@ -40,8 +42,17 @@ impl Catalog {
         else {
             return vec![];
         };
+        if field.named && self.members(dest.parent, dest.field).next().is_some() {
+            return vec![];
+        }
         self.types()
-            .filter(|&ty| self.ordinary_type(ty) && field.kind.is_none_or(|k| k == ty))
+            .filter(|&ty| {
+                self.ordinary_type(ty)
+                    && match field.kind {
+                        Some(required) => ty == required,
+                        None => self.custom_type(ty).is_none(),
+                    }
+            })
             .collect()
     }
 
@@ -75,6 +86,7 @@ impl Catalog {
         self.parent(path).is_some()
             && doc.external_source.is_none()
             && self.ordinary_type(doc.kind)
+            && self.custom_entity(doc.name).is_none()
             && self.children(path).all(|child| self.editable_child(child))
     }
 

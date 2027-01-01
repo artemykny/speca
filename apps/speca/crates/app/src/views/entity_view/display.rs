@@ -1,5 +1,5 @@
-use super::{Draft, Field, Group, Kind, column, heading, markdown, section};
-use crate::{WorkspaceScreen, entities::CustomType, models::fields::Schema};
+use super::{Draft, Field, Group, Kind, column, markdown};
+use crate::WorkspaceScreen;
 use components::{Button, ButtonSize, ButtonVariant, FieldSet, Icon, Label, Theme, Tooltip};
 use gpui::{Context, Div, Stateful, Window, div, prelude::*, px, relative};
 use serde_json::Value;
@@ -23,8 +23,10 @@ pub(super) fn group(
             .flex_none()
             .gap(px(5.))
             .children(items.enumerate().map(|(index, (field, value))| {
-                let lead =
-                    group == Group::Content && index == 0 && matches!(field.kind, Kind::Markdown);
+                let lead = group == Group::Content
+                    && index == 0
+                    && !field.optional
+                    && matches!(field.kind, Kind::Markdown);
                 let draft = editable.then(|| Draft::load(g, entity, *field, cx));
                 let name = field.name;
                 components::selection::field(name, || {
@@ -240,97 +242,4 @@ pub(super) fn preview(kind: Kind, value: &Value, t: Theme) -> Div {
         }
         _ => body.child(components::selection::text(value.to_string())),
     }
-}
-
-pub(super) fn definition(schema: &Schema, custom: Option<&CustomType>, t: Theme) -> Div {
-    let mut doc = column().gap(px(20.)).child(
-        section("Package", t)
-            .border_t_0()
-            .pt_0()
-            .child(heading("Package"))
-            .child(custom.map_or_else(
-                || "Workspace".to_owned(),
-                |ty| format!("{} · Rust SDK", ty.package),
-            ))
-            .when_some(custom, |s, ty| {
-                s.child(format!("Type ID · {}", ty.id))
-                    .child(format!("View · {}", ty.view))
-                    .when(!ty.operations.is_empty(), |s| {
-                        s.child(format!("Operations · {}", ty.operations.join(", ")))
-                    })
-            }),
-    );
-    for (group, title) in [
-        (Group::Brief, "Brief fields"),
-        (Group::Content, "Content fields"),
-    ] {
-        let items = schema.fields.iter().filter(|field| field.group == group);
-        doc = doc.child(
-            section(title, t)
-                .child(heading(title))
-                .children(items.map(|field| {
-                    let description = match field.kind {
-                        Kind::Choice(options) => Some(options.join(" · ")),
-                        _ => None,
-                    };
-                    column()
-                        .gap(px(3.))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .flex_wrap()
-                                .gap(px(8.))
-                                .child(Label::new(field.name).render(t))
-                                .child(
-                                    div()
-                                        .text_color(t.muted_foreground)
-                                        .child(components::selection::text(field.kind.label())),
-                                )
-                                .child(
-                                    div()
-                                        .ml_auto()
-                                        .text_color(t.muted_foreground)
-                                        .text_size(px(12.))
-                                        .child(if field.optional {
-                                            "Optional"
-                                        } else {
-                                            "Required"
-                                        }),
-                                ),
-                        )
-                        .when_some(description, |s, text| {
-                            s.child(
-                                div()
-                                    .text_size(px(12.))
-                                    .text_color(t.muted_foreground)
-                                    .child(text),
-                            )
-                        })
-                })),
-        );
-    }
-    let children = schema.children;
-    doc.child(
-        section("Child fields", t)
-            .child(heading("Child fields"))
-            .when(children.is_empty(), |s| {
-                s.child(div().text_color(t.muted_foreground).child("None"))
-            })
-            .children(children.iter().map(|field| {
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(Label::new(field.name).render(t))
-                    .child(
-                        div()
-                            .text_color(t.muted_foreground)
-                            .child(components::selection::text(
-                                field.kind.unwrap_or("Any entity"),
-                            )),
-                    )
-            })),
-    )
 }

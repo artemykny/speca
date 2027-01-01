@@ -1,7 +1,6 @@
 # Workspace design plan
 
-Prototype the remaining interactions in the [Workspace screen](../../apps/speca/crates/app/src/screens/workspace.rs). Use the same checkout project and [shared controls](../../apps/speca/crates/components/) across [Storyboard iterations](README.md#design-in-small-iterations).
-
-| Area | Open design question |
-| --- | --- |
-| [Entity types](../specification/entity-types/README.md) | How do users edit fields and child collections, manage packages and see which entities an update affects? |
+- Restructure [Storyboard](../../apps/speca/crates/storyboard/).
+- Simplify the design of the [Workspace screen](../../apps/speca/crates/app/src/screens/workspace.rs).
+- Create an interactive workflow engine.
+- Add several workflows.

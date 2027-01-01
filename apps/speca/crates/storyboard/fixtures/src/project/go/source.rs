@@ -162,6 +162,7 @@ pub(super) fn save(model: &mut Inspector, path: Name, edited: &str) -> Result<()
     {
         return Err("Keep the sample declarations, names and order when editing.");
     }
+    let catalog = model.catalog().clone();
     for (entry, mut decl) in entries.into_iter().zip(declarations) {
         if decl.comment.is_some() || old_comments.contains(&decl.path) {
             let value = Value::String(
@@ -200,7 +201,7 @@ pub(super) fn save(model: &mut Inspector, path: Name, edited: &str) -> Result<()
                 }
             }
         }
-        for field in model.catalog().schema(entry.kind).fields {
+        for field in catalog.schema(entry.kind).fields {
             if field.group == Content {
                 update(model, entry, field.name, &decl.content[field.name]);
             }

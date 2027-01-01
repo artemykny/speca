@@ -576,6 +576,7 @@ dependencies = [
  "tree-sitter",
  "tree-sitter-go",
  "unicode-segmentation",
+ "url",
 ]
 
 [[package]]

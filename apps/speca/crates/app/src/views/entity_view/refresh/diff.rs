@@ -287,7 +287,7 @@ pub(super) fn render(
     if report.package().is_some()
         && let Some(render) = model
             .catalog()
-            .custom_type(model.catalog().kind(name))
+            .custom_entity(name)
             .and_then(|ty| ty.review_package)
     {
         let toolbar = toolbar();

@@ -31,7 +31,7 @@ fn frame(cx: &mut VisualTestContext) {
 #[gpui::test]
 fn popup_previews_then_opens_and_reveals_a_collapsed_child(cx: &mut TestAppContext) {
     let (_, cx) = workspace(cx);
-    click(cx, "search-entities");
+    cx.simulate_keystrokes(POPUP);
     frame(cx);
     cx.simulate_input("DeLivERy");
     assert!(

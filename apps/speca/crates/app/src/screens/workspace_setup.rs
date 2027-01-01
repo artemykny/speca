@@ -22,15 +22,10 @@ pub enum BriefStatus {
     AppearsOnInitialize,
 }
 
-pub enum Child {
-    Named(ChildField),
-    Collection(ChildField),
-}
-
 pub struct RootType {
     pub name: &'static str,
     pub fields: Vec<Field>,
-    pub children: Vec<Child>,
+    pub children: Vec<ChildField>,
 }
 
 pub struct Package {

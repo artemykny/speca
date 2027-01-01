@@ -11,7 +11,7 @@ impl Group {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Kind {
     Text,
     Markdown,
@@ -81,7 +81,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Field {
     pub group: Group,
     pub name: &'static str,
@@ -114,15 +114,20 @@ impl Field {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ChildField {
+    pub named: bool,
     pub name: &'static str,
     pub kind: Option<&'static str>,
 }
 
-pub struct Schema {
+pub type Schema = SchemaRef<'static>;
+
+#[derive(Clone, Copy)]
+pub struct SchemaRef<'a> {
     pub name: &'static str,
-    pub fields: &'static [Field],
-    pub children: &'static [ChildField],
+    pub fields: &'a [Field],
+    pub children: &'a [ChildField],
 }
 
 pub fn values(name: &'static str, model: &Inspector) -> Vec<(Field, Option<Value>)> {

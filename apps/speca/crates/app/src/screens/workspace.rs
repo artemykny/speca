@@ -102,13 +102,10 @@ impl WorkspaceScreen {
 
     pub fn can_edit(&self, entity: &'static str, cx: &App) -> bool {
         let branch = &self.sidebar.branches.read(cx).local[&self.branch];
+        let catalog = &self.sidebar.catalog;
         branch.active
-            && self
-                .sidebar
-                .catalog
-                .document(entity)
-                .external_source
-                .is_none()
+            && catalog.document(entity).external_source.is_none()
+            && !catalog.sdk_definition(entity)
     }
 
     pub(crate) fn save_file(&mut self, path: &'static str, cx: &mut Context<Self>) {
@@ -184,6 +181,9 @@ impl Render for WorkspaceScreen {
             .debug_selector(|| "speca".into())
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|g, event: &KeyDownEvent, window, cx| {
+                if g.session().type_editor.dialog.is_some() {
+                    return;
+                }
                 if g.search_shortcut(event, window, cx) || g.search_popup.is_some() {
                     return;
                 }
@@ -216,5 +216,6 @@ impl Render for WorkspaceScreen {
             .line_height(px(20.))
             .child(body)
             .children(crate::views::child_actions::dialog(self, window, cx))
+            .children(crate::views::entity_types::dialog(self, window, cx))
     }
 }

@@ -1,14 +1,21 @@
 use crate::{
     WorkspaceScreen,
     models::{
-        fields::Schema,
-        inspector::{Document, Inspector},
+        fields::{Schema, SchemaRef},
+        inspector::{
+            Document, Group, Inspector,
+            types::{Library, Source},
+        },
     },
 };
 use components::{Icon, Theme};
 use gpui::{AnyElement, Context, HighlightStyle, Hsla, SharedString, Window};
 use serde_json::Value;
-use std::{collections::HashMap, ops::Range, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+    sync::Arc,
+};
 
 type Name = &'static str;
 pub type EntityRenderer =
@@ -64,6 +71,7 @@ pub struct Catalog {
     pub entries: Arc<[Name]>,
     pub(crate) documents: Arc<[Document]>,
     schemas: &'static [Schema],
+    pub(crate) library: Arc<Library>,
     custom_types: &'static [CustomType],
     index: Arc<Index>,
 }
@@ -80,6 +88,7 @@ struct Index {
     field_targets: HashMap<(Name, Name), Name>,
     field_versions: HashMap<(Name, Name), u32>,
     created: usize,
+    unbound: HashSet<Name>,
 }
 
 impl Catalog {
@@ -106,9 +115,15 @@ impl Catalog {
             entries: entries.into(),
             documents: documents.into(),
             schemas,
+            library: Arc::default(),
             custom_types: &[],
             index: Arc::new(index),
         }
+    }
+
+    pub fn with_library(mut self, library: Library) -> Self {
+        self.library = Arc::new(library);
+        self
     }
 
     pub fn with_custom_types(mut self, types: &'static [CustomType]) -> Self {
@@ -133,6 +148,20 @@ impl Catalog {
 
     pub(crate) fn reference_field(&self, owner: Name, target: Name) -> Option<Name> {
         self.index.field_targets.get(&(owner, target)).copied()
+    }
+
+    pub(crate) fn field_references(
+        &self,
+        kind: Name,
+        field: Name,
+    ) -> impl Iterator<Item = (Name, Name)> {
+        self.index
+            .field_targets
+            .iter()
+            .filter_map(move |(&(owner, target), &name)| {
+                (name == field && self.kind(target) == kind && self.path(target).is_some())
+                    .then_some((owner, target))
+            })
     }
 
     pub(crate) fn field_version(&self, target: Name, field: Name) -> u32 {
@@ -195,6 +224,7 @@ impl Catalog {
         });
         let mut merged = Self::new(&paths, &documents, self.schemas, values)
             .with_custom_types(self.custom_types);
+        merged.library = self.library.clone();
         // A package can replace its files while other entities have been moved
         // or created. Their stable handles no longer encode their parents.
         let index = Arc::make_mut(&mut merged.index);
@@ -202,6 +232,7 @@ impl Catalog {
         index.field_targets.clone_from(&self.index.field_targets);
         index.field_versions.clone_from(&self.index.field_versions);
         index.created = self.index.created;
+        index.unbound.clone_from(&self.index.unbound);
         index.children.clear();
         for &path in paths.iter().chain(&index.external) {
             let parents = if included(source, path) {
@@ -223,8 +254,26 @@ impl Catalog {
         self.custom_types.iter().find(|ty| ty.schema.name == kind)
     }
 
+    pub(crate) fn sdk_definition(&self, name: Name) -> bool {
+        self.kind(name) == "Entity type"
+            && (self.custom_type(name).is_some()
+                || self
+                    .library
+                    .owner(name)
+                    .is_some_and(|p| p.source == Source::Plugin))
+    }
+
+    // A blank child created from a plugin schema has no backing source in the
+    // checkout prototype. Only plugin-provided entities can use its renderers.
+    pub(crate) fn custom_entity(&self, name: Name) -> Option<&'static CustomType> {
+        if self.index.unbound.contains(name) {
+            return None;
+        }
+        self.custom_type(self.kind(name))
+    }
+
     pub(crate) fn source_view(&self, name: Name) -> Option<&'static SourceView> {
-        self.custom_type(self.kind(name))?.source.as_ref()
+        self.custom_entity(name)?.source.as_ref()
     }
 
     pub fn icon(&self, kind: &str, theme: Theme) -> (Icon, Hsla) {
@@ -259,12 +308,19 @@ impl Catalog {
         self.document(name).kind
     }
 
-    pub fn schema(&self, kind: &str) -> &'static Schema {
-        self.schemas
+    pub fn schema(&self, kind: &str) -> SchemaRef<'_> {
+        self.library
+            .packages
             .iter()
-            .find(|schema| schema.name == kind)
-            .or_else(|| self.custom_type(kind).map(|ty| &ty.schema))
-            .unwrap_or(&Schema {
+            .find_map(|p| p.definition(kind).map(|ty| ty.schema()))
+            .or_else(|| {
+                self.schemas
+                    .iter()
+                    .find(|schema| schema.name == kind)
+                    .copied()
+            })
+            .or_else(|| self.custom_type(kind).map(|ty| ty.schema))
+            .unwrap_or(SchemaRef {
                 name: "",
                 fields: &[],
                 children: &[],
@@ -293,7 +349,11 @@ impl Catalog {
     }
 
     pub(crate) fn types(&self) -> impl Iterator<Item = Name> {
-        self.schemas.iter().map(|schema| schema.name)
+        self.library
+            .packages
+            .iter()
+            .flat_map(|package| package.types.iter().map(|ty| ty.name))
+            .chain(self.schemas.iter().map(|schema| schema.name))
     }
 
     // Fixture paths remain stable handles for tabs, revisions and drafts. Derive
@@ -355,6 +415,22 @@ impl Catalog {
                 break key;
             }
         };
+        if self.custom_type(kind).is_some() {
+            Arc::make_mut(&mut self.index).unbound.insert(name);
+        }
+        self.insert(name, parent, field, kind, label);
+        name
+    }
+
+    pub(crate) fn insert(
+        &mut self,
+        name: Name,
+        parent: Name,
+        field: Name,
+        kind: Name,
+        label: &str,
+    ) {
+        let index = Arc::make_mut(&mut self.index);
         let doc = Document {
             name,
             kind,
@@ -367,7 +443,69 @@ impl Catalog {
         index.labels.insert(name, label.to_owned().into());
         self.documents = self.documents.iter().copied().chain([doc]).collect();
         self.reparent(name, parent, field);
-        name
+    }
+
+    pub(crate) fn migrate_field(
+        &mut self,
+        key: Name,
+        group: Group,
+        from: Name,
+        to: Option<Name>,
+        keep_references: bool,
+    ) {
+        let index = Arc::make_mut(&mut self.index);
+        if let Some(fields) = index
+            .values
+            .get_mut(key)
+            .and_then(|v| v.get_mut(group.label()))
+            .and_then(Value::as_object_mut)
+            && let Some(value) = fields.remove(from)
+            && let Some(to) = to
+        {
+            fields.insert(to.into(), value);
+        }
+        if group != Group::Content {
+            return;
+        }
+        if let Some(to) = to {
+            for ((_, target), field) in &mut index.field_targets {
+                if *target == key && *field == from {
+                    *field = to;
+                }
+            }
+            if let Some(version) = index.field_versions.remove(&(key, from)) {
+                index.field_versions.insert((key, to), version);
+            }
+        } else if !keep_references {
+            index.field_versions.remove(&(key, from));
+            index
+                .field_targets
+                .retain(|&(_, target), field| target != key || *field != from);
+        }
+    }
+
+    pub(crate) fn unresolved_field(&self, owner: Name, target: Name) -> bool {
+        self.reference_field(owner, target).is_some_and(|field| {
+            !self
+                .schema(self.kind(target))
+                .fields
+                .iter()
+                .any(|f| f.name == field && f.group == Group::Content)
+        })
+    }
+
+    pub(crate) fn rename_collection(&mut self, path: Name, field: Name) {
+        let key = self.key(path);
+        Arc::make_mut(&mut self.index)
+            .documents
+            .get_mut(key)
+            .unwrap()
+            .child_field = field;
+        Arc::make_mut(&mut self.documents)
+            .iter_mut()
+            .find(|doc| doc.name == key)
+            .unwrap()
+            .child_field = field;
     }
 
     pub(crate) fn reparent(&mut self, path: Name, parent: Name, field: Name) {
@@ -390,15 +528,12 @@ impl Catalog {
             index.children.get_mut(old).unwrap().retain(|&p| p != path);
         }
         index.children.entry(parent).or_default().push(path);
-        if let Some(doc) = index.documents.get_mut(key)
-            && doc.child_field != field
+        if index
+            .documents
+            .get(key)
+            .is_some_and(|doc| doc.child_field != field)
         {
-            doc.child_field = field;
-            Arc::make_mut(&mut self.documents)
-                .iter_mut()
-                .find(|d| d.name == key)
-                .unwrap()
-                .child_field = field;
+            self.rename_collection(path, field);
         }
     }
 
@@ -429,6 +564,7 @@ impl Catalog {
             index.documents.remove(key);
             index.paths.remove(key);
             index.values.remove(key);
+            index.unbound.remove(key);
         }
     }
 }

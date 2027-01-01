@@ -66,13 +66,11 @@ pub(crate) fn populate(g: &WorkspaceScreen, cx: &mut Context<WorkspaceScreen>) {
 fn collapsed(g: &WorkspaceScreen) -> impl Iterator<Item = &'static str> {
     let catalog = &g.sidebar.catalog;
     catalog.entries.iter().copied().filter(|&p| {
-        matches!(
-            p,
-            "Entity types/" | "Entity types/Go code" | "Code/shop/cmd/"
-        ) || matches!(
-            catalog.kind(catalog.key(p)),
-            "Go package" | "Go source file"
-        )
+        matches!(p, "Entity types/" | "Code/shop/cmd/")
+            || matches!(
+                catalog.kind(catalog.key(p)),
+                "Go package" | "Go source file"
+            )
     })
 }
 

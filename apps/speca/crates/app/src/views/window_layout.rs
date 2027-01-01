@@ -768,19 +768,13 @@ fn layout(
     title = title
         .child(document_tabs(g.session().navigation.read(cx), true, cx))
         .children(branch_status(g, window, cx));
-    let search = (!g.standalone()).then(|| entity_search::trigger(g, right_open, window, cx));
     let right_panel = if right_open {
         Some(sidebar(
             RIGHT,
-            header(t)
-                .justify_end()
-                .gap(px(6.))
-                .children(search)
-                .child(right_toggle),
+            header(t).justify_end().child(right_toggle),
             render_pane(g, Pane::Right(path), window, cx),
         ))
     } else {
-        title = title.children(search);
         if !propagation {
             title = title.child(right_toggle);
         }

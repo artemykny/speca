@@ -32,4 +32,8 @@ pub(super) const STORY: Story = Story::screen(
     "Refresh conflict",
     "Child actions",
     "Entity search",
+    "Entity types",
+    "Type packages",
+    "Package update",
+    "Blocked package update",
 ]);

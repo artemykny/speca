@@ -198,6 +198,7 @@ fn relation(
     let catalog = &g.sidebar.catalog;
     let field = catalog.reference_field(owner.name, target.name);
     let label = catalog.dependency_label(owner.name, target.name);
+    let unresolved = related.kind == "Unknown" || catalog.unresolved_field(owner.name, target.name);
     let destination = if reverse {
         catalog.label(name)
     } else {
@@ -260,7 +261,7 @@ fn relation(
         };
         item = item.action(change);
         content = tip(detail.clone());
-    } else if related.kind == "Unknown" {
+    } else if unresolved {
         detail = format!("{label} no longer exists.");
         content = tip(detail.clone());
         item = item.action(meta("Unresolved", t).text_color(t.destructive));
@@ -300,7 +301,7 @@ fn relation(
             .child(version_label);
         item = item.action(versions);
     }
-    let trigger = if related.kind == "Unknown" {
+    let trigger = if unresolved {
         item.render(t)
             .id(name)
             .aria_label(format!("Unresolved reference to {label}"))
@@ -445,11 +446,15 @@ fn details(
             .map(|(doc, version)| Relation::DependsOn(doc, version))
             .collect()
     };
-    let used_by = data
-        .used_by
-        .into_iter()
-        .map(|(doc, version)| Relation::UsedBy(doc, version))
-        .collect();
+    let definition = source.kind == "Entity type";
+    let used_by = (!definition).then(|| {
+        let items = data
+            .used_by
+            .into_iter()
+            .map(|(doc, version)| Relation::UsedBy(doc, version))
+            .collect();
+        ("Used by", items, String::new(), None)
+    });
     let mut body = stack()
         .gap(px(8.))
         .when_some(extension, |s, extension| {
@@ -466,10 +471,8 @@ fn details(
         .when(editable, |s| {
             s.child(autonomy(g, source.name, data.autonomy, window, cx))
         });
-    for (label, items, summary, menu) in [
-        ("Depends on", dependencies, changes, Some(data.available)),
-        ("Used by", used_by, String::new(), None),
-    ] {
+    let inputs = ("Depends on", dependencies, changes, Some(data.available));
+    for (label, items, summary, menu) in std::iter::once(inputs).chain(used_by) {
         if external && menu.is_some() && items.is_empty() {
             continue;
         }
@@ -503,6 +506,23 @@ fn details(
                     )
                 }),
         );
+    }
+    if definition {
+        let kind = source.name;
+        let search = Button::new("search-by-type", format!("All entities of type {kind}"))
+            .icon(Icon::Search)
+            .icon_color(g.theme.blue())
+            .variant(ButtonVariant::Link)
+            .size(ButtonSize::ExtraSmall)
+            .wrap(true)
+            .on_click(cx.listener(move |g, _, _, cx| g.search_by_type(kind, cx)))
+            .render(g.theme)
+            .pl(px(CHILD_PADDING))
+            .py_1()
+            .gap(px(6.))
+            .text_color(g.theme.blue())
+            .debug_selector(|| "search-by-type".into());
+        body = body.child(section(g, "Used by", search, cx));
     }
     div()
         .id("entity-details")
@@ -538,7 +558,11 @@ fn sidebar(
     let id = ("right-sidebar".into(), path);
     window.with_element_namespace(id.clone(), |window| {
         let model = g.session().inspector.read(cx);
-        let mut data = model.details(name, outdated);
+        let mut data = if model.catalog().kind(name) == "Entity type" {
+            model.inputs(name, outdated)
+        } else {
+            model.details(name, outdated)
+        };
         let (status, extension) = if data.document.external_source.is_some() {
             (meta("External", t).into_any_element(), None)
         } else {
@@ -547,7 +571,7 @@ fn sidebar(
             let extension = g
                 .sidebar
                 .catalog
-                .custom_type(data.document.kind)
+                .custom_entity(data.document.name)
                 .and_then(|ty| ty.sidebar)
                 .and_then(|render| render(g, path, window, cx))
                 .or(placeholder);

@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 
-use super::left_sidebar::SelectFile;
+use super::{entity_types, left_sidebar::SelectFile};
 use crate::{
     WorkspaceScreen,
     entities::{Catalog, file_name},
@@ -23,7 +23,7 @@ use crate::{
     },
     session::FileState,
 };
-use components::{Button, ButtonSize, ButtonVariant, Collapsible, FieldSet, Icon, Theme, UiText};
+use components::{Button, ButtonSize, ButtonVariant, Collapsible, Icon, Theme, UiText};
 use gpui::{
     AnyElement, Context, Div, FocusHandle, FontWeight, Role, ScrollHandle, Stateful, Window, div,
     prelude::*, px, relative,
@@ -83,6 +83,13 @@ impl EntityState {
         });
     }
 
+    pub(crate) fn scroll_to_top(&mut self, path: &'static str) {
+        self.scroll
+            .entry(path)
+            .or_default()
+            .set_offset(gpui::Point::default());
+    }
+
     pub fn reveal_children(&mut self, path: &'static str) {
         self.scroll.entry(path).or_default().scroll_to_bottom();
     }
@@ -99,6 +106,11 @@ impl EntityState {
             .retain(|((key, _, _), _)| catalog.path(key).is_some());
         self.custom
             .retain(|(key, _), _| catalog.path(key).is_some());
+    }
+
+    pub(crate) fn reload_types(&mut self, catalog: &Catalog, types: &[&str]) {
+        self.drafts
+            .retain(|&(name, _, _), _| !types.contains(&catalog.kind(name)));
     }
 
     pub(crate) fn reload_content(&mut self, name: &'static str) {
@@ -194,10 +206,7 @@ impl Draft {
             // A custom editor can also change the brief by saving its source.
             if field.group == Group::Brief
                 && matches!(field.kind, Kind::Markdown)
-                && g.sidebar
-                    .catalog
-                    .custom_type(g.sidebar.catalog.kind(entity))
-                    .is_some()
+                && g.sidebar.catalog.custom_entity(entity).is_some()
                 && let Some(value) = current.as_ref().and_then(Value::as_str)
                 && let InputValue::Text(text) = &mut draft.value
                 && text != value
@@ -250,7 +259,7 @@ impl Draft {
             g.session().inspector.update(cx, |model, _| {
                 model.change(entity, group, name, value);
                 if group == Group::Brief
-                    && let Some(ty) = model.catalog().custom_type(model.catalog().kind(entity))
+                    && let Some(ty) = model.catalog().custom_entity(entity)
                 {
                     (ty.brief_changed)(model, entity);
                 }
@@ -384,22 +393,6 @@ fn reveal_row(row: Div, scroll: ScrollHandle, bottom_inset: f32) -> Div {
     })
 }
 
-fn heading(label: &'static str) -> Div {
-    div()
-        .heading_text()
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(label)
-}
-
-fn section(label: &'static str, t: Theme) -> Stateful<Div> {
-    FieldSet::group(label, label)
-        .flex_none()
-        .border_t_1()
-        .border_color(t.border.opacity(0.75))
-        .pt(px(18.))
-        .gap(px(9.))
-}
-
 fn brief_toggle(
     path: &'static str,
     expanded: bool,
@@ -465,6 +458,11 @@ pub(crate) fn panel(
         let state = session.file_state(path, cx);
         let can_refresh =
             !g.standalone() && g.refresher.is_some() && editable && catalog.kind(name) != "Unknown";
+        let parent = if catalog.kind(name) == "Entity type" && !catalog.library.root.is_empty() {
+            Some(catalog.library.root)
+        } else {
+            catalog.parent(path)
+        };
         let actions = div()
             .flex()
             .flex_wrap()
@@ -495,7 +493,7 @@ pub(crate) fn panel(
                         .debug_selector(|| "save-file".into()),
                 )
             })
-            .when_some(catalog.parent(path), |s, parent| {
+            .when_some(parent, |s, parent| {
                 let label = if parent == "brief.md" {
                     gpui::SharedString::from("Workspace")
                 } else {
@@ -521,13 +519,11 @@ pub(crate) fn panel(
                 )
             });
         let mut doc = column().gap(px(20.));
-        if catalog.kind(name) == "Entity type" {
-            doc = doc.child(display::definition(
-                catalog.schema(name),
-                catalog.custom_type(name),
-                t,
-            ));
-        } else if let Some(ty) = catalog.custom_type(catalog.kind(name)) {
+        if path == catalog.library.root {
+            doc = doc.child(entity_types::packages(g, cx));
+        } else if catalog.kind(name) == "Entity type" {
+            doc = doc.child(entity_types::definition(name, g, cx));
+        } else if let Some(ty) = catalog.custom_entity(name) {
             doc = doc.child(components::selection::field(file_name(path), || {
                 (ty.render)(g, path, window, cx)
             }));

@@ -324,10 +324,10 @@ impl Inspector {
     }
 
     fn reference_problem(&self, source: Name, target: Name) -> Option<String> {
-        if self.catalog.kind(target) == "Unknown" {
+        if self.catalog.kind(target) == "Unknown" || self.catalog.unresolved_field(source, target) {
             return Some(format!(
                 "The dependency {} no longer exists.",
-                self.catalog.label(target)
+                self.catalog.dependency_label(source, target)
             ));
         }
         if let Some(path) = self.catalog.path(target)

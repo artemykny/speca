@@ -25,6 +25,7 @@ fn shop() -> Inspector {
             name: "Folder",
             fields: &[],
             children: &[ChildField {
+                named: false,
                 name: "Items",
                 kind: None,
             }],
@@ -33,6 +34,7 @@ fn shop() -> Inspector {
             name: "Feature",
             fields: &[],
             children: &[ChildField {
+                named: false,
                 name: "Steps",
                 kind: Some("Specification"),
             }],

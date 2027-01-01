@@ -40,6 +40,7 @@ const FEATURE: &[Field] = &[
 
 pub(super) const fn collection(name: &'static str, kind: &'static str) -> ChildField {
     ChildField {
+        named: false,
         name,
         kind: Some(kind),
     }
@@ -58,11 +59,12 @@ const fn schema(
 }
 
 pub(super) const ITEMS: &[ChildField] = &[ChildField {
+    named: false,
     name: "Items",
     kind: None,
 }];
 
-pub(super) const SCHEMAS: &[Schema] = &[
+pub(super) const DEFINITIONS: &[Schema] = &[
     schema(
         "Screen",
         SCREEN,
@@ -82,6 +84,9 @@ pub(super) const SCHEMAS: &[Schema] = &[
     schema("Component", COMPONENT, &[]),
     schema("Design rule", DESIGN_RULE, &[]),
     schema("Specification", &[INTENT, BODY], &[]),
+];
+
+pub(super) const SCHEMAS: &[Schema] = &[
     schema("Folder", &[INTENT], ITEMS),
     schema(
         "Entity type package",

@@ -4,7 +4,7 @@
 
 For both [brief and content fields](../entities/structure.md), the UI supports only the following types.
 
-- Other entity types
+- Other entity types — each value is a reference to an existing entity of the selected type. Storing this reference does not create a [dependency](../entities/dependencies.md) on that entity.
 - Simple types
   - Strings
   - Markdown

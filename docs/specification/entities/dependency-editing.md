@@ -3,6 +3,7 @@
 ## Sources
 
 - [Entity dependencies](../../product/entities/dependencies.md)
+- [Field types](../../product/entity-types/fields.md#field-types-in-the-ui)
 - [Default operations](../../product/entities/operations.md#default-operations)
 - [Entity validity](../../product/entities/validity.md)
 - [Entity freshness](../../product/entities/freshness.md)
@@ -20,6 +21,20 @@
 **Then**
 
 - The list includes `features` and the `Feature` definition with their recorded version IDs.
+
+### Set a field to reference another entity
+
+**Given**
+
+- The `login` feature has a `market` field of type `Region`.
+- `login` has no dependency on the `Europe` region.
+
+**When** the user sets `login.market` to `Europe`
+
+**Then**
+
+- `login.market` references `Europe`.
+- The dependency list for `login` remains unchanged.
 
 ### Inspect the definition of `Entity type`
 

@@ -1,4 +1,4 @@
-use super::{Child, Page, RootType, TypeId, WorkspaceSetup, column, row};
+use super::{Page, RootType, TypeId, WorkspaceSetup, column, row};
 use crate::models::{fields::Kind, inspector::Group};
 use components::{
     Alert, AlertVariant, Badge, BadgeVariant, Dialog, Icon, ScrollArea, Separator, UiText,
@@ -62,11 +62,8 @@ impl WorkspaceSetup {
                 .child(div().text_color(t.muted_foreground).child("None"));
         }
         self.section("Children", "Entity type")
-            .children(kind.children.iter().map(|child| {
-                let (field, collection) = match child {
-                    Child::Named(field) => (field, false),
-                    Child::Collection(field) => (field, true),
-                };
+            .children(kind.children.iter().map(|field| {
+                let collection = !field.named;
                 let entity_type = field.kind.unwrap_or("Any entity");
                 let label = if collection {
                     "Collection"

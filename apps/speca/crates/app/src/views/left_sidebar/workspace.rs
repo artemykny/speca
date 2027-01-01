@@ -6,6 +6,7 @@ use gpui::{Context, Div, ScrollHandle, Stateful, Window, prelude::*};
 use super::{SelectFile, Sidebar, WorkspaceScreen};
 use crate::{
     entities::Catalog,
+    models::inspector::types::Source,
     views::child_actions::{self, Edit, Editor, Origin},
 };
 
@@ -28,6 +29,7 @@ fn containers(catalog: &Catalog, entries: &[Name]) -> HashSet<Name> {
 #[derive(Default)]
 pub(super) struct Explorer {
     pub(super) collapsed: HashSet<Name>,
+    collapsed_packages: HashSet<Name>,
     external_collapsed: HashSet<Name>,
     scroll: ScrollHandle,
     selected: Option<Name>,
@@ -37,6 +39,13 @@ pub(super) struct Explorer {
 impl Explorer {
     pub(super) fn new(catalog: &Catalog) -> Self {
         Self {
+            collapsed_packages: catalog
+                .library
+                .packages
+                .iter()
+                .filter(|p| p.source == Source::Plugin)
+                .map(|p| p.name)
+                .collect(),
             external_collapsed: containers(catalog, catalog.external_entries()),
             ..Self::default()
         }
@@ -50,6 +59,13 @@ impl Explorer {
         let previous = self.selected;
         self.selected = selected;
         if let Some(path) = selected
+            && let Some(package) = catalog.library.owner(catalog.key(path))
+        {
+            self.collapsed_packages.remove(package.name);
+            self.collapsed.remove(catalog.library.root);
+            return true;
+        }
+        if let Some(path) = selected
             && let Some(source) = catalog.document(path).external_source
         {
             self.external_collapsed.remove(source);
@@ -60,8 +76,26 @@ impl Explorer {
         reveal || previous.is_some_and(|p| catalog.document(p).external_source.is_some())
     }
 
+    fn expand_all(&mut self, catalog: &Catalog, open: bool) {
+        if open {
+            self.collapsed.clear();
+            self.collapsed_packages.clear();
+        } else {
+            self.collapsed = containers(catalog, &catalog.entries);
+            self.collapsed_packages = catalog.library.packages.iter().map(|p| p.name).collect();
+        }
+    }
+
     fn rows(&self, catalog: &Catalog, selected: Option<Name>) -> impl Iterator<Item = Row> {
-        visible_rows(catalog, &catalog.entries, &self.collapsed, selected)
+        visible_rows(catalog, &catalog.entries, &self.collapsed, selected).filter(|row| {
+            // Package groups come from the library, independent of the files' stable paths.
+            let key = catalog.key(row.path);
+            match catalog.kind(key) {
+                "Entity type" => catalog.library.owner(key).is_none(),
+                "Entity type package" => catalog.library.package(key).is_none(),
+                _ => true,
+            }
+        })
     }
 }
 
@@ -92,16 +126,21 @@ fn visible_rows(
 fn toggle(g: &mut WorkspaceScreen, path: Name, all: bool, cx: &mut Context<WorkspaceScreen>) {
     let catalog = &g.sidebar.catalog;
     g.session().sidebar.explorer.update(cx, |state, _| {
-        let (entries, collapsed) = if catalog.document(path).external_source.is_some() {
-            (catalog.external_entries(), &mut state.external_collapsed)
+        let external = catalog.document(path).external_source.is_some();
+        if all && !external {
+            state.expand_all(catalog, state.collapsed.contains(path));
+            return;
+        }
+        let collapsed = if external {
+            &mut state.external_collapsed
         } else {
-            (catalog.entries.as_ref(), &mut state.collapsed)
+            &mut state.collapsed
         };
         if all {
             if collapsed.contains(path) {
                 collapsed.clear();
             } else {
-                *collapsed = containers(catalog, entries);
+                *collapsed = containers(catalog, catalog.external_entries());
             }
         } else if !collapsed.remove(path) {
             collapsed.insert(path);
@@ -144,21 +183,23 @@ pub(super) fn tree(
             .editor(editor.render(g, window, cx));
         adding = Some((index, item, editor.take_reveal()));
     }
-    let mut items = rows
-        .into_iter()
-        .map(|row| {
-            let path = row.path;
-            let item = row.item(&g.sidebar, t, select, cx);
-            child_actions::tree_item(item, path, g, window, cx)
-        })
-        .collect::<Vec<_>>();
-    let explorer = state.read(cx);
-    if let Some((index, item, reveal_editor)) = adding {
-        items.insert(index, item);
-        if reveal_editor {
-            explorer.scroll.scroll_to_item(index);
+    let mut items = Vec::with_capacity(rows.len());
+    for (index, row) in rows.into_iter().enumerate() {
+        let path = row.path;
+        let packages = path == catalog.library.root && row.expanded == Some(true);
+        let item = row.item(&g.sidebar, t, select, cx);
+        items.push(child_actions::tree_item(item, path, g, window, cx));
+        if packages {
+            items.extend(package_items(g, state.read(cx), selected, select, cx));
+        }
+        if let Some((_, item, reveal_editor)) = adding.take_if(|(at, ..)| *at == index + 1) {
+            if reveal_editor {
+                state.read(cx).scroll.scroll_to_item(items.len());
+            }
+            items.push(item);
         }
     }
+    let explorer = state.read(cx);
     let mut tree = Tree::new("files", &explorer.scroll, [])
         .section(super::tree_heading("Files", t).mb_1(), items);
     let label = if catalog.external_entries().is_empty() {
@@ -179,6 +220,62 @@ pub(super) fn tree(
         .aria_label(label)
         .debug_selector(|| "sidebar-files".into())
         .flex_1()
+}
+
+fn package_items(
+    g: &WorkspaceScreen,
+    explorer: &Explorer,
+    selected: Option<Name>,
+    select: SelectFile,
+    cx: &Context<WorkspaceScreen>,
+) -> Vec<TreeItem> {
+    let catalog = &g.sidebar.catalog;
+    let t = g.theme;
+    let depth = catalog.ancestors(catalog.library.root).count() + 1;
+    let mut items = Vec::new();
+    for package in &catalog.library.packages {
+        let name = package.name;
+        let open = !explorer.collapsed_packages.contains(name);
+        let active = selected.is_some_and(|p| {
+            let key = catalog.key(p);
+            (!open && package.definition(key).is_some())
+                || (catalog.kind(key) == "Entity type package" && key == name)
+        });
+        items.push(
+            TreeItem::new(format!("type-package-{name}"), name, depth)
+                .icon(Icon::Layers, t.chart[3])
+                .detail(package.origin())
+                .selected(active)
+                .branch(
+                    open,
+                    cx.listener(move |g, modifiers: &gpui::Modifiers, _, cx| {
+                        g.session().sidebar.explorer.update(cx, |state, _| {
+                            if modifiers.alt {
+                                state.expand_all(&g.sidebar.catalog, !open);
+                            } else if open {
+                                state.collapsed_packages.insert(name);
+                            } else {
+                                state.collapsed_packages.remove(name);
+                            }
+                        });
+                        cx.notify();
+                    }),
+                ),
+        );
+        if open {
+            items.extend(package.types.iter().filter_map(|ty| {
+                let path = catalog.path(ty.name)?;
+                let (icon, tint) = g.sidebar.file_icon(path, t);
+                Some(
+                    TreeItem::new(path, ty.name, depth + 1)
+                        .icon(icon, tint)
+                        .selected(selected == Some(path))
+                        .on_activate(cx.listener(move |g, _, _, cx| select(g, path, cx))),
+                )
+            }));
+        }
+    }
+    items
 }
 
 fn external_items(
@@ -261,7 +358,7 @@ impl Row {
                 }),
             );
         }
-        if folder && expanded.is_some() {
+        if folder && expanded.is_some() && path != sidebar.catalog.library.root {
             return item;
         }
         item.text_color(t.foreground.blend(t.muted_foreground.opacity(0.2)))

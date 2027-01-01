@@ -6,8 +6,8 @@ use app::{
         inspector::Group,
     },
     screens::workspace_setup::{
-        BriefStatus, Child, Marketplace, Package, Repository, RootType, SetupFinished,
-        SetupOptions, WorkspaceSetup,
+        BriefStatus, Marketplace, Package, Repository, RootType, SetupFinished, SetupOptions,
+        WorkspaceSetup,
     },
 };
 use gpui::{Context, prelude::*};
@@ -115,21 +115,23 @@ fn feature_fields() -> Vec<Field> {
     ]
 }
 
-fn named(name: Name, kind: Name) -> Child {
-    Child::Named(ChildField {
+fn named(name: Name, kind: Name) -> ChildField {
+    ChildField {
+        named: true,
         name,
         kind: Some(kind),
-    })
+    }
 }
 
-fn collection(name: Name, kind: Name) -> Child {
-    Child::Collection(ChildField {
+fn collection(name: Name, kind: Name) -> ChildField {
+    ChildField {
+        named: false,
         name,
         kind: Some(kind),
-    })
+    }
 }
 
-fn children(name: Name) -> Vec<Child> {
+fn children(name: Name) -> Vec<ChildField> {
     match name {
         "Project" => vec![
             named("Next release", "Release"),

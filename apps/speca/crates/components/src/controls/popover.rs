@@ -136,6 +136,20 @@ struct PopupState {
 }
 
 impl PopupState {
+    fn new(open: bool, child_focus: bool, cx: &App) -> Self {
+        Self {
+            trigger: cx.focus_handle().tab_index(0).tab_stop(!child_focus),
+            popup: cx.focus_handle().tab_index(0).tab_stop(false),
+            bounds: Rc::default(),
+            open,
+            preview: false,
+            keyboard_focus: false,
+            dismissed: false,
+            focus_on_open: Cell::new(open),
+            transition: None,
+        }
+    }
+
     fn hover(&mut self, over: bool, mode: Trigger, cx: &mut Context<Self>) {
         if mode == Trigger::Click {
             if over && !self.open && !self.preview {
@@ -204,6 +218,29 @@ fn track_preview(target: Bounds<Pixels>, state: Entity<PopupState>) -> impl Into
     .size_full()
 }
 
+/// Build expensive content only while open and return focus after a choice.
+#[derive(Clone)]
+pub struct PopoverHandle(Entity<PopupState>);
+
+impl PopoverHandle {
+    pub fn new(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> Self {
+        Self(window.use_keyed_state(id.into(), cx, |_, cx| PopupState::new(false, false, cx)))
+    }
+
+    pub fn is_open(&self, cx: &App) -> bool {
+        self.0.read(cx).open
+    }
+
+    pub fn trigger_bounds(&self, cx: &App) -> Bounds<Pixels> {
+        self.0.read(cx).bounds.get()
+    }
+
+    pub fn dismiss(&self, window: &mut Window, cx: &mut App) {
+        self.0.read(cx).trigger.clone().focus(window, cx);
+        self.0.update(cx, PopupState::dismiss);
+    }
+}
+
 pub struct Popover {
     id: ElementId,
     trigger: Stateful<Div>,
@@ -216,6 +253,7 @@ pub struct Popover {
     open_on_hover: bool,
     initial_focus: Option<FocusHandle>,
     compact: Option<(Pixels, SharedString)>,
+    handle: Option<PopoverHandle>,
 }
 
 impl Popover {
@@ -236,7 +274,13 @@ impl Popover {
             open_on_hover: false,
             initial_focus: None,
             compact: None,
+            handle: None,
         }
+    }
+
+    pub fn handle(mut self, handle: PopoverHandle) -> Self {
+        self.handle = Some(handle);
+        self
     }
 
     pub fn header(
@@ -287,17 +331,12 @@ impl Popover {
         window: &mut Window,
         cx: &mut App,
     ) -> Stateful<Div> {
-        let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| PopupState {
-            trigger: cx.focus_handle().tab_index(0).tab_stop(!self.child_focus),
-            popup: cx.focus_handle().tab_index(0).tab_stop(false),
-            bounds: Rc::default(),
-            open: self.default_open,
-            preview: false,
-            keyboard_focus: false,
-            dismissed: false,
-            focus_on_open: Cell::new(self.default_open),
-            transition: None,
-        });
+        let state = match self.handle {
+            Some(handle) => handle.0,
+            None => window.use_keyed_state(self.id.clone(), cx, |_, cx| {
+                PopupState::new(self.default_open, self.child_focus, cx)
+            }),
+        };
         let focused = if self.child_focus {
             state.read(cx).trigger.contains_focused(window, cx)
         } else {

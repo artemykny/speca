@@ -35,7 +35,13 @@ impl Editor {
                     }),
                     Origin::Tree => g.session().sidebar.expand_parent(dest.parent, cx),
                 }
-                String::new()
+                let catalog = &g.sidebar.catalog;
+                let schema = catalog.schema(catalog.kind(catalog.key(dest.parent)));
+                schema
+                    .children
+                    .iter()
+                    .find(|f| f.name == dest.field && f.named)
+                    .map_or_else(String::new, |f| f.name.to_owned())
             }
             Edit::Rename(path) => g.sidebar.catalog.label(path).to_string(),
         };
