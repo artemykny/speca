@@ -16,7 +16,7 @@ use app::{
         entity_view::page,
     },
 };
-use components::Icon;
+use components::{Icon, Theme};
 use gpui::{AnyElement, Context, Window, prelude::*, px};
 
 const FEATURE: Schema = Schema {
@@ -49,17 +49,16 @@ const FEATURE: Schema = Schema {
 const REPOSITORY: &str = "https://git.example.com/team/marketplace.git";
 const WRITING: &str = "packages/writing";
 const CURRENT: &str = "ca18fe0";
+const REVISION: &str = "7a2db41";
 
 pub fn definition<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
-    let t = host.theme();
-    let feature = TypeDefinition::new(
-        FEATURE,
-        Some(("Product", Source::Local)),
-        5,
-        host.case() == 0,
-    );
+    feature_definition(host.case() == 0, host.structure(), host.theme())
+}
+
+fn feature_definition(editable: bool, structure: bool, t: Theme) -> AnyElement {
+    let feature = TypeDefinition::new(FEATURE, Some(("Product", Source::Local)), 5, editable);
     let definition = feature.render(t, |members| {
-        if host.structure() {
+        if structure {
             placeholder(members.title(), Icon::Table, t)
                 .h(px(110.))
                 .into_any_element()
@@ -81,13 +80,16 @@ pub fn members<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElem
 }
 
 pub fn packages<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
-    let t = host.theme();
+    package_list(false, true, host.theme())
+}
+
+fn package_list(updated: bool, expand_local: bool, t: Theme) -> AnyElement {
     let ty = |name, usage| PackageType {
         name,
         icon: kind_icon(name, t),
         usage,
     };
-    let list = PackageList {
+    let mut list = PackageList {
         editable: true,
         groups: vec![
             PackageGroup {
@@ -95,7 +97,7 @@ pub fn packages<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyEle
                 source: Source::Local,
                 status: None,
                 dependencies: vec!["Writing"],
-                expanded: true,
+                expanded: expand_local,
                 types: vec![ty("Feature", 5)],
             },
             PackageGroup {
@@ -103,7 +105,7 @@ pub fn packages<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyEle
                 source: Source::Local,
                 status: None,
                 dependencies: vec!["Product"],
-                expanded: true,
+                expanded: expand_local,
                 types: vec![ty("Screen", 3), ty("Component", 3), ty("Design rule", 2)],
             },
             PackageGroup {
@@ -111,12 +113,24 @@ pub fn packages<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyEle
                 source: Source::Git {
                     repository: REPOSITORY,
                     path: WRITING,
-                    revision: CURRENT,
+                    revision: if updated { REVISION } else { CURRENT },
                 },
-                status: Some(PackageStatus::UpdateAvailable),
-                dependencies: vec![],
+                status: Some(if updated {
+                    PackageStatus::Current
+                } else {
+                    PackageStatus::UpdateAvailable
+                }),
+                dependencies: if updated {
+                    vec!["Calendar", "Dates"]
+                } else {
+                    vec![]
+                },
                 expanded: true,
-                types: vec![ty("Specification", 4)],
+                types: if updated {
+                    vec![ty("Specification", 4), ty("Milestone", 0)]
+                } else {
+                    vec![ty("Specification", 4)]
+                },
             },
             PackageGroup {
                 name: "Go code",
@@ -128,6 +142,25 @@ pub fn packages<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyEle
             },
         ],
     };
+    if updated {
+        for (name, path, kind) in [
+            ("Calendar", "packages/calendar", "Date range"),
+            ("Dates", "packages/dates", "Date"),
+        ] {
+            list.groups.push(PackageGroup {
+                name,
+                source: Source::Git {
+                    repository: REPOSITORY,
+                    path,
+                    revision: REVISION,
+                },
+                status: Some(PackageStatus::Current),
+                dependencies: vec![],
+                expanded: true,
+                types: vec![ty(kind, 0)],
+            });
+        }
+    }
     page("type-packages", list.render(t), t).into_any_element()
 }
 
@@ -163,17 +196,28 @@ pub fn source<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
 }
 
 pub fn update<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
-    let t = host.theme();
-    let blocked = host.case() == 1;
+    package_update(host.case() == 1, host.structure(), host.theme())
+}
+
+pub fn scenario<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
+    match host.case() {
+        0 | 3 | 4 => package_list(host.case() == 3, false, host.theme()),
+        1 | 2 => package_update(host.case() == 2, false, host.theme()),
+        5 => feature_definition(true, false, host.theme()),
+        _ => unreachable!(),
+    }
+}
+
+fn package_update(blocked: bool, structure: bool, t: Theme) -> AnyElement {
     let update = PackageUpdate {
         name: "Writing",
         repository: REPOSITORY,
         path: WRITING,
         current: Some(CURRENT),
-        revision: "7a2db41",
+        revision: REVISION,
         blocked,
     };
-    let report = if host.structure() {
+    let report = if structure {
         placeholder("Impact report", Icon::GitDiff, t).h(px(220.))
     } else {
         impact_report(blocked).render(t)

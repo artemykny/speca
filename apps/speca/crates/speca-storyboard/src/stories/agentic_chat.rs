@@ -1,6 +1,23 @@
 use crate::Story;
 use crate::previews::agentic_chat;
 use components::Icon;
+use storyboard::Scenario;
+
+pub(super) const SCENARIO: Story = Story::scenario(
+    "Ask the agent",
+    Icon::Chat,
+    "Ask for a summary of the Payment form and resume an interrupted reply.",
+    agentic_chat::scenario,
+    &Scenario::new([
+        ("New conversation", &[("Summarize this screen", 1)]),
+        (
+            "Thinking",
+            &[("Agent replies", 3), ("Reply interrupted", 2)],
+        ),
+        ("Interrupted", &[("Resume", 1)]),
+        ("Summary ready", &[]),
+    ]),
+);
 
 pub(super) const STORY: Story = Story::view(
     "Agent chat",

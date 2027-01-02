@@ -18,7 +18,7 @@ cd apps/speca
 cargo run -p speca-storyboard
 ```
 
-Use the activity bar to browse **Foundations**, **Components**, **Views** or **Screens**. Select the active icon again to hide or show the story list.
+Choose a section in the activity bar. Select its icon again to hide or show the story list. Expand a story to see the parts used only by that story in the same section. Shared parts stay at the top level of their group.
 
 Press `Cmd+K` on macOS or `Ctrl+K` elsewhere to search all sections. Enter opens an exact name match or the first result.
 
@@ -27,6 +27,12 @@ Select a case above the preview. When the tabs don’t fit, choose from the menu
 Views with slots open in **Composed** mode. Choose **Structure** to identify the slots and see how much space they occupy. Storyboard remembers the mode across compatible views. Use the theme button to switch between light and dark.
 
 Open **Size** to adjust width and height with sliders or enter pixel values. Clear a field to fill the available space along that axis. **Reset** in this menu restores both dimensions to **Auto**. Storyboard keeps the size when you switch stories.
+
+### Explore a scenario
+
+Open **Scenarios** and choose a task. In the column to the right of the preview, pick an action or outcome under **Next steps**. Use **Back** to retrace your path or **Restart** to start over.
+
+Choose **Map** to see all branches. The filled step marks your position. Blue lines trace the path you took. Select a step to open its preview, or keep choosing outcomes to follow the path on the map.
 
 ## Review a design
 
@@ -38,7 +44,7 @@ Choose **Select** and hover over the preview. Scroll to highlight a parent. Clic
 
 Choose **Compare** to inspect **Before** (the committed version) and **After** (your working tree). If the selected story, case or mode is missing from the commit, only the working tree appears. In **Split**, drag the divider to reveal more of either side. Each side keeps its own input and action log as you switch views. **Controls** and **Reset** apply to both sides.
 
-After editing code or switching commits, choose **Rebuild** in the sidebar or comparison toolbar. Storyboard recompiles, reopens the current preview or comparison, and checks for changes again. It keeps the case, composition mode, theme, controls and preview size. It clears temporary input and actions.
+After editing code or switching commits, choose **Rebuild** in the sidebar or comparison toolbar. Storyboard recompiles, reopens the current preview or comparison, and checks for changes again. It keeps the case, scenario history, composition mode, theme, controls and preview size. It clears temporary input and actions.
 
 Press Esc to exit either tool.
 

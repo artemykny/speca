@@ -65,12 +65,50 @@ pub fn payment_form(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
 }
 
 fn document(expanded: bool, t: Theme, window: &mut Window, cx: &mut App) -> EntityView {
+    payment_document(
+        payment_header(expanded),
+        ReviewPhase::Review,
+        2.into(),
+        t,
+        window,
+        cx,
+    )
+}
+
+pub fn scenario<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    let (step, save_enabled) = match host.case() {
+        0 => return super::entity_search::dialog(host, window, cx),
+        1 => (2.into(), None),
+        2 => ("3a".into(), Some(false)),
+        3 => (3.into(), Some(true)),
+        4 => (3.into(), None),
+        _ => unreachable!(),
+    };
+    let t = host.theme();
+    let header = EntityHeader {
+        save_enabled,
+        ..payment_header(false)
+    };
+    payment_document(header, ReviewPhase::Ready, step, t, window, cx)
+        .render(PAYMENT_PATH, PAYMENT, 0., None, t)
+        .into_any_element()
+}
+
+fn payment_document(
+    header: EntityHeader,
+    phase: ReviewPhase,
+    step: Value,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> EntityView {
+    let expanded = header.brief_expanded == Some(true);
     EntityView {
-        header: payment_header(expanded)
-            .render(PAYMENT, Some(0), Some(ReviewPhase::Review), t)
+        header: header
+            .render(PAYMENT, Some(0), Some(phase), t)
             .into_any_element(),
         brief: expanded.then(|| brief_fields(t, window, cx)),
-        content: Some(content(0, false, t, window, cx)),
+        content: Some(content(0, false, step, t, window, cx)),
         children: vec![components(0, t), design_rules(t)],
     }
 }
@@ -157,11 +195,20 @@ pub fn payment_brief(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement 
     .into_any_element()
 }
 
+pub(super) fn payment_content(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    content(2, false, 2.into(), t, window, cx)
+}
+
 pub fn fields<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
     let t = host.theme();
+    let step = if host.case() == 1 {
+        "2a".into()
+    } else {
+        2.into()
+    };
     page(
         "fields",
-        content(host.case(), host.structure(), t, window, cx),
+        content(host.case(), host.structure(), step, t, window, cx),
         t,
     )
     .into_any_element()
@@ -170,6 +217,7 @@ pub fn fields<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
 fn content(
     case: usize,
     structure: bool,
+    step: Value,
     t: Theme,
     window: &mut Window,
     cx: &mut App,
@@ -197,11 +245,11 @@ fn content(
     } else {
         row(STATUS, "In review".into(), "Selection", Icon::ChevronDown)
     };
-    let step = if case == 1 {
-        row(STEP, "2a".into(), "Number", Icon::Type).error("Enter a valid number.")
-    } else {
-        row(STEP, 2.into(), "Number", Icon::Type)
-    };
+    let valid = step.is_number();
+    let mut step = row(STEP, step, "Number", Icon::Type);
+    if !valid {
+        step = step.error("Enter a valid number.");
+    }
     field_group(
         Content,
         [

@@ -4,7 +4,7 @@ use components::{
 };
 use gpui::{AnyElement, App, BoxShadow, ClickEvent, Div, Hsla, Stateful, Window, prelude::*};
 use std::sync::LazyLock;
-use storyboard::{Choice, Listener, SizeMenu, Symbol, Theme as Palette, Widgets};
+use storyboard::{Choice, Listener, Section, SizeMenu, Symbol, Theme as Palette, Widgets};
 
 mod sizing;
 
@@ -40,6 +40,13 @@ pub fn palette(dark: bool) -> Palette {
 struct Design;
 
 impl Widgets for Design {
+    fn section_icon(&self, section: Section, size: f32, color: Hsla) -> AnyElement {
+        if section == Section::Scenarios {
+            return Icon::Play.render(size, color).into_any_element();
+        }
+        self.symbol(section.icon(), size, color)
+    }
+
     fn symbol(&self, symbol: Symbol, size: f32, color: Hsla) -> AnyElement {
         match symbol {
             Symbol::ArrowClockwise => Icon::ArrowClockwise,

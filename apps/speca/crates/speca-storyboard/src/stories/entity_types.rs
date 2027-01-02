@@ -1,6 +1,22 @@
 use crate::Story;
 use crate::previews::entity_types;
 use components::Icon;
+use storyboard::Scenario;
+
+pub(super) const SCENARIO: Story = Story::scenario(
+    "Update a package",
+    Icon::Box,
+    "Review the Writing package update and see what happens if a type is still in use.",
+    entity_types::scenario,
+    &Scenario::new([
+        ("Update available", &[("Review update", 1), ("Blocked", 2)]),
+        ("Impact report", &[("Apply update", 3), ("Cancel", 4)]),
+        ("Blocked by usage", &[("Inspect Feature", 5), ("Cancel", 4)]),
+        ("Update applied", &[]),
+        ("Update canceled", &[]),
+        ("Feature references", &[]),
+    ]),
+);
 
 pub(super) const DEFINITION: Story = Story::view(
     "Type definition",

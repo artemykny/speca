@@ -1,6 +1,30 @@
 use crate::Story;
 use crate::previews::left_sidebar;
 use components::Icon;
+use storyboard::Scenario;
+
+pub(super) const SCENARIO: Story = Story::scenario(
+    "Commit and merge",
+    Icon::Branch,
+    "Commit the guest checkout changes, then merge the branch into main.",
+    left_sidebar::scenario,
+    &Scenario::new([
+        ("Staged changes", &[("Commit", 2), ("Omit message", 1)]),
+        ("Missing message", &[("Add message", 0)]),
+        ("Committed", &[("Merge branch", 3)]),
+        (
+            "Merge into main",
+            &[
+                ("Merge succeeds", 5),
+                ("Merge fails", 4),
+                ("Cancel merge", 6),
+            ],
+        ),
+        ("Merge failed", &[("Retry merge", 3)]),
+        ("Merged into main", &[]),
+        ("Merge canceled", &[]),
+    ]),
+);
 
 pub(super) const WORKSPACE: Story = Story::view(
     "Workspace",

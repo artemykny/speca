@@ -1,4 +1,4 @@
-use crate::{Catalog, Control, Project, Story, StoryState};
+use crate::{Catalog, Control, Project, Scenario, Story, StoryState};
 use gpui::{AnyElement, Context, TestAppContext, Window, div, prelude::*};
 
 pub(crate) struct Demo;
@@ -37,6 +37,18 @@ impl Catalog for Demo {
         Story::view("Details", (), "", render),
         Story::view("Toolbar", (), "", render),
         Story::screen("Dashboard", (), "", render),
+        Story::scenario(
+            "Save a draft",
+            (),
+            "",
+            render,
+            &Scenario::new([
+                ("Draft", &[("Save", 1)]),
+                ("Saving", &[("Success", 2), ("Failure", 3)]),
+                ("Saved", &[]),
+                ("Save failed", &[("Retry", 1)]),
+            ]),
+        ),
     ];
     const DEFAULT: &'static Story<Self> = &Self::STORIES[3];
 
@@ -96,9 +108,73 @@ fn reset_rebuilds_the_selected_case() {
 }
 
 #[cfg(debug_assertions)]
-fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
+pub(crate) fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
     let target = cx.debug_bounds(selector).expect(selector);
     cx.simulate_click(target.center(), gpui::Modifiers::none());
+}
+
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn long_choice_lists_scroll_independently_of_the_preview(cx: &mut TestAppContext) {
+    use gpui::{ScrollDelta, ScrollEvent, point, px, size};
+
+    const STORY: &Story<Demo> = &Story::scenario(
+        "Open a draft",
+        (),
+        "",
+        render,
+        &Scenario::new([
+            (
+                "Drafts",
+                &[
+                    ("First", 1),
+                    ("Second", 2),
+                    ("Third", 3),
+                    ("Fourth", 4),
+                    ("Fifth", 5),
+                    ("Sixth", 6),
+                    ("Seventh", 7),
+                    ("Eighth", 8),
+                    ("Ninth", 9),
+                    ("Tenth", 10),
+                    ("Last", 11),
+                ],
+            ),
+            ("One", &[]),
+            ("Two", &[]),
+            ("Three", &[]),
+            ("Four", &[]),
+            ("Five", &[]),
+            ("Six", &[]),
+            ("Seven", &[]),
+            ("Eight", &[]),
+            ("Nine", &[]),
+            ("Ten", &[]),
+            ("Eleven", &[]),
+        ]),
+    );
+    let (gallery, cx) = cx.add_window_view(Gallery::new);
+    cx.simulate_resize(size(px(820.), px(600.)));
+    for expanded in [false, true] {
+        gallery.update(cx, |g, cx| {
+            g.expanded = expanded;
+            g.set_story(STORY, 0, cx);
+        });
+        cx.run_until_parked();
+        let stage = cx.debug_bounds("story-stage").unwrap();
+        let list = cx.debug_bounds("scenario-choices").unwrap();
+        assert!(list.contains(&cx.debug_bounds("First").unwrap().center()));
+        assert!(!list.contains(&cx.debug_bounds("Last").unwrap().center()));
+        cx.simulate_event(ScrollEvent {
+            position: list.center(),
+            delta: ScrollDelta::Pixels(point(px(0.), -px(500.))),
+            ..Default::default()
+        });
+        assert_eq!(cx.debug_bounds("story-stage"), Some(stage));
+        assert!(list.contains(&cx.debug_bounds("Last").unwrap().center()));
+        click(cx, "Last");
+        gallery.read_with(cx, |g, _| assert_eq!(g.story.case, 11));
+    }
 }
 
 #[cfg(debug_assertions)]

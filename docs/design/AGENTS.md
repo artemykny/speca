@@ -10,6 +10,7 @@ Treat the native GPUI Storyboard as a design reference. A reviewer should be abl
 | Components | Reusable controls independent of the app, such as buttons, inputs and tabs. |
 | Views | Application-specific parts, including layouts with replaceable content. |
 | Screens | A small selection of complete application windows. |
+| Scenarios | Tasks where a reviewer needs to explore several actions or outcomes across related previews. |
 
 Group related views by their visual responsibility. Keep the hierarchy shallow. Avoid groups with one story unless they help reviewers find it.
 
@@ -28,7 +29,7 @@ Merge examples that differ only by sample data, entity type or previous actions.
 - Supply small, fixed samples with realistic names and content that make sense without domain knowledge.
 - Make every state directly selectable. An open dialog case should start with the dialog visible. A loading case should remain visible until the reviewer changes it.
 - Limit preview interactions to local control behavior and inspection, such as hover, keyboard focus, scrolling and resizing. Preserve Storyboard's controls, theme, sizing and review tools.
-- Keep application actions disconnected. A button can look enabled without navigating, saving, installing, running Git commands or sending a message. Never simulate a workflow to produce the next state.
+- Keep application actions disconnected. A button can look enabled without navigating, saving, installing, running Git commands or sending a message. In a scenario, use Storyboard choices to switch between prepared states.
 
 ## Build views from smaller parts
 

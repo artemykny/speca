@@ -91,6 +91,46 @@ fn rebuilt_screen_restores_its_preview_for_scanning(cx: &mut gpui::TestAppContex
     });
 }
 
+#[cfg(debug_assertions)]
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn rebuilt_comparison_preserves_scenario_history_across_retries(cx: &mut gpui::TestAppContext) {
+    use crate::tests::{click, focus_story};
+
+    let (gallery, window) = focus_story(cx, "Save a draft");
+    window.run_until_parked();
+    for action in ["Compare", "Save", "Failure", "Retry", "Success"] {
+        click(window, action);
+    }
+    let saved = window.update(|window, cx| {
+        serde_json::to_string(&Session::capture(gallery.read(cx), window)).unwrap()
+    });
+    let (restored, cx) = cx.add_window_view(|window, cx| {
+        let mut g = Gallery::new(window, cx);
+        serde_json::from_str::<Session>(&saved)
+            .unwrap()
+            .restore(&mut g, window, cx);
+        g
+    });
+    cx.run_until_parked();
+    restored.read_with(cx, |g, cx| {
+        assert_eq!(g.story.definition.name, "Save a draft");
+        assert_eq!(g.story.case, 2);
+        assert_eq!(g.story.history, [0, 1, 3, 1]);
+        let review = g.review.as_ref().unwrap();
+        assert!(review.view == View::Split);
+        assert_eq!(review.before.as_ref().unwrap().read(cx).story.case, 2);
+    });
+    click(cx, "scenario-back");
+    click(cx, "scenario-back");
+    restored.read_with(cx, |g, cx| {
+        assert_eq!(g.story.case, 3);
+        assert_eq!(g.story.history, [0, 1]);
+        let review = g.review.as_ref().unwrap();
+        assert_eq!(review.before.as_ref().unwrap().read(cx).story.case, 3);
+    });
+}
+
 #[gpui::test]
 fn reopened_comparison_restores_selection_and_controls(cx: &mut gpui::TestAppContext) {
     let (gallery, window) = crate::tests::focus_story(cx, "Button");

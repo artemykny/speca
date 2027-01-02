@@ -10,7 +10,12 @@ use app::{
     },
 };
 use components::Icon;
-use gpui::{AnyElement, App, Context, Div, ScrollHandle, Window, container_query, prelude::*, px};
+use gpui::{
+    AnyElement, App, ContainerQuery, Context, Div, ScrollHandle, Window, container_query,
+    prelude::*, px,
+};
+
+const INSTALL_FAILURE: &str = "The package repository didn’t respond.";
 
 fn review(
     view: &SetupView,
@@ -41,10 +46,31 @@ fn review(
 }
 
 pub fn screen<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    let view = SetupView::new(host.theme());
-    let field = view.root_type_field(None, false, window, cx);
+    setup(host, 0, window, cx)
+}
+
+pub fn scenario<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    setup(host, host.case(), window, cx)
+}
+
+fn setup<H: Host>(host: &H, step: usize, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    let view = SetupView::new(t);
+    let popup = match step {
+        1 => Some(picker(host, 0, window, cx)),
+        2 | 3 => Some(details(host, step == 3, cx)),
+        5 => {
+            return view
+                .screen(view.success(window, cx), None)
+                .into_any_element();
+        }
+        _ => None,
+    };
+    let selected = (step == 4).then_some(("Project", "Product"));
+    let field = view.root_type_field(selected, popup.is_some(), window, cx);
     let card = review(&view, 0, field.into_any_element(), window, cx);
-    view.screen(card, None).into_any_element()
+    let popup = popup.map(|dialog| dialog.absolute().inset_0().into_any_element());
+    view.screen(card, popup).into_any_element()
 }
 
 pub fn folder_review<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
@@ -110,9 +136,18 @@ pub fn marketplace_tree<H: Host>(host: &H, window: &mut Window, cx: &mut Context
 }
 
 pub fn root_type_picker<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    picker(host, host.case(), window, cx).into_any_element()
+}
+
+fn picker<H: Host>(
+    host: &H,
+    case: usize,
+    window: &mut Window,
+    cx: &mut Context<H>,
+) -> ContainerQuery {
     let t = host.theme();
     let view = SetupView::new(t);
-    let empty = host.case() == 1;
+    let empty = case == 1;
     let results = if host.structure() {
         placeholder("Marketplace tree", Icon::Layers, t)
             .size_full()
@@ -127,16 +162,19 @@ pub fn root_type_picker<H: Host>(host: &H, window: &mut Window, cx: &mut Context
         query: if empty { "Invoice" } else { "" },
         local: true,
         results,
-        error: (host.case() == 2).then_some(InstallError {
+        error: (case == 2).then_some(InstallError {
             package: "Product",
-            reason: "The package repository didn’t respond.",
+            reason: INSTALL_FAILURE,
         }),
     };
     container_query(move |bounds, window, cx| view.root_type_picker(picker, bounds, window, cx))
-        .into_any_element()
 }
 
 pub fn root_type_details<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    details(host, false, cx).into_any_element()
+}
+
+fn details<H: Host>(host: &H, failed: bool, cx: &mut Context<H>) -> ContainerQuery {
     let view = SetupView::new(host.theme());
     let scroll = host.state::<ScrollHandle>(cx).read(cx).clone();
     let project = RootType {
@@ -174,7 +212,7 @@ pub fn root_type_details<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>)
                 package: "Product",
                 root_type: &project,
                 selected: false,
-                error: None,
+                error: failed.then_some(INSTALL_FAILURE),
             },
             &scroll,
             bounds,
@@ -182,7 +220,6 @@ pub fn root_type_details<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>)
             cx,
         )
     })
-    .into_any_element()
 }
 
 pub fn marketplace_connection<H: Host>(

@@ -88,8 +88,17 @@ fn composer(case: usize, files: &[AttachmentFile]) -> AgentPrompt<'_> {
 }
 
 pub fn render<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    let t = host.theme();
     let mode = [Mode::Popup, Mode::Wide, Mode::Tab][host.case()];
+    panel(host, mode, 0, cx)
+}
+
+pub fn scenario<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    let conversation = [3, 1, 2, 0][host.case()];
+    panel(host, Mode::Tab, conversation, cx)
+}
+
+fn panel<H: Host>(host: &H, mode: Mode, conversation: usize, cx: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
     let structure = host.structure();
     let sizing = host.state::<Sizing>(cx);
     let scroll = host.state::<ScrollHandle>(cx).read(cx).clone();
@@ -107,14 +116,25 @@ pub fn render<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElem
             )
         } else {
             ChatSlots::new(
-                view.conversation(transcript(t, 0, mode == Mode::Popup, scroll), window, cx),
-                view.prompt(composer(0, &[]), layout.width(cx), window, cx),
+                view.conversation(
+                    transcript(t, conversation, mode == Mode::Popup, scroll),
+                    window,
+                    cx,
+                ),
+                view.prompt(
+                    composer(usize::from(conversation == 1), &[]),
+                    layout.width(cx),
+                    window,
+                    cx,
+                ),
             )
         };
+        let mut header = header();
+        header.working = conversation == 1;
         div()
             .relative()
             .size_full()
-            .child(view.panel(&layout, header(), Some(slots), window, cx))
+            .child(view.panel(&layout, header, Some(slots), window, cx))
     })
     .into_any_element()
 }

@@ -1,6 +1,21 @@
 use crate::Story;
 use crate::previews::entity_view;
 use components::Icon;
+use storyboard::Scenario;
+
+pub(super) const SCENARIO: Story = Story::scenario(
+    "Edit an entity",
+    Icon::Pencil,
+    "Find the Payment form and change its Step field from 2 to 3.",
+    entity_view::scenario,
+    &Scenario::new([
+        ("Search results", &[("Open Payment form", 1)]),
+        ("Payment form", &[("Enter 3", 3), ("Enter 3a", 2)]),
+        ("Invalid number", &[("Correct to 3", 3), ("Restore 2", 1)]),
+        ("Unsaved edit", &[("Save", 4), ("Restore 2", 1)]),
+        ("Changes saved", &[]),
+    ]),
+);
 
 pub(super) const STORY: Story = Story::view(
     "Entity view",

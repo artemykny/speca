@@ -155,6 +155,7 @@ impl<C: Catalog> Gallery<C> {
     }
 
     pub fn set_story(&mut self, story: &'static Story<C>, case: usize, cx: &mut Context<Self>) {
+        self.map_open &= !story.choices.is_empty();
         self.picked = None;
         self.story = StoryState::new(story, case);
         self.show_actions = false;
@@ -208,6 +209,7 @@ impl<C: Catalog> Gallery<C> {
     }
 
     fn compare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.map_open = false;
         self.picked = None;
         let Some(project) = C::PROJECT else { return };
         self.review = Some(Review {

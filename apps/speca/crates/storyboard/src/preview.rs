@@ -1,3 +1,4 @@
+mod scenario;
 mod sizing;
 
 use crate::{
@@ -16,7 +17,17 @@ const INSPECTOR_MARGIN: Pixels = px(16.);
 const INSPECTOR_HEADER: Pixels = px(43.);
 
 fn has_preview_bar<C: Catalog>(story: &Story<C>) -> bool {
-    !story.full || story.composable || !story.cases.is_empty()
+    story.choices.is_empty() && (!story.full || story.composable || !story.cases.is_empty())
+}
+
+fn navigation_width<C: Catalog>(story: &Story<C>, window: &Window) -> Pixels {
+    if story.choices.is_empty() {
+        px(0.)
+    } else if window.viewport_size().width < px(1000.) {
+        px(176.)
+    } else {
+        px(212.)
+    }
 }
 
 fn inspector_height<C: Catalog>(story: &Story<C>, case: usize, window: &Window) -> Option<Pixels> {
@@ -122,11 +133,15 @@ impl<C: Catalog> Gallery<C> {
             )
         })
         .when(!compact, |bar| {
+            let path = self.story_path();
+            let parent = path.iter().rev().nth(1).copied().unwrap_or(story.group);
             bar.child(
                 div()
+                    .min_w_0()
+                    .truncate()
                     .text_size(px(13.))
                     .text_color(t.muted_foreground)
-                    .child(story.group),
+                    .child(parent),
             )
             .child(
                 t.widgets
@@ -142,7 +157,7 @@ impl<C: Catalog> Gallery<C> {
                 .child(story.name),
         )
         .child(div().flex_1())
-        .child(sizing)
+        .when(!self.map_open, |bar| bar.child(sizing))
         .child(self.review_tools(cx))
         .child(div().h(px(18.)).w_px().bg(t.border))
         .child(
@@ -235,12 +250,9 @@ impl<C: Catalog> Gallery<C> {
     fn preview_bar(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let definition = self.story.definition;
-        row()
-            .h(PREVIEW_BAR)
-            .px_4()
+        let bar = row().h(PREVIEW_BAR).border_b_1().border_color(t.border);
+        bar.px_4()
             .gap_5()
-            .border_b_1()
-            .border_color(t.border)
             .when(definition.cases.is_empty(), |s| {
                 s.child(
                     div()
@@ -304,6 +316,35 @@ impl<C: Catalog> Gallery<C> {
     fn canvas(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme;
         let story = self.story.definition;
+        let frame = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .border_1()
+            .rounded(px(11.))
+            .border_color(t.border)
+            .overflow_hidden()
+            .when(has_preview_bar(story), |s| s.child(self.preview_bar(cx)));
+        let viewport = if self.map_open {
+            self.scenario_map(cx).into_any_element()
+        } else {
+            self.preview_viewport(window, cx).into_any_element()
+        };
+        if story.choices.is_empty() {
+            return frame.child(viewport);
+        }
+        frame
+            .flex_row()
+            .child(div().flex().flex_col().flex_1().min_w_0().child(viewport))
+            .child(
+                self.scenario_navigation(window, cx)
+                    .w(navigation_width(story, window)),
+            )
+    }
+
+    fn preview_viewport(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = self.theme;
         let requested = self.preview_size;
         let custom = requested != Size::default();
         let scroll = self.preview_scroll.clone();
@@ -320,7 +361,7 @@ impl<C: Catalog> Gallery<C> {
             })
             .overflow_hidden()
             .child(self.preview_stage(window, cx));
-        let viewport = container_query(move |available, _, _| {
+        container_query(move |available, _, _| {
             // Center only where the story fits so its top left stays reachable by scrolling.
             div()
                 .id("preview-canvas")
@@ -340,18 +381,7 @@ impl<C: Catalog> Gallery<C> {
                 .child(content)
         })
         .flex_1()
-        .min_h_0();
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .border_1()
-            .rounded(px(11.))
-            .border_color(t.border)
-            .overflow_hidden()
-            .when(has_preview_bar(story), |s| s.child(self.preview_bar(cx)))
-            .child(viewport)
+        .min_h_0()
     }
 
     fn control(&self, width: f32, control: &'static Control, cx: &mut Context<Self>) -> Div {
@@ -549,6 +579,7 @@ impl<C: Catalog> Gallery<C> {
     // Only the wrapped heading, case bar and inspector vary across stories.
     pub fn stage_sizes(&self, window: &Window) -> Vec<(&'static str, Size<Pixels>)> {
         let stage = self.preview_scroll.bounds().size;
+        let width = stage.width + navigation_width(self.story.definition, window);
         let text_height = |text: &'static str, font_size, line_height, weight| {
             let mut run = window.text_style().to_run(text.len());
             run.font.weight = weight;
@@ -558,7 +589,7 @@ impl<C: Catalog> Gallery<C> {
                     text.into(),
                     px(font_size),
                     &[run],
-                    Some(stage.width + window.pixel_snap(px(1.)) * 2.),
+                    Some(width + window.pixel_snap(px(1.)) * 2.),
                     None,
                 )
                 .unwrap_or_default()
@@ -591,7 +622,9 @@ impl<C: Catalog> Gallery<C> {
                 sizes.push((
                     story.name,
                     size(
-                        self.preview_size.width.unwrap_or(stage.width),
+                        self.preview_size
+                            .width
+                            .unwrap_or(width - navigation_width(story, window)),
                         self.preview_size.height.unwrap_or(height),
                     ),
                 ));

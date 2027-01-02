@@ -13,14 +13,16 @@ pub enum Section {
     Components,
     Views,
     Screens,
+    Scenarios,
 }
 
 impl Section {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Foundations,
         Self::Components,
         Self::Views,
         Self::Screens,
+        Self::Scenarios,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -29,15 +31,17 @@ impl Section {
             Self::Components => "Components",
             Self::Views => "Views",
             Self::Screens => "Screens",
+            Self::Scenarios => "Scenarios",
         }
     }
 
-    pub(crate) fn icon(self) -> Symbol {
+    pub fn icon(self) -> Symbol {
         match self {
             Self::Foundations => Symbol::Colors,
             Self::Components => Symbol::Box,
             Self::Views => Symbol::Grid,
             Self::Screens => Symbol::Sidebar,
+            Self::Scenarios => Symbol::ArrowRight,
         }
     }
 }
@@ -46,17 +50,48 @@ pub const fn composition_name(structure: bool) -> &'static str {
     if structure { "Structure" } else { "Composed" }
 }
 
+/// Each choice names an action or outcome and the zero-based step it leads to.
+pub type Choices = &'static [(&'static str, usize)];
+
+/// A branching sequence of named cases. The first step starts the scenario.
+/// A step with no choices ends that path.
+pub struct Scenario<const N: usize> {
+    names: [&'static str; N],
+    choices: [Choices; N],
+}
+
+impl<const N: usize> Scenario<N> {
+    pub const fn new(steps: [(&'static str, Choices); N]) -> Self {
+        assert!(N > 0);
+        let mut names = [""; N];
+        let mut choices: [Choices; N] = [&[]; N];
+        let mut i = 0;
+        while i < N {
+            (names[i], choices[i]) = steps[i];
+            let mut j = 0;
+            while j < choices[i].len() {
+                assert!(choices[i][j].1 < N, "Unknown scenario step");
+                j += 1;
+            }
+            i += 1;
+        }
+        Self { names, choices }
+    }
+}
+
 /// A catalog entry. Components render centered, other sections fill the preview.
 pub struct Story<C: Catalog> {
     pub source_file: &'static str,
     pub section: Section,
     pub group: &'static str,
     pub name: &'static str,
+    pub uses: &'static [&'static str],
     pub icon: C::Icon,
     pub description: &'static str,
     pub render: RenderStory<C>,
     pub composable: bool,
     pub cases: &'static [&'static str],
+    pub choices: &'static [Choices],
     pub controls: &'static [Control],
     pub full: bool,
     pub interactive: bool,
@@ -76,11 +111,13 @@ impl<C: Catalog> Story<C> {
             section,
             group: section.name(),
             name,
+            uses: &[],
             icon,
             description,
             render,
             composable: false,
             cases: &[],
+            choices: &[],
             controls: &[],
             full: !matches!(section, Section::Components),
             interactive: matches!(section, Section::Components),
@@ -127,6 +164,21 @@ impl<C: Catalog> Story<C> {
         Self::new(Section::Screens, name, icon, description, render)
     }
 
+    /// Steps are also cases so each frame can be selected, compared and rebuilt.
+    #[track_caller]
+    pub const fn scenario<const N: usize>(
+        name: &'static str,
+        icon: C::Icon,
+        description: &'static str,
+        render: RenderStory<C>,
+        scenario: &'static Scenario<N>,
+    ) -> Self {
+        let mut story = Self::new(Section::Scenarios, name, icon, description, render);
+        story.cases = &scenario.names;
+        story.choices = &scenario.choices;
+        story
+    }
+
     pub const fn composable(mut self) -> Self {
         assert!(matches!(self.section, Section::Views));
         self.composable = true;
@@ -147,12 +199,20 @@ impl<C: Catalog> Story<C> {
         self
     }
 
+    /// Name the stories this story uses directly. The sidebar nests a child
+    /// under its sole consumer when both belong to the same section.
+    pub const fn uses(mut self, names: &'static [&'static str]) -> Self {
+        self.uses = names;
+        self
+    }
+
     pub const fn passive(mut self) -> Self {
         self.interactive = false;
         self
     }
 
     pub const fn cases(mut self, cases: &'static [&'static str]) -> Self {
+        assert!(self.choices.is_empty(), "Scenarios define their own cases");
         self.cases = cases;
         self
     }
@@ -172,8 +232,12 @@ impl<C: Catalog> Story<C> {
     }
 
     pub fn matches(&self, query: &str) -> bool {
+        self.matches_in_group(query, self.group_label())
+    }
+
+    pub(crate) fn matches_in_group(&self, query: &str, group: &str) -> bool {
         let query = query.trim().replace(['-', '_'], " ").to_lowercase();
-        [self.name, self.group_label(), self.section.name()]
+        [self.name, group, self.section.name()]
             .iter()
             .any(|label| label.to_lowercase().contains(&query))
     }
@@ -199,6 +263,7 @@ impl Control {
 pub struct StoryState<C: Catalog> {
     pub definition: &'static Story<C>,
     pub case: usize,
+    pub(crate) history: Vec<usize>,
     pub actions: VecDeque<String>,
     values: HashMap<&'static str, usize>,
     entities: RefCell<HashMap<TypeId, AnyEntity>>,
@@ -209,6 +274,7 @@ impl<C: Catalog> StoryState<C> {
         Self {
             definition,
             case,
+            history: Vec::new(),
             actions: VecDeque::new(),
             values: definition.controls.iter().map(Control::initial).collect(),
             entities: RefCell::default(),

@@ -166,6 +166,8 @@ pub(crate) struct Session {
     preview_size: Size<Option<Pixels>>,
     story: String,
     case: Option<String>,
+    #[serde(default)]
+    history: Vec<String>,
     controls: HashMap<String, Value>,
     dark: bool,
     grid: bool,
@@ -214,6 +216,12 @@ impl Session {
             preview_size: g.preview_size,
             story: story.name.to_owned(),
             case: story.cases.get(g.story.case).map(|s| s.to_string()),
+            history: g
+                .story
+                .history
+                .iter()
+                .map(|&i| story.cases[i].to_owned())
+                .collect(),
             controls,
             dark: g.theme.dark,
             grid: g.grid,
@@ -235,12 +243,12 @@ impl Session {
         let Some(story) = C::STORIES.iter().find(|s| s.name == self.story) else {
             return;
         };
-        let case = story
-            .cases
-            .iter()
-            .position(|&s| Some(s) == self.case.as_deref())
-            .unwrap_or_default();
-        g.story = StoryState::new(story, case);
+        let find_case = |label: &str| story.cases.iter().position(|&s| s == label);
+        let case = self.case.as_deref().and_then(find_case);
+        g.story = StoryState::new(story, case.unwrap_or_default());
+        if case.is_some() && !story.choices.is_empty() {
+            g.story.history = self.history.iter().filter_map(|s| find_case(s)).collect();
+        }
         for control in story.controls {
             let name = control.name();
             let Some(saved) = self.controls.get(name) else {

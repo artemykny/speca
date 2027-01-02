@@ -3,6 +3,8 @@ mod catalog;
 mod comparison;
 #[cfg(debug_assertions)]
 mod picker;
+#[cfg(debug_assertions)]
+mod scenarios;
 mod sizing;
 mod snapshot;
 

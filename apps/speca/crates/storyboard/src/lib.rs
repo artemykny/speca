@@ -15,7 +15,9 @@ mod stage;
 mod tests;
 mod theme;
 
-pub use catalog::{Control, RenderStory, Section, Story, StoryState, composition_name};
+pub use catalog::{
+    Choices, Control, RenderStory, Scenario, Section, Story, StoryState, composition_name,
+};
 pub use host::Host;
 pub use review::{Baseline, Changes, Project};
 pub use theme::{Choice, Listener, SizeMenu, Symbol, Theme, Widgets};
@@ -25,6 +27,7 @@ use gpui::{
     ScrollHandle, Size, TaskExt, TitlebarOptions, Window, WindowAppearance, WindowBounds,
     WindowOptions, div, prelude::*, px, size,
 };
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 /// One application's ordered stories, appearance and optional review integration.
@@ -64,10 +67,12 @@ pub struct Gallery<C: Catalog> {
     pub grid: bool,
     pub structure: bool,
     pub expanded: bool,
+    map_open: bool,
     show_sidebar: bool,
     show_actions: bool,
     last_story: HashMap<Section, &'static Story<C>>,
-    collapsed: HashSet<&'static str>,
+    tree: OnceCell<sidebar::Tree<C>>,
+    collapsed: HashSet<sidebar::Branch>,
     focus: FocusHandle,
     search: FocusHandle,
     query: String,
@@ -108,9 +113,11 @@ impl<C: Catalog> Gallery<C> {
             grid: false,
             structure: false,
             expanded: false,
+            map_open: false,
             show_sidebar: true,
             show_actions: false,
             last_story: HashMap::new(),
+            tree: OnceCell::new(),
             collapsed: HashSet::new(),
             focus: cx.focus_handle(),
             search: cx.focus_handle().tab_index(0).tab_stop(true),
@@ -156,6 +163,7 @@ impl<C: Catalog> Gallery<C> {
             }
             "escape" if self.picking || self.picked.is_some() => self.stop_picking(window, cx),
             "escape" if self.review.is_some() => self.review = None,
+            "escape" if self.map_open => self.map_open = false,
             "escape" => {
                 self.expanded = false;
                 self.clear_search();

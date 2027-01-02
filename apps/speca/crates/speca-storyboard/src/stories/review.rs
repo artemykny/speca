@@ -1,6 +1,36 @@
 use crate::Story;
 use crate::previews::review;
 use components::Icon;
+use storyboard::Scenario;
+
+pub(super) const SCENARIO: Story = Story::scenario(
+    "Review edits",
+    Icon::GitDiff,
+    "Refresh the Payment form for guest checkout. Review the result, request changes or retry a failed refresh.",
+    review::scenario,
+    &Scenario::new([
+        ("Ready to refresh", &[("Start refresh", 1)]),
+        (
+            "Refreshing",
+            &[
+                ("Edits proposed", 3),
+                ("No edits needed", 4),
+                ("Refresh fails", 2),
+            ],
+        ),
+        ("Refresh failed", &[("Retry refresh", 1)]),
+        (
+            "Proposed edits",
+            &[("Approve edits", 6), ("Request changes", 5)],
+        ),
+        ("No changes", &[("Approve refresh", 7)]),
+        ("Feedback added", &[("Request revisions", 8)]),
+        ("Edits approved", &[]),
+        ("Refresh approved", &[]),
+        ("Revised edits", &[("Approve revision", 9)]),
+        ("Revision approved", &[]),
+    ]),
+);
 
 pub(super) const PROPAGATION: Story = Story::view(
     "Propagation",

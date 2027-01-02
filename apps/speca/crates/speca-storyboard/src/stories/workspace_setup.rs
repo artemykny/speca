@@ -1,6 +1,25 @@
 use crate::Story;
 use crate::previews::workspace_setup;
 use components::Icon;
+use storyboard::Scenario;
+
+pub(super) const SCENARIO: Story = Story::scenario(
+    "Set up a workspace",
+    Icon::Folder,
+    "Initialize checkout with the local root type or install Project from the marketplace.",
+    workspace_setup::scenario,
+    &Scenario::new([
+        ("Review folder", &[("Browse types", 1), ("Use local", 5)]),
+        ("Root types", &[("Preview Project", 2)]),
+        (
+            "Project details",
+            &[("Install", 4), ("Install fails", 3), ("Back to types", 1)],
+        ),
+        ("Install failed", &[("Try again", 4), ("Back to types", 1)]),
+        ("Project selected", &[("Initialize workspace", 5)]),
+        ("Workspace ready", &[]),
+    ]),
+);
 
 const GROUP: &str = "Workspace setup";
 

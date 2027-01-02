@@ -111,6 +111,10 @@ pub struct SizeMenu {
 
 /// Replace individual viewer widgets while keeping the gallery's interaction logic.
 pub trait Widgets: Sync {
+    fn section_icon(&self, section: crate::Section, size: f32, color: Hsla) -> AnyElement {
+        self.symbol(section.icon(), size, color)
+    }
+
     fn symbol(&self, symbol: Symbol, size: f32, color: Hsla) -> AnyElement {
         let glyph = match symbol {
             Symbol::ArrowClockwise => "↻",

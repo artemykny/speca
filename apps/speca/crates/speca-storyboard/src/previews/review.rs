@@ -1,6 +1,6 @@
 use super::{
     Host,
-    entity_view::{PAYMENT, PAYMENT_ACTION, PAYMENT_BODY},
+    entity_view::{PAYMENT, PAYMENT_ACTION, PAYMENT_BODY, PAYMENT_PATH, payment_content},
     placeholder, source,
 };
 use app::{
@@ -29,6 +29,16 @@ const SUMMARY: &str = "Guests can pay by card without signing in. Send the recei
 const PROPOSED_BODY: &str = "Show the **order total** above the card fields for guests. Let shoppers use a different card without replacing their default.\n\n- Use the delivery address for billing by default.\n- Keep the address if payment fails.\n- Open the receipt after a successful payment.\n- Email the receipt to the address entered at checkout.";
 
 fn payment_edits(mode: ReviewMode, t: Theme, window: &mut Window, cx: &mut App) -> Div {
+    payment_proposal(PROPOSED_ACTION, mode, t, window, cx)
+}
+
+fn payment_proposal(
+    action: &str,
+    mode: ReviewMode,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
     refresh::proposed_edits(
         &[
             FieldChange {
@@ -41,7 +51,7 @@ fn payment_edits(mode: ReviewMode, t: Theme, window: &mut Window, cx: &mut App) 
                 field: "Primary action",
                 kind: Kind::Text,
                 before: &Value::from(PAYMENT_ACTION),
-                after: &Value::from(PROPOSED_ACTION),
+                after: &Value::from(action),
             },
             FieldChange {
                 field: "Requires sign-in",
@@ -92,13 +102,13 @@ pub fn code<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyE
     page("source-changes", content, t).into_any_element()
 }
 
-fn payment_header(phase: ReviewPhase, t: Theme) -> Div {
+fn payment_header(phase: ReviewPhase, t: Theme) -> ReviewHeader<'static> {
     use ReviewPhase::*;
     let controls = |action| ReviewControls::new(PAYMENT, Some(0), action, t);
     let (summary, controls, warning) = match phase {
-        Running => (
+        Ready | Running => (
             "Checkout now lets guests pay without an account.",
-            controls(None),
+            controls((phase == Ready).then_some(ReviewAction::Start)),
             None,
         ),
         Failed => (
@@ -119,24 +129,33 @@ fn payment_header(phase: ReviewPhase, t: Theme) -> Div {
             Some("The payment form changed on disk. Choose which version to keep."),
         ),
         Approved => (SUMMARY, controls(Some(ReviewAction::Again)), None),
-        _ => (SUMMARY, controls(Some(ReviewAction::ApproveEdits)), None),
+        Review => (SUMMARY, controls(Some(ReviewAction::ApproveEdits)), None),
     };
     ReviewHeader {
         phase,
-        detail: "Attempt 1".into(),
+        detail: if phase == Ready {
+            "Ask first"
+        } else {
+            "Attempt 1"
+        }
+        .into(),
         summary: Some(summary.into()),
         warning,
         controls,
         ..Default::default()
     }
-    .render(PAYMENT, t)
 }
 
 pub fn header<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
     use ReviewPhase::*;
     let t = host.theme();
     let phase = [Review, Running, Failed, Blocked, Conflict, Approved][host.case()];
-    page("review-heading", payment_header(phase, t), t).into_any_element()
+    page(
+        "review-heading",
+        payment_header(phase, t).render(PAYMENT, t),
+        t,
+    )
+    .into_any_element()
 }
 
 pub fn review<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
@@ -155,16 +174,109 @@ fn document(structure: bool, t: Theme, window: &mut Window, cx: &mut App) -> Any
         )
     } else {
         (
-            payment_header(ReviewPhase::Review, t),
+            payment_header(ReviewPhase::Review, t).render(PAYMENT, t),
             payment_edits(ReviewMode::Inline, t, window, cx),
         )
     };
+    review_page(
+        header,
+        Comparison::new(ReviewMode::Inline, body, t),
+        None,
+        t,
+    )
+}
+
+fn review_page(
+    header: Div,
+    comparison: Comparison,
+    preview: Option<AnyElement>,
+    t: Theme,
+) -> AnyElement {
     ReviewPage {
         header,
-        comparison: Comparison::new(ReviewMode::Inline, body, t),
-        preview: None,
+        comparison,
+        preview,
     }
-    .render("Design/Payment form", PAYMENT, 0., None, t)
+    .render(PAYMENT_PATH, PAYMENT, 0., None, t)
+}
+
+pub fn scenario<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    use ReviewPhase::*;
+    const REVISED_ACTION: &str = "Place order";
+    let t = host.theme();
+    let case = host.case();
+    let phase = match case {
+        0 => Ready,
+        1 => Running,
+        2 => Failed,
+        3..=5 | 8 => Review,
+        6 | 7 | 9 => Approved,
+        _ => unreachable!(),
+    };
+    let mut header = payment_header(phase, t);
+    if matches!(phase, Ready | Running | Failed) {
+        let preview = (phase == Ready).then(|| payment_content(t, window, cx));
+        return review_page(header.render(PAYMENT, t), Comparison::default(), preview, t);
+    }
+    if matches!(case, 4 | 7) {
+        header.summary = Some(
+            "Guests use a separate form. This screen still requires sign-in for saved cards."
+                .into(),
+        );
+        if phase == Review {
+            header.controls =
+                ReviewControls::new(PAYMENT, Some(0), Some(ReviewAction::ApproveRefresh), t);
+        }
+        let no_edits = refresh::proposed_edits(&[], ReviewMode::Inline, t, window, cx);
+        let preview = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(no_edits)
+            .child(payment_content(t, window, cx));
+        return review_page(
+            header.render(PAYMENT, t),
+            Comparison::default(),
+            Some(preview.into_any_element()),
+            t,
+        );
+    }
+
+    let action = if matches!(case, 8 | 9) {
+        header.detail = "Revision 2 of 2".into();
+        header.summary = Some(format!(
+            "Changed the button to “{REVISED_ACTION}”. {SUMMARY}"
+        ));
+        REVISED_ACTION
+    } else {
+        PROPOSED_ACTION
+    };
+    let mode = if phase == Approved {
+        ReviewMode::After
+    } else {
+        ReviewMode::Inline
+    };
+    let edits = payment_proposal(action, mode, t, window, cx);
+    let body = if case == 5 {
+        header.controls = ReviewControls::new(PAYMENT, Some(1), Some(ReviewAction::Revise), t);
+        let note = action_comment(format!(
+            "Use “{REVISED_ACTION}” to match the final checkout step."
+        ));
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(comments::list(PAYMENT, &[note], t, window))
+            .child(edits)
+    } else {
+        edits
+    };
+    review_page(
+        header.render(PAYMENT, t),
+        Comparison::new(mode, body, t),
+        None,
+        t,
+    )
 }
 
 pub fn change_row<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
@@ -266,17 +378,22 @@ fn iteration(
     .render(rows, t)
 }
 
-pub fn comments<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    let t = host.theme();
-    let note = Comment {
-        text: "Keep the button label consistent with the final checkout step.".into(),
+fn action_comment(text: String) -> Comment {
+    Comment {
+        text,
         selection: Some(Selection {
             field: "Primary action".into(),
             quote: PROPOSED_ACTION.into(),
             offset: 0,
             revision: Some(1),
         }),
-    };
+    }
+}
+
+pub fn comments<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    let note =
+        action_comment("Keep the button label consistent with the final checkout step.".into());
     let content = match host.case() {
         1 => comments::editor(
             &Comment {

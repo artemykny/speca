@@ -19,6 +19,56 @@ fn sections_and_groups_are_contiguous_in_the_sidebar() {
 }
 
 #[test]
+fn composition_references_registered_stories_once_per_parent() {
+    let names = STORIES
+        .iter()
+        .map(|story| story.name)
+        .collect::<HashSet<_>>();
+    for story in STORIES {
+        let mut children = HashSet::new();
+        for &child in story.uses {
+            assert!(
+                names.contains(child),
+                "Unknown child {child} in {}",
+                story.name
+            );
+            assert_ne!(child, story.name);
+            assert!(
+                children.insert(child),
+                "Duplicate {child} in {}",
+                story.name
+            );
+        }
+    }
+}
+
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn collapsing_a_story_keeps_shared_children_visible(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = cx.add_window_view(crate::Gallery::new);
+    for (parent, disclosure, exclusive, shared) in [
+        (
+            "Prompt",
+            "disclosure-Prompt",
+            "story-Slider",
+            "story-Tooltip",
+        ),
+        (
+            "Entity view",
+            "disclosure-Entity view",
+            "story-Entity header",
+            "story-Field group",
+        ),
+    ] {
+        super::find_story(cx, parent);
+        assert!(cx.debug_bounds(exclusive).is_some());
+        super::click(cx, disclosure);
+        assert!(cx.debug_bounds(exclusive).is_none());
+        assert!(cx.debug_bounds(shared).is_some());
+    }
+}
+
+#[test]
 fn stories_have_unique_names_and_valid_controls() {
     let mut names = HashSet::new();
     for story in STORIES {

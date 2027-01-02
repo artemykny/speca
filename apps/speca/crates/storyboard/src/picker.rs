@@ -22,10 +22,7 @@ impl Target {
         })?;
         let story = gallery.story.definition;
         let mut path = vec![story.section.name().to_owned()];
-        if story.group != story.section.name() {
-            path.push(story.group.to_owned());
-        }
-        path.push(story.name.to_owned());
+        path.extend(gallery.story_path().into_iter().map(str::to_owned));
         if let Some(case) = story.cases.get(gallery.story.case) {
             path.push(case.to_string());
         }
@@ -212,6 +209,7 @@ pub(super) fn install<C: Catalog>(cx: &mut App) {
 
 impl<C: Catalog> Gallery<C> {
     pub(crate) fn start_picking(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.map_open = false;
         self.picked = None;
         self.review = None;
         self.picking = true;

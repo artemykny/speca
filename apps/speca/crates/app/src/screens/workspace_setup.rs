@@ -68,6 +68,7 @@ enum SetupEvent {
     BranchChanged(String),
     SubmitBranch { restore_focus: bool },
     Initialize,
+    Finish,
     OpenPicker,
     ChooseLocal,
     Search(String),
@@ -218,6 +219,7 @@ impl WorkspaceSetup {
                 }
             }
             SetupEvent::Initialize => self.initialize(cx),
+            SetupEvent::Finish => cx.emit(SetupFinished),
             SetupEvent::OpenPicker => self.open_picker(cx),
             SetupEvent::ChooseLocal => {
                 self.selected = None;
@@ -281,26 +283,7 @@ impl WorkspaceSetup {
                 .description(format!("No files changed in {}.", self.folder))
                 .content(view.navigate("return-to-setup", "Return to setup", Page::Review))
                 .render(t),
-            Page::Success => {
-                let focus = view.focus("finish-setup", window, cx);
-                let finish = Button::new("finish-setup", "Finish setup")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(SetupFinished)))
-                    .render(t)
-                    .track_focus(&focus)
-                    .debug_selector(|| "finish-setup".into());
-                Card::new()
-                    .content(
-                        Empty::new("Workspace initialized")
-                            .icon(Icon::CheckCircle)
-                            .content(finish)
-                            .render(t)
-                            .id("setup-opened")
-                            .role(gpui::Role::Status)
-                            .aria_label("Workspace initialized")
-                            .debug_selector(|| "setup-opened".into()),
-                    )
-                    .render(t)
-            }
+            Page::Success => view.success(window, cx),
         };
         let page = view.focus("page", window, cx).tab_stop(false);
         let popup = match self.page {
@@ -396,6 +379,28 @@ impl SetupView {
             dialog.inline()
         };
         dialog.render_popup(extent, self.theme, window, cx)
+    }
+
+    pub fn success(&self, window: &mut Window, cx: &mut App) -> Div {
+        let t = self.theme;
+        let focus = self.focus("finish-setup", window, cx);
+        let finish = Button::new("finish-setup", "Finish setup")
+            .on_click(self.on(|_| SetupEvent::Finish))
+            .render(t)
+            .track_focus(&focus)
+            .debug_selector(|| "finish-setup".into());
+        Card::new()
+            .content(
+                Empty::new("Workspace initialized")
+                    .icon(Icon::CheckCircle)
+                    .content(finish)
+                    .render(t)
+                    .id("setup-opened")
+                    .role(gpui::Role::Status)
+                    .aria_label("Workspace initialized")
+                    .debug_selector(|| "setup-opened".into()),
+            )
+            .render(t)
     }
 
     pub fn screen(&self, content: Div, popup: Option<AnyElement>) -> Stateful<Div> {

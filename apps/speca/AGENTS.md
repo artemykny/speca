@@ -14,9 +14,9 @@ For a view with slots, follow the [Window layout preview](crates/speca-storyboar
 
 ## Register the story
 
-1. In `crates/speca-storyboard/src/stories/<name>.rs`, define a `pub(super) const` with [`Story::foundation`](crates/speca-storyboard/src/stories/foundations.rs), [`Story::component`](crates/speca-storyboard/src/stories/button.rs), [`Story::view`](crates/speca-storyboard/src/stories/window_layout.rs) or [`Story::screen`](crates/speca-storyboard/src/stories/workspace.rs). Match module names across implementation, preview and registration so **Changed** can associate edits with stories.
-2. Give each story a unique sentence-case name. Set `.group(...)` on views and add `.composable()` for views with slots. Declare visual variants with `.cases(...)` in the order used by `host.case()`.
-3. Declare the module and list its constants together with their group in the [registry](crates/speca-storyboard/src/stories/mod.rs). Keep rendering code out of the registry and registration files.
+1. In `crates/speca-storyboard/src/stories/<name>.rs`, define a `pub(super) const` with [`Story::foundation`](crates/speca-storyboard/src/stories/foundations.rs), [`Story::component`](crates/speca-storyboard/src/stories/button.rs), [`Story::view`](crates/speca-storyboard/src/stories/window_layout.rs), [`Story::screen`](crates/speca-storyboard/src/stories/workspace.rs) or [`Story::scenario`](crates/speca-storyboard/src/stories/review.rs). Match module names across implementation, preview and registration so **Changed** can associate edits with stories.
+2. Give each story a unique sentence-case name. Set `.group(...)` on views and add `.composable()` for views with slots. Declare visual variants with `.cases(...)` in the order used by `host.case()`. For scenarios, use `Scenario::new` to list steps and their choices. Put the start first and retries after the steps they return to.
+3. Declare the module and list its constants together with their group in the [registry](crates/speca-storyboard/src/stories/mod.rs). Declare direct children with `.uses(...)`, including children shared by several stories. Keep rendering code out of the registry and registration files.
 
 ## Wire component controls
 

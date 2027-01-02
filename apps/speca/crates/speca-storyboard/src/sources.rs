@@ -71,7 +71,7 @@ fn changed(files: &[&str]) -> HashSet<String> {
                         controls.contains(name.as_str())
                     }
                     // A standalone view can be implemented alongside its screen.
-                    Section::Views | Section::Screens => {
+                    Section::Views | Section::Screens | Section::Scenarios => {
                         views.contains(module)
                             || screens.contains(module)
                             || (views.contains("child_actions")

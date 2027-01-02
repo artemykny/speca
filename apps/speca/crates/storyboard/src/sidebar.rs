@@ -1,3 +1,10 @@
+#[cfg(test)]
+mod tests;
+mod tree;
+
+use tree::Row;
+pub(crate) use tree::{Branch, Tree};
+
 use crate::{
     Catalog, Gallery, Symbol, Theme,
     catalog::{Section, Story},
@@ -21,20 +28,9 @@ pub fn action(id: impl Into<ElementId>, name: &'static str, t: Theme) -> Statefu
         .focus_visible(|s| s.bg(t.accent).text_color(t.primary))
 }
 
-enum Row<C: Catalog> {
-    Group(&'static str),
-    Story(&'static Story<C>),
-}
-
 impl<C: Catalog> Gallery<C> {
     fn section(&self) -> Section {
         self.story.definition.section
-    }
-
-    fn first_changed(&self, section: Section) -> Option<&'static Story<C>> {
-        C::STORIES
-            .iter()
-            .find(|story| story.section == section && self.changes.reason(story.name).is_some())
     }
 
     pub(crate) fn select_section(
@@ -53,13 +49,13 @@ impl<C: Catalog> Gallery<C> {
         let last = self.last_story.get(&section).copied();
         let target = if self.changed_only {
             last.filter(|s| self.changes.reason(s.name).is_some())
-                .or_else(|| self.first_changed(section))
+                .or_else(|| self.first_story(section, true))
                 .or(last)
         } else {
             last
         };
         self.show_sidebar = true;
-        if let Some(story) = target.or_else(|| C::STORIES.iter().find(|s| s.section == section)) {
+        if let Some(story) = target.or_else(|| self.first_story(section, false)) {
             self.select(story, window, cx);
         }
     }
@@ -68,53 +64,9 @@ impl<C: Catalog> Gallery<C> {
         let previous = self.story.definition;
         self.last_story.insert(previous.section, previous);
         self.set_story(story, 0, cx);
-        self.collapsed.remove(story.group_label());
+        self.expand_ancestors(story);
         self.clear_search();
         window.focus(&self.focus, cx);
-    }
-
-    fn matches_scope(&self, story: &Story<C>) -> bool {
-        if self.query.is_empty() {
-            story.section == self.section()
-        } else {
-            story.matches(&self.query)
-        }
-    }
-
-    fn counts(&self, matches: impl Fn(&Story<C>) -> bool) -> (usize, usize) {
-        let mut total = 0;
-        let mut changed = 0;
-        for story in C::STORIES.iter().filter(|story| matches(story)) {
-            total += 1;
-            changed += usize::from(self.changes.reason(story.name).is_some());
-        }
-        (total, changed)
-    }
-
-    // Scrolling and keyboard selection use the same rows as the sidebar.
-    fn story_rows(&self) -> Vec<Row<C>> {
-        let section = self.section();
-        let searching = !self.query.is_empty();
-        let mut rows = Vec::new();
-        let mut previous_group = None;
-        for story in C::STORIES {
-            if !self.matches_scope(story)
-                || (self.changed_only && self.changes.reason(story.name).is_none())
-            {
-                continue;
-            }
-            let group = story.group_label();
-            if previous_group != Some(group) {
-                previous_group = Some(group);
-                if searching || group != section.name() {
-                    rows.push(Row::Group(group));
-                }
-            }
-            if searching || self.changed_only || !self.collapsed.contains(group) {
-                rows.push(Row::Story(story));
-            }
-        }
-        rows
     }
 
     pub(crate) fn clear_search(&mut self) {
@@ -124,7 +76,7 @@ impl<C: Catalog> Gallery<C> {
 
     fn reveal_story(&self) {
         if let Some(index) = self.story_rows().iter().position(
-            |row| matches!(row, Row::Story(story) if story.name == self.story.definition.name),
+            |row| matches!(row, Row::Story { story, .. } if story.name == self.story.definition.name),
         ) {
             self.story_list.scroll_to_item(index);
         } else {
@@ -145,7 +97,7 @@ impl<C: Catalog> Gallery<C> {
                     .into_iter()
                     .filter_map(|row| match row {
                         Row::Group(_) => None,
-                        Row::Story(story) => Some(story),
+                        Row::Story { story, .. } => Some(story),
                     })
                     .min_by_key(|s| !s.name.eq_ignore_ascii_case(self.query.trim()))
                 {
@@ -209,7 +161,7 @@ impl<C: Catalog> Gallery<C> {
             )
             .children(Section::ALL.into_iter().filter_map(|section| {
                 let name = section.name();
-                let (total, changed) = self.counts(|story| story.section == section);
+                let (total, changed) = self.counts(Some(section));
                 if total == 0 {
                     return None;
                 }
@@ -238,7 +190,7 @@ impl<C: Catalog> Gallery<C> {
                                 .bg(t.primary),
                         )
                     })
-                    .child(t.widgets.symbol(section.icon(), 22., color))
+                    .child(t.widgets.section_icon(section, 22., color))
                     .when(changed > 0, |s| {
                         s.child(
                             div()
@@ -337,7 +289,7 @@ impl<C: Catalog> Gallery<C> {
 
     fn filters(&self, cx: &Context<Self>) -> Div {
         let t = self.theme;
-        let (total, changed) = self.counts(|story| self.matches_scope(story));
+        let (total, changed) = self.counts(None);
         let filter = |label: &'static str, count: usize, changed_only: bool| {
             let selected = self.changed_only == changed_only;
             action(label, label, t)
@@ -394,10 +346,13 @@ impl<C: Catalog> Gallery<C> {
                     if changed_only
                         && g.query.is_empty()
                         && g.changes.reason(g.story.definition.name).is_none()
-                        && let Some(story) = g.first_changed(g.section())
+                        && let Some(story) = g.first_story(g.section(), true)
                     {
                         g.select(story, window, cx);
                     } else {
+                        if !changed_only && g.query.is_empty() {
+                            g.expand_ancestors(g.story.definition);
+                        }
                         g.reveal_story();
                         cx.notify();
                     }
@@ -418,9 +373,17 @@ impl<C: Catalog> Gallery<C> {
             .child(filter("Changed", changed, true))
     }
 
+    fn toggle_branch(&mut self, branch: Branch, cx: &mut Context<Self>) {
+        if !self.collapsed.remove(&branch) {
+            self.collapsed.insert(branch);
+        }
+        cx.notify();
+    }
+
     fn group_heading(&self, group: &'static str, cx: &Context<Self>) -> Stateful<Div> {
         let t = self.theme;
-        let open = !self.collapsed.contains(group);
+        let branch = Branch::Group(group);
+        let open = !self.collapsed.contains(&branch);
         let arrow = if open {
             Symbol::ChevronDown
         } else {
@@ -434,12 +397,7 @@ impl<C: Catalog> Gallery<C> {
                 .child(group)
                 .child(t.widgets.symbol(arrow, 13., t.muted_foreground))
                 .on_click(cx.listener(move |gallery, _, _, cx| {
-                    if open {
-                        gallery.collapsed.insert(group);
-                    } else {
-                        gallery.collapsed.remove(group);
-                    }
-                    cx.notify();
+                    gallery.toggle_branch(branch, cx);
                 }))
         } else {
             div().id(id).flex().items_center().child(group)
@@ -454,7 +412,13 @@ impl<C: Catalog> Gallery<C> {
             .text_color(t.muted_foreground)
     }
 
-    fn story_link(&self, story: &'static Story<C>, cx: &Context<Self>) -> Stateful<Div> {
+    fn story_link(
+        &self,
+        story: &'static Story<C>,
+        depth: usize,
+        expanded: Option<bool>,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
         let t = self.theme;
         let active = story.name == self.story.definition.name;
         let reason = self.changes.reason(story.name);
@@ -465,13 +429,18 @@ impl<C: Catalog> Gallery<C> {
         } else {
             t.muted_foreground
         };
+        let indent = px(14. * depth.min(6) as f32);
         action(story.name, story.name, t)
             .debug_selector(move || format!("story-{}", story.name))
+            .role(Role::TreeItem)
+            .aria_level(depth + 1)
             .aria_selected(active)
+            .relative()
             .h(px(35.))
-            .px(px(10.))
+            .pl(indent + px(19.))
+            .pr(px(7.))
             .my(px(1.))
-            .gap(px(10.))
+            .gap(px(6.))
             .text_size(px(13.5))
             .font_weight(FontWeight::MEDIUM)
             .when(active, |s| {
@@ -479,8 +448,47 @@ impl<C: Catalog> Gallery<C> {
                     .text_color(t.primary)
                     .font_weight(FontWeight::SEMIBOLD)
             })
+            .when_some(expanded, |s, open| {
+                let branch = Branch::Story(story.name);
+                let (arrow, verb) = if open {
+                    (Symbol::ChevronDown, "Collapse")
+                } else {
+                    (Symbol::ChevronRight, "Expand")
+                };
+                s.aria_expanded(open)
+                    .on_key_down(
+                        cx.listener(move |gallery, event: &gpui::KeyDownEvent, _, cx| {
+                            if matches!(
+                                (event.keystroke.key.as_str(), open),
+                                ("left", true) | ("right", false)
+                            ) {
+                                gallery.toggle_branch(branch, cx);
+                                cx.stop_propagation();
+                            }
+                        }),
+                    )
+                    .child(
+                        div()
+                            .id("disclosure")
+                            .debug_selector(move || format!("disclosure-{}", story.name))
+                            .role(Role::Button)
+                            .aria_label(format!("{verb} {}", story.name))
+                            .absolute()
+                            .left(indent)
+                            .w(px(19.))
+                            .h_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(t.widgets.symbol(arrow, 13., t.muted_foreground))
+                            .on_click(cx.listener(move |gallery, _, _, cx| {
+                                cx.stop_propagation();
+                                gallery.toggle_branch(branch, cx);
+                            })),
+                    )
+            })
             .child(C::icon(story.icon, 17., color))
-            .child(div().flex_1().truncate().child(story.name))
+            .child(div().min_w_0().flex_1().truncate().child(story.name))
             .when_some(reason, |s, reason| {
                 s.text_color(color)
                     .aria_label(format!("{} · {reason}", story.name))
@@ -502,6 +510,8 @@ impl<C: Catalog> Gallery<C> {
         };
         let list = div()
             .id("stories")
+            .role(Role::Tree)
+            .aria_label(title)
             .track_scroll(&self.story_list)
             .flex_1()
             .min_h_0()
@@ -530,7 +540,11 @@ impl<C: Catalog> Gallery<C> {
             })
             .children(rows.into_iter().map(|row| match row {
                 Row::Group(group) => self.group_heading(group, cx),
-                Row::Story(story) => self.story_link(story, cx),
+                Row::Story {
+                    story,
+                    depth,
+                    expanded,
+                } => self.story_link(story, depth, expanded, cx),
             }));
         div()
             .flex()
