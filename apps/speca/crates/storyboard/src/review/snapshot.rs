@@ -30,10 +30,10 @@ pub(super) fn revision() -> (String, u64) {
         }
     }
     let mut hash = DefaultHasher::new();
-    for dir in ["crates/app", "crates/components", "crates/storyboard"] {
+    for dir in ["crates/app/src", "crates/components", "crates/storyboard"] {
         visit(&workspace().join(dir), &mut hash);
     }
-    for path in ["Cargo.toml", "Cargo.lock"] {
+    for path in ["Cargo.toml", "Cargo.lock", "crates/app/Cargo.toml"] {
         fs::metadata(workspace().join(path))
             .and_then(|m| m.modified())
             .ok()

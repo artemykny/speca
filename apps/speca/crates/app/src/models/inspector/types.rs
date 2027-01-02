@@ -40,6 +40,16 @@ pub enum Source {
     },
 }
 
+impl Source {
+    pub(crate) fn origin(self) -> Name {
+        match self {
+            Self::Local => "Local",
+            Self::Plugin => "SDK",
+            Self::Git { .. } => "Installed",
+        }
+    }
+}
+
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Definition {
     pub name: Name,
@@ -157,11 +167,7 @@ impl Package {
     }
 
     pub(crate) fn origin(&self) -> Name {
-        match self.source {
-            Source::Local => "Local",
-            Source::Plugin => "SDK",
-            Source::Git { .. } => "Installed",
-        }
+        self.source.origin()
     }
 }
 

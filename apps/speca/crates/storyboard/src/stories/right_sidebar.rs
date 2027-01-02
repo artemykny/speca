@@ -1,11 +1,22 @@
 use crate::catalog::Story;
 use components::Icon;
+use fixtures::previews::right_sidebar;
 
 pub(super) const STORY: Story = Story::view(
-    "Right sidebar",
+    "Inspector",
     Icon::Info,
-    "Hover or focus a reference to compare versions. Click to follow it. Use + to add a dependency or right-click one to remove it.",
-    fixtures::RIGHT_SIDEBAR,
+    "Entity status, custom content and versioned references in the right sidebar.",
+    right_sidebar::render,
 )
 .group("Sidebar")
-.cases(&["Outdated", "Fresh", "Field dependencies"]);
+.composable()
+.cases(&[
+    "Outdated",
+    "Fresh",
+    "Field references",
+    "Invalid",
+    "Proposed changes",
+]);
+
+#[cfg(all(test, debug_assertions))]
+mod tests;

@@ -32,6 +32,7 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
                 .selected(host.value("Status"))
                 .focus_handle(&focus)
                 .small(host.enabled("Small"))
+                .pinned(host.enabled("Pin open"))
                 .disabled(disabled)
                 .on_select(cx.listener(select))
                 .render(host.theme(), window, cx)

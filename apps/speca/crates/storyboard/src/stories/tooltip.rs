@@ -5,10 +5,13 @@ use fixtures::previews::{sheet, tooltip};
 pub(super) const STORY: Story = Story::component(
     "Tooltip",
     Icon::Info,
-    "Hover over the button or focus it to see the hint.",
+    "A short hint positioned relative to its button.",
     tooltip::render,
 )
-.controls(&[Control::Choice("Side", sheet::SIDES, 0)]);
+.controls(&[
+    Control::Toggle("Pin open", true),
+    Control::Choice("Side", sheet::SIDES, 0),
+]);
 
 #[cfg(all(test, debug_assertions))]
 mod tests;

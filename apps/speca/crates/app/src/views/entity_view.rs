@@ -1,19 +1,25 @@
 mod children;
-pub(crate) mod comments;
+pub mod comments;
 mod display;
 mod inputs;
+mod layout;
 mod markdown;
-pub(crate) mod refresh;
+pub mod refresh;
+pub use super::child_actions::{ChildDialog, ChildName, IncomingReference};
+pub use children::{Child, Children};
+pub use display::{FieldRow, field_group};
+pub use layout::{EntityHeader, EntityView, page};
 pub use markdown::plain_text;
 pub use refresh::{ReviewMode, source_diff};
 
 use std::{
     cell::Cell,
     collections::{HashMap, HashSet},
+    rc::Rc,
     time::Duration,
 };
 
-use super::{entity_types, left_sidebar::SelectFile};
+use super::{entity_types, window_layout::open_file};
 use crate::{
     WorkspaceScreen,
     entities::{Catalog, file_name},
@@ -23,12 +29,13 @@ use crate::{
     },
     session::FileState,
 };
-use components::{Button, ButtonSize, ButtonVariant, Collapsible, Icon, Theme, UiText};
+use components::{Theme, UiText};
 use gpui::{
-    AnyElement, Context, Div, FocusHandle, FontWeight, Role, ScrollHandle, Stateful, Window, div,
-    prelude::*, px, relative,
+    AnyElement, Context, Div, FocusHandle, Role, ScrollHandle, Stateful, Window, div, prelude::*,
+    px, relative,
 };
 use inputs::InputValue;
+use layout::HeaderAction;
 use serde_json::Value;
 
 #[derive(Default)]
@@ -299,7 +306,9 @@ pub fn field_input(
     }
     let draft = Draft::load(g, entity, field, cx);
     window.with_element_namespace((entity.into(), field.name), |window| {
-        draft.render_input(g, window, cx)
+        draft
+            .editor(&g.sidebar.catalog, cx)
+            .render(g.theme, window, cx)
     })
 }
 
@@ -357,15 +366,6 @@ pub fn inline_description<const MULTILINE: bool>(
         .when(focused, |s| s.bg(t.muted).shadow(vec![t.focus_ring(0.35)]))
 }
 
-pub fn render(
-    g: &WorkspaceScreen,
-    path: &'static str,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> AnyElement {
-    panel(g, path, super::window_layout::open_file, 0., window, cx)
-}
-
 fn column() -> Div {
     div().flex().flex_col().flex_none().min_w_0()
 }
@@ -393,39 +393,9 @@ fn reveal_row(row: Div, scroll: ScrollHandle, bottom_inset: f32) -> Div {
     })
 }
 
-fn brief_toggle(
-    path: &'static str,
-    expanded: bool,
-    t: Theme,
-    cx: &Context<WorkspaceScreen>,
-) -> Stateful<Div> {
-    Collapsible::new("brief", "Brief", expanded)
-        .on_change(cx.listener(move |g, open: &bool, _, cx| {
-            g.session().editor.update(cx, |view, _| {
-                if *open {
-                    view.expanded_briefs.insert(path);
-                } else {
-                    view.expanded_briefs.remove(path);
-                }
-            });
-            cx.notify();
-        }))
-        .render_compact_trigger(t)
-        .debug_selector(|| "toggle-brief".into())
-        .text_size(px(13.))
-        .text_color(if expanded {
-            t.foreground
-        } else {
-            t.muted_foreground
-        })
-        .gap(px(4.))
-        .ml(px(-6.))
-}
-
 pub(crate) fn panel(
     g: &WorkspaceScreen,
     path: &'static str,
-    open: SelectFile,
     bottom_inset: f32,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
@@ -447,8 +417,7 @@ pub(crate) fn panel(
     let scroll = session
         .editor
         .update(cx, |state, _| state.scroll.entry(path).or_default().clone());
-    let id = ("entity".into(), path);
-    window.with_element_namespace(id.clone(), |window| {
+    window.with_element_namespace(("entity".into(), path), |window| {
         let fields = if external.is_some() {
             Vec::new()
         } else {
@@ -456,104 +425,84 @@ pub(crate) fn panel(
         };
         let has_brief = fields.iter().any(|(field, _)| field.group == Group::Brief);
         let state = session.file_state(path, cx);
-        let can_refresh =
-            !g.standalone() && g.refresher.is_some() && editable && catalog.kind(name) != "Unknown";
+        let can_refresh = g.refresher.is_some() && editable && catalog.kind(name) != "Unknown";
         let parent = if catalog.kind(name) == "Entity type" && !catalog.library.root.is_empty() {
             Some(catalog.library.root)
         } else {
             catalog.parent(path)
         };
-        let actions = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(8.))
-            .when_some(external, |s, source| {
-                s.h(px(26.))
-                    .meta_text()
-                    .text_color(t.muted_foreground)
-                    .debug_selector(|| "external-source".into())
-                    .child(Icon::Lock.render(14., t.muted_foreground))
-                    .child("Read-only")
-                    .child("·")
-                    .child(source)
-            })
-            .when(has_brief, |s| s.child(brief_toggle(path, expanded, t, cx)))
-            .children(comments::button(g, name, window, cx))
-            .when(can_refresh, |s| s.child(refresh::button(g, name, cx)))
-            .when(state.unsaved() && editable, |s| {
-                s.child(
-                    Button::new("save-file", "Save")
-                        .aria_label(format!("Save {}", catalog.label(path)))
-                        .variant(ButtonVariant::Outline)
-                        .size(ButtonSize::ExtraSmall)
-                        .disabled(state != FileState::Unsaved)
-                        .on_click(cx.listener(move |g, _, _, cx| g.save_file(path, cx)))
-                        .render(t)
-                        .debug_selector(|| "save-file".into()),
-                )
-            })
-            .when_some(parent, |s, parent| {
-                let label = if parent == "brief.md" {
-                    gpui::SharedString::from("Workspace")
+        let label = catalog.label(path);
+        let header = EntityHeader {
+            external_source: external,
+            brief_expanded: has_brief.then_some(expanded),
+            parent: parent.map(|path| {
+                if path == "brief.md" {
+                    "Workspace".into()
                 } else {
-                    catalog.label(parent)
-                };
-                s.child(
-                    Button::new("parent", label.clone())
-                        .aria_label(format!("Open parent {label}"))
-                        .icon(Icon::ArrowUp)
-                        .icon_color(t.muted_foreground)
-                        .variant(ButtonVariant::Ghost)
-                        .size(ButtonSize::ExtraSmall)
-                        .on_click(cx.listener(move |g, _, _, cx| open(g, parent, cx)))
-                        .render(t)
-                        .debug_selector(|| "entity-parent".into())
-                        .ml_auto()
-                        .mr(px(-6.))
-                        .h(px(26.))
-                        .px(px(5.))
-                        .gap(px(6.))
-                        .font_weight(FontWeight::NORMAL)
-                        .text_color(t.muted_foreground),
-                )
-            });
-        let mut doc = column().gap(px(20.));
-        if path == catalog.library.root {
-            doc = doc.child(entity_types::packages(g, cx));
+                    catalog.label(path)
+                }
+            }),
+            save_enabled: (state.unsaved() && editable).then_some(state == FileState::Unsaved),
+        };
+        let comments = comments::button(g, name, window, cx);
+        let refresh = can_refresh.then(|| refresh::button(g, name, cx));
+        let on_action = cx.listener(move |g, action: &HeaderAction, _, cx| match *action {
+            HeaderAction::ShowBrief(open) => {
+                g.session().editor.update(cx, |view, _| {
+                    if open {
+                        view.show_brief(path);
+                    } else {
+                        view.expanded_briefs.remove(path);
+                    }
+                });
+                cx.notify();
+            }
+            HeaderAction::Save => g.save_file(path, cx),
+            HeaderAction::OpenParent => {
+                if let Some(parent) = parent {
+                    open_file(g, parent, cx)
+                }
+            }
+        });
+        let mut children = Vec::new();
+        let content = if path == catalog.library.root {
+            Some(entity_types::packages(g, cx).into_any_element())
         } else if catalog.kind(name) == "Entity type" {
-            doc = doc.child(entity_types::definition(name, g, cx));
+            Some(entity_types::definition(name, g, cx).into_any_element())
         } else if let Some(ty) = catalog.custom_entity(name) {
-            doc = doc.child(components::selection::field(file_name(path), || {
+            Some(components::selection::field(file_name(path), || {
                 (ty.render)(g, path, window, cx)
-            }));
+            }))
         } else {
-            doc = doc
-                .children(display::group(
-                    name,
-                    Group::Content,
-                    &fields,
-                    editable,
-                    g,
-                    window,
-                    cx,
-                ))
-                .children(children::tables(path, open, bottom_inset, g, window, cx));
-        }
-        let doc = page_content(bottom_inset)
-            .child(actions)
-            .when(expanded, |s| {
-                s.children(
-                    display::group(name, Group::Brief, &fields, editable, g, window, cx)
-                        .map(|brief| brief.pb(px(14.)).border_b_1().border_color(t.border)),
+            let content = display::group(name, Group::Content, &fields, editable, g, window, cx);
+            children = children::tables(path, bottom_inset, g, window, cx)
+                .into_iter()
+                .map(IntoElement::into_any_element)
+                .collect();
+            content.map(IntoElement::into_any_element)
+        };
+        let brief = if expanded {
+            display::group(name, Group::Brief, &fields, editable, g, window, cx)
+                .map(IntoElement::into_any_element)
+        } else {
+            None
+        };
+        EntityView {
+            header: header
+                .render_with(
+                    label.clone(),
+                    comments,
+                    refresh,
+                    Some(Rc::new(on_action)),
+                    t,
                 )
-            })
-            .child(doc);
-        document(id, t, &scroll)
-            .debug_selector(move || format!("entity-{path}"))
-            .aria_label(catalog.label(path))
-            .child(doc)
-            .into_any_element()
+                .into_any_element(),
+            brief,
+            content,
+            children,
+        }
+        .render(path, label, bottom_inset, Some(&scroll), t)
+        .into_any_element()
     })
 }
 
@@ -566,7 +515,11 @@ fn page_content(bottom_inset: f32) -> Div {
         .gap(px(14.))
 }
 
-fn document(id: impl Into<gpui::ElementId>, t: Theme, scroll: &ScrollHandle) -> Stateful<Div> {
+fn document<'a>(
+    id: impl Into<gpui::ElementId>,
+    t: Theme,
+    scroll: impl Into<Option<&'a ScrollHandle>>,
+) -> Stateful<Div> {
     div()
         .id(id)
         .role(Role::Document)
@@ -579,5 +532,5 @@ fn document(id: impl Into<gpui::ElementId>, t: Theme, scroll: &ScrollHandle) -> 
         .ui_text()
         .px(relative(0.045))
         .overflow_y_scroll()
-        .track_scroll(scroll)
+        .when_some(scroll.into(), |s, scroll| s.track_scroll(scroll))
 }

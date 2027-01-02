@@ -6,6 +6,7 @@ fn pressing_a_trigger_opens_the_menu_before_release(cx: &mut gpui::TestAppContex
     let (_, cx) = cx.add_window_view(|window, cx| {
         let mut gallery = Gallery::new(window, cx);
         gallery.story = crate::catalog::StoryState::new(&STORY, 0);
+        gallery.story.set("Pin open", 0);
         gallery
     });
     cx.run_until_parked();

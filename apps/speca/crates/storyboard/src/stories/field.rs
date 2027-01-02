@@ -5,9 +5,10 @@ use fixtures::previews::field;
 pub(super) const STORY: Story = Story::component(
     "Field",
     Icon::Pencil,
-    "Validate a change name and show the result below the field.",
+    "A labeled input with help text and an optional validation message.",
     field::render,
-);
+)
+.cases(&["Default", "Error"]);
 
-#[cfg(test)]
+#[cfg(all(test, debug_assertions))]
 mod tests;

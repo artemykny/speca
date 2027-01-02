@@ -3,7 +3,12 @@ mod reload;
 mod snapshot;
 mod sources;
 
-use crate::{Gallery, Story, StoryState, catalog::Control, preview::tool, sidebar::action};
+use crate::{
+    Gallery, Story, StoryState,
+    catalog::{Control, composition_name},
+    preview::tool,
+    sidebar::action,
+};
 use baseline::Gallery as Before;
 use components::{Icon, Tabs, Theme};
 use gpui::{
@@ -146,12 +151,26 @@ impl Gallery {
         self.picked = None;
         self.story = StoryState::new(story, case);
         self.show_actions = false;
+        self.update_comparison(cx);
+        cx.notify();
+    }
+
+    pub fn set_structure(&mut self, structure: bool, cx: &mut Context<Self>) {
+        if !self.story.definition.composable || self.structure == structure {
+            return;
+        }
+        self.structure = structure;
+        self.picked = None;
+        self.update_comparison(cx);
+        cx.notify();
+    }
+
+    fn update_comparison(&mut self, cx: &mut Context<Self>) {
         if let Some(review) = &mut self.review {
-            review.before = self.story.before(self.theme, self.grid, cx);
+            review.before = self.story.before(self.theme, self.grid, self.structure, cx);
             review.dragging = false;
             review.inspect_before = review.view == View::Before;
         }
-        cx.notify();
     }
 
     pub fn set_control(&mut self, control: &Control, value: usize, cx: &mut Context<Self>) {
@@ -182,7 +201,7 @@ impl Gallery {
     fn compare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.picked = None;
         self.review = Some(Review {
-            before: self.story.before(self.theme, self.grid, cx),
+            before: self.story.before(self.theme, self.grid, self.structure, cx),
             view: View::Split,
             _watch: Self::watch(cx),
             split: 0.5,
@@ -287,10 +306,18 @@ impl StoryState {
         &self,
         theme: Theme,
         grid: bool,
+        structure: bool,
         cx: &mut Context<Gallery>,
     ) -> Option<Entity<Before>> {
         let case = self.definition.cases.get(self.case).copied();
-        let mut before = Before::new(self.definition.name, case, theme.dark, grid)?;
+        let mut before = Before::new(
+            self.definition.section.name(),
+            self.definition.name,
+            case,
+            theme.dark,
+            grid,
+            self.definition.composable && structure,
+        )?;
         // Private story state can contain indexes that are invalid in the other revision.
         // Only share declared controls, matching options by label.
         for control in self.definition.controls {
@@ -322,6 +349,18 @@ impl Review {
             .text_size(px(13.));
         let label = match baseline::COMMIT {
             None => "Git HEAD unavailable · Working tree".to_string(),
+            Some(commit)
+                if self.before.is_none()
+                    && gallery.story.definition.composable
+                    && Before::modes(
+                        gallery.story.definition.section.name(),
+                        gallery.story.definition.name,
+                    )
+                    .is_some_and(|modes| !modes.contains(&gallery.structure)) =>
+            {
+                let mode = composition_name(gallery.structure);
+                format!("{mode} unavailable in {} · Working tree", &commit[..7])
+            }
             Some(commit) if self.before.is_none() => {
                 format!("New since {} · Working tree", &commit[..7])
             }

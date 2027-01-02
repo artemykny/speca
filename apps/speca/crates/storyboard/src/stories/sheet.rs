@@ -8,6 +8,7 @@ pub(super) const STORY: Story = Story::component(
     "Inspect a change in a panel along the window edge.",
     sheet::render,
 )
+.passive()
 .controls(&[
     Control::Choice("Side", sheet::SIDES, 1),
     Control::Toggle("Close button", true),

@@ -8,6 +8,7 @@ fn context_menu_anchors_at_pointer_and_skips_disabled_delete(cx: &mut gpui::Test
     let (gallery, cx) = cx.add_window_view(Gallery::new);
     gallery.update(cx, |gallery, cx| {
         gallery.story = crate::catalog::StoryState::new(&STORY, 0);
+        gallery.story.set("Pin open", 0);
         cx.notify();
     });
     cx.run_until_parked();

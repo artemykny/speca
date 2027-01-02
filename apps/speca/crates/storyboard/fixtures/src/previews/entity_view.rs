@@ -1,0 +1,358 @@
+use super::{Host, placeholder};
+use app::{
+    entities::{file_name, kind_icon},
+    models::{
+        fields::{Field, Kind},
+        inspector::Group::{Brief, Content},
+    },
+    views::entity_view::{
+        Child, ChildDialog, ChildName, Children, EntityHeader, EntityView, FieldRow,
+        IncomingReference, field_group, page, refresh::ReviewPhase,
+    },
+};
+use components::{Icon, Theme};
+use gpui::{AnyElement, App, Context, Window, prelude::*, px};
+use serde_json::{Value, json};
+
+const BRIEF_HEIGHT: f32 = 93.;
+pub(super) const PAYMENT_PATH: &str = "Design/Payment form";
+pub(super) const PAYMENT: &str = "Payment form";
+pub const PAYMENT_INTENT: &str =
+    "Let shoppers check the final amount and pay by card without leaving checkout.";
+pub const PAYMENT_FEATURE: &str = "Checkout";
+pub const PAYMENT_BODY: &str = "Show the **order total** alongside the saved card. \
+    Let shoppers use a different card without replacing their default.
+
+- Use the delivery address for billing by default.
+- Keep the address if payment fails.
+- Open the receipt after a successful payment.";
+pub const PAYMENT_ACTION: &str = "Pay now";
+
+const INTENT: Field = Field::new(Brief, "Intent", Kind::Markdown);
+const FEATURE: Field = Field::new(Brief, "Feature", Kind::Entity("Feature"));
+const BODY: Field = Field::new(Content, "Body", Kind::Markdown);
+const ACTION: Field = Field::new(Content, "Primary action", Kind::Text).optional();
+const STATUS: Field = Field::new(
+    Content,
+    "Status",
+    Kind::Choice(&["Draft", "In review", "Approved"]),
+);
+const STEP: Field = Field::new(Content, "Step", Kind::Number);
+const SIGN_IN: Field = Field::new(Content, "Requires sign-in", Kind::Boolean);
+
+pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    let view = if host.structure() {
+        let slot =
+            |label, icon, height| placeholder(label, icon, t).h(px(height)).into_any_element();
+        EntityView {
+            header: slot("Entity header", Icon::Rows, 26.),
+            brief: Some(slot("Brief", Icon::Info, BRIEF_HEIGHT)),
+            content: Some(slot("Field group", Icon::Grid, 247.)),
+            children: vec![slot("Children", Icon::Table, 160.)],
+        }
+    } else {
+        document(true, t, window, cx)
+    };
+    view.render(PAYMENT_PATH, PAYMENT, 0., None, t)
+        .into_any_element()
+}
+
+pub fn payment_form(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    document(false, t, window, cx)
+        .render(PAYMENT_PATH, PAYMENT, 0., None, t)
+        .into_any_element()
+}
+
+fn document(expanded: bool, t: Theme, window: &mut Window, cx: &mut App) -> EntityView {
+    EntityView {
+        header: payment_header(expanded)
+            .render(PAYMENT, Some(0), Some(ReviewPhase::Review), t)
+            .into_any_element(),
+        brief: expanded.then(|| brief_fields(t, window, cx)),
+        content: Some(content(0, false, t, window, cx)),
+        children: vec![components(0, t), design_rules(t)],
+    }
+}
+
+fn payment_header(expanded: bool) -> EntityHeader {
+    EntityHeader {
+        brief_expanded: Some(expanded),
+        parent: Some("Design".into()),
+        ..Default::default()
+    }
+}
+
+pub fn header<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    let header = if host.case() == 2 {
+        EntityHeader {
+            external_source: Some("Go standard library"),
+            parent: Some("context".into()),
+            ..Default::default()
+        }
+        .render("Context", None, None, t)
+    } else {
+        EntityHeader {
+            save_enabled: (host.case() == 1).then_some(true),
+            ..payment_header(false)
+        }
+        .render(PAYMENT, Some(0), Some(ReviewPhase::Ready), t)
+    };
+    page("header", header, t).into_any_element()
+}
+
+pub fn brief<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    let disclosure = EntityHeader {
+        brief_expanded: Some(true),
+        ..Default::default()
+    };
+    let fields = if host.structure() {
+        placeholder("Brief fields", Icon::Grid, t)
+            .h(px(BRIEF_HEIGHT))
+            .into_any_element()
+    } else {
+        brief_fields(t, window, cx)
+    };
+    EntityView {
+        header: disclosure.render(PAYMENT, None, None, t).into_any_element(),
+        brief: Some(fields),
+        content: None,
+        children: Vec::new(),
+    }
+    .render(PAYMENT_PATH, PAYMENT, 0., None, t)
+    .into_any_element()
+}
+
+fn brief_fields(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    field_group(
+        Brief,
+        [
+            FieldRow::editor(INTENT, PAYMENT_INTENT),
+            FieldRow::editor(FEATURE, PAYMENT_FEATURE).references([
+                "Cart",
+                PAYMENT_FEATURE,
+                "Orders",
+            ]),
+        ],
+        t,
+        window,
+        cx,
+    )
+    .into_any_element()
+}
+
+pub fn payment_brief(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+    field_group(
+        Brief,
+        [
+            FieldRow::read_only(INTENT, PAYMENT_INTENT),
+            FieldRow::read_only(FEATURE, PAYMENT_FEATURE),
+        ],
+        t,
+        window,
+        cx,
+    )
+    .into_any_element()
+}
+
+pub fn fields<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    page(
+        "fields",
+        content(host.case(), host.structure(), t, window, cx),
+        t,
+    )
+    .into_any_element()
+}
+
+fn content(
+    case: usize,
+    structure: bool,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let row = |field: Field, value: Value, label, icon| {
+        let row = if case == 2 {
+            FieldRow::read_only(field, value)
+        } else {
+            FieldRow::editor(field, value)
+        };
+        if !structure {
+            return row;
+        }
+        let height = match (field, case) {
+            (BODY, 2) => 96.,
+            (BODY, _) => 105.,
+            _ => Theme::SMALL_CONTROL_HEIGHT,
+        };
+        let control = placeholder(label, if case == 2 { Icon::Eye } else { icon }, t);
+        row.control(control.h(px(height)))
+    };
+    let status = if case == 1 {
+        row(STATUS, "Published".into(), "Selection", Icon::ChevronDown)
+            .error("“Published” is no longer available.")
+    } else {
+        row(STATUS, "In review".into(), "Selection", Icon::ChevronDown)
+    };
+    let step = if case == 1 {
+        row(STEP, "2a".into(), "Number", Icon::Type).error("Enter a valid number.")
+    } else {
+        row(STEP, 2.into(), "Number", Icon::Type)
+    };
+    field_group(
+        Content,
+        [
+            row(BODY, PAYMENT_BODY.into(), "Markdown", Icon::FileText),
+            row(ACTION, PAYMENT_ACTION.into(), "Text", Icon::Type),
+            status,
+            step,
+            row(SIGN_IN, true.into(), "Checkbox", Icon::Checkbox),
+        ],
+        t,
+        window,
+        cx,
+    )
+    .into_any_element()
+}
+
+pub fn editor<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    let row = match host.case() {
+        1 => FieldRow::editor(ACTION, Value::Null),
+        2 => FieldRow::editor(STATUS, "In review"),
+        3 => FieldRow::editor(SIGN_IN, true),
+        4 => FieldRow::editor(BODY, PAYMENT_BODY),
+        5 => FieldRow::editor(
+            Field::new(Content, "Acceptance criteria", Kind::Array(&Kind::Text)),
+            json!([
+                "Guests can pay without creating an account.",
+                "Show the full shipping cost before payment."
+            ]),
+        ),
+        6 => FieldRow::editor(
+            Field::new(Content, "Labels", Kind::Map(&Kind::Text)).optional(),
+            json!({"guest": "Continue as guest", "account": "Sign in"}),
+        ),
+        _ => FieldRow::editor(ACTION, PAYMENT_ACTION),
+    };
+    page("editor", field_group(Content, [row], t, window, cx), t).into_any_element()
+}
+
+pub fn children<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    page("children", components(host.case(), t), t).into_any_element()
+}
+
+fn child(
+    path: &'static str,
+    intent: &str,
+    kind: &str,
+    field: Field,
+    value: &str,
+    t: Theme,
+) -> Child {
+    Child {
+        path,
+        label: file_name(path).into(),
+        icon: kind_icon(kind, t),
+        brief: vec![(INTENT, Some(intent.into())), (field, Some(value.into()))],
+    }
+}
+
+fn components(case: usize, t: Theme) -> AnyElement {
+    let children = [
+        (
+            "Design/Payment form/Card selector",
+            "Choose a saved card or add a new one.",
+            "Checkout",
+        ),
+        (
+            "Design/Payment form/Billing address",
+            "Use the delivery address by default.",
+            "Checkout",
+        ),
+        (
+            "Design/Payment form/Order total",
+            "Keep the final price visible before payment.",
+            "Cart",
+        ),
+    ]
+    .map(|(path, intent, feature)| child(path, intent, "Component", FEATURE, feature, t));
+    let rows = if case == 2 { &[][..] } else { &children[..] };
+    let creating = (case == 3)
+        .then(|| ChildName::new("Component", kind_icon("Component", t), "Gift card", None, t));
+    Children::new("Components", rows, case != 1, true, creating, t)
+        .render(t)
+        .into_any_element()
+}
+
+fn design_rules(t: Theme) -> AnyElement {
+    let priority = Field::new(Brief, "Priority", Kind::Choice(&["Required", "Optional"]));
+    let children = [
+        (
+            "Design/Payment form/Inline errors",
+            "Show how to correct each invalid field.",
+            "Required",
+        ),
+        (
+            "Design/Payment form/Payment progress",
+            "Show when payment is in progress.",
+            "Optional",
+        ),
+    ]
+    .map(|(path, intent, value)| child(path, intent, "Design rule", priority, value, t));
+    Children::new("Design rules", &children, true, true, None, t)
+        .render(t)
+        .into_any_element()
+}
+
+pub fn child_dialog<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    let reference = |path, kind, description: &str| IncomingReference {
+        label: file_name(path).into(),
+        path: path.into(),
+        icon: kind_icon(kind, t),
+        description: description.into(),
+    };
+    let dialog = if host.case() == 0 {
+        ChildDialog::Move {
+            label: "Guest checkout".into(),
+            source: "Product/Checkout/Guest checkout".into(),
+            destinations: vec![
+                "Product/Cart  ·  Steps".into(),
+                "Product/Orders  ·  Steps".into(),
+            ],
+            selected: Some(0),
+            error: None,
+            target: Some("Product/Cart/Guest checkout".into()),
+            effect: Some("The new parent makes this child outdated.".into()),
+            references: vec![reference(
+                "Product/Orders",
+                "Feature",
+                "References Guest checkout.Body",
+            )],
+        }
+    } else {
+        ChildDialog::Delete {
+            label: "Checkout".into(),
+            paths: [
+                "Product/Checkout",
+                "Product/Checkout/Guest checkout",
+                "Product/Checkout/Delivery options",
+                "Product/Checkout/Payment rules",
+                "Product/Checkout/Delivery area",
+            ]
+            .map(str::to_owned)
+            .into(),
+            keep: true,
+            references: vec![
+                reference("Product/Orders", "Feature", "References Checkout"),
+                reference(PAYMENT_PATH, "Screen", "Brief / Feature → Checkout"),
+            ],
+        }
+    };
+    dialog.inline(t, window, cx)
+}

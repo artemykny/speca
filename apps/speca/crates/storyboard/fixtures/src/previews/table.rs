@@ -25,7 +25,7 @@ pub fn render<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElem
     .into_iter()
     .enumerate()
     {
-        let (icon, tint) = crate::kind_icon(kind, t);
+        let (icon, tint) = app::entities::kind_icon(kind, t);
         table = table.row(
             TableRow::new()
                 .selected(i == host.value("Selected row"))

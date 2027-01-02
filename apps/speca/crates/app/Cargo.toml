@@ -14,6 +14,11 @@ unicode-segmentation = "1"
 url = "2"
 similar.workspace = true
 
+[dev-dependencies]
+gpui_platform = { workspace = true, features = ["test-support"] }
+tree-sitter.workspace = true
+tree-sitter-go.workspace = true
+
 [[bin]]
 name = "speca"
 path = "src/main.rs"

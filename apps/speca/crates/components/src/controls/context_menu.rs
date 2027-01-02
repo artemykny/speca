@@ -24,6 +24,10 @@ impl ContextMenu {
         self
     }
 
+    pub fn pinned(self, pinned: bool) -> Self {
+        Self(self.0.pinned(pinned))
+    }
+
     pub fn on_select(self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         Self(self.0.on_select(handler))
     }

@@ -184,3 +184,57 @@ impl MessageScroller {
             .when(self.jump_end && !at_end, |s| s.child(jump(true)))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Context, TestAppContext};
+
+    #[derive(Default)]
+    struct Conversation {
+        scroll: ScrollHandle,
+        count: usize,
+        follow: bool,
+    }
+
+    impl Render for Conversation {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            MessageScroller::new("messages", &self.scroll)
+                .follow(self.follow)
+                .children((0..self.count).map(|_| div().h(px(48.))))
+                .render(Theme::light(), window, cx)
+                .h(px(240.))
+        }
+    }
+
+    #[gpui::test]
+    fn new_messages_follow_only_while_at_the_end(cx: &mut TestAppContext) {
+        let (conversation, cx) = cx.add_window_view(|_, _| Conversation {
+            count: 8,
+            ..Default::default()
+        });
+        let handle = conversation.read_with(cx, |c, _| c.scroll.clone());
+        let initial = handle.max_offset().y;
+        assert!(initial > px(0.));
+        assert_eq!(handle.offset().y, -initial);
+        let mut append = |follow| {
+            let previous = handle.max_offset().y;
+            conversation.update(cx, |c, cx| {
+                c.follow = follow;
+                c.count += 1;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            assert!(handle.max_offset().y > previous);
+        };
+
+        append(true);
+        assert_eq!(handle.offset().y, -handle.max_offset().y);
+        let bottom = handle.offset().y;
+        append(false);
+        assert_eq!(handle.offset().y, bottom);
+        handle.set_offset(Default::default());
+        append(true);
+        assert_eq!(handle.offset().y, px(0.));
+    }
+}

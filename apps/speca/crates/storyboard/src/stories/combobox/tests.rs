@@ -5,10 +5,10 @@ use gpui::px;
 #[gpui::test]
 fn compact_combobox_keeps_its_height_after_selection(cx: &mut gpui::TestAppContext) {
     let (gallery, cx) = crate::tests::focus_story(cx, STORY.name);
-    for (multiple, selector) in [(0, "picker-option-0"), (1, "picker-option-1")] {
+    for (case, selector) in [(0, "picker-option-0"), (2, "picker-option-1")] {
         gallery.update(cx, |g, cx| {
+            g.story = crate::catalog::StoryState::new(&STORY, case);
             g.story.set("Small", 1);
-            g.story.set("Multiple", multiple);
             cx.notify();
         });
         cx.run_until_parked();

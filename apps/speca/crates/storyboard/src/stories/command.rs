@@ -5,6 +5,7 @@ use fixtures::previews::command;
 pub(super) const STORY: Story = Story::component(
     "Command",
     Icon::Keyboard,
-    "Search workspace actions and run the highlighted command.",
+    "A searchable list of commands grouped by context.",
     command::render,
-);
+)
+.cases(&["Default", "Empty"]);

@@ -8,6 +8,12 @@ pub(super) const STORY: Story = Story::component(
     "Compose a message and choose a model and reasoning effort.",
     prompt::render,
 )
+.cases(&[
+    "Default",
+    "With attachment",
+    "Reasoning effort",
+    "Model list",
+])
 .controls(&[
     Control::Choice("Model", &MODELS, 0),
     Control::Choice("Reasoning effort", &EFFORTS, 1),

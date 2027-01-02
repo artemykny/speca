@@ -4,11 +4,13 @@ mod editor;
 use crate::{WorkspaceScreen, models::inspector::children::Destination};
 use components::{
     Button, DropdownMenu, DropdownMenuSize, Icon, MenuItem, OverlayAlign, OverlaySide, Placement,
-    TreeItem,
+    Theme, TreeItem,
 };
 pub(crate) use dialogs::dialog;
+pub use dialogs::{ChildDialog, IncomingReference};
+pub use editor::ChildName;
 pub(super) use editor::{Edit, Editor};
-use gpui::{Context, Div, Stateful, Window, prelude::*, px};
+use gpui::{Context, Div, SharedString, Stateful, Window, prelude::*, px};
 
 type Name = &'static str;
 
@@ -57,6 +59,14 @@ fn create_items(choices: &[(Destination, Name)], g: &WorkspaceScreen) -> Vec<Men
         .collect()
 }
 
+pub(super) fn add_trigger(title: Name, t: Theme) -> Button {
+    Button::icon_action(
+        "new-child",
+        format!("Add child to {title}"),
+        Icon::Plus.render(15., t.muted_foreground),
+    )
+}
+
 pub(super) fn add_button(
     dest: Destination,
     g: &WorkspaceScreen,
@@ -68,11 +78,7 @@ pub(super) fn add_button(
         return None;
     }
     let kinds = catalog.child_types(dest);
-    let button = Button::icon_action(
-        "new-child",
-        format!("Add child to {}", dest.field),
-        Icon::Plus.render(15., g.theme.muted_foreground),
-    );
+    let button = add_trigger(dest.field, g.theme);
     let button = match kinds.as_slice() {
         [] => return None,
         &[kind] => button
@@ -193,6 +199,18 @@ pub(super) fn tree_item(
     )
 }
 
+pub(super) fn row_trigger(path: Name, label: &SharedString, t: Theme) -> Stateful<Div> {
+    Button::icon_action(
+        "actions",
+        format!("Actions for {label}"),
+        Icon::More.render(16., t.muted_foreground),
+    )
+    .popup_trigger()
+    .render(t)
+    .size(px(22.))
+    .debug_selector(move || format!("child-actions-{path}"))
+}
+
 pub(super) fn row_menu(
     path: Name,
     g: &WorkspaceScreen,
@@ -204,15 +222,7 @@ pub(super) fn row_menu(
         return None;
     }
     let t = g.theme;
-    let trigger = Button::icon_action(
-        "actions",
-        format!("Actions for {}", g.sidebar.catalog.label(path)),
-        Icon::More.render(16., t.muted_foreground),
-    )
-    .popup_trigger()
-    .render(t)
-    .size(px(22.))
-    .debug_selector(move || format!("child-actions-{path}"));
+    let trigger = row_trigger(path, &g.sidebar.catalog.label(path), t);
     Some(
         DropdownMenu::new(("child-actions".into(), path), trigger, items)
             .size(DropdownMenuSize::Small)

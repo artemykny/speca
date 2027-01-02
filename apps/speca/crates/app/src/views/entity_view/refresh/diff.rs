@@ -1,7 +1,7 @@
 mod blocks;
 pub(super) mod conflicts;
 mod source;
-pub use source::source_diff;
+pub use source::{source_changes, source_diff};
 
 use super::{Name, WorkspaceScreen, column, line, note, window_layout};
 use crate::{
@@ -18,7 +18,7 @@ use components::{
     Button, ButtonSize, ButtonVariant, Icon, Theme, Toggle, ToggleGroup, ToggleSize, ToggleVariant,
 };
 use gpui::{
-    Context, Div, Entity, FontWeight, HighlightStyle, Role, ScrollHandle, StrikethroughStyle,
+    App, Context, Div, Entity, FontWeight, HighlightStyle, Role, ScrollHandle, StrikethroughStyle,
     StyledText, Window, combine_highlights, container_query, div, prelude::*, px,
 };
 use serde_json::Value;
@@ -29,10 +29,23 @@ use std::{
 use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Default)]
-pub(super) struct Comparison {
-    pub toolbar: Option<Div>,
-    pub body: Option<Div>,
-    pub side_by_side: bool,
+pub struct Comparison {
+    pub(super) toolbar: Option<Div>,
+    pub(super) body: Option<Div>,
+    pub(super) side_by_side: bool,
+}
+
+impl Comparison {
+    pub fn new(mode: Mode, body: Div, t: Theme) -> Self {
+        Self {
+            toolbar: Some(comparison_toolbar(
+                mode_controls(mode, t, |toggle, _| toggle),
+                t,
+            )),
+            body: Some(body),
+            side_by_side: mode == Mode::SideBySide,
+        }
+    }
 }
 
 pub(super) enum View<'a> {
@@ -76,7 +89,7 @@ fn fold_button(
     key: (Name, usize),
     lines: usize,
     t: Theme,
-    cx: &Context<WorkspaceScreen>,
+    cx: &App,
 ) -> (gpui::Stateful<Div>, bool) {
     let state = state.clone();
     let expanded = state.read(cx).expanded.contains(&key);
@@ -93,14 +106,14 @@ fn fold_button(
     .size(ButtonSize::ExtraSmall)
     .icon(icon)
     .expanded(expanded)
-    .on_click(cx.listener(move |_, _, _, cx| {
+    .on_click(move |_, window, cx| {
         state.update(cx, |state, _| {
             if !state.expanded.remove(&key) {
                 state.expanded.insert(key);
             }
         });
-        cx.notify();
-    }))
+        window.refresh();
+    })
     .render(t)
     .debug_selector(|| "review-fold".into())
     .text_color(t.muted_foreground)
@@ -108,15 +121,11 @@ fn fold_button(
     (button, expanded)
 }
 
-pub(crate) fn mode_switch<F>(
+pub(crate) fn mode_controls(
     active: Mode,
     t: Theme,
-    cx: &Context<WorkspaceScreen>,
-    select: F,
-) -> impl IntoElement + use<F>
-where
-    F: Fn(&mut WorkspaceScreen, Mode, &mut Context<WorkspaceScreen>) + Clone + 'static,
-{
+    bind: impl Fn(Toggle, Mode) -> Toggle,
+) -> gpui::ContainerQuery {
     let toggles = [
         ("Inline", Icon::Rows, Mode::Inline),
         ("Side by side", Icon::Columns, Mode::SideBySide),
@@ -124,14 +133,12 @@ where
         ("After", Icon::Plus, Mode::After),
     ]
     .map(|(label, icon, mode)| {
-        let select = select.clone();
-        let toggle =
-            Toggle::new(label, label, active == mode).on_click(cx.listener(move |g, _, _, cx| {
-                if mode != active {
-                    select(g, mode, cx);
-                    cx.notify();
-                }
-            }));
+        let toggle = Toggle::new(label, label, active == mode);
+        let toggle = if mode == active {
+            toggle
+        } else {
+            bind(toggle, mode)
+        };
         (toggle, icon)
     });
     container_query(move |size, _, _| {
@@ -258,21 +265,18 @@ pub(super) fn render(
         let View::Tab(scroll) = view else {
             return None;
         };
-        let scroll = scroll.clone();
-        let state = state.clone();
-        let selector = mode_switch(mode, t, cx, move |_, next, cx| {
-            if !mode.is_diff() || !next.is_diff() {
-                scroll.set_offset(Default::default());
-            }
-            state.update(cx, |state, _| state.mode = next);
+        let selector = mode_controls(mode, t, |toggle, next| {
+            let scroll = scroll.clone();
+            let state = state.clone();
+            toggle.on_click(cx.listener(move |_, _, _, cx| {
+                if !mode.is_diff() || !next.is_diff() {
+                    scroll.set_offset(Default::default());
+                }
+                state.update(cx, |state, _| state.mode = next);
+                cx.notify();
+            }))
         });
-        Some(
-            line()
-                .pb(px(8.))
-                .border_b_1()
-                .border_color(t.border)
-                .child(selector),
-        )
+        Some(comparison_toolbar(selector, t))
     };
     if revision.is_none()
         && !r.conflicts.is_empty()
@@ -305,8 +309,9 @@ pub(super) fn render(
         r.request.source.as_ref(),
         report.source(),
     ) {
-        let diff = state.read(cx).code[usize::from(t.dark)]
-            .get_or_init(|| source::Diff::new(view, before, after, before.first_line, false, t));
+        let diff = state.read(cx).code[usize::from(t.dark)].get_or_init(|| {
+            source::Diff::new(view.highlight, before, after, before.first_line, false, t)
+        });
         return Comparison {
             toolbar: toolbar(),
             body: Some(diff.render(&state, mode, t, cx)),
@@ -328,15 +333,8 @@ pub(super) fn render(
             "No content edits"
         };
         return Comparison {
-            body: (revision.is_some() || matches!(r.phase, Phase::Review | Phase::Approved)).then(
-                || {
-                    column().child(
-                        note("no-edits", Icon::FileText, t.muted_foreground, message)
-                            .debug_selector(|| "refresh-no-edits".into())
-                            .font_weight(FontWeight::MEDIUM),
-                    )
-                },
-            ),
+            body: (revision.is_some() || matches!(r.phase, Phase::Review | Phase::Approved))
+                .then(|| no_edits(message, t)),
             ..Default::default()
         };
     }
@@ -356,6 +354,44 @@ pub(super) fn render(
     }
 }
 
+fn comparison_toolbar(selector: impl IntoElement, t: Theme) -> Div {
+    line()
+        .pb(px(8.))
+        .border_b_1()
+        .border_color(t.border)
+        .child(selector)
+}
+
+fn no_edits(message: Name, t: Theme) -> Div {
+    column().child(
+        note("no-edits", Icon::FileText, t.muted_foreground, message)
+            .debug_selector(|| "refresh-no-edits".into())
+            .font_weight(FontWeight::MEDIUM),
+    )
+}
+
+#[derive(Clone, Copy)]
+pub struct FieldChange<'a> {
+    pub field: Name,
+    pub kind: Kind,
+    pub before: &'a Value,
+    pub after: &'a Value,
+}
+
+pub fn proposed_edits(
+    changes: &[FieldChange<'_>],
+    mode: Mode,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    if changes.is_empty() {
+        return no_edits("No edits needed", t);
+    }
+    let state = window.use_keyed_state("field-comparison", cx, |_, _| State::default());
+    changes_view(changes.iter().copied(), &state, mode, t, cx)
+}
+
 fn content_diff(
     fields: &[Field],
     original: &HashMap<Name, Value>,
@@ -365,15 +401,62 @@ fn content_diff(
     t: Theme,
     cx: &Context<WorkspaceScreen>,
 ) -> Div {
-    let mut body = column();
-    let side_by_side = mode == Mode::SideBySide;
     if mode.is_diff() {
-        for (index, &(field, after)) in edits.iter().enumerate() {
+        let changes = edits.iter().map(|&(field, after)| {
             let kind = fields
                 .iter()
                 .find(|f| f.group == Group::Content && f.name == field)
                 .map_or(Kind::Text, |f| f.kind);
             let before = original.get(field).unwrap_or(&Value::Null);
+            FieldChange {
+                field,
+                kind,
+                before,
+                after,
+            }
+        });
+        changes_view(changes, state, mode, t, cx)
+    } else {
+        let changes = fields
+            .iter()
+            .filter(|f| f.group == Group::Content)
+            .map(|field| {
+                let before = original.get(field.name).unwrap_or(&Value::Null);
+                let after = edits
+                    .iter()
+                    .find_map(|&(key, value)| (key == field.name).then_some(value))
+                    .unwrap_or(before);
+                FieldChange {
+                    field: field.name,
+                    kind: field.kind,
+                    before,
+                    after,
+                }
+            });
+        changes_view(changes, state, mode, t, cx)
+    }
+}
+
+fn changes_view<'a>(
+    changes: impl IntoIterator<Item = FieldChange<'a>>,
+    state: &Entity<State>,
+    mode: Mode,
+    t: Theme,
+    cx: &App,
+) -> Div {
+    let mut body = column();
+    let side_by_side = mode == Mode::SideBySide;
+    for (
+        index,
+        FieldChange {
+            field,
+            kind,
+            before,
+            after,
+        },
+    ) in changes.into_iter().enumerate()
+    {
+        if mode.is_diff() {
             let row = field_row(field, kind, side_by_side, t)
                 .id(("edit", index))
                 .role(Role::Group)
@@ -400,22 +483,14 @@ fn content_diff(
                 }
             });
             body = body.child(row);
-        }
-    } else {
-        for field in fields.iter().filter(|f| f.group == Group::Content) {
-            let label = field.name;
-            let proposed = edits
-                .iter()
-                .find_map(|&(key, value)| (key == label).then_some(value));
-            let value = proposed
-                .filter(|_| mode == Mode::After)
-                .or_else(|| original.get(label))
-                .unwrap_or(&Value::Null);
-            let row = field_row(label, field.kind, false, t)
+        } else {
+            let label = field;
+            let value = if mode == Mode::After { after } else { before };
+            let row = field_row(label, kind, false, t)
                 .id(label)
                 .debug_selector(move || format!("review-preview-{label}"));
             let row = components::selection::field(label, || {
-                if matches!(field.kind, Kind::Markdown)
+                if matches!(kind, Kind::Markdown)
                     && let Some(text) = value.as_str()
                 {
                     row.role(Role::Group)
@@ -423,8 +498,8 @@ fn content_diff(
                         .child(blocks::render(label, text, text, state, mode, t, cx))
                 } else {
                     row.role(Role::Label)
-                        .aria_label(format!("{label} · {}", readable(field.kind, value)))
-                        .child(display::preview(field.kind, value, t).min_w_0())
+                        .aria_label(format!("{label} · {}", readable(kind, value)))
+                        .child(display::preview(kind, value, t).min_w_0())
                 }
             });
             body = body.child(row);

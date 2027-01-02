@@ -22,6 +22,10 @@ impl HoverCard {
         Self(self.0.placement(placement))
     }
 
+    pub fn pinned(self, pinned: bool) -> Self {
+        Self(self.0.pinned(pinned))
+    }
+
     pub fn render(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         self.0.render_trigger(Trigger::Hover, theme, window, cx)
     }

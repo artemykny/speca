@@ -203,6 +203,8 @@ dependencies = [
  "regex",
  "serde_json",
  "similar",
+ "tree-sitter",
+ "tree-sitter-go",
  "unicode-segmentation",
  "url",
 ]
@@ -1583,11 +1585,7 @@ dependencies = [
  "app",
  "components",
  "gpui",
- "gpui_platform",
  "serde_json",
- "similar",
- "tree-sitter",
- "tree-sitter-go",
 ]
 
 [[package]]

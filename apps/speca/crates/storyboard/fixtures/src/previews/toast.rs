@@ -1,11 +1,8 @@
 use super::Host;
-use components::{Button, Toast, ToastKind, Toaster};
-use gpui::{AnyElement, Context, Window, div, prelude::*};
+use components::{Toast, ToastKind};
+use gpui::{AnyElement, Context, Window, prelude::*};
 
-pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    let key = host.state::<()>(cx).entity_id();
-    let toaster = Toaster::new(("notifications", key), window, cx);
-    let sender = toaster.clone();
+pub fn render<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
     let examples = [
         (
             ToastKind::Success,
@@ -30,27 +27,20 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
             "The latest edits are available.",
         ),
     ];
-    let button = Button::new("show", "Show notification")
-        .on_click(cx.listener(move |host, _, _, cx| {
-            let (kind, title, description) = examples[host.value("Type")];
-            let mut toast = Toast::new(title).description(description).kind(kind);
-            if host.enabled("Action") {
-                toast = toast.action(
-                    "View",
-                    cx.listener(|host, _, _, cx| {
-                        host.log("Viewed draft");
-                        cx.notify();
-                    }),
-                );
-            }
-            sender.add(toast, cx);
-            host.log(title);
-            cx.notify();
-        }))
-        .render(host.theme())
-        .debug_selector(|| "show-toast".into());
-    div()
-        .child(button)
-        .child(toaster.render(host.theme(), window, cx))
-        .into_any_element()
+    let notification =
+        |(kind, title, description)| Toast::new(title).description(description).kind(kind);
+    let mut current = notification(examples[host.value("Type")]);
+    if host.enabled("Action") {
+        current = current.action("View", |_, _, _| {});
+    }
+    let toasts = if host.case() == 0 {
+        vec![current]
+    } else {
+        vec![
+            notification(examples[2]),
+            notification(examples[1]),
+            current,
+        ]
+    };
+    Toast::render_stack(&toasts, host.case() == 2, host.theme()).into_any_element()
 }

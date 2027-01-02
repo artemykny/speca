@@ -5,14 +5,15 @@ use fixtures::previews::tabs;
 pub(super) const STORY: Story = Story::component(
     "Tabs",
     Icon::Tabs,
-    "Switch between related views in the same space.",
+    "Tab selection, underline styling and document controls.",
     tabs::render,
 )
-.cases(&["Playground", "Documents"])
-.controls(&[
-    Control::Choice("Variant", &["Default", "Line"], 0),
-    Control::Choice("Selected tab", tabs::LABELS, 0),
-]);
+.cases(&["Default", "Line", "Documents"])
+.controls(&[Control::Choice(
+    "Selected tab",
+    &["First", "Second", "Third"],
+    0,
+)]);
 
 #[cfg(test)]
 mod tests;

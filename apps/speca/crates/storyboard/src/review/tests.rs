@@ -1,9 +1,47 @@
 use super::*;
-use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, size};
+use crate::tests::{click, focus_story};
+use gpui::{Modifiers, MouseButton, TestAppContext, point, size};
 
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
-    let target = cx.debug_bounds(selector).expect(selector);
-    cx.simulate_click(target.center(), Modifiers::none());
+#[gpui::test]
+fn comparison_keeps_its_split_and_matches_the_requested_mode(cx: &mut TestAppContext) {
+    let (gallery, cx) = focus_story(cx, "Window layout");
+    cx.simulate_resize(size(px(1160.), px(780.)));
+    click(cx, "case-Sidebars closed");
+    let stage = cx.debug_bounds("story-stage").unwrap();
+    click(cx, "Compare");
+    gallery.update(cx, |g, cx| {
+        g.review.as_mut().unwrap().split = 0.3;
+        cx.notify();
+    });
+    let modes = Before::modes("Views", "Window layout").unwrap_or_default();
+    for (selector, structure) in [
+        ("toggle-Structure", true),
+        ("toggle-Composed", false),
+        ("toggle-Structure", true),
+    ] {
+        click(cx, selector);
+        assert_eq!(cx.debug_bounds("story-stage"), Some(stage));
+        let available = modes.contains(&structure);
+        assert_eq!(cx.debug_bounds("comparison-divider").is_some(), available);
+        gallery.read_with(cx, |g, _| {
+            let review = g.review.as_ref().unwrap();
+            assert_eq!(review.before.is_some(), available);
+            assert!(review.view == View::Split);
+            assert_eq!(review.split, 0.3);
+            assert_eq!(g.story.case, 1);
+        });
+        if available {
+            click(cx, "tab-2");
+        }
+        assert_eq!(cx.debug_bounds("slot-Document").is_some(), structure);
+        assert_eq!(
+            cx.debug_bounds("entity-Design/Payment form").is_some(),
+            !structure
+        );
+        if available {
+            click(cx, "tab-1");
+        }
+    }
 }
 
 #[gpui::test]

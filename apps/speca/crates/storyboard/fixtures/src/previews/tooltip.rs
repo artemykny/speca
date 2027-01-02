@@ -8,12 +8,13 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
     let button = Button::new("save", "Save")
         .variant(ButtonVariant::Outline)
         .on_click(cx.listener(|host, _, _, cx| {
-            host.log("Saved changes");
+            host.log("Clicked Save");
             cx.notify();
         }))
         .render(host.theme())
         .debug_selector(|| "tooltip-trigger".into());
     Tooltip::new("hint", button, "Save your changes")
+        .pinned(host.enabled("Pin open"))
         .placement(Placement::new(side(host)))
         .render(host.theme(), window, cx)
         .into_any_element()

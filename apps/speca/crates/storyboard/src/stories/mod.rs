@@ -25,8 +25,10 @@ mod drawer;
 mod dropdown_menu;
 mod empty;
 mod entity_search;
+mod entity_types;
 mod entity_view;
 mod field;
+mod foundations;
 mod hover_card;
 mod input;
 mod input_group;
@@ -48,6 +50,7 @@ mod prompt;
 mod questionnaire;
 mod radio_group;
 mod resizable;
+mod review;
 mod right_sidebar;
 mod scroll_area;
 mod select;
@@ -56,6 +59,7 @@ mod separator;
 mod sheet;
 mod skeleton;
 mod slider;
+mod source;
 mod spinner;
 mod table;
 mod tabs;
@@ -71,28 +75,13 @@ mod workspace;
 mod workspace_setup;
 
 use crate::catalog::Story;
-use components::Icon;
-use fixtures::previews::foundations;
 
 pub static DEFAULT: &Story = &button::STORY;
 
 pub static STORIES: &[Story] = &[
-    Story::component(
-        "Colors",
-        Icon::Colors,
-        "Select a swatch to copy its hex value.",
-        foundations::colors,
-    )
-    .full()
-    .group("Foundations"),
-    Story::component(
-        "Typography",
-        Icon::Type,
-        "Text styles for headings, interface labels and reading.",
-        foundations::typography,
-    )
-    .full()
-    .group("Foundations"),
+    foundations::COLORS,
+    foundations::TYPOGRAPHY,
+    foundations::ICONS,
     accordion::STORY,
     alert::STORY,
     alert_dialog::STORY,
@@ -157,15 +146,55 @@ pub static STORIES: &[Story] = &[
     prompt::STORY.group("AI components"),
     questionnaire::STORY.group("AI components"),
     trace::STORY.group("AI components"),
-    agentic_chat::STORY,
     window_layout::STORY,
+    window_layout::ACTIVITY_BAR,
+    window_layout::TAB_BAR,
     entity_view::STORY,
+    entity_view::HEADER,
+    entity_view::BRIEF,
+    entity_view::FIELD_GROUP,
+    entity_view::FIELD_EDITOR,
+    entity_view::CHILDREN,
+    entity_view::CHILD_DIALOG,
+    source::STORY,
+    source::OUTLINE,
     left_sidebar::WORKSPACE,
+    left_sidebar::ACTIVE_BRANCHES,
+    left_sidebar::FILES,
     entity_search::STORY,
+    entity_search::DIALOG,
     left_sidebar::CHANGES,
     left_sidebar::COMMIT,
+    left_sidebar::COMMIT_FILES,
     left_sidebar::BRANCHES,
+    left_sidebar::HISTORY,
+    left_sidebar::NEW_BRANCH,
+    left_sidebar::MERGE,
+    left_sidebar::BRANCH_ERROR,
     right_sidebar::STORY,
-    workspace::STORY,
+    review::PROPAGATION,
+    review::CHANGE_ROW,
+    review::REVIEW,
+    review::HEADER,
+    review::EDITS,
+    review::SOURCE,
+    review::COMMENTS,
+    entity_types::DEFINITION,
+    entity_types::MEMBERS,
+    entity_types::PACKAGES,
+    entity_types::SOURCE,
+    entity_types::UPDATE,
+    agentic_chat::STORY,
+    agentic_chat::CONVERSATION,
+    agentic_chat::PROMPT,
+    agentic_chat::MINIMIZED,
+    workspace_setup::FOLDER_REVIEW,
+    workspace_setup::ROOT_TYPE_PICKER,
+    workspace_setup::MARKETPLACE_TREE,
+    workspace_setup::ROOT_TYPE_DETAILS,
+    workspace_setup::MARKETPLACE_CONNECTION,
+    workspace::ENTITY,
+    workspace::CHANGES,
+    workspace::REVIEW,
     workspace_setup::STORY,
 ];

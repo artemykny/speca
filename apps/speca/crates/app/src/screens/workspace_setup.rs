@@ -2,24 +2,25 @@ mod connection;
 mod marketplace;
 mod preview;
 mod review;
+#[cfg(all(test, debug_assertions))]
+mod tests;
+
+pub use connection::{ConnectionError, MarketplaceConnection};
+pub use marketplace::{MarketplaceRow, RootTypePicker};
+pub use preview::{InstallError, RootTypeDetails};
+pub use review::{Branch, FolderReview};
 
 use crate::models::fields::{ChildField, Field};
-use components::{Button, ButtonVariant, Card, Empty, Icon, Theme, control_focus};
+use components::{Button, ButtonVariant, Card, Dialog, Empty, Icon, Theme, control_focus};
 use gpui::{
-    Context, Div, FocusHandle, KeyDownEvent, Pixels, ScrollHandle, Size, Stateful, Window, div,
-    prelude::*, px, size,
+    AnyElement, App, Context, Div, FocusHandle, KeyDownEvent, Pixels, ScrollHandle, Size, Stateful,
+    Window, div, prelude::*, px, size,
 };
-use std::collections::HashSet;
+use std::{collections::HashSet, rc::Rc};
 
 pub enum Repository {
     Folder { has_files: bool },
     Git { branch: &'static str },
-}
-
-pub enum BriefStatus {
-    Missing,
-    Present,
-    AppearsOnInitialize,
 }
 
 pub struct RootType {
@@ -38,15 +39,17 @@ pub struct Marketplace {
     pub packages: Vec<Package>,
 }
 
+pub type InstallPackage = dyn FnMut(&Marketplace, &Package) -> Result<(), &'static str>;
+
 pub struct SetupOptions {
     pub folder: &'static str,
     pub repository: Repository,
-    pub brief: BriefStatus,
-    pub install_failure: Option<&'static str>,
+    pub check_brief: Box<dyn Fn(&str) -> bool>,
+    pub install_package: Box<InstallPackage>,
     pub marketplaces: Vec<Marketplace>,
     pub connect: fn(&str) -> Vec<Package>,
-    pub example_url: &'static str,
-    pub example_name: &'static str,
+    pub marketplace_url: &'static str,
+    pub marketplace_name: &'static str,
 }
 
 #[derive(Clone, Copy)]
@@ -57,6 +60,33 @@ enum Page {
     Connect,
     Cancelled,
     Success,
+}
+
+enum SetupEvent {
+    Show(Page),
+    EditBranch,
+    BranchChanged(String),
+    SubmitBranch { restore_focus: bool },
+    Initialize,
+    OpenPicker,
+    ChooseLocal,
+    Search(String),
+    SearchKey(KeyDownEvent),
+    SubmitSearch,
+    Activate(usize),
+    Preview(usize),
+    UseType,
+    ConnectionChanged(usize, String),
+    Connect,
+}
+
+type Listener = dyn Fn(&SetupEvent, &mut Window, &mut App);
+
+/// The setup forms and dialogs share styling and an optional event listener.
+pub struct SetupView {
+    theme: Theme,
+    listener: Option<Rc<Listener>>,
+    focus_next: Option<&'static str>,
 }
 
 pub struct SetupFinished;
@@ -76,7 +106,8 @@ pub struct WorkspaceSetup {
     repository: Repository,
     branch: String,
     editing: Option<String>,
-    brief: BriefStatus,
+    brief_exists: bool,
+    check_brief: Box<dyn Fn(&str) -> bool>,
     page: Page,
     selected: Option<TypeId>,
     type_list: ScrollHandle,
@@ -88,7 +119,7 @@ pub struct WorkspaceSetup {
     marketplaces: Vec<Marketplace>,
     connect: fn(&str) -> Vec<Package>,
     connection: [String; 2],
-    install_failure: Option<&'static str>,
+    install_package: Box<InstallPackage>,
     query: String,
     focus_next: Option<&'static str>,
 }
@@ -117,7 +148,8 @@ impl WorkspaceSetup {
             repository: options.repository,
             branch: branch.into(),
             editing: None,
-            brief: options.brief,
+            brief_exists: (options.check_brief)(options.folder),
+            check_brief: options.check_brief,
             page: Page::Review,
             selected: None,
             type_list: ScrollHandle::new(),
@@ -128,8 +160,11 @@ impl WorkspaceSetup {
             collapsed_markets: HashSet::new(),
             expanded_packages: HashSet::new(),
             connect: options.connect,
-            connection: [options.example_url.into(), options.example_name.into()],
-            install_failure: options.install_failure,
+            connection: [
+                options.marketplace_url.into(),
+                options.marketplace_name.into(),
+            ],
+            install_package: options.install_package,
             query: String::new(),
             focus_next: None,
         }
@@ -162,31 +197,44 @@ impl WorkspaceSetup {
         cx.notify();
     }
 
-    fn navigate(
-        &self,
-        id: &'static str,
-        label: &'static str,
-        target: Page,
-        cx: &Context<Self>,
-    ) -> Stateful<Div> {
-        Button::new(id, label)
-            .variant(ButtonVariant::Outline)
-            .on_click(cx.listener(move |s, _, _, cx| s.show(target, cx)))
-            .render(self.theme)
-            .debug_selector(move || id.into())
-    }
-
-    fn focus(&self, id: &'static str, window: &mut Window, cx: &mut Context<Self>) -> FocusHandle {
-        let handle = control_focus(format!("setup-focus-{id}"), window, cx);
-        if self.focus_next == Some(id) {
-            let focus = handle.clone();
-            window.on_next_frame(move |w, cx| {
-                if focus.is_rendered(w) {
-                    focus.focus(w, cx);
+    fn handle(&mut self, event: &SetupEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match *event {
+            SetupEvent::Show(page) => self.show(page, cx),
+            SetupEvent::EditBranch => {
+                self.editing = Some(self.branch.clone());
+                self.focus_next = Some("initial-branch-name");
+                cx.notify();
+            }
+            SetupEvent::BranchChanged(ref value) => {
+                if let Some(edit) = &mut self.editing {
+                    edit.clone_from(value);
+                    cx.notify();
                 }
-            });
+            }
+            SetupEvent::SubmitBranch { restore_focus } => {
+                self.submit_branch(cx);
+                if restore_focus && self.editing.is_none() {
+                    self.focus_next = Some("edit-branch");
+                }
+            }
+            SetupEvent::Initialize => self.initialize(cx),
+            SetupEvent::OpenPicker => self.open_picker(cx),
+            SetupEvent::ChooseLocal => {
+                self.selected = None;
+                self.show(Page::Review, cx);
+            }
+            SetupEvent::Search(ref query) => self.filter(query, cx),
+            SetupEvent::SearchKey(ref key) => self.search_key(key, window, cx),
+            SetupEvent::SubmitSearch => self.submit_search(cx),
+            SetupEvent::Activate(index) => self.select_row(index, cx),
+            SetupEvent::Preview(index) => self.preview_row(index, cx),
+            SetupEvent::UseType => self.use_type(cx),
+            SetupEvent::ConnectionChanged(index, ref value) => {
+                self.connection[index].clone_from(value);
+                cx.notify();
+            }
+            SetupEvent::Connect => self.connect_marketplace(cx),
         }
-        handle
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -213,15 +261,28 @@ impl WorkspaceSetup {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let t = self.theme;
+        let view = SetupView {
+            theme: t,
+            listener: Some(Rc::new(cx.listener(Self::handle))),
+            focus_next: self.focus_next.take(),
+        };
         let content = match self.page {
-            Page::Review | Page::Marketplace | Page::Details(_) => self.review(window, cx),
-            Page::Connect => self.connection(window, cx),
+            Page::Review | Page::Marketplace | Page::Details(_) => self.review(&view, window, cx),
+            Page::Connect => view.connection(
+                MarketplaceConnection {
+                    url: &self.connection[0],
+                    name: &self.connection[1],
+                    error: self.connection_error(),
+                },
+                window,
+                cx,
+            ),
             Page::Cancelled => Empty::new("Setup canceled")
                 .description(format!("No files changed in {}.", self.folder))
-                .content(self.navigate("return-to-setup", "Return to setup", Page::Review, cx))
+                .content(view.navigate("return-to-setup", "Return to setup", Page::Review))
                 .render(t),
             Page::Success => {
-                let focus = self.focus("finish-setup", window, cx);
+                let focus = view.focus("finish-setup", window, cx);
                 let finish = Button::new("finish-setup", "Finish setup")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(SetupFinished)))
                     .render(t)
@@ -241,46 +302,126 @@ impl WorkspaceSetup {
                     .render(t)
             }
         };
-        let page = self.focus("page", window, cx).tab_stop(false);
-        let extent = |width, height| {
-            size(
-                (bounds.width - px(32.)).clamp(px(0.), px(width)),
-                (bounds.height - px(32.)).clamp(px(0.), px(height)),
-            )
-        };
+        let page = view.focus("page", window, cx).tab_stop(false);
         let popup = match self.page {
-            Page::Marketplace => Some(self.marketplace(extent(448., 492.), window, cx)),
+            Page::Marketplace => Some(self.marketplace(&view, bounds, window, cx)),
             Page::Details(id) => {
-                let kind = self.root_type(id);
-                let rows = kind.fields.len() + kind.children.len().max(1);
-                let height = (248. + rows as f32 * 27.).min(600.);
-                Some(self.type_details(id, extent(480., height), window, cx))
+                let market = &self.marketplaces[id.market];
+                let package = &market.packages[id.package];
+                Some(
+                    view.root_type_details(
+                        RootTypeDetails {
+                            marketplace: &market.name,
+                            package: package.name,
+                            root_type: self.root_type(id),
+                            selected: self.selected == Some(id),
+                            error: self
+                                .error
+                                .filter(|(failed, _)| *failed == id)
+                                .map(|(_, reason)| reason),
+                        },
+                        &self.field_list,
+                        bounds,
+                        window,
+                        cx,
+                    ),
+                )
             }
             _ => None,
         };
-        self.focus_next = None;
+        view.screen(content, popup)
+            .track_focus(&page)
+            .on_key_down(cx.listener(Self::key_down))
+    }
+}
+
+impl SetupView {
+    pub fn new(theme: Theme) -> Self {
+        Self {
+            theme,
+            listener: None,
+            focus_next: None,
+        }
+    }
+
+    fn on<E, F: Fn(&E) -> SetupEvent + 'static>(
+        &self,
+        event: F,
+    ) -> impl Fn(&E, &mut Window, &mut App) + use<E, F> {
+        let listener = self.listener.clone();
+        move |value, window, cx| {
+            if let Some(listener) = &listener {
+                listener(&event(value), window, cx);
+            }
+        }
+    }
+
+    fn navigate(&self, id: &'static str, label: &'static str, target: Page) -> Stateful<Div> {
+        Button::new(id, label)
+            .variant(ButtonVariant::Outline)
+            .on_click(self.on(move |_| SetupEvent::Show(target)))
+            .render(self.theme)
+            .debug_selector(move || id.into())
+    }
+
+    fn focus(&self, id: &'static str, window: &mut Window, cx: &mut App) -> FocusHandle {
+        let handle = control_focus(format!("setup-focus-{id}"), window, cx);
+        if self.focus_next == Some(id) {
+            let focus = handle.clone();
+            window.on_next_frame(move |w, cx| {
+                if focus.is_rendered(w) {
+                    focus.focus(w, cx);
+                }
+            });
+        }
+        handle
+    }
+
+    fn popup(
+        &self,
+        dialog: Dialog,
+        bounds: Size<Pixels>,
+        width: f32,
+        height: f32,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let extent = size(
+            (bounds.width - px(32.)).clamp(px(0.), px(width)),
+            (bounds.height - px(32.)).clamp(px(0.), px(height)),
+        );
+        let dialog = if self.listener.is_some() {
+            dialog
+        } else {
+            dialog.inline()
+        };
+        dialog.render_popup(extent, self.theme, window, cx)
+    }
+
+    pub fn screen(&self, content: Div, popup: Option<AnyElement>) -> Stateful<Div> {
         div()
             .id("workspace-setup")
-            .track_focus(&page)
+            .debug_selector(|| "workspace-setup".into())
             .relative()
             .size_full()
-            .on_key_down(cx.listener(Self::key_down))
-            .bg(t.background)
-            .child(
-                div()
-                    .id("setup-viewport")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .child(
-                        column()
-                            .min_h_full()
-                            .items_center()
-                            .justify_center()
-                            .p_4()
-                            .child(content.w_full().max_w(px(448.)).flex_none()),
-                    ),
-            )
+            .bg(self.theme.background)
+            .child(self.card(content))
             .children(popup)
+    }
+
+    pub fn card(&self, content: Div) -> Stateful<Div> {
+        div()
+            .id("setup-viewport")
+            .size_full()
+            .overflow_y_scroll()
+            .child(
+                column()
+                    .min_h_full()
+                    .items_center()
+                    .justify_center()
+                    .p_4()
+                    .child(content.w_full().max_w(px(448.)).flex_none()),
+            )
     }
 }
 

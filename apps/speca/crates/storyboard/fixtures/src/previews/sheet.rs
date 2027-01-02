@@ -1,8 +1,6 @@
 use super::Host;
-use components::{ButtonVariant, Dialog, OverlaySide, Sheet};
+use components::{Dialog, OverlaySide, Sheet};
 use gpui::{AnyElement, Context, Window, div, prelude::*};
-
-use super::dialog::trigger;
 
 pub const SIDES: &[&str] = &["Top", "Right", "Bottom", "Left"];
 
@@ -15,8 +13,9 @@ pub(super) fn side<H: Host>(host: &H) -> OverlaySide {
     ][host.value("Side")]
 }
 
-pub(super) fn details<H: Host>(cx: &Context<H>) -> Dialog {
+pub(super) fn details() -> Dialog {
     Dialog::new("details", "Change details")
+        .inline()
         .description("Review the files included in this draft.")
         .body(
             div()
@@ -28,22 +27,11 @@ pub(super) fn details<H: Host>(cx: &Context<H>) -> Dialog {
                 .child("search.md"),
         )
         .cancel("Close")
-        .on_action(cx.listener(|host, _, _, cx| {
-            host.set("Open", 0);
-            host.log("Closed details");
-            cx.notify();
-        }))
 }
 
 pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    trigger(host, cx, "Open sheet", ButtonVariant::Outline)
-        .when(host.enabled("Open"), |s| {
-            let dialog = details(cx).show_close(host.enabled("Close button"));
-            s.child(
-                Sheet::new(dialog)
-                    .side(side(host))
-                    .render(host.theme(), window, cx),
-            )
-        })
-        .into_any_element()
+    let dialog = details().show_close(host.enabled("Close button"));
+    Sheet::new(dialog)
+        .side(side(host))
+        .render(host.theme(), window, cx)
 }

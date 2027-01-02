@@ -1,6 +1,3 @@
-#[cfg(debug_assertions)]
-mod workspace_setup;
-
 use super::*;
 use gpui::TestAppContext;
 
@@ -11,46 +8,66 @@ fn renders_every_story_and_case_in_both_themes(cx: &mut TestAppContext) {
         cx.simulate_resize(size(px(width), px(height)));
         for story in stories::STORIES {
             for case in 0..story.cases.len().max(1) {
-                for theme in [Theme::light(), Theme::dark()] {
-                    gallery.update(cx, |gallery, cx| {
-                        gallery.story = StoryState::new(story, case);
-                        gallery.theme = theme;
-                        cx.notify();
-                    });
-                    cx.run_until_parked();
-                    #[cfg(debug_assertions)]
-                    for tool in ["Select", "Compare"] {
-                        let bounds = cx.debug_bounds(tool).unwrap();
-                        assert!(
-                            bounds.left() >= px(0.) && bounds.right() <= px(width),
-                            "{tool} outside the window on {}",
-                            story.name
-                        );
-                    }
-                    #[cfg(debug_assertions)]
-                    if !story.full {
-                        let outer = cx.debug_bounds("preview-viewport").unwrap();
-                        let inner = cx.debug_bounds("preview-content").unwrap();
-                        assert!(
-                            outer.size.height > px(0.),
-                            "{} has no preview space",
-                            story.name
-                        );
-                        assert_eq!(
-                            inner.origin, outer.origin,
-                            "{} starts outside its viewport",
-                            story.name
-                        );
-                        if width == 1160. {
-                            assert_eq!(
-                                inner.size, outer.size,
-                                "{} needs scrolling at the default window size",
-                                story.name
-                            );
-                        }
+                for &structure in story.modes() {
+                    for theme in [Theme::light(), Theme::dark()] {
+                        gallery.update(cx, |gallery, cx| {
+                            gallery.story = StoryState::new(story, case);
+                            gallery.theme = theme;
+                            gallery.structure = structure;
+                            cx.notify();
+                        });
+                        cx.run_until_parked();
+                        #[cfg(debug_assertions)]
+                        check_preview(cx, story, case, structure, width);
                     }
                 }
             }
+        }
+    }
+}
+
+#[cfg(debug_assertions)]
+fn check_preview(
+    cx: &mut gpui::VisualTestContext,
+    story: &Story,
+    case: usize,
+    structure: bool,
+    width: f32,
+) {
+    let name = story.name;
+    assert_eq!(
+        cx.debug_bounds("composition").is_some(),
+        story.composable,
+        "{name}"
+    );
+    assert_eq!(
+        cx.debug_bounds("structure-placeholder").is_some(),
+        structure,
+        "{name} case {case} at {width}"
+    );
+    for tool in ["Select", "Compare"]
+        .into_iter()
+        .chain(story.composable.then_some("composition"))
+    {
+        let bounds = cx.debug_bounds(tool).unwrap();
+        assert!(
+            bounds.left() >= px(0.) && bounds.right() <= px(width),
+            "{tool} outside the window on {name}"
+        );
+    }
+    if !story.full {
+        let outer = cx.debug_bounds("preview-viewport").unwrap();
+        let inner = cx.debug_bounds("preview-content").unwrap();
+        assert!(outer.size.height > px(0.), "{name} has no preview space");
+        assert_eq!(
+            inner.origin, outer.origin,
+            "{name} starts outside its viewport"
+        );
+        if width == 1160. {
+            assert_eq!(
+                inner.size, outer.size,
+                "{name} needs scrolling at the default window size"
+            );
         }
     }
 }
@@ -59,18 +76,29 @@ pub(crate) fn focus_story<'a>(
     cx: &'a mut TestAppContext,
     title: &str,
 ) -> (gpui::Entity<Gallery>, &'a mut gpui::VisualTestContext) {
-    let story = stories::STORIES
-        .iter()
-        .find(|story| story.name == title)
-        .unwrap();
-    let (gallery, cx) = cx.add_window_view(|window, cx| {
-        let mut gallery = Gallery::new(window, cx);
-        gallery.story = StoryState::new(story, 0);
-        gallery.expanded = true;
-        gallery
-    });
+    let (gallery, cx) = open_case(cx, title, None);
     cx.simulate_keystrokes("shift-tab");
     (gallery, cx)
+}
+
+pub(crate) fn open_case<'a>(
+    cx: &'a mut TestAppContext,
+    title: &str,
+    case: Option<&str>,
+) -> (gpui::Entity<Gallery>, &'a mut gpui::VisualTestContext) {
+    let story = stories::STORIES
+        .iter()
+        .find(|s| s.name == title)
+        .expect(title);
+    let case = case.map_or(0, |name| {
+        story.cases.iter().position(|&s| s == name).expect(name)
+    });
+    cx.add_window_view(|window, cx| {
+        let mut gallery = Gallery::new(window, cx);
+        gallery.story = StoryState::new(story, case);
+        gallery.expanded = true;
+        gallery
+    })
 }
 
 #[gpui::test]
@@ -233,7 +261,7 @@ fn keyboard_search_prefers_an_exact_match(cx: &mut TestAppContext) {
 }
 
 #[cfg(debug_assertions)]
-fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
+pub(crate) fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
     let target = cx.debug_bounds(selector).expect(selector);
     cx.simulate_click(target.center(), gpui::Modifiers::none());
 }
@@ -244,36 +272,41 @@ fn activity_bar_restores_the_last_story_in_a_section(cx: &mut TestAppContext) {
     let (gallery, cx) = cx.add_window_view(Gallery::new);
     cx.run_until_parked();
     assert!(cx.debug_bounds("story-Button").is_some());
+    assert!(cx.debug_bounds("story-Colors").is_none());
     assert!(cx.debug_bounds("story-Window layout").is_none());
-    assert!(cx.debug_bounds("story-Agentic chat").is_none());
     for (selector, expected) in [
-        ("story-Colors", "Colors"),
-        ("section-Views", "Agentic chat"),
-        ("story-Window layout", "Window layout"),
-        ("section-Components", "Colors"),
+        ("section-Foundations", "Colors"),
+        ("story-Typography", "Typography"),
         ("section-Views", "Window layout"),
+        ("section-Components", "Button"),
+        ("section-Foundations", "Typography"),
+        ("section-Screens", "Entity"),
     ] {
         click(cx, selector);
         gallery.read_with(cx, |g, _| assert_eq!(g.story.definition.name, expected));
     }
-    click(cx, "section-Screens");
     assert!(cx.debug_bounds("story-Window layout").is_none());
-    assert!(cx.debug_bounds("story-Workspace screen").is_some());
+    assert!(cx.debug_bounds("story-Entity").is_some());
     assert!(cx.debug_bounds("sidebar-Workspace").is_some());
     assert!(cx.debug_bounds("filter-All").is_some());
     click(cx, "section-Views");
     assert!(cx.debug_bounds("layout-tabs").is_some());
-    click(cx, "section-Screens");
     cx.simulate_keystrokes("ctrl-k b r a n c h e s enter");
     assert!(cx.debug_bounds("sidebar-Branches").is_some());
 }
 
 #[cfg(debug_assertions)]
+fn find_story(cx: &mut gpui::VisualTestContext, name: &str) {
+    cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(name.into())));
+    cx.simulate_keystrokes("ctrl-k ctrl-v enter");
+}
+
+#[cfg(debug_assertions)]
 #[gpui::test]
-fn workspace_search_and_story_search_have_separate_shortcuts(cx: &mut TestAppContext) {
-    let (_, cx) = cx.add_window_view(Gallery::new);
-    cx.run_until_parked();
-    click(cx, "section-Screens");
+fn application_shortcuts_are_inert_and_search_dialog_is_directly_available(
+    cx: &mut TestAppContext,
+) {
+    let (_, cx) = focus_story(cx, "Entity");
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-p"
     } else {
@@ -281,33 +314,114 @@ fn workspace_search_and_story_search_have_separate_shortcuts(cx: &mut TestAppCon
     });
     cx.update(|window, cx| window.simulate_next_frame(cx));
     cx.run_until_parked();
+    assert!(cx.debug_bounds("entity-Design/Payment form").is_some());
+    assert!(cx.debug_bounds("entity-search-popup").is_none());
+    find_story(cx, "Search dialog");
     let stage = cx.debug_bounds("story-stage").unwrap();
     let popup = cx.debug_bounds("entity-search-popup").unwrap();
     assert_eq!(stage.center(), popup.center());
-    cx.simulate_input("payment form");
-    cx.simulate_keystrokes("enter");
-    assert!(cx.debug_bounds("entity-Design/Payment form").is_some());
-    assert!(cx.debug_bounds("entity-search-popup").is_none());
-    cx.simulate_keystrokes("ctrl-k b r a n c h e s enter");
-    assert!(cx.debug_bounds("sidebar-Branches").is_some());
+    assert!(
+        cx.debug_bounds("search-result-Design/Payment form")
+            .is_some()
+    );
+    assert!(cx.debug_bounds("layout-tabs").is_none());
+}
+
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn composition_is_a_view_preference_independent_of_variant_theme_and_size(cx: &mut TestAppContext) {
+    let (gallery, cx) = focus_story(cx, "Window layout");
+    cx.simulate_resize(size(px(1400.), px(900.)));
+    let dimensions = size(px(1040.), px(540.));
+    gallery.update(cx, |g, cx| {
+        assert!(!g.structure);
+        g.preview_size = dimensions.map(Some);
+        g.theme = Theme::light();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "case-Sidebars closed");
+    click(cx, "theme");
+    let stage = cx.debug_bounds("story-stage").unwrap();
+    assert_eq!(stage.size, dimensions);
+    for (control, structure) in [
+        ("toggle-Structure", true),
+        ("toggle-Composed", false),
+        ("toggle-Structure", true),
+    ] {
+        click(cx, control);
+        assert_eq!(cx.debug_bounds("story-stage"), Some(stage));
+        assert_eq!(cx.debug_bounds("slot-Document").is_some(), structure);
+        assert!(cx.debug_bounds("pane-Left sidebar").is_none());
+        gallery.read_with(cx, |g, _| {
+            assert!(g.theme.dark);
+            assert_eq!(g.structure, structure);
+            assert_eq!(g.story.case, 1);
+            assert_eq!(g.preview_size, dimensions.map(Some));
+        });
+    }
+
+    find_story(cx, "Entity view");
+    assert!(cx.debug_bounds("slot-Entity header").is_some());
+    assert!(cx.debug_bounds("slot-Markdown").is_none());
+    for (name, content) in [
+        ("Entity header", "entity-header"),
+        ("Entity", "entity-Design/Payment form"),
+        ("Changes", "propagation-page"),
+        ("Review", "review-content"),
+        ("Workspace setup", "workspace-setup"),
+    ] {
+        find_story(cx, name);
+        assert!(cx.debug_bounds("composition").is_none(), "{name}");
+        assert!(cx.debug_bounds("structure-placeholder").is_none(), "{name}");
+        assert!(cx.debug_bounds(content).is_some(), "{name}");
+        assert_eq!(cx.debug_bounds("story-stage").unwrap().size, dimensions);
+    }
+    find_story(cx, "Window layout");
+    assert!(cx.debug_bounds("slot-Left sidebar").is_some());
+    click(cx, "toggle-Composed");
+    assert!(cx.debug_bounds("sidebar-Workspace").is_some());
+}
+
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn narrow_toolbar_keeps_the_selected_case_visible_in_both_modes(cx: &mut TestAppContext) {
+    let (gallery, cx) = cx.add_window_view(Gallery::new);
+    cx.simulate_resize(size(px(820.), px(600.)));
+    find_story(cx, "Inspector");
+    let selector = cx.debug_bounds("case-selector").unwrap();
+    let composition = cx.debug_bounds("composition").unwrap();
+    assert!(selector.right() < composition.left());
+    click(cx, "case-selector");
+    click(cx, "picker-option-4");
+    click(cx, "toggle-Structure");
+    assert_eq!(cx.debug_bounds("case-selector"), Some(selector));
+    assert!(cx.debug_bounds("slot-Entity extension").is_some());
+    cx.simulate_resize(size(px(1400.), px(780.)));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("case-selector").is_none());
+    assert!(cx.debug_bounds("case-Proposed changes").is_some());
+    gallery.read_with(cx, |g, _| {
+        assert_eq!(g.story.case, 4);
+        assert!(g.structure);
+    });
 }
 
 #[cfg(debug_assertions)]
 #[gpui::test]
 fn sidebar_search_finds_only_the_grouped_views(cx: &mut TestAppContext) {
     let (gallery, cx) = cx.add_window_view(Gallery::new);
-    cx.run_until_parked();
-    click(cx, "section-Views");
+    cx.simulate_resize(size(px(1160.), px(1100.)));
     let stories = [
         ("story-Workspace", "sidebar-Workspace"),
         ("story-Search", "sidebar-Search"),
-        ("story-Changes", "sidebar-Changes"),
+        ("story-Changes sidebar", "sidebar-Changes"),
         ("story-Commit", "sidebar-Commit"),
         ("story-Branches", "sidebar-Branches"),
-        ("story-Right sidebar", "sidebar-Right sidebar"),
+        ("story-Inspector", "sidebar-Inspector"),
     ];
     for (story, panel) in stories {
-        click(cx, story);
+        find_story(cx, story.strip_prefix("story-").unwrap());
         assert!(cx.debug_bounds(panel).is_some(), "{panel}");
         assert_eq!(
             cx.debug_bounds("sidebar-navigation"),
@@ -321,18 +435,19 @@ fn sidebar_search_finds_only_the_grouped_views(cx: &mut TestAppContext) {
         assert!(cx.debug_bounds(story).is_none());
     }
     assert!(cx.debug_bounds("story-Window layout").is_some());
-    assert!(cx.debug_bounds("story-Agentic chat").is_some());
+    assert!(cx.debug_bounds("story-Agent chat").is_some());
 
     cx.simulate_keystrokes("ctrl-k s i d e b a r");
     assert!(cx.debug_bounds("story-Sidebar").is_none());
+    assert!(cx.debug_bounds("story-Changes").is_none());
     for (story, _) in stories {
         assert!(cx.debug_bounds(story).is_some(), "{story}");
     }
-    click(cx, "story-Changes");
+    click(cx, "story-Changes sidebar");
     gallery.read_with(cx, |g, _| {
         assert!(g.story.definition.section == Section::Views);
         assert_eq!(g.story.definition.group, "Sidebar");
-        assert_eq!(g.story.definition.name, "Changes");
+        assert_eq!(g.story.definition.name, "Changes sidebar");
     });
     assert!(cx.debug_bounds("story-Commit").is_some());
     cx.simulate_keystrokes("ctrl-k s i d e b a r enter");
@@ -367,7 +482,7 @@ fn preview_dimensions_follow_the_canvas_independently(cx: &mut TestAppContext) {
     assert_eq!(fixed.size, size(px(280.), px(360.)));
     assert_eq!(cx.debug_bounds("sidebar-navigation"), Some(fixed));
     cx.simulate_keystrokes("escape");
-    cx.simulate_keystrokes("ctrl-k c h a n g e s enter");
+    find_story(cx, "Changes sidebar");
     assert_eq!(
         cx.debug_bounds("sidebar-navigation").unwrap().size,
         fixed.size
@@ -439,7 +554,7 @@ fn toggling_the_story_list_keeps_the_preview_and_activity_bar(cx: &mut TestAppCo
     let (gallery, cx) = cx.add_window_view(Gallery::new);
     gallery.update(cx, |g, _| g.story.set("Disabled", 1));
     for visible in [false, true] {
-        cx.simulate_keystrokes("tab enter");
+        cx.simulate_keystrokes("tab tab enter");
         cx.simulate_event(gpui::KeyUpEvent {
             keystroke: gpui::Keystroke::parse("enter").unwrap(),
         });
@@ -476,23 +591,28 @@ fn global_search_switches_the_sidebar_to_the_selected_section(cx: &mut TestAppCo
 fn changed_filter_combines_sources_and_previews_across_sections(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(|window, cx| {
         let mut gallery = Gallery::new(window, cx);
-        gallery.changes.sources = ["Colors", "Button", "Window layout"]
+        gallery.changes.sources = ["Colors", "Typography", "Button", "Window layout"]
             .map(String::from)
             .into();
-        gallery.changes.previews = ["Button", "Trace", "Changes"].map(String::from).into();
+        gallery.changes.previews = ["Button", "Trace", "Changes sidebar", "Changes"]
+            .map(String::from)
+            .into();
         gallery
     });
     cx.run_until_parked();
     for (selector, story, visible) in [
         ("filter-Changed", "story-Button", true),
         ("section-Views", "story-Window layout", true),
-        ("story-Changes", "story-Agentic chat", false),
+        ("story-Changes sidebar", "story-Agent chat", false),
+        ("section-Screens", "story-Changes", true),
+        ("section-Foundations", "story-Icons", false),
+        ("story-Colors", "story-Typography", true),
         ("section-Components", "story-Accordion", false),
     ] {
         click(cx, selector);
         assert_eq!(cx.debug_bounds(story).is_some(), visible, "{story}");
     }
-    assert!(cx.debug_bounds("story-Colors").is_some());
+    assert!(cx.debug_bounds("story-Colors").is_none());
     assert!(cx.debug_bounds("story-Trace").is_some());
     let all = cx.debug_bounds("filter-All").unwrap();
     cx.simulate_click(all.center(), gpui::Modifiers::none());

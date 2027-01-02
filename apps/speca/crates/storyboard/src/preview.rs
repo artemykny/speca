@@ -2,11 +2,13 @@ mod sizing;
 
 use crate::{
     Gallery,
-    catalog::{Control, Story},
+    catalog::{Control, Story, composition_name},
     sidebar::action,
     stories::STORIES,
 };
-use components::{Icon, Switch, Tabs, Theme};
+use components::{
+    Icon, Select, Switch, Tabs, Theme, Toggle, ToggleGroup, ToggleSize, ToggleVariant,
+};
 use gpui::{
     Bounds, Context, Div, FontWeight, Pixels, Size, Stateful, Window, container_query, div,
     prelude::*, px, size,
@@ -17,7 +19,7 @@ const INSPECTOR_MARGIN: Pixels = px(16.);
 const INSPECTOR_HEADER: Pixels = px(43.);
 
 fn has_preview_bar(story: &Story) -> bool {
-    !story.full || !story.cases.is_empty()
+    !story.full || story.composable || !story.cases.is_empty()
 }
 
 fn inspector_height(story: &Story, case: usize, window: &Window) -> Option<Pixels> {
@@ -140,6 +142,7 @@ impl Gallery {
         .child(div().h(px(18.)).w_px().bg(t.border))
         .child(
             action("theme", "Switch color theme", t)
+                .debug_selector(|| "theme".into())
                 .h(px(30.))
                 .px_2()
                 .gap(px(7.))
@@ -168,6 +171,60 @@ impl Gallery {
         )
     }
 
+    fn case_selector(&self, cx: &Context<Self>) -> impl IntoElement {
+        const GAP: Pixels = px(20.);
+        let story = self.story.definition;
+        let selected = self.story.case;
+        let theme = self.theme;
+        let select = cx.listener(move |g, index: &usize, _, cx| g.set_story(story, *index, cx));
+        let tabs = row()
+            .size_full()
+            .gap(GAP)
+            .children(story.cases.iter().enumerate().map(|(i, &name)| {
+                tab(name, selected == i, theme)
+                    .debug_selector(move || format!("case-{name}"))
+                    .on_click(cx.listener(move |g, _, _, cx| g.set_story(story, i, cx)))
+            }));
+
+        container_query(move |size, window, cx| {
+            // Reserve the largest label width in every tab so changing cases never
+            // switches the selector between the tab strip and the compact menu.
+            let labels = story
+                .cases
+                .iter()
+                .map(|&name| {
+                    let mut run = window.text_style().to_run(name.len());
+                    run.font.weight = FontWeight::SEMIBOLD;
+                    window
+                        .text_system()
+                        .shape_line(name.into(), px(13.), &[run], None)
+                        .width
+                        .ceil()
+                })
+                .sum::<Pixels>();
+            let gaps = GAP * story.cases.len().saturating_sub(1) as f32;
+            if labels + gaps <= size.width {
+                return tabs;
+            }
+            row().size_full().child(
+                Select::new(
+                    ("story-cases".into(), story.name),
+                    story.cases.iter().copied(),
+                )
+                .selected(selected)
+                .small(true)
+                .on_select(select)
+                .render(theme, window, cx)
+                .aria_label("Visual variant")
+                .debug_selector(|| "case-selector".into())
+                .w(size.width.min(px(240.))),
+            )
+        })
+        .flex_1()
+        .min_w_0()
+        .h_full()
+    }
+
     fn preview_bar(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let definition = self.story.definition;
@@ -185,23 +242,24 @@ impl Gallery {
                         .child("Preview"),
                 )
             })
-            .child(
-                div()
-                    .id("story-cases")
-                    .flex()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .gap_5()
-                    .overflow_x_scroll()
-                    .children(definition.cases.iter().enumerate().map(|(i, &name)| {
-                        tab(name, self.story.case == i, t).on_click(cx.listener(
-                            move |gallery, _, _, cx| {
-                                gallery.set_story(definition, i, cx);
-                            },
-                        ))
-                    })),
-            )
+            .child(self.case_selector(cx))
+            .when(definition.composable, |s| {
+                let modes = definition.modes().iter().map(|&structure| {
+                    let label = composition_name(structure);
+                    Toggle::new(label, label, self.structure == structure)
+                        .on_click(cx.listener(move |g, _, _, cx| g.set_structure(structure, cx)))
+                });
+                s.child(
+                    ToggleGroup::new("composition", modes)
+                        .variant(ToggleVariant::Segmented)
+                        .size(ToggleSize::Small)
+                        .spacing(2.)
+                        .render(t)
+                        .flex_none()
+                        .aria_label("Composition")
+                        .debug_selector(|| "composition".into()),
+                )
+            })
             .when(!definition.full, |s| {
                 s.child(
                     tool("Toggle dot grid", Icon::Grid, t, self.grid).on_click(cx.listener(
@@ -215,6 +273,7 @@ impl Gallery {
             })
             .child(
                 action("reset", "Reset preview", t)
+                    .debug_selector(|| "reset-preview".into())
                     .h(px(30.))
                     .px(px(7.))
                     .gap(px(6.))

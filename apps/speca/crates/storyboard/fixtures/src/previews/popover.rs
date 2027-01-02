@@ -39,6 +39,7 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
     let align = [OverlayAlign::Start, OverlayAlign::Center, OverlayAlign::End][host.value("Align")];
     Popover::new("edit-name", trigger, content)
         .header("Change name", "Choose a descriptive name for this draft.")
+        .pinned(host.enabled("Pin open"))
         .placement(Placement {
             align,
             ..Placement::new(side(host))

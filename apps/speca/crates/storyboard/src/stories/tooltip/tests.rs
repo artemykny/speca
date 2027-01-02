@@ -6,6 +6,7 @@ fn clicking_a_hovered_trigger_hides_the_tooltip_and_runs_the_action(cx: &mut gpu
     let (gallery, cx) = cx.add_window_view(|window, cx| {
         let mut gallery = Gallery::new(window, cx);
         gallery.story = crate::catalog::StoryState::new(&STORY, 0);
+        gallery.story.set("Pin open", 0);
         gallery
     });
     cx.run_until_parked();

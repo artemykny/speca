@@ -8,7 +8,5 @@ pub(super) const STORY: Story = Story::component(
     "Offer a next step when a collection is empty.",
     empty::render,
 )
-.controls(&[
-    Control::Toggle("Created", false),
-    Control::Toggle("Compact", false),
-]);
+.passive()
+.controls(&[Control::Toggle("Compact", false)]);

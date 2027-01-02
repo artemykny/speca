@@ -569,8 +569,7 @@ impl Catalog {
     }
 }
 
-// The prototype uses static keys. Reuse the same opaque slots across branches
-// and Storyboard resets. User-entered names belong to the branch's catalog.
+// Reuse opaque keys across branches. User-entered names belong to the branch's catalog.
 fn child_key(slot: usize) -> Name {
     static KEYS: std::sync::Mutex<Vec<Name>> = std::sync::Mutex::new(Vec::new());
     let mut keys = KEYS.lock().unwrap();

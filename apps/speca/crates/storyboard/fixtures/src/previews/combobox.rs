@@ -6,11 +6,21 @@ use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
     let focus = input::focus(window, cx);
     let disabled = host.enabled("Disabled");
-    let multiple = host.enabled("Multiple");
-    let values = host.state::<Vec<usize>>(cx);
+    let multiple = host.case() == 2;
+    let values = host.state_with(cx, || match host.case() {
+        1 => vec![1],
+        2 => vec![0, 1],
+        _ => Vec::new(),
+    });
     let id = ("combo-status", values.entity_id());
     let selected = values.read(cx).clone();
-    let mut combo = Combobox::new(id, STATUSES)
+    let options = if host.case() == 4 {
+        &[][..]
+    } else {
+        &STATUSES[..]
+    };
+    let mut combo = Combobox::new(id, options.iter().copied())
+        .pinned(matches!(host.case(), 3 | 4))
         .focus_handle(&focus)
         .small(host.enabled("Small"))
         .disabled(disabled)

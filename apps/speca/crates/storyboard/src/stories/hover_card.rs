@@ -5,10 +5,13 @@ use fixtures::previews::{hover_card, sheet};
 pub(super) const STORY: Story = Story::component(
     "Hover card",
     Icon::User,
-    "Hover over the reviewer or focus the link to preview their profile.",
+    "A reviewer profile anchored to a name.",
     hover_card::render,
 )
-.controls(&[Control::Choice("Side", sheet::SIDES, 2)])
+.controls(&[
+    Control::Toggle("Pin open", true),
+    Control::Choice("Side", sheet::SIDES, 2),
+])
 .passive();
 
 #[cfg(all(test, debug_assertions))]

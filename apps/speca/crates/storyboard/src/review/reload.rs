@@ -165,6 +165,8 @@ pub(crate) struct Session {
     controls: HashMap<String, Value>,
     dark: bool,
     grid: bool,
+    #[serde(default)]
+    structure: bool,
     expanded: bool,
     sidebar: bool,
     #[serde(default)]
@@ -212,6 +214,7 @@ impl Session {
             controls,
             dark: g.theme.dark,
             grid: g.grid,
+            structure: g.structure,
             expanded: g.expanded,
             sidebar: g.show_sidebar,
             changed_only: g.changed_only,
@@ -250,6 +253,7 @@ impl Session {
             Theme::light()
         };
         g.grid = self.grid;
+        g.structure = self.structure;
         g.preview_size = self.preview_size;
         g.expanded = self.expanded;
         g.show_sidebar = self.sidebar;
@@ -302,6 +306,37 @@ fn rebuild_restores_the_preview_without_entering_comparison(cx: &mut gpui::TestA
 
 #[cfg(test)]
 #[gpui::test]
+fn rebuilt_comparison_restores_the_composition_and_case(cx: &mut gpui::TestAppContext) {
+    let (gallery, window) = crate::tests::focus_story(cx, "Window layout");
+    let saved = window.update(|window, cx| {
+        gallery.update(cx, |g, cx| {
+            g.set_story(g.story.definition, 1, cx);
+            g.set_structure(true, cx);
+            g.theme = Theme::dark();
+            g.preview_size = gpui::size(Some(px(900.)), Some(px(470.)));
+            g.compare(window, cx);
+            serde_json::to_string(&Session::capture(g, window)).unwrap()
+        })
+    });
+    let (restored, cx) = cx.add_window_view(|window, cx| {
+        let mut g = Gallery::new(window, cx);
+        serde_json::from_str::<Session>(&saved)
+            .unwrap()
+            .restore(&mut g, window, cx);
+        g
+    });
+    cx.run_until_parked();
+    restored.read_with(cx, |g, _| {
+        assert_eq!(g.story.definition.name, "Window layout");
+        assert!(g.structure && g.theme.dark);
+        assert_eq!(g.story.case, 1);
+        assert_eq!(g.stage_bounds().size, gpui::size(px(900.), px(470.)));
+        assert!(g.review.as_ref().unwrap().view == View::Split);
+    });
+}
+
+#[cfg(test)]
+#[gpui::test]
 fn rebuilt_screen_restores_its_preview_for_scanning(cx: &mut gpui::TestAppContext) {
     let (gallery, window) = cx.add_window_view(Gallery::new);
     let session = window.update(|window, cx| {
@@ -319,7 +354,7 @@ fn rebuilt_screen_restores_its_preview_for_scanning(cx: &mut gpui::TestAppContex
     cx.update(|window, cx| {
         let reopened = restored.read(cx);
         assert!(reopened.empty_section.is_none());
-        assert_eq!(reopened.story.definition.name, "Workspace screen");
+        assert_eq!(reopened.story.definition.name, "Entity");
         assert!(reopened.review.is_none());
         assert!(
             reopened

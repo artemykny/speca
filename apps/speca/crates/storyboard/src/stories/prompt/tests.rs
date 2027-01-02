@@ -1,4 +1,4 @@
-use super::{STORY, prompt};
+use super::STORY;
 use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px, size};
 
 fn click(cx: &mut VisualTestContext, name: &'static str) {
@@ -8,6 +8,22 @@ fn click(cx: &mut VisualTestContext, name: &'static str) {
     cx.simulate_click(bounds.center(), Modifiers::none());
     cx.update(|window, cx| window.simulate_next_frame(cx));
     cx.run_until_parked();
+}
+
+#[gpui::test]
+fn each_picker_page_opens_directly_above_the_model_button(cx: &mut TestAppContext) {
+    for (name, control) in [
+        ("Reasoning effort", "prompt-effort"),
+        ("Model list", "prompt-model-1"),
+    ] {
+        let (_, cx) = crate::tests::open_case(cx, STORY.name, Some(name));
+        cx.run_until_parked();
+        let popup = cx.debug_bounds("popover").unwrap();
+        let trigger = cx.debug_bounds("prompt-model").unwrap();
+        assert!(popup.contains(&cx.debug_bounds(control).expect(control).center()));
+        assert_eq!(popup.left(), trigger.left());
+        assert_eq!(popup.bottom() + px(4.), trigger.top());
+    }
 }
 
 #[gpui::test]
@@ -85,55 +101,28 @@ fn keyboard_changes_effort_selects_a_model_and_returns_to_the_trigger(cx: &mut T
 }
 
 #[gpui::test]
-fn submit_stop_disable_and_reset(cx: &mut TestAppContext) {
-    let (gallery, cx) = crate::tests::focus_story(cx, "Prompt");
+fn actions_leave_the_draft_and_running_state_alone(cx: &mut TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, STORY.name);
     click(cx, "prompt-editor");
-    cx.simulate_input("   ");
-    cx.simulate_keystrokes("enter");
+    cx.simulate_input("Review");
     click(cx, "prompt-send");
-    gallery.read_with(cx, |g, _| assert!(g.story.actions.is_empty()));
-    click(cx, "prompt-editor");
-    cx.simulate_input("Check");
-    cx.simulate_keystrokes("shift-enter");
-    cx.simulate_input("navigation");
-    click(cx, "prompt-model");
-    cx.simulate_keystrokes("right escape");
-    click(cx, "prompt-send");
+    click(cx, "prompt-attach");
+    assert!(!cx.did_prompt_for_paths());
     gallery.update(cx, |g, cx| {
-        assert_eq!(
-            g.story.actions[0],
-            "Sent · GPT-6.3 Astra · High · Check\nnavigation"
-        );
-        assert!(g.story.state::<prompt::Draft>(cx).read(cx).text.is_empty());
+        assert_eq!(g.story.state::<String>(cx).read(cx), "Review");
         g.story.set("Running", 1);
         cx.notify();
     });
-    click(cx, "prompt-editor");
-    cx.simulate_input("More");
-    cx.simulate_keystrokes("enter");
-    gallery.read_with(cx, |g, _| {
-        assert_eq!(g.story.actions[0], "Queued · GPT-6.3 Astra · High · More")
-    });
+    cx.run_until_parked();
     click(cx, "prompt-stop");
     gallery.update(cx, |g, cx| {
-        assert!(!g.story.enabled("Running"));
-        g.story.set("Disabled", 1);
+        assert!(g.story.enabled("Running"));
+        assert!(g.story.actions.is_empty());
+        g.story = crate::catalog::StoryState::new(&STORY, 1);
         cx.notify();
     });
-    for name in ["prompt-model", "prompt-attach", "prompt-send"] {
-        click(cx, name);
-    }
-    assert!(!cx.did_prompt_for_paths());
-    assert!(cx.debug_bounds("popover").is_none());
-    gallery.update(cx, |g, cx| {
-        assert_eq!(g.story.value("Reasoning effort"), 2);
-        assert_eq!(g.story.actions.len(), 4);
-        g.story = crate::catalog::StoryState::new(&STORY, 0);
-        cx.notify();
-    });
-    click(cx, "prompt-model");
-    assert!(cx.debug_bounds("popover").is_some());
-    gallery.read_with(cx, |g, _| assert_eq!(g.story.value("Reasoning effort"), 1));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("prompt-attachment").is_some());
 }
 
 #[gpui::test]
@@ -147,31 +136,6 @@ fn editor_grows_to_six_lines_before_scrolling(cx: &mut TestAppContext) {
         cx.debug_bounds("prompt-editor").unwrap().size.height,
         px(144.)
     );
-    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes("ctrl-a backspace");
     assert_eq!(cx.debug_bounds("prompt-editor").unwrap(), initial);
-}
-
-#[gpui::test]
-fn attachments_can_be_cancelled_added_and_removed(cx: &mut TestAppContext) {
-    let (gallery, cx) = crate::tests::focus_story(cx, "Prompt");
-    click(cx, "prompt-attach");
-    cx.simulate_path_prompt_response(|_| None);
-    cx.run_until_parked();
-    gallery.read_with(cx, |g, _| assert!(g.story.actions.is_empty()));
-    click(cx, "prompt-attach");
-    cx.simulate_path_prompt_response(|options| {
-        assert!(options.multiple && options.files && !options.directories);
-        Some(vec![
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"),
-        ])
-    });
-    cx.run_until_parked();
-    let draft = gallery.update(cx, |g, cx| g.story.state::<prompt::Draft>(cx));
-    draft.read_with(cx, |d, _| assert_eq!(d.files[0].name, "Cargo.toml"));
-    click(cx, "prompt-editor");
-    cx.simulate_keystrokes("shift-tab enter");
-    cx.simulate_event(gpui::KeyUpEvent {
-        keystroke: gpui::Keystroke::parse("enter").unwrap(),
-    });
-    draft.read_with(cx, |d, _| assert!(d.files.is_empty()));
 }

@@ -80,17 +80,6 @@ impl Placement {
     }
 }
 
-pub(super) fn surface(theme: Theme) -> Div {
-    div()
-        .occlude()
-        .bg(theme.popover)
-        .text_color(theme.foreground)
-        .ui_text()
-        .font_weight(FontWeight::NORMAL)
-        .rounded(px(Theme::RADIUS_XL))
-        .shadow(theme.popup_shadows())
-}
-
 pub(super) fn option_row(index: usize, small: bool) -> Stateful<Div> {
     div()
         .id(index)
@@ -250,6 +239,7 @@ pub struct Popover {
     title: Option<SharedString>,
     description: Option<SharedString>,
     default_open: bool,
+    pinned: bool,
     open_on_hover: bool,
     initial_focus: Option<FocusHandle>,
     compact: Option<(Pixels, SharedString)>,
@@ -257,6 +247,18 @@ pub struct Popover {
 }
 
 impl Popover {
+    /// A popover panel without a trigger or placement.
+    pub fn surface(theme: Theme) -> Div {
+        div()
+            .occlude()
+            .bg(theme.popover)
+            .text_color(theme.foreground)
+            .ui_text()
+            .font_weight(FontWeight::NORMAL)
+            .rounded(px(Theme::RADIUS_XL))
+            .shadow(theme.popup_shadows())
+    }
+
     pub fn new(
         id: impl Into<ElementId>,
         trigger: Stateful<Div>,
@@ -271,6 +273,7 @@ impl Popover {
             title: None,
             description: None,
             default_open: false,
+            pinned: false,
             open_on_hover: false,
             initial_focus: None,
             compact: None,
@@ -303,6 +306,12 @@ impl Popover {
         self
     }
 
+    /// Keep the panel visible beside its trigger in the parent's layout.
+    pub fn pinned(mut self, pinned: bool) -> Self {
+        self.pinned = pinned;
+        self
+    }
+
     /// Preview without moving focus. A click keeps the popover open until dismissed.
     pub fn open_on_hover(mut self) -> Self {
         self.open_on_hover = true;
@@ -324,6 +333,103 @@ impl Popover {
         self.render_trigger(Trigger::Click, theme, window, cx)
     }
 
+    fn panel(
+        mode: Trigger,
+        title: Option<SharedString>,
+        description: Option<SharedString>,
+        bounds: Rc<Cell<Bounds<Pixels>>>,
+        theme: Theme,
+    ) -> Stateful<Div> {
+        if mode == Trigger::Tooltip {
+            div()
+                .id("popup")
+                .role(Role::Tooltip)
+                .debug_selector(|| "tooltip".into())
+                .child(super::tooltip::pointer(bounds, theme))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .max_w(px(320.))
+                .px_2()
+                .py_1()
+                .rounded(px(Theme::RADIUS_MD))
+                .bg(theme.foreground)
+                .text_color(theme.background)
+                .meta_text()
+        } else {
+            Self::surface(theme)
+                .id("popup")
+                .role(Role::Dialog)
+                .debug_selector(|| "popover".into())
+                .p_3()
+                .flex()
+                .flex_col()
+                .gap_3()
+                .w(px(288.))
+                .when_some(title, |s, title| {
+                    s.aria_label(title.clone()).child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .heading_text()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(title),
+                            )
+                            .when_some(description, |s, description| {
+                                s.child(div().text_color(theme.muted_foreground).child(description))
+                            }),
+                    )
+                })
+        }
+    }
+
+    fn render_pinned(self, mode: Trigger, theme: Theme) -> Stateful<Div> {
+        let bounds = Rc::new(Cell::new(Bounds::default()));
+        let trigger = if mode == Trigger::Click {
+            expanded_trigger(self.trigger.aria_expanded(true), theme)
+        } else {
+            self.trigger
+        };
+        let placement = self.placement;
+        let panel = Self::panel(mode, self.title, self.description, bounds.clone(), theme)
+            .when_some(self.compact, |s, (width, label)| {
+                s.w(width).p_0().aria_label(label)
+            })
+            .max_w_full()
+            .when_else(
+                placement.side.horizontal(),
+                |s| s.top(px(placement.align_offset)),
+                |s| s.left(px(placement.align_offset)),
+            )
+            .child(self.content);
+        div()
+            .on_children_prepainted(move |children, _, _| {
+                if let Some(first) = children.first() {
+                    bounds.set(*first);
+                }
+            })
+            .id(self.id)
+            .flex()
+            .max_w_full()
+            .gap(px(placement.offset))
+            .map(|s| match placement.side {
+                OverlaySide::Top => s.flex_col_reverse(),
+                OverlaySide::Bottom => s.flex_col(),
+                OverlaySide::Left => s.flex_row_reverse(),
+                OverlaySide::Right => s.flex_row(),
+            })
+            .map(|s| match placement.align {
+                OverlayAlign::Start => s.items_start(),
+                OverlayAlign::Center => s.items_center(),
+                OverlayAlign::End => s.items_end(),
+            })
+            .child(trigger)
+            .child(panel)
+    }
+
     pub(super) fn render_trigger(
         self,
         mode: Trigger,
@@ -331,6 +437,9 @@ impl Popover {
         window: &mut Window,
         cx: &mut App,
     ) -> Stateful<Div> {
+        if self.pinned {
+            return self.render_pinned(mode, theme);
+        }
         let state = match self.handle {
             Some(handle) => handle.0,
             None => window.use_keyed_state(self.id.clone(), cx, |_, cx| {
@@ -443,54 +552,13 @@ impl Popover {
             })
             .when(visible, |s| {
                 let mut placement = self.placement;
-                let popup = if mode == Trigger::Tooltip {
-                    div()
-                        .id("popup")
-                        .role(Role::Tooltip)
-                        .debug_selector(|| "tooltip".into())
-                        .child(super::tooltip::pointer(target, theme))
-                        .flex()
-                        .items_center()
-                        .gap(px(6.))
-                        .max_w(px(320.))
-                        .px_2()
-                        .py_1()
-                        .rounded(px(Theme::RADIUS_MD))
-                        .bg(theme.foreground)
-                        .text_color(theme.background)
-                        .meta_text()
-                } else {
-                    surface(theme)
-                        .id("popup")
-                        .role(Role::Dialog)
-                        .debug_selector(|| "popover".into())
-                        .p_3()
-                        .flex()
-                        .flex_col()
-                        .gap_3()
-                        .w(px(288.))
-                        .when_some(self.title, |s, title| {
-                            s.aria_label(title.clone()).child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap_1()
-                                    .child(
-                                        div()
-                                            .heading_text()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child(title),
-                                    )
-                                    .when_some(self.description, |s, description| {
-                                        s.child(
-                                            div()
-                                                .text_color(theme.muted_foreground)
-                                                .child(description),
-                                        )
-                                    }),
-                            )
-                        })
-                }
+                let popup = Self::panel(
+                    mode,
+                    self.title,
+                    self.description,
+                    data.bounds.clone(),
+                    theme,
+                )
                 .when_some(self.compact, |s, (width, label)| {
                     let margin = px(5.);
                     let viewport = window.viewport_size().width;

@@ -2,6 +2,8 @@ mod document;
 mod popover;
 pub(crate) use document::document;
 pub(crate) use popover::button;
+pub use popover::list;
+pub(super) use popover::trigger;
 
 use super::WorkspaceScreen;
 use crate::{
@@ -13,11 +15,12 @@ use components::{
     selection::{Endpoint, TextRange},
 };
 use gpui::{
-    Bounds, Context, Div, Entity, FocusHandle, FontWeight, Pixels, Role, Stateful, Window, div,
-    prelude::*, px,
+    App, Bounds, Context, Div, Entity, FocusHandle, FontWeight, Pixels, Role, Stateful, Window,
+    div, prelude::*, px,
 };
 
 type Name = &'static str;
+const EDITOR_WIDTH: f32 = 320.;
 
 #[derive(Default)]
 struct Picking {
@@ -62,11 +65,7 @@ fn picking(g: &WorkspaceScreen, name: Name, cx: &mut Context<WorkspaceScreen>) -
 }
 
 fn available(g: &WorkspaceScreen, name: Name, cx: &Context<WorkspaceScreen>) -> bool {
-    if g.standalone()
-        || g.refresher.is_none()
-        || !g.can_edit(name, cx)
-        || g.sidebar.catalog.kind(name) == "Unknown"
-    {
+    if g.refresher.is_none() || !g.can_edit(name, cx) || g.sidebar.catalog.kind(name) == "Unknown" {
         return false;
     }
     let session = g.session();
@@ -213,9 +212,8 @@ fn composer(
     cx: &mut Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
     let t = g.theme;
-    let input = Textarea::new("refresh-feedback", draft.text.clone())
+    let input = comment_input(&draft.text)
         .focus_handle(&draft.focus)
-        .placeholder("Comment for the Refresher…")
         .on_change(cx.listener(move |g, value: &String, _, cx| {
             picking(g, name, cx).update(cx, |s, _| {
                 if let Some(draft) = s.draft.as_mut() {
@@ -229,42 +227,105 @@ fn composer(
                 finish(g, name, true, window, cx);
             }
         }));
-    let field = input
+    let field = comment_field(input, t, window, cx).on_key_down(cx.listener(
+        move |g, event: &gpui::KeyDownEvent, window, cx| {
+            if event.keystroke.key == "escape" {
+                finish(g, name, false, window, cx);
+                cx.stop_propagation();
+            }
+        },
+    ));
+    comment_form(
+        field,
+        &draft.text,
+        draft.selection.as_ref(),
+        draft.editing.is_some(),
+        t,
+        |button, action| {
+            let editing = draft.editing;
+            button.on_click(cx.listener(move |g, _, window, cx| {
+                finish(g, name, matches!(action, FormAction::Save), window, cx);
+                if let (FormAction::Remove, Some(id)) = (action, editing) {
+                    remove(g, name, id, cx);
+                }
+            }))
+        },
+    )
+    .on_mouse_down_out(cx.listener(move |g, _, window, cx| finish(g, name, false, window, cx)))
+}
+
+pub fn editor(
+    comment: &Comment,
+    editing: bool,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let field = comment_field(comment_input(&comment.text), t, window, cx);
+    comment_form(
+        field,
+        &comment.text,
+        comment.selection.as_ref(),
+        editing,
+        t,
+        |button, _| button,
+    )
+    .w(px(EDITOR_WIDTH))
+    .max_w_full()
+}
+
+fn comment_input(text: &str) -> Textarea {
+    Textarea::new("refresh-feedback", text.to_owned()).placeholder("Comment for the Refresher…")
+}
+
+fn comment_field(input: Textarea, t: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    input
         .render(t, window, cx)
         .min_h(px(64.))
         .max_h(px(156.))
         .ui_text()
         .aria_label("Comment for the Refresher")
         .debug_selector(|| "refresh-feedback".into())
-        .on_key_down(
-            cx.listener(move |g, event: &gpui::KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" {
-                    finish(g, name, false, window, cx);
-                    cx.stop_propagation();
-                }
-            }),
-        );
-    let cancel = Button::new("cancel-comment", "Cancel")
-        .size(ButtonSize::ExtraSmall)
-        .variant(ButtonVariant::Ghost)
-        .on_click(cx.listener(move |g, _, window, cx| finish(g, name, false, window, cx)))
-        .render(t)
-        .debug_selector(|| "cancel-comment".into());
-    let (action, label) = if draft.editing.is_some() {
+}
+
+#[derive(Clone, Copy)]
+enum FormAction {
+    Cancel,
+    Save,
+    Remove,
+}
+
+fn comment_form(
+    field: Stateful<Div>,
+    text: &str,
+    selection: Option<&Selection>,
+    editing: bool,
+    t: Theme,
+    bind: impl Fn(Button, FormAction) -> Button,
+) -> Stateful<Div> {
+    let secondary = |id: Name, label: Name, action| {
+        let button = Button::new(id, label)
+            .size(ButtonSize::ExtraSmall)
+            .variant(ButtonVariant::Ghost);
+        bind(button, action)
+            .render(t)
+            .debug_selector(move || id.into())
+    };
+    let (action, label) = if editing {
         ("save-comment", "Save changes")
     } else {
         ("add-comment", "Add comment")
     };
-    let add = Button::new(action, label)
+    let submit = Button::new(action, label)
         .size(ButtonSize::ExtraSmall)
-        .disabled(draft.text.trim().is_empty())
-        .on_click(cx.listener(move |g, _, window, cx| finish(g, name, true, window, cx)))
+        .disabled(text.trim().is_empty());
+    let add = bind(submit, FormAction::Save)
         .render(t)
         .debug_selector(move || action.into());
     stack()
         .id("comment-popup")
         .role(Role::Dialog)
-        .aria_label(if draft.editing.is_some() {
+        .aria_label(if editing {
             "Edit comment"
         } else {
             "Add comment"
@@ -279,33 +340,22 @@ fn composer(
         .shadow(t.popup_shadows())
         .gap(px(10.))
         .p(px(12.))
-        .on_mouse_down_out(cx.listener(move |g, _, window, cx| finish(g, name, false, window, cx)))
-        .when_some(draft.selection.as_ref(), |s, anchor| {
-            s.child(excerpt(anchor, t))
-        })
+        .when_some(selection, |s, anchor| s.child(excerpt(anchor, t)))
         .child(field)
         .child(
             div()
                 .flex()
                 .justify_end()
                 .gap(px(4.))
-                .when_some(draft.editing, |s, id| {
+                .when(editing, |s| {
                     s.child(
                         div().flex_1().child(
-                            Button::new("remove-comment", "Remove")
-                                .size(ButtonSize::ExtraSmall)
-                                .variant(ButtonVariant::Ghost)
-                                .on_click(cx.listener(move |g, _, window, cx| {
-                                    finish(g, name, false, window, cx);
-                                    remove(g, name, id, cx);
-                                }))
-                                .render(t)
-                                .text_color(t.destructive)
-                                .debug_selector(|| "remove-comment".into()),
+                            secondary("remove-comment", "Remove", FormAction::Remove)
+                                .text_color(t.destructive),
                         ),
                     )
                 })
-                .child(cancel)
+                .child(secondary("cancel-comment", "Cancel", FormAction::Cancel))
                 .child(add),
         )
 }

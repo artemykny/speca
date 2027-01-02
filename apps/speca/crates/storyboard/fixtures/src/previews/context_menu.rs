@@ -2,11 +2,8 @@ use super::Host;
 use components::{ContextMenu, MenuItem};
 use gpui::{AnyElement, Context, Role, Window, div, prelude::*, px};
 
-use super::dropdown_menu::with_status;
-
 pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
     let t = host.theme();
-    let actions = ["No action selected.", "Opened", "Duplicated", "Deleted"];
     let target = div()
         .id("target")
         .debug_selector(|| "context-target".into())
@@ -27,7 +24,7 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
             s.border_2().border_color(t.ring.opacity(0.5))
         })
         .child("Right-click or press Shift+F10");
-    let menu = ContextMenu::new(
+    ContextMenu::new(
         "context",
         target,
         [
@@ -39,11 +36,12 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
                 .disabled(!host.enabled("Allow delete")),
         ],
     )
+    .pinned(host.enabled("Pin open"))
     .on_select(cx.listener(move |host, index: &usize, _, cx| {
         host.set("Action", *index);
-        host.log(actions[*index]);
+        host.log(format!("Selected item {index}"));
         cx.notify();
     }))
-    .render(t, window, cx);
-    with_status(menu, actions[host.value("Action")], t)
+    .render(t, window, cx)
+    .into_any_element()
 }

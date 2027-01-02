@@ -1,3 +1,8 @@
+mod change;
+mod iteration;
+pub use change::{ChangeRow, summary};
+pub use iteration::{Approval, Expansion, Iteration};
+
 use super::{
     agentic_chat::workspace,
     entity_view::{comments, refresh},
@@ -12,12 +17,13 @@ use crate::{
     },
 };
 use components::{
-    Button, ButtonGroup, ButtonSize, ButtonVariant, DropdownMenu, DropdownMenuSize, Icon, Item,
-    ItemMedia, ItemSize, MenuItem, OverlayAlign, OverlaySide, Placement, Spinner, Theme, Tooltip,
-    UiText, selection,
+    Button, ButtonSize, ButtonVariant, DropdownMenu, DropdownMenuSize, Icon, Item, MenuItem,
+    OverlayAlign, OverlaySide, Placement, Spinner, Theme,
 };
-use gpui::{AnyElement, Context, Div, FontWeight, Role, ScrollHandle, Window, div, prelude::*, px};
-use std::time::Duration;
+use gpui::{AnyElement, App, Context, Div, ScrollHandle, Window, div, prelude::*, px};
+use std::{rc::Rc, time::Duration};
+
+type Listener<T> = Rc<dyn Fn(&T, &mut Window, &mut App)>;
 
 type Name = &'static str;
 pub(super) const NO_CHANGES: &str = "No changes";
@@ -38,12 +44,8 @@ fn spinner(t: Theme) -> impl IntoElement {
         .render(t)
 }
 
-fn propagation_menu(
-    t: Theme,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> impl IntoElement + use<> {
-    let more = Button::icon_action(
+fn more_button(t: Theme) -> gpui::Stateful<Div> {
+    Button::icon_action(
         "propagation-options",
         "Propagation actions",
         Icon::More.render(17., t.muted_foreground),
@@ -51,10 +53,17 @@ fn propagation_menu(
     .popup_trigger()
     .render(t)
     .rounded(px(Theme::RADIUS_SM))
-    .debug_selector(|| "propagation-options".into());
+    .debug_selector(|| "propagation-options".into())
+}
+
+fn propagation_menu(
+    t: Theme,
+    window: &mut Window,
+    cx: &mut Context<WorkspaceScreen>,
+) -> impl IntoElement + use<> {
     DropdownMenu::new(
         "propagation-menu",
-        more,
+        more_button(t),
         [MenuItem::new(0, "Stop propagation")
             .icon(Icon::Stop)
             .destructive(true)],
@@ -83,12 +92,37 @@ pub(super) fn sidebar_action(
         || ((ready || !run.current.is_empty())
             && branches.local[&g.branch].active
             && g.branch != branches.primary);
+    let propagating = model.propagating();
+    let menu = active.then(|| propagation_menu(t, window, cx).into_any_element());
+    action_row(t, active, propagating, enabled, menu, |button| {
+        button.on_click(cx.listener(move |g, _, _, cx| {
+            if !active {
+                g.start_propagation(cx);
+            }
+            window_layout::open_propagation(g, cx);
+        }))
+    })
+}
+
+pub fn action(t: Theme, active: bool, propagating: bool, enabled: bool) -> Div {
+    let menu = active.then(|| more_button(t).into_any_element());
+    action_row(t, active, propagating, enabled, menu, |button| button)
+}
+
+fn action_row(
+    t: Theme,
+    active: bool,
+    propagating: bool,
+    enabled: bool,
+    menu: Option<AnyElement>,
+    bind: impl FnOnce(Button) -> Button,
+) -> Div {
     let (label, icon) = if !active {
         (
             "Start propagation",
             Icon::Play.render(15., t.foreground).into_any_element(),
         )
-    } else if model.propagating() {
+    } else if propagating {
         ("Propagating", spinner(t).into_any_element())
     } else {
         (
@@ -99,13 +133,8 @@ pub(super) fn sidebar_action(
     let open = Button::icon_action("propagation-open", label, icon)
         .size(ButtonSize::Small)
         .hover_bg(t.secondary.opacity(0.75))
-        .disabled(!enabled)
-        .on_click(cx.listener(move |g, _, _, cx| {
-            if !active {
-                g.start_propagation(cx);
-            }
-            window_layout::open_propagation(g, cx);
-        }))
+        .disabled(!enabled);
+    let open = bind(open)
         .render(t)
         .debug_selector(|| "propagation-open".into())
         .flex_1()
@@ -117,48 +146,7 @@ pub(super) fn sidebar_action(
         .debug_selector(|| "propagation-action".into())
         .gap_0()
         .child(open)
-        .when(active, |s| s.child(propagation_menu(t, window, cx)))
-}
-
-fn expansion_controls(
-    g: &WorkspaceScreen,
-    names: Vec<Name>,
-    cx: &Context<WorkspaceScreen>,
-) -> impl IntoElement + use<> {
-    let expanded = &g.session().inspector.read(cx).propagation.expanded;
-    let action = |id: Name, label: Name, icon, open| {
-        let disabled = names.iter().all(|name| expanded.contains(name) == open);
-        let names = names.clone();
-        Button::new(id, label)
-            .variant(ButtonVariant::Outline)
-            .size(ButtonSize::ExtraSmall)
-            .icon(icon)
-            .disabled(disabled)
-            .on_click(cx.listener(move |g, _, _, cx| {
-                g.session().inspector.update(cx, |model, _| {
-                    let expanded = &mut model.propagation.expanded;
-                    for &name in &names {
-                        if open {
-                            expanded.insert(name);
-                        } else {
-                            expanded.remove(name);
-                        }
-                    }
-                });
-                cx.notify();
-            }))
-    };
-    ButtonGroup::new("iteration-disclosures")
-        .button_with(
-            action("expand-all", "Expand all", Icon::ChevronDown, true),
-            |button| button.debug_selector(|| "expand-all".into()),
-        )
-        .button_with(
-            action("collapse-all", "Collapse all", Icon::ChevronUp, false),
-            |button| button.debug_selector(|| "collapse-all".into()),
-        )
-        .render(g.theme)
-        .aria_label("Iteration details")
+        .children(menu)
 }
 
 pub(crate) fn render(
@@ -230,25 +218,6 @@ pub(crate) fn render(
         Stage::Waiting => ("Propagation blocked".into(), None),
         Stage::Complete => ("Propagation complete".into(), None),
     };
-    let title = row()
-        .id("propagation-status")
-        .role(Role::Status)
-        .aria_label(heading.clone())
-        .debug_selector(move || match selected {
-            Some(number) => format!("propagation-iteration-{number}"),
-            None => format!("propagation-stage-{run_stage:?}"),
-        })
-        .flex_wrap()
-        .gap(px(10.))
-        .child(
-            div()
-                .text_size(px(16.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(heading),
-        )
-        .when_some(status, |title, status| {
-            title.aria_description(status).child(meta(status, t))
-        });
     let can_approve_all = enabled && selected.is_none() && model.can_approve_iteration();
     let no_edits = can_approve_all
         && current
@@ -273,54 +242,53 @@ pub(crate) fn render(
                 .filter(|&name| model.refresh_result(name).is_some()),
         )
         .collect();
-    let mut actions = row().flex_wrap().ml_auto();
-    if !expandable.is_empty() {
-        actions = actions.child(expansion_controls(g, expandable, cx));
-    }
-    if can_approve_all {
-        let (id, label) = if no_edits {
-            ("approve-iteration", "Approve iteration")
+    let expansion = (!expandable.is_empty()).then(|| {
+        if expandable.iter().all(|name| run.expanded.contains(name)) {
+            Expansion::Expanded
+        } else if expandable.iter().any(|name| run.expanded.contains(name)) {
+            Expansion::Mixed
         } else {
-            ("approve-all-changes", "Approve all changes")
-        };
-        actions = actions.child(
-            Button::new(id, label)
-                .icon(Icon::CheckRegular)
-                .size(ButtonSize::Small)
-                .disabled(
-                    current
-                        .iter()
-                        .any(|&name| session.review_file(name, cx).1.unsaved()),
-                )
-                .on_click(cx.listener(|g, _, _, cx| g.approve_iteration(cx)))
-                .render(t)
-                .debug_selector(move || id.into()),
-        );
-    }
-    let header = row()
-        .debug_selector(|| "propagation-header".into())
-        .flex_none()
-        .flex_wrap()
-        .justify_between()
-        .gap_x(px(14.))
-        .gap_y(px(6.))
-        .min_h(px(49.))
-        .px(px(18.))
-        .py(px(10.))
-        .border_b_1()
-        .border_color(t.border)
-        .child(title)
-        .when(has_diff, |header| {
-            header.child(row().flex_1().min_w(px(210.)).child(refresh::mode_switch(
-                session.propagation_mode,
-                t,
-                cx,
-                |g, mode, _| g.session_mut().propagation_mode = mode,
-            )))
-        })
-        .child(actions);
-    let mut body = stack().pb(px(32. + inset));
-    body = body.children(ready.into_iter().map(|candidate| pending(g, candidate, cx)));
+            Expansion::Collapsed
+        }
+    });
+    let approval = can_approve_all.then(|| Approval {
+        unchanged: no_edits,
+        disabled: current
+            .iter()
+            .any(|&name| session.review_file(name, cx).1.unsaved()),
+    });
+    let view = Iteration {
+        heading,
+        status,
+        mode: has_diff.then_some(session.propagation_mode),
+        expansion,
+        approval,
+        approval_error,
+    };
+    let on_action = cx.listener(move |g, action: &iteration::Action, _, cx| match *action {
+        iteration::Action::Expand(open) => {
+            g.session().inspector.update(cx, |model, _| {
+                let expanded = &mut model.propagation.expanded;
+                for &name in &expandable {
+                    if open {
+                        expanded.insert(name);
+                    } else {
+                        expanded.remove(name);
+                    }
+                }
+            });
+            cx.notify();
+        }
+        iteration::Action::Compare(mode) => {
+            g.session_mut().propagation_mode = mode;
+            cx.notify();
+        }
+        iteration::Action::Approve => g.approve_iteration(cx),
+    });
+    let mut rows: Vec<_> = ready
+        .into_iter()
+        .map(|candidate| pending(g, candidate, cx).into_any_element())
+        .collect();
     for (name, detail) in recorded {
         let expanded = model.propagation.expanded.contains(name);
         let path = model.catalog().path(name).unwrap_or(name);
@@ -331,12 +299,13 @@ pub(crate) fn render(
         )
         .on_click(cx.listener(move |g, _, _, cx| window_layout::open_file(g, path, cx)))
         .render(t);
-        body = body.child(
+        rows.push(
             section(t)
                 .child(row().child(toggle(g, name, expanded, cx)).child(open))
                 .when(expanded, |s| {
                     s.child(div().pl(px(28.)).py(px(6.)).child(detail))
-                }),
+                })
+                .into_any_element(),
         );
     }
     let scroll = window
@@ -347,49 +316,24 @@ pub(crate) fn render(
         .clone();
     for name in current {
         if g.session().inspector.read(cx).refresh_phase(name).is_some() {
-            body = body.child(
+            rows.push(
                 window.with_element_namespace(("change".into(), name), |window| {
                     change(g, name, no_edits, window, cx)
                 }),
             );
         }
     }
-    div()
-        .id("propagation-page")
-        .role(Role::Document)
-        .aria_label("Change propagation")
-        .debug_selector(|| "propagation-page".into())
-        .size_full()
-        .flex()
-        .flex_col()
-        .ui_text()
-        .child(header)
-        .when_some(approval_error, |page, reason| {
-            page.child(
-                refresh::note(
-                    "iteration-approval-error",
-                    Icon::Warning,
-                    t.destructive,
-                    &format!("No changes applied. {reason}"),
-                )
-                .role(Role::Alert)
-                .debug_selector(|| "iteration-approval-error".into())
-                .flex_none()
-                .px(px(18.))
-                .py(px(10.))
-                .bg(t.destructive.opacity(0.08)),
-            )
-        })
-        .child(
-            div()
-                .id("propagation-list")
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scroll()
-                .track_scroll(&scroll)
-                .child(body),
-        )
-        .into_any_element()
+    view.render_with(
+        rows,
+        Some(&scroll),
+        inset,
+        move || match selected {
+            Some(number) => format!("propagation-iteration-{number}"),
+            None => format!("propagation-stage-{run_stage:?}"),
+        },
+        t,
+        Some(Rc::new(on_action)),
+    )
 }
 
 fn section(t: Theme) -> Div {
@@ -451,14 +395,16 @@ fn toggle(
 ) -> impl IntoElement + use<> {
     review_toggle(g, name, expanded, cx)
         .debug_selector(move || format!("propagation-toggle-{name}"))
-        .on_click(cx.listener(move |g, _, _, cx| {
-            g.session().inspector.update(cx, |m, _| {
-                if !m.propagation.expanded.remove(name) {
-                    m.propagation.expanded.insert(name);
-                }
-            });
-            cx.notify();
-        }))
+        .on_click(cx.listener(move |g, _, _, cx| toggle_change(g, name, cx)))
+}
+
+fn toggle_change(g: &WorkspaceScreen, name: Name, cx: &mut Context<WorkspaceScreen>) {
+    g.session().inspector.update(cx, |m, _| {
+        if !m.propagation.expanded.remove(name) {
+            m.propagation.expanded.insert(name);
+        }
+    });
+    cx.notify();
 }
 
 pub(super) fn review_toggle(
@@ -470,22 +416,13 @@ pub(super) fn review_toggle(
     let t = g.theme;
     let catalog = g.session().inspector.read(cx).catalog();
     let (icon, color) = catalog.icon(catalog.kind(name), t);
-    let chevron = if expanded {
-        Icon::ChevronDown
-    } else {
-        Icon::ChevronRight
-    };
-    let media = row()
-        .child(chevron.render(14., t.muted_foreground))
-        .child(icon.render(16., color));
-    Item::new(g.sidebar.catalog.label(name))
-        .size(ItemSize::Compact)
-        .media(ItemMedia::Custom(media.into_any_element()))
-        .render_selectable(("expand".into(), name), false, t)
-        .aria_expanded(expanded)
-        .flex_1()
-        .min_w_0()
-        .h(px(28.))
+    change::disclosure(
+        name,
+        g.sidebar.catalog.label(name),
+        (icon, color),
+        expanded,
+        t,
+    )
 }
 
 fn change(
@@ -503,95 +440,47 @@ fn change(
     let running = r.phase == Phase::Running;
     let unchanged = r.unchanged();
     let expanded = model.propagation.expanded.contains(name);
-    let (status, _, tint) = r.phase.indicator(t);
-    let (icon, color) = model.catalog().icon(model.catalog().kind(name), t);
-    let label = g.sidebar.catalog.label(name);
-    let mut line = row().min_h(px(28.)).flex_wrap();
-    if running {
-        line = line
-            .child(Item::compact(label.clone(), icon, color).render(t).flex_1())
-            .child(if finished {
-                Icon::CheckCircle.render(15., t.chart[2]).into_any_element()
-            } else {
-                spinner(t).into_any_element()
-            });
-    } else {
-        line = line.child(toggle(g, name, expanded, cx));
-        if unchanged {
-            line = line.child(
-                row()
-                    .id("unchanged")
-                    .role(Role::Status)
-                    .aria_label(NO_CHANGES)
-                    .debug_selector(move || format!("propagation-unchanged-{name}"))
-                    .gap(px(4.))
-                    .child(Icon::CheckCircle.render(15., t.chart[2]))
-                    .child(meta(NO_CHANGES, t)),
-            );
-        } else if r.phase == Phase::Approved {
-            let label = r.completion_label();
-            line = line.child(
-                meta(label, t)
-                    .id("approval")
-                    .role(Role::Status)
-                    .aria_label(label)
-                    .text_color(tint),
-            );
-        } else if r.phase != Phase::Review {
-            line = line.child(meta(status, t).text_color(tint));
-        }
-        if (expanded || r.can_revise()) && !no_edits && r.phase != Phase::Approved {
+    let primary =
+        if !running && (expanded || r.can_revise()) && !no_edits && r.phase != Phase::Approved {
             let state = session.review_file(name, cx).1;
-            line = line.children(refresh::action_button(
+            refresh::action_button(
                 name,
                 r,
                 state.unsaved(),
                 model.entity_problem(name).is_some(),
                 t,
                 cx,
-            ));
-        }
-    }
-    let summary =
+            )
+        } else {
+            None
+        };
+    let description =
         (expanded && unchanged && !r.report.summary.is_empty()).then(|| r.report.summary.clone());
-    line = line.children(comments::button(g, name, window, cx));
-    let action = if running || unchanged {
-        "Open refresh in new tab"
-    } else {
-        "Open diff in new tab"
+    let row = ChangeRow {
+        name,
+        label: g.sidebar.catalog.label(name),
+        icon: model.catalog().icon(model.catalog().kind(name), t),
+        phase: r.phase,
+        completion: (r.phase == Phase::Approved).then(|| r.completion_label()),
+        finished,
+        unchanged,
+        controls: refresh::ReviewControls {
+            primary,
+            comments: comments::button(g, name, window, cx),
+        },
     };
-    let open = Button::icon_action(
-        "open-review",
-        format!("{action} · {label}"),
-        Icon::ArrowSquareOut.render(15., t.muted_foreground),
-    )
-    .on_click(cx.listener(move |g, _, _, cx| refresh::open_diff(g, name, cx)))
-    .render(t)
-    .debug_selector(move || format!("propagation-open-{name}"));
-    let mut body = section(t)
-        .id(("item".into(), name))
-        .role(Role::Group)
-        .aria_label(label)
-        .debug_selector(move || format!("propagation-result-{name}"))
-        .child(line.child(Tooltip::new("open-tab", open, action).render(t, window, cx)));
+    let on_action = cx.listener(move |g, action: &change::Action, _, cx| match action {
+        change::Action::Toggle => toggle_change(g, name, cx),
+        change::Action::Open => refresh::open_diff(g, name, cx),
+    });
     comments::document(g, name, true, window, cx, |window, cx| {
-        if expanded && !running {
-            let details = if let Some(summary) = summary {
-                div()
-                    .text_color(t.muted_foreground)
-                    .child(selection::field("Summary", || selection::text(summary)))
+        let details = (expanded && !running).then(|| {
+            if let Some(text) = description {
+                summary(text, t)
             } else {
                 refresh::inline_diff(g, name, window, cx)
-            };
-            body = body.child(
-                details
-                    .id("inline-diff")
-                    .debug_selector(move || format!("propagation-inline-{name}"))
-                    .ml(px(28.))
-                    .mr(px(8.))
-                    .pb(px(6.)),
-            );
-        }
-        body.into_any_element()
+            }
+        });
+        row.render_with(details, t, window, cx, Some(Rc::new(on_action)))
     })
 }

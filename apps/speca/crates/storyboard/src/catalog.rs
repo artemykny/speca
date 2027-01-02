@@ -1,6 +1,5 @@
 use crate::Gallery;
 use components::Icon;
-use fixtures::{Example, ExampleState};
 use gpui::{AnyElement, AnyEntity, App, AppContext, Context, Entity, Window};
 use std::any::TypeId;
 use std::cell::RefCell;
@@ -8,18 +7,25 @@ use std::collections::{HashMap, VecDeque};
 
 type RenderStory = fn(&Gallery, &mut Window, &mut Context<Gallery>) -> AnyElement;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
+    Foundations,
     Components,
     Views,
     Screens,
 }
 
 impl Section {
-    pub const ALL: [Self; 3] = [Self::Components, Self::Views, Self::Screens];
+    pub const ALL: [Self; 4] = [
+        Self::Foundations,
+        Self::Components,
+        Self::Views,
+        Self::Screens,
+    ];
 
     pub const fn name(self) -> &'static str {
         match self {
+            Self::Foundations => "Foundations",
             Self::Components => "Components",
             Self::Views => "Views",
             Self::Screens => "Screens",
@@ -28,6 +34,7 @@ impl Section {
 
     pub fn icon(self) -> Icon {
         match self {
+            Self::Foundations => Icon::Colors,
             Self::Components => Icon::Box,
             Self::Views => Icon::Grid,
             Self::Screens => Icon::Sidebar,
@@ -35,9 +42,8 @@ impl Section {
     }
 }
 
-pub enum Preview {
-    Component(RenderStory),
-    Application(Example),
+pub fn composition_name(structure: bool) -> &'static str {
+    if structure { "Structure" } else { "Composed" }
 }
 
 pub struct Story {
@@ -47,7 +53,8 @@ pub struct Story {
     pub name: &'static str,
     pub icon: Icon,
     pub description: &'static str,
-    pub preview: Preview,
+    pub render: RenderStory,
+    pub composable: bool,
     pub cases: &'static [&'static str],
     pub controls: &'static [Control],
     pub full: bool,
@@ -61,7 +68,7 @@ impl Story {
         name: &'static str,
         icon: Icon,
         description: &'static str,
-        preview: Preview,
+        render: RenderStory,
     ) -> Self {
         Self {
             source_file: std::panic::Location::caller().file(),
@@ -70,12 +77,23 @@ impl Story {
             name,
             icon,
             description,
-            preview,
+            render,
+            composable: false,
             cases: &[],
             controls: &[],
             full: !matches!(section, Section::Components),
-            interactive: true,
+            interactive: matches!(section, Section::Components),
         }
+    }
+
+    #[track_caller]
+    pub const fn foundation(
+        name: &'static str,
+        icon: Icon,
+        description: &'static str,
+        render: RenderStory,
+    ) -> Self {
+        Self::new(Section::Foundations, name, icon, description, render)
     }
 
     #[track_caller]
@@ -85,13 +103,7 @@ impl Story {
         description: &'static str,
         render: RenderStory,
     ) -> Self {
-        Self::new(
-            Section::Components,
-            name,
-            icon,
-            description,
-            Preview::Component(render),
-        )
+        Self::new(Section::Components, name, icon, description, render)
     }
 
     #[track_caller]
@@ -99,15 +111,9 @@ impl Story {
         name: &'static str,
         icon: Icon,
         description: &'static str,
-        example: Example,
+        render: RenderStory,
     ) -> Self {
-        Self::new(
-            Section::Views,
-            name,
-            icon,
-            description,
-            Preview::Application(example),
-        )
+        Self::new(Section::Views, name, icon, description, render)
     }
 
     #[track_caller]
@@ -115,20 +121,24 @@ impl Story {
         name: &'static str,
         icon: Icon,
         description: &'static str,
-        example: Example,
+        render: RenderStory,
     ) -> Self {
-        Self::new(
-            Section::Screens,
-            name,
-            icon,
-            description,
-            Preview::Application(example),
-        )
+        Self::new(Section::Screens, name, icon, description, render)
     }
 
-    pub const fn full(mut self) -> Self {
-        self.full = true;
+    pub const fn composable(mut self) -> Self {
+        assert!(matches!(self.section, Section::Views));
+        self.composable = true;
         self
+    }
+
+    /// The toolbar, committed catalog and visual scan use the same structure flags.
+    pub fn modes(&self) -> &'static [bool] {
+        if self.composable {
+            &[true, false]
+        } else {
+            &[false]
+        }
     }
 
     pub const fn group(mut self, name: &'static str) -> Self {
@@ -186,7 +196,6 @@ pub struct StoryState {
     pub case: usize,
     pub actions: VecDeque<String>,
     values: HashMap<&'static str, usize>,
-    pub example: ExampleState,
     entities: RefCell<HashMap<TypeId, AnyEntity>>,
 }
 
@@ -197,12 +206,11 @@ impl StoryState {
             case,
             actions: VecDeque::new(),
             values: definition.controls.iter().map(Control::initial).collect(),
-            example: ExampleState::default(),
             entities: RefCell::default(),
         }
     }
 
-    /// Keep a story's model alive until the case changes or the preview resets.
+    /// Preserve local control state until the case changes or the preview resets.
     pub fn state<T: Default + 'static>(&self, cx: &mut App) -> Entity<T> {
         self.state_with(cx, T::default)
     }
@@ -246,16 +254,54 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
+    fn sections_and_groups_are_contiguous_in_the_sidebar() {
+        let sections = STORIES.chunk_by(|a, b| a.section == b.section);
+        assert_eq!(
+            sections.clone().map(|s| s[0].section).collect::<Vec<_>>(),
+            Section::ALL
+        );
+        for section in sections {
+            let mut labels = HashSet::new();
+            for group in section.chunk_by(|a, b| a.group_label() == b.group_label()) {
+                let label = group[0].group_label();
+                assert!(labels.insert(label), "Split group {label}");
+            }
+        }
+    }
+
+    #[test]
     fn stories_have_unique_names_and_valid_controls() {
         let mut names = HashSet::new();
         for story in STORIES {
-            assert!(names.insert(story.name), "Duplicate story {}", story.name);
+            assert!(
+                names.insert(story.name.to_lowercase()),
+                "Duplicate story {}",
+                story.name
+            );
+            assert!(
+                story.matches(story.name),
+                "Unsearchable story {}",
+                story.name
+            );
             assert!(
                 !story.full || story.controls.is_empty(),
                 "Full pages have no control panel"
             );
-            if let Preview::Application(example) = story.preview {
-                assert_eq!(example.count(), story.cases.len().max(1), "{}", story.name);
+            if story.section == Section::Views {
+                assert_ne!(story.group, "Views", "Ungrouped view {}", story.name);
+                assert!(
+                    !story
+                        .cases
+                        .iter()
+                        .any(|case| matches!(*case, "Structure" | "Composed")),
+                    "Composition case in {}",
+                    story.name
+                );
+            } else {
+                assert!(!story.composable, "{}", story.name);
+            }
+            if story.section == Section::Screens {
+                assert!(story.cases.is_empty(), "{}", story.name);
             }
             let mut cases = HashSet::new();
             for case in story.cases {
@@ -270,7 +316,7 @@ mod tests {
                 }
             }
         }
-        assert!(names.contains(DEFAULT.name));
+        assert!(names.contains(&DEFAULT.name.to_lowercase()));
     }
 
     #[test]

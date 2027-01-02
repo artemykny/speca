@@ -39,6 +39,7 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
                 ),
         );
     HoverCard::new("reviewer-card", trigger, card)
+        .pinned(host.enabled("Pin open"))
         .placement(Placement {
             align_offset: 4.,
             ..Placement::new(side(host))

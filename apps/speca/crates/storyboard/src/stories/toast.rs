@@ -5,9 +5,11 @@ use fixtures::previews::toast;
 pub(super) const STORY: Story = Story::component(
     "Toast",
     Icon::CheckCircle,
-    "Show notifications and hover over the stack to inspect each one.",
+    "A notification with an optional action, alone or in a stack.",
     toast::render,
 )
+.passive()
+.cases(&["Default", "Stacked", "Expanded"])
 .controls(&[
     Control::Choice(
         "Type",

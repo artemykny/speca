@@ -8,7 +8,10 @@ pub(super) const STORY: Story = Story::component(
     "Group related actions around a shared value.",
     button_group::render,
 )
-.controls(&[Control::Toggle("Vertical", false)]);
+.controls(&[
+    Control::Toggle("Vertical", false),
+    Control::Toggle("Disabled", false),
+]);
 
 #[cfg(all(test, debug_assertions))]
 mod tests;

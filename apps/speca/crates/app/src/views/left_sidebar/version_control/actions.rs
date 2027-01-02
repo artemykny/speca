@@ -3,7 +3,7 @@ use crate::models::{branches::BranchError, inspector::refresh::Phase};
 use crate::views::agentic_chat::workspace;
 use components::{
     AlertDialog, Button, ContextMenu, Dialog, DialogAction, DropdownMenuSize, Field, Label,
-    MenuItem, Select, SelectOption, control_focus,
+    MenuItem, Select, SelectOption, Theme, control_focus,
 };
 use gpui::{AnyElement, App, Context, Div, Stateful, Window, prelude::*};
 
@@ -93,24 +93,27 @@ impl WorkspaceScreen {
 }
 
 pub(super) fn retry_button(
+    button: Button,
     g: &WorkspaceScreen,
     source: usize,
     error: &BranchError,
     cx: &Context<WorkspaceScreen>,
 ) -> Button {
     match error {
-        BranchError::Activation(_) => Button::new("retry", "Retry")
+        BranchError::Activation(_) => button
             .disabled(!branches::can_activate(g, source, cx))
             .on_click(cx.listener(move |g, _, _, cx| {
                 cx.stop_propagation();
                 branches::activate(g, source, cx);
             })),
-        BranchError::Removal { .. } => Button::new("retry", "Retry removal")
-            .disabled(blocked(g, source, cx).is_some())
-            .on_click(cx.listener(move |g, _, _, cx| {
-                cx.stop_propagation();
-                request(g, source, Action::Deactivate, cx);
-            })),
+        BranchError::Removal { .. } => {
+            button
+                .disabled(blocked(g, source, cx).is_some())
+                .on_click(cx.listener(move |g, _, _, cx| {
+                    cx.stop_propagation();
+                    request(g, source, Action::Deactivate, cx);
+                }))
+        }
     }
 }
 
@@ -234,6 +237,65 @@ fn apply(g: &mut WorkspaceScreen, pending: Pending, cx: &mut Context<WorkspaceSc
     cx.notify();
 }
 
+pub struct MergeBranch<'a> {
+    pub name: &'a str,
+    pub summary: String,
+    pub dirty: bool,
+    pub disabled: bool,
+}
+
+impl MergeBranch<'_> {
+    pub fn choose(self, target: Select, t: Theme, window: &mut Window, cx: &mut App) -> Dialog {
+        let focus = control_focus("merge-target-focus", window, cx);
+        let select = target
+            .focus_handle(&focus)
+            .render(t, window, cx)
+            .w_full()
+            .aria_label("Merge into")
+            .debug_selector(|| "merge-target".into());
+        let field = Field::new(
+            "merge-field",
+            Label::new("Merge into").for_control(&focus),
+            select,
+        )
+        .description(self.summary)
+        .render(t);
+        Dialog::new("merge-branch", format!("Merge “{}”", self.name))
+            .body(field)
+            .cancel("Cancel")
+            .confirm(if self.dirty {
+                "Discard and merge"
+            } else {
+                "Merge"
+            })
+            .confirm_disabled(self.disabled)
+    }
+
+    pub fn error(
+        self,
+        id: impl Into<gpui::ElementId>,
+        destination: &str,
+        reason: &str,
+        t: Theme,
+    ) -> Dialog {
+        let message = format!("Merge failed. Neither branch changed. {reason}");
+        Dialog::new(id, format!("Merge “{}” into “{destination}”", self.name))
+            .description(self.summary)
+            .body(
+                Field::error_message(message.clone(), t)
+                    .aria_label(message)
+                    .debug_selector(|| "merge-error".into()),
+            )
+            .cancel("Cancel")
+            .confirm(if self.dirty {
+                "Discard and retry"
+            } else {
+                "Retry merge"
+            })
+            .confirm_disabled(self.disabled)
+    }
+}
+
 pub(super) fn dialog(
     g: &WorkspaceScreen,
     window: &mut Window,
@@ -299,27 +361,23 @@ pub(super) fn dialog(
                     summary.push_str(" This clears pending reviews and retries.");
                 }
             }
+            let form = MergeBranch {
+                name,
+                summary,
+                dirty,
+                disabled: count == 0
+                    || target_blocked(g, target, cx).is_some()
+                    || blocked(g, source, cx).is_some(),
+            };
             let dialog = if let Some(MergeFailure { reason, attempt }) = failure {
-                let destination = &list.read(cx).local[&target].name;
-                let message = format!("Merge failed. Neither branch changed. {reason}");
                 // Each failed attempt reopens the dialog with focus on Cancel.
-                Dialog::new(
+                form.error(
                     ("merge-failed", attempt),
-                    format!("Merge “{name}” into “{destination}”"),
+                    &list.read(cx).local[&target].name,
+                    reason,
+                    t,
                 )
-                .description(summary)
-                .body(
-                    Field::error_message(message.clone(), t)
-                        .aria_label(message)
-                        .debug_selector(|| "merge-error".into()),
-                )
-                .confirm(if dirty {
-                    "Discard and retry"
-                } else {
-                    "Retry merge"
-                })
             } else {
-                let focus = control_focus("merge-target-focus", window, cx);
                 let local = &list.read(cx).local;
                 let ids = local
                     .keys()
@@ -336,38 +394,14 @@ pub(super) fn dialog(
                 });
                 let select = Select::new("merge-target", options)
                     .selected(ids.iter().position(|&id| id == target))
-                    .focus_handle(&focus)
                     .on_select(cx.listener(move |g, choice: &usize, _, cx| {
                         if ids[*choice] != target {
                             g.open_merge(source, ids[*choice], None, cx);
                         }
-                    }))
-                    .render(t, window, cx)
-                    .w_full()
-                    .aria_label("Merge into")
-                    .debug_selector(|| "merge-target".into());
-                let field = Field::new(
-                    "merge-field",
-                    Label::new("Merge into").for_control(&focus),
-                    select,
-                )
-                .description(summary)
-                .render(t);
-                Dialog::new("merge-branch", format!("Merge “{name}”"))
-                    .body(field)
-                    .confirm(if dirty { "Discard and merge" } else { "Merge" })
+                    }));
+                form.choose(select, t, window, cx)
             };
-            return Some(
-                dialog
-                    .cancel("Cancel")
-                    .confirm_disabled(
-                        count == 0
-                            || target_blocked(g, target, cx).is_some()
-                            || blocked(g, source, cx).is_some(),
-                    )
-                    .on_action(on_action)
-                    .render(t, window, cx),
-            );
+            return Some(dialog.on_action(on_action).render(t, window, cx));
         }
     };
     let dialog = Dialog::new("confirm-branch", title)

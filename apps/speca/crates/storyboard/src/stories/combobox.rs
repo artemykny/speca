@@ -5,12 +5,12 @@ use fixtures::previews::combobox;
 pub(super) const STORY: Story = Story::component(
     "Combobox",
     Icon::Search,
-    "Filter options as you type, then select or clear a status.",
+    "A searchable picker with one selection or multiple chips.",
     combobox::render,
 )
+.cases(&["Default", "Selected", "Chips", "Open", "Empty"])
 .controls(&[
     Control::Toggle("Small", false),
-    Control::Toggle("Multiple", false),
     Control::Toggle("Disabled", false),
 ]);
 

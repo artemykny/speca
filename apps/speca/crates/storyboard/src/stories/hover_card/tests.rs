@@ -8,6 +8,7 @@ fn brief_hovers_cancel_and_the_card_stays_open_across_the_gap(cx: &mut gpui::Tes
     let (_, cx) = cx.add_window_view(|window, cx| {
         let mut gallery = Gallery::new(window, cx);
         gallery.story = crate::catalog::StoryState::new(&STORY, 0);
+        gallery.story.set("Pin open", 0);
         gallery
     });
     cx.run_until_parked();
@@ -43,7 +44,13 @@ fn brief_hovers_cancel_and_the_card_stays_open_across_the_gap(cx: &mut gpui::Tes
 
 #[gpui::test]
 fn keyboard_focus_shows_the_card_and_escape_dismisses_it(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = crate::tests::focus_story(cx, STORY.name);
+    let (gallery, cx) = crate::tests::focus_story(cx, STORY.name);
+    gallery.update(cx, |g, cx| {
+        g.story.set("Pin open", 0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("shift-tab");
     cx.executor()
         .advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();
@@ -54,7 +61,13 @@ fn keyboard_focus_shows_the_card_and_escape_dismisses_it(cx: &mut gpui::TestAppC
 
 #[gpui::test]
 fn keyboard_preview_closes_after_moving_and_clicking_outside(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = crate::tests::focus_story(cx, STORY.name);
+    let (gallery, cx) = crate::tests::focus_story(cx, STORY.name);
+    gallery.update(cx, |g, cx| {
+        g.story.set("Pin open", 0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("shift-tab");
     cx.executor()
         .advance_clock(std::time::Duration::from_secs(1));
     cx.run_until_parked();

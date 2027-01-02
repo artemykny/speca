@@ -131,6 +131,19 @@ struct ChoiceTarget {
 }
 
 impl QuestionnaireState {
+    /// Start at a specific question without replaying previous answers.
+    pub fn at(current: usize) -> Self {
+        Self {
+            current,
+            ..Self::default()
+        }
+    }
+
+    pub fn with_error(mut self) -> Self {
+        self.invalid = true;
+        self
+    }
+
     pub fn current(&self) -> usize {
         self.current
     }

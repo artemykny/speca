@@ -38,12 +38,12 @@ Build each view from components and smaller views that can render outside the fu
 
 ### Structure / Composed
 
-Show the toolbar toggle only for views with replaceable slots. Register the view once and keep the mode independent of its cases. Switch the content supplied to the slots while keeping one layout implementation.
+Register a slotted view once. Keep the [mode selector](README.md#run-the-native-storyboard) independent of cases. Change only the content passed to the slots.
 
-- **Structure** fills only the current view's immediate slots with shared, labeled placeholders. Keep its own controls and boundaries visible. Inspect a child's slots in the child's story.
-- **Composed** fills the slots with representative components and child views. Use enough content to demonstrate how the parts fit. Use this mode by default.
+- **Structure** uses shared, labeled placeholders for the current view’s immediate slots. Keep its own controls and boundaries visible. Inspect a child’s slots in the child’s story.
+- **Composed** fills the slots with representative components and child views. Use enough content to demonstrate how the parts fit.
 
-Remember the choice across compatible views. Switching modes must preserve the selected case, controls, theme and preview size. Support inspection and comparison in both modes.
+Switching modes must preserve the selected case, controls, theme and preview size. Support inspection and comparison in both modes.
 
 ## Add screens selectively
 
@@ -55,4 +55,4 @@ Assemble screens from existing layouts and views with minimal additional present
 
 Test a preview by selecting the case directly and checking its first frame. Reset it and verify that it returns to the same initial state. For views with slots, check that switching modes preserves the layout at the same preview size.
 
-Keep application behavior tests independent of the catalog. When removing a workflow from a preview, preserve the app's handlers and the tests that exercise them.
+When removing a workflow from a preview, preserve the app’s handlers and the tests that exercise them.

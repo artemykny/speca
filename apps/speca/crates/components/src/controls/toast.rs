@@ -5,7 +5,7 @@ use std::{
 };
 
 use gpui::{
-    Anchor, App, ClickEvent, Context, Entity, FontWeight, MouseButton, MouseUpEvent, Role,
+    Anchor, App, ClickEvent, Context, Div, Entity, FontWeight, MouseButton, MouseUpEvent, Role,
     SharedString, Window, anchored, deferred, div, point, prelude::*, px,
 };
 
@@ -65,6 +65,109 @@ impl Toast {
     ) -> Self {
         self.action = Some((label.into(), Rc::new(handler)));
         self
+    }
+
+    /// Display a fixed stack in the surrounding layout without scheduling timeouts.
+    pub fn render_stack(toasts: &[Self], expanded: bool, theme: Theme) -> Div {
+        Self::stack(toasts.iter().enumerate(), expanded, theme, None)
+            .w(px(384.))
+            .max_w_full()
+    }
+
+    fn stack<'a>(
+        toasts: impl DoubleEndedIterator<Item = (usize, &'a Self)> + ExactSizeIterator,
+        expanded: bool,
+        theme: Theme,
+        owner: Option<&Toaster>,
+    ) -> Div {
+        div().occlude().flex().flex_col().gap_3().children(
+            toasts
+                .rev()
+                .take(3)
+                .enumerate()
+                .rev()
+                .map(|(index, (id, toast))| {
+                    let card = div()
+                        .id(id)
+                        .role(Role::Status)
+                        .debug_selector(|| format!("toast-{index}"))
+                        .flex()
+                        .items_center()
+                        .p_3()
+                        .gap_2()
+                        .w_full()
+                        .rounded(px(Theme::RADIUS_XL))
+                        .bg(theme.popover)
+                        .text_color(theme.foreground)
+                        .ui_text()
+                        .border_1()
+                        .border_color(theme.border)
+                        .shadow(theme.shadow_lg());
+                    if !expanded && index > 0 {
+                        let inset = 0.05 * index as f32;
+                        return card
+                            .absolute()
+                            .rounded(px(Theme::RADIUS_XL * (1. - index as f32 * 0.1)))
+                            .left(gpui::relative(inset))
+                            .w(gpui::relative(1. - inset * 2.))
+                            .top(px(-12. * index as f32))
+                            .h(gpui::relative(1. - 0.1 * index as f32));
+                    }
+
+                    let action = owner.cloned();
+                    let close = owner.cloned();
+                    card.when_some(owner, |card, owner| owner.draggable(id, card))
+                        .children(toast.icon(theme))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(toast.title.clone()),
+                                )
+                                .when_some(toast.description.clone(), |s, text| {
+                                    s.child(
+                                        div()
+                                            .meta_text()
+                                            .text_color(theme.muted_foreground)
+                                            .child(text),
+                                    )
+                                }),
+                        )
+                        .when_some(toast.action.clone(), |s, (label, handler)| {
+                            s.child(
+                                Button::new("action", label)
+                                    .size(ButtonSize::Small)
+                                    .variant(ButtonVariant::Outline)
+                                    .on_click(move |event, w, cx| {
+                                        if let Some(action) = &action {
+                                            action.dismiss(id, cx);
+                                        }
+                                        handler(event, w, cx);
+                                    })
+                                    .render(theme),
+                            )
+                        })
+                        .child(
+                            Button::new("dismiss", "Close toast")
+                                .size(ButtonSize::IconSmall)
+                                .variant(ButtonVariant::Ghost)
+                                .icon(Icon::Close)
+                                .icon_color(theme.muted_foreground)
+                                .on_click(move |_, _, cx| {
+                                    if let Some(close) = &close {
+                                        close.dismiss(id, cx);
+                                    }
+                                })
+                                .render(theme),
+                        )
+                }),
+        )
     }
 
     fn icon(&self, theme: Theme) -> Option<gpui::AnyElement> {
@@ -177,127 +280,55 @@ impl Toaster {
         self.0.update(cx, |state, cx| state.dismiss(id, cx))
     }
 
+    fn draggable(&self, id: usize, card: gpui::Stateful<Div>) -> gpui::Stateful<Div> {
+        let drag = self.clone();
+        let start = self.clone();
+        let finish = {
+            move |event: &MouseUpEvent, _: &mut Window, cx: &mut App| {
+                drag.0.update(cx, |state, cx| {
+                    if let Some((key, origin)) = state.drag_start
+                        && key == id
+                    {
+                        let delta = event.position - origin;
+                        state.drag_start = None;
+                        if delta.x.abs().max(delta.y.abs()) > px(48.) {
+                            state.dismiss(id, cx);
+                        }
+                    }
+                });
+            }
+        };
+        card.on_mouse_down(MouseButton::Left, move |event, _, cx| {
+            start
+                .0
+                .update(cx, |state, _| state.drag_start = Some((id, event.position)))
+        })
+        .on_mouse_up(MouseButton::Left, finish.clone())
+        .on_mouse_up_out(MouseButton::Left, finish)
+    }
+
     pub fn render(self, theme: Theme, window: &Window, cx: &App) -> impl IntoElement {
         let size = window.viewport_size();
         let data = self.0.read(cx);
         let width = px(384.).min(size.width - px(32.));
         let expanded = data.hover || data.focused;
         let hover = self.clone();
-        let stack = div()
-            .id(("toaster", self.0.entity_id()))
-            .when_some(data.focus.as_ref(), |s, focus| s.track_focus(focus))
-            .occlude()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .w(width)
-            .max_h(size.height - px(32.))
-            .on_hover(move |over, _, cx| {
-                hover.0.update(cx, |manager, cx| {
-                    manager.hover = *over;
-                    manager.update_timers(cx);
-                })
+        let stack = Toast::stack(
+            data.pending.iter().map(|(id, toast)| (*id, toast)),
+            expanded,
+            theme,
+            Some(&self),
+        )
+        .id(("toaster", self.0.entity_id()))
+        .when_some(data.focus.as_ref(), |s, focus| s.track_focus(focus))
+        .w(width)
+        .max_h(size.height - px(32.))
+        .on_hover(move |over, _, cx| {
+            hover.0.update(cx, |manager, cx| {
+                manager.hover = *over;
+                manager.update_timers(cx);
             })
-            .children(data.pending.iter().rev().take(3).enumerate().rev().map(
-                |(index, (id, toast))| {
-                    let id = *id;
-                    let close = self.clone();
-                    let action = self.clone();
-                    let drag = self.clone();
-                    let start = self.clone();
-                    let finish = {
-                        move |event: &MouseUpEvent, _: &mut Window, cx: &mut App| {
-                            drag.0.update(cx, |state, cx| {
-                                if let Some((key, origin)) = state.drag_start
-                                    && key == id
-                                {
-                                    let delta = event.position - origin;
-                                    state.drag_start = None;
-                                    if delta.x.abs().max(delta.y.abs()) > px(48.) {
-                                        state.dismiss(id, cx);
-                                    }
-                                }
-                            });
-                        }
-                    };
-                    let card = div()
-                        .id(id)
-                        .role(Role::Status)
-                        .debug_selector(|| format!("toast-{index}"))
-                        .flex()
-                        .items_center()
-                        .p_3()
-                        .gap_2()
-                        .w_full()
-                        .rounded(px(Theme::RADIUS_XL))
-                        .bg(theme.popover)
-                        .text_color(theme.foreground)
-                        .ui_text()
-                        .border_1()
-                        .border_color(theme.border)
-                        .shadow(theme.shadow_lg());
-                    if !expanded && index > 0 {
-                        let inset = width * (0.05 * index as f32);
-                        return card
-                            .absolute()
-                            .rounded(px(Theme::RADIUS_XL * (1. - index as f32 * 0.1)))
-                            .left(inset)
-                            .w(width - inset * 2.)
-                            .top(px(-12. * index as f32))
-                            .h(gpui::relative(1. - 0.1 * index as f32));
-                    }
-                    card.on_mouse_down(MouseButton::Left, move |event, _, cx| {
-                        start
-                            .0
-                            .update(cx, |state, _| state.drag_start = Some((id, event.position)))
-                    })
-                    .on_mouse_up(MouseButton::Left, finish.clone())
-                    .on_mouse_up_out(MouseButton::Left, finish)
-                    .children(toast.icon(theme))
-                    .child(
-                        div()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(toast.title.clone()),
-                            )
-                            .when_some(toast.description.clone(), |s, text| {
-                                s.child(
-                                    div()
-                                        .meta_text()
-                                        .text_color(theme.muted_foreground)
-                                        .child(text),
-                                )
-                            }),
-                    )
-                    .when_some(toast.action.clone(), |s, (label, handler)| {
-                        s.child(
-                            Button::new("action", label)
-                                .size(ButtonSize::Small)
-                                .variant(ButtonVariant::Outline)
-                                .on_click(move |event, w, cx| {
-                                    action.dismiss(id, cx);
-                                    handler(event, w, cx);
-                                })
-                                .render(theme),
-                        )
-                    })
-                    .child(
-                        Button::new("dismiss", "Close toast")
-                            .size(ButtonSize::IconSmall)
-                            .variant(ButtonVariant::Ghost)
-                            .icon(Icon::Close)
-                            .icon_color(theme.muted_foreground)
-                            .on_click(move |_, _, cx| close.dismiss(id, cx))
-                            .render(theme),
-                    )
-                },
-            ));
+        });
         deferred(
             anchored()
                 .anchor(Anchor::BottomRight)
@@ -314,3 +345,6 @@ impl Toaster {
         .with_priority(10)
     }
 }
+
+#[cfg(all(test, debug_assertions))]
+mod tests;

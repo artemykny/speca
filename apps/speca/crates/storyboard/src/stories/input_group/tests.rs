@@ -9,7 +9,7 @@ fn clicking_the_search_icon_focuses_the_editor(cx: &mut gpui::TestAppContext) {
     cx.simulate_input("Draft");
     cx.simulate_keystrokes("enter");
     gallery.read_with(cx, |g, _| {
-        assert_eq!(g.story.actions.front().unwrap(), "Searching for “Draft”.");
+        assert_eq!(g.story.actions.front().unwrap(), "Submitted “Draft”");
     });
 }
 

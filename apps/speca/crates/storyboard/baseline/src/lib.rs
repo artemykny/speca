@@ -12,6 +12,8 @@ include!(env!("STORYBOARD_APP"));
 
 #[cfg(storyboard_fixtures)]
 extern crate self as fixtures;
+// Git archives from before the catalog split use both parsers in their Go fixtures.
+use {tree_sitter as _, tree_sitter_go as _};
 #[cfg(storyboard_fixtures)]
 include!(env!("STORYBOARD_FIXTURES"));
 
@@ -34,22 +36,69 @@ use std::collections::VecDeque;
 
 pub const COMMIT: Option<&str> = option_env!("STORYBOARD_COMMIT");
 
+// Revisions from before the mode toggle have no Story::modes. Rust prefers the
+// inherent method when present, so the archived catalog owns the answer thereafter.
+#[allow(dead_code)]
+trait LegacyModes {
+    fn modes(&self) -> &'static [bool];
+}
+
+impl LegacyModes for catalog::Story {
+    fn modes(&self) -> &'static [bool] {
+        if self.name == "Window layout" {
+            &[true]
+        } else {
+            &[false]
+        }
+    }
+}
+
 pub struct Gallery {
     story: StoryState,
+    #[allow(dead_code)] // Only newer stage implementations read this.
+    structure: bool,
     theme: Theme,
     grid: bool,
 }
 
 impl Gallery {
-    pub fn new(name: &str, case: Option<&str>, dark: bool, grid: bool) -> Option<Self> {
+    fn definition(section: &str, name: &str) -> Option<&'static catalog::Story> {
         COMMIT?;
-        let definition = stories::STORIES.iter().find(|s| s.name == name)?;
+        stories::STORIES.iter().find(|s| {
+            // Foundations used to live inside Components. The old Changes view
+            // must never appear as the baseline for the new Changes screen.
+            let previous_section = if s.group == "Foundations" {
+                s.group
+            } else {
+                s.section.name()
+            };
+            previous_section == section && s.name == name
+        })
+    }
+
+    pub fn modes(section: &str, name: &str) -> Option<&'static [bool]> {
+        Some(Self::definition(section, name)?.modes())
+    }
+
+    pub fn new(
+        section: &str,
+        name: &str,
+        case: Option<&str>,
+        dark: bool,
+        grid: bool,
+        structure: bool,
+    ) -> Option<Self> {
+        let definition = Self::definition(section, name)?;
+        if !definition.modes().contains(&structure) {
+            return None;
+        }
         let case = match case {
             Some(label) => definition.cases.iter().position(|&s| s == label)?,
             None => 0,
         };
         Some(Self {
             story: StoryState::new(definition, case),
+            structure,
             theme: if dark { Theme::dark() } else { Theme::light() },
             grid,
         })

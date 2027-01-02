@@ -2,20 +2,25 @@ use super::{Action, Chat, Icon, Mode, Panel, Query, ReplyState};
 use components::{Command, Dialog, SelectOption};
 use gpui::{AnyElement, Context, Window};
 
+pub type CommandItem = (&'static str, Icon, &'static str);
+
+pub const SUMMARIZE: CommandItem = ("/summarize", Icon::FileText, "Summarize this entity");
+pub const DEPENDENCIES: CommandItem = ("/dependencies", Icon::Layers, "Check dependencies");
+pub const NEW: CommandItem = ("/new", Icon::Chat, "Start a new conversation");
+pub const ATTACH: CommandItem = ("/attach", Icon::Paperclip, "Attach files");
+pub const TAB: CommandItem = ("/tab", Icon::ArrowSquareOut, "Open chat in a tab");
+
 impl Chat {
-    pub(super) fn commands(&self, mode: Mode) -> Vec<(&'static str, Icon, &'static str)> {
+    pub(super) fn commands(&self, mode: Mode) -> Vec<CommandItem> {
         let mut items = Vec::new();
         if self.workspace.as_ref().unwrap().path.is_some() {
-            items.extend([
-                ("/summarize", Icon::FileText, "Summarize this entity"),
-                ("/dependencies", Icon::Layers, "Check dependencies"),
-            ]);
+            items.extend([SUMMARIZE, DEPENDENCIES]);
         }
-        items.push(("/new", Icon::Chat, "Start a new conversation"));
+        items.push(NEW);
         if self.history.len() > 1 {
             items.push(("/history", Icon::Clock, "Open or restore a conversation"));
         }
-        items.push(("/attach", Icon::Paperclip, "Attach files"));
+        items.push(ATTACH);
         if self.conversation().busy() {
             items.push(("/stop", Icon::Stop, "Stop this reply"));
         } else if self.can_resume() {
@@ -25,7 +30,7 @@ impl Chat {
             items.push(("/popup", Icon::Collapse, "Return to popup"));
         }
         if mode != Mode::Tab {
-            items.push(("/tab", Icon::ArrowSquareOut, "Open chat in a tab"));
+            items.push(TAB);
         }
         items
     }

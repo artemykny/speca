@@ -17,10 +17,10 @@ fn remove_does_not_open_the_attachment(cx: &mut gpui::TestAppContext) {
     let mut remove = card.center();
     remove.x = card.right() - px(21.);
     cx.simulate_click(remove, Modifiers::none());
+    assert_eq!(cx.debug_bounds("attachment-card"), Some(card));
     gallery.read_with(cx, |gallery, _| {
-        assert!(gallery.story.enabled("Removed"));
         assert_eq!(gallery.story.actions.len(), 2);
-        assert_eq!(gallery.story.actions[0], "Removed navigation.md");
-        assert_eq!(gallery.story.actions[1], "Opened navigation.md");
+        assert_eq!(gallery.story.actions[0], "Clicked Remove");
+        assert_eq!(gallery.story.actions[1], "Clicked Open");
     });
 }

@@ -59,12 +59,6 @@ fn validates_and_submits_with_the_keyboard(cx: &mut TestAppContext) {
         assert_eq!(state.current(), 0);
         assert_eq!(state.value("status"), "review");
     });
-    gallery.update(cx, |gallery, cx| {
-        assert_eq!(
-            gallery.story.state::<String>(cx).read(cx),
-            "Saved Navigation as review."
-        );
-    });
 }
 
 #[gpui::test]
@@ -99,4 +93,22 @@ fn multiple_choice_navigation_skips_disabled_answers(cx: &mut TestAppContext) {
     });
     cx.simulate_keystrokes("ctrl-enter");
     answers.read_with(cx, |state, _| assert!(state.submitted()));
+}
+
+#[gpui::test]
+fn text_and_error_states_are_available_directly(cx: &mut TestAppContext) {
+    let (gallery, cx) = crate::tests::focus_story(cx, STORY.name);
+    for (case, current, invalid) in [(2, 1, false), (3, 0, true)] {
+        gallery.update(cx, |g, cx| {
+            g.story = StoryState::new(&STORY, case);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        gallery.update(cx, |g, cx| {
+            let state = g.story.state::<QuestionnaireState>(cx);
+            assert_eq!(state.read(cx).current(), current);
+            assert_eq!(state.read(cx).invalid(), invalid);
+            assert!(g.story.actions.is_empty());
+        });
+    }
 }

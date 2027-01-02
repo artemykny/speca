@@ -3,7 +3,7 @@ use components::{
     Button, ButtonSize, ButtonVariant, Collapsible, Icon, Item, ItemMedia, ItemSize, ItemVariant,
     UiText,
 };
-use gpui::{AnyElement, Context, Role, Window, div, prelude::*, px};
+use gpui::{AnyElement, Context, Window, div, prelude::*, px};
 
 pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
     let t = host.theme();
@@ -62,56 +62,29 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
             .into_any_element();
     }
 
-    let reviewed = host.enabled("Reviewed");
-    let status = if reviewed {
-        "Reviewed."
-    } else {
-        "Awaiting review."
-    };
-    div()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .w(px(448.).min(window.viewport_size().width * 0.85))
-        .child(
-            Item::new("Update navigation")
-                .variant(
-                    [
-                        ItemVariant::Default,
-                        ItemVariant::Outline,
-                        ItemVariant::Muted,
-                    ][host.value("Variant")],
-                )
-                .size(
-                    [ItemSize::Default, ItemSize::Small, ItemSize::ExtraSmall][host.value("Size")],
-                )
-                .media(ItemMedia::Icon(Icon::FileText))
-                .description("Three files are ready for review.")
-                .action(
-                    Button::new("review", if reviewed { "Undo" } else { "Mark reviewed" })
-                        .variant(ButtonVariant::Outline)
-                        .size(ButtonSize::Small)
-                        .on_click(cx.listener(move |host, _, _, cx| {
-                            host.set("Reviewed", usize::from(!reviewed));
-                            host.log(if reviewed {
-                                "Undid review"
-                            } else {
-                                "Marked reviewed"
-                            });
-                            cx.notify();
-                        }))
-                        .render(t),
-                )
+    Item::new("Update navigation")
+        .variant(
+            [
+                ItemVariant::Default,
+                ItemVariant::Outline,
+                ItemVariant::Muted,
+            ][host.value("Variant")],
+        )
+        .size([ItemSize::Default, ItemSize::Small, ItemSize::ExtraSmall][host.value("Size")])
+        .media(ItemMedia::Icon(Icon::FileText))
+        .description("Three files are ready for review.")
+        .action(
+            Button::new("review", "Mark reviewed")
+                .variant(ButtonVariant::Outline)
+                .size(ButtonSize::Small)
+                .on_click(cx.listener(|host, _, _, cx| {
+                    host.log("Clicked Mark reviewed");
+                    cx.notify();
+                }))
                 .render(t),
         )
-        .child(
-            div()
-                .id("status")
-                .role(Role::Status)
-                .aria_label(status)
-                .meta_text()
-                .text_color(t.muted_foreground)
-                .child(status),
-        )
+        .render(t)
+        .w(px(448.))
+        .max_w_full()
         .into_any_element()
 }

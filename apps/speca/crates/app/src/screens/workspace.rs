@@ -6,16 +6,12 @@ use crate::{
     views::{Activity, agentic_chat::ChatClient, entity_search::Search, left_sidebar::Sidebar},
 };
 use components::Theme;
-use gpui::{AnyElement, App, Context, FocusHandle, KeyDownEvent, Window, div, prelude::*, px};
+use gpui::{App, Context, FocusHandle, KeyDownEvent, Window, div, prelude::*, px};
 use std::{collections::HashMap, rc::Rc};
-
-type Panel = dyn Fn(&WorkspaceScreen, &mut Window, &mut Context<WorkspaceScreen>) -> AnyElement;
 
 pub struct WorkspaceScreen {
     pub theme: Theme,
     pub focus: FocusHandle,
-    embedded: bool,
-    panel: Option<Box<Panel>>,
     client: Option<Rc<dyn ChatClient>>,
     pub(crate) refresher: Option<Box<refresh::Refresher>>,
     pub branch: usize,
@@ -51,8 +47,6 @@ impl WorkspaceScreen {
         Self {
             theme,
             focus: cx.focus_handle(),
-            embedded: false,
-            panel: None,
             client,
             refresher: None,
             branch,
@@ -67,33 +61,12 @@ impl WorkspaceScreen {
         }
     }
 
-    /// Let a parent view handle the window theme and keyboard focus.
-    pub fn embedded(mut self) -> Self {
-        self.embedded = true;
-        self
-    }
-
-    pub fn set_content(
-        &mut self,
-        render: impl Fn(&Self, &mut Window, &mut Context<Self>) -> AnyElement + 'static,
-    ) {
-        self.panel = Some(Box::new(render));
-    }
-
-    pub fn clear_content(&mut self) {
-        self.panel = None;
-    }
-
     pub fn bind_window(&self, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
         cx.on_focus_lost(window, |app, window, cx| {
             window.focus(&app.focus, cx);
         })
         .detach();
-    }
-
-    pub(crate) fn standalone(&self) -> bool {
-        self.panel.is_some()
     }
 
     pub fn session(&self) -> &BranchSession {
@@ -167,15 +140,10 @@ impl WorkspaceScreen {
 impl Render for WorkspaceScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sidebar.catalog = self.session().inspector.read(cx).catalog().clone();
-        if !self.embedded {
-            self.theme = Theme::from_appearance(window.appearance());
-        }
+        self.theme = Theme::from_appearance(window.appearance());
         // Keep window-local inputs and popovers separate when switching branches.
         let id = ("branch", self.branch);
-        let body = window.with_element_namespace(id, |window| match &self.panel {
-            Some(panel) => panel(self, window, cx),
-            None => layout::render(self, cx),
-        });
+        let body = window.with_element_namespace(id, |_| layout::render(self, cx));
         div()
             .id(id)
             .debug_selector(|| "speca".into())
@@ -204,9 +172,7 @@ impl Render for WorkspaceScreen {
                     g.save_file(path, cx);
                 }
             }))
-            .when(!self.embedded, |root| {
-                root.on_key_down(cx.listener(Self::key_down))
-            })
+            .on_key_down(cx.listener(Self::key_down))
             .size_full()
             .overflow_hidden()
             .font_family(components::FONT_FAMILY)

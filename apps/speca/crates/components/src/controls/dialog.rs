@@ -1,9 +1,9 @@
 use std::{rc::Rc, time::Duration};
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, ElementId, FocusHandle, FontWeight, MouseButton,
-    Pixels, Role, SharedString, Size, Window, anchored, black, deferred, div, point, prelude::*,
-    px,
+    Animation, AnimationExt, AnyElement, App, ElementId, Entity, FocusHandle, FontWeight,
+    MouseButton, Pixels, Role, SharedString, Size, Window, anchored, black, container_query,
+    deferred, div, point, prelude::*, px,
 };
 
 use super::{Listener, drawer::DragHandle};
@@ -47,6 +47,7 @@ pub struct Dialog {
     confirm_disabled: bool,
     submit_field: Option<FocusHandle>,
     show_close: bool,
+    inline: bool,
     content_gap: f32,
     on_action: Rc<Listener<DialogAction>>,
 }
@@ -94,6 +95,7 @@ impl Dialog {
             confirm_disabled: false,
             submit_field: None,
             show_close: true,
+            inline: false,
             content_gap: 16.,
             on_action: Rc::new(|_, _, _| {}),
         }
@@ -144,6 +146,13 @@ impl Dialog {
         self
     }
 
+    /// Constrain the panel and backdrop to the parent without taking over
+    /// window focus, handling dismissal keys or animating the entrance.
+    pub fn inline(mut self) -> Self {
+        self.inline = true;
+        self
+    }
+
     pub fn content_gap(mut self, gap: f32) -> Self {
         self.content_gap = gap;
         self
@@ -179,6 +188,12 @@ impl Dialog {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
+        if self.inline {
+            return container_query(move |size, _, cx| self.layer(layout, t, size, None, cx))
+                .absolute()
+                .inset_0()
+                .into_any_element();
+        }
         let scope = window.use_keyed_state::<FocusScope>(self.id.clone(), cx, |window, cx| {
             let start = cx.focus_handle().tab_index(0).tab_stop(false);
             let end = cx.focus_handle().tab_index(isize::MAX).tab_stop(false);
@@ -198,8 +213,20 @@ impl Dialog {
                 previous: window.focused(cx),
             }
         });
-        let focused = scope.read(cx);
-        let previous = focused.previous.clone();
+        self.layer(layout, t, window.viewport_size(), Some(scope), cx)
+    }
+
+    fn layer(
+        self,
+        layout: Layout,
+        t: Theme,
+        size: Size<Pixels>,
+        scope: Option<Entity<FocusScope>>,
+        cx: &mut App,
+    ) -> AnyElement {
+        let previous = scope
+            .as_ref()
+            .and_then(|scope| scope.read(cx).previous.clone());
         let action: Rc<Listener<DialogAction>> = Rc::new(move |event, window, cx| {
             if let Some(handle) = &previous
                 && handle.is_rendered(window)
@@ -232,7 +259,6 @@ impl Dialog {
                 }
             );
         let show_close = self.show_close && !drawer && !alert;
-        let size = window.viewport_size();
         let narrow = size.width < px(640.);
         let center_header =
             (alert && (small || narrow)) || (drawer && !side.is_some_and(OverlaySide::horizontal));
@@ -348,35 +374,33 @@ impl Dialog {
             })
             .when(sheet, |s| s.border_color(t.border))
             .tab_group()
-            .when(modal, |s| s.key_context("Dialog"))
-            .track_focus(&focused.start)
-            .on_key_down({
+            .when_some(scope.clone(), |s, scope| {
                 let cancel = cancel.clone();
-                let scope = scope.clone();
-                move |event, window, cx| {
-                    match event.keystroke.key.as_str() {
-                        "escape" => cancel(window, cx),
-                        "enter"
-                            if self
-                                .submit_field
-                                .as_ref()
-                                .is_some_and(|handle| handle.is_focused(window)) =>
-                        {
-                            if !self.confirm_disabled {
-                                submit(&DialogAction::Confirm, window, cx);
+                s.when(modal, |s| s.key_context("Dialog"))
+                    .track_focus(&scope.read(cx).start)
+                    .on_key_down(move |event, window, cx| {
+                        match event.keystroke.key.as_str() {
+                            "escape" => cancel(window, cx),
+                            "enter"
+                                if self
+                                    .submit_field
+                                    .as_ref()
+                                    .is_some_and(|handle| handle.is_focused(window)) =>
+                            {
+                                if !self.confirm_disabled {
+                                    submit(&DialogAction::Confirm, window, cx);
+                                }
+                                window.prevent_default();
                             }
-                            window.prevent_default();
+                            "tab" if modal => scope.read(cx).clone().step(
+                                event.keystroke.modifiers.shift,
+                                window,
+                                cx,
+                            ),
+                            _ => return,
                         }
-                        "tab" if modal => {
-                            scope
-                                .read(cx)
-                                .clone()
-                                .step(event.keystroke.modifiers.shift, window, cx)
-                        }
-                        _ => return,
-                    }
-                    cx.stop_propagation();
-                }
+                        cx.stop_propagation();
+                    })
             })
             .when(show_header, |s| s.child(header.flex_none()))
             .when_some(self.body, |s, body| {
@@ -415,8 +439,15 @@ impl Dialog {
                         .right_3(),
                 )
             })
-            .child(div().id("end").absolute().track_focus(&focused.end));
-        let mut layer = div().flex().flex_none().w(size.width).h(size.height);
+            .when_some(scope, |s, scope| {
+                s.child(div().id("end").absolute().track_focus(&scope.read(cx).end))
+            });
+        let mut layer = div()
+            .flex()
+            .flex_none()
+            .w(size.width)
+            .h(size.height)
+            .when(self.inline, |s| s.overflow_hidden());
         if modal {
             layer = layer.child(
                 div()
@@ -424,15 +455,17 @@ impl Dialog {
                     .inset_0()
                     .occlude()
                     .bg(black().opacity(0.3))
-                    .on_mouse_down(MouseButton::Left, {
-                        let cancel = cancel.clone();
-                        move |_, window, cx| {
-                            if !alert {
-                                cancel(window, cx);
+                    .when(!self.inline, |s| {
+                        s.on_mouse_down(MouseButton::Left, {
+                            let cancel = cancel.clone();
+                            move |_, window, cx| {
+                                if !alert {
+                                    cancel(window, cx);
+                                }
+                                window.prevent_default();
+                                cx.stop_propagation();
                             }
-                            window.prevent_default();
-                            cx.stop_propagation();
-                        }
+                        })
                     }),
             );
         }
@@ -484,7 +517,7 @@ impl Dialog {
                     |s| s.w(width).h_full(),
                     |s| {
                         s.w_full()
-                            .max_h(size.height - px(if drawer { 96. } else { 16. }))
+                            .max_h((size.height - px(if drawer { 96. } else { 16. })).max(px(0.)))
                     },
                 );
             if let Layout::Drawer {
@@ -496,7 +529,8 @@ impl Dialog {
                     size.width - px(16.)
                 } else {
                     size.height - px(96.)
-                };
+                }
+                .max(px(0.));
                 drag_offset = handle.offset(cx);
                 if let Some(extent) = handle.extent(cx, available) {
                     panel = panel.when_else(side.horizontal(), |s| s.w(extent), |s| s.h(extent));
@@ -514,14 +548,26 @@ impl Dialog {
             let width = if alert && (small || narrow) {
                 px(320.).min(size.width)
             } else if narrow {
-                size.width - px(32.)
+                (size.width - px(32.)).max(px(0.))
             } else {
                 px(448.)
             };
             panel = panel
                 .rounded(px(Theme::RADIUS_XL))
-                .max_h(size.height - px(32.))
+                .max_h((size.height - px(32.)).max(px(0.)))
                 .w(width);
+        }
+        let translate = move |s: gpui::Stateful<gpui::Div>, offset: Pixels| match side {
+            Some(OverlaySide::Left) => s.left(-offset),
+            Some(OverlaySide::Right) => s.left(offset),
+            Some(OverlaySide::Top) => s.top(-offset),
+            Some(OverlaySide::Bottom) => s.top(offset),
+            None => s,
+        };
+        if self.inline {
+            return layer
+                .child(translate(panel, drag_offset))
+                .into_any_element();
         }
         let animation = Animation::new(Duration::from_millis(if drawer {
             450
@@ -532,14 +578,7 @@ impl Dialog {
         }));
         let panel = panel.with_animation("appear", animation, move |s, progress| {
             let offset = drag_offset + px(40. * (1. - progress).powi(3));
-            let s = s.opacity(progress);
-            match side {
-                Some(OverlaySide::Left) => s.left(-offset),
-                Some(OverlaySide::Right) => s.left(offset),
-                Some(OverlaySide::Top) => s.top(-offset),
-                Some(OverlaySide::Bottom) => s.top(offset),
-                None => s,
-            }
+            translate(s.opacity(progress), offset)
         });
         deferred(
             anchored()
@@ -550,3 +589,6 @@ impl Dialog {
         .into_any_element()
     }
 }
+
+#[cfg(all(test, debug_assertions))]
+mod tests;

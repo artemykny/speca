@@ -1,15 +1,15 @@
 use super::Host;
-use components::{Empty, Icon, Tabs, TabsVariant, Theme, UiText};
+use components::{Icon, Tabs, TabsVariant, Theme, UiText};
 use gpui::{AnyElement, Context, Window, container_query, div, prelude::*, px};
 
-pub const LABELS: &[&str] = &["Overview", "Files", "History"];
+const LABELS: &[&str] = &["Overview", "Files", "History"];
 
 pub fn render<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    if host.case() == 1 {
+    if host.case() == 2 {
         return documents(host, cx);
     }
     let selected = host.value("Selected tab");
-    let variant = [TabsVariant::Default, TabsVariant::Line][host.value("Variant")];
+    let variant = [TabsVariant::Default, TabsVariant::Line][host.case()];
     let content = [
         "Review the proposed navigation changes.",
         "No files have changed yet.",
@@ -38,34 +38,18 @@ pub fn render<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElem
 
 fn documents<H: Host>(host: &H, cx: &mut Context<H>) -> AnyElement {
     let theme = host.theme();
-    let files = host.state_with(cx, || vec!["Cart", "Checkout", "Orders"]);
-    let open = files.read(cx).clone();
-    if open.is_empty() {
-        return Empty::new("No open tabs")
-            .compact(true)
-            .render(theme)
-            .into_any_element();
-    }
+    let names = ["Cart", "Checkout", "Orders"];
     let selected = host.value("Selected tab");
-    let active_files = files.clone();
-    let close = cx.listener(move |g, index: &usize, _, cx| {
-        let name = files.update(cx, |files, _| files.remove(*index));
-        let last = files.read(cx).len().saturating_sub(1);
-        let next = if *index < selected {
-            selected - 1
-        } else {
-            selected.min(last)
-        };
-        g.set("Selected tab", next);
-        g.log(format!("Closed {name}"));
-        cx.notify();
-    });
-    let entries = open
+    let entries = names
         .into_iter()
         .map(|name| (name.into(), Icon::FileText, name == "Checkout"));
     let select = cx.listener(move |g, index: &usize, _, cx| {
         g.set("Selected tab", *index);
-        g.log(format!("Selected {}", active_files.read(cx)[*index]));
+        g.log(format!("Selected {}", names[*index]));
+        cx.notify();
+    });
+    let close = cx.listener(move |g, index: &usize, _, cx| {
+        g.log(format!("Clicked Close on {}", names[*index]));
         cx.notify();
     });
     container_query(move |size, _, _| {

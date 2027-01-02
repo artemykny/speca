@@ -1,13 +1,14 @@
-use crate::catalog::Story;
+use crate::catalog::{Control, Story};
 use components::Icon;
 use fixtures::previews::menubar;
 
 pub(super) const STORY: Story = Story::component(
     "Menubar",
     Icon::More,
-    "Use the arrow keys to move between menus and actions.",
+    "A horizontal menu bar and its action list.",
     menubar::render,
-);
+)
+.controls(&[Control::Toggle("Pin open", true)]);
 
 #[cfg(all(test, debug_assertions))]
 mod tests;

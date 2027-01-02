@@ -1,40 +1,18 @@
 use super::Host;
-use components::{Button, ButtonVariant, Progress};
-use gpui::{AnyElement, Context, Window, div, prelude::*, px};
+use components::Progress;
+use gpui::{AnyElement, Context, Window, prelude::*, px};
 
-pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    let t = host.theme();
-
-    let value = host.value("Progress") * 25;
-    let progress = Progress::new("review", value as f32).label("Files reviewed");
+pub fn render<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
+    let step = host.value("Progress");
+    let progress = Progress::new("review", (step * 25) as f32).label("Files reviewed");
     let progress = if host.enabled("File count") {
-        progress.value_text(format!("{} of 4", value / 25))
+        progress.value_text(format!("{step} of 4"))
     } else {
         progress.show_value(true)
     };
-    div()
-        .w(px(384.).min(window.viewport_size().width * 0.85))
-        .flex()
-        .flex_col()
-        .gap_4()
-        .child(progress.render(t))
-        .child(
-            Button::new(
-                "next",
-                if value == 100 {
-                    "Reset"
-                } else {
-                    "Review next file"
-                },
-            )
-            .variant(ButtonVariant::Outline)
-            .on_click(cx.listener(move |host, _, _, cx| {
-                let next = (value + 25) % 125;
-                host.set("Progress", next / 25);
-                host.log(format!("{next}% reviewed"));
-                cx.notify();
-            }))
-            .render(t),
-        )
+    progress
+        .render(host.theme())
+        .w(px(384.))
+        .max_w_full()
         .into_any_element()
 }

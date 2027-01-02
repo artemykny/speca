@@ -1,11 +1,11 @@
-use super::{Page, TypeId, WorkspaceSetup, column, row};
+use super::{InstallError, Page, SetupEvent, SetupView, TypeId, WorkspaceSetup, column, row};
 use components::{
     Button, ButtonSize, ButtonVariant, Dialog, Icon, Input, InputGroup, Item, ItemSize, ScrollArea,
     Separator, Tooltip, TreeItem, UiText,
 };
 use gpui::{
-    AnyElement, Context, Div, FontWeight, KeyDownEvent, Pixels, Role, Size, Stateful, Window, div,
-    prelude::*, px,
+    AnyElement, App, Context, Div, FontWeight, KeyDownEvent, Pixels, Role, ScrollHandle, Size,
+    Stateful, Window, div, prelude::*, px,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -15,13 +15,37 @@ enum Entry {
     Type(TypeId),
 }
 
+pub struct RootTypePicker<'a> {
+    pub query: &'a str,
+    pub local: bool,
+    pub results: AnyElement,
+    pub error: Option<InstallError>,
+}
+
+#[derive(Clone, Copy)]
+pub enum MarketplaceRow<'a> {
+    Marketplace {
+        name: &'a str,
+        expanded: bool,
+    },
+    Package {
+        name: &'static str,
+        expanded: bool,
+    },
+    Type {
+        name: &'static str,
+        selected: bool,
+        highlighted: bool,
+    },
+}
+
 impl WorkspaceSetup {
     pub(super) fn open_picker(&mut self, cx: &mut Context<Self>) {
         self.filter("", cx);
         self.show(Page::Marketplace, cx);
     }
 
-    fn filter(&mut self, query: &str, cx: &mut Context<Self>) {
+    pub(super) fn filter(&mut self, query: &str, cx: &mut Context<Self>) {
         self.query = query.to_owned();
         self.highlighted = None;
         self.error = None;
@@ -121,64 +145,143 @@ impl WorkspaceSetup {
         cx.notify();
     }
 
-    fn search(
+    fn install(&mut self, id: TypeId, cx: &mut Context<Self>) {
+        if self.selected != Some(id) {
+            let market = &self.marketplaces[id.market];
+            if let Err(reason) = (self.install_package)(market, &market.packages[id.package]) {
+                self.error = Some((id, reason));
+                self.reveal(Entry::Type(id));
+                cx.notify();
+                return;
+            }
+            self.selected = Some(id);
+        }
+        self.show(Page::Review, cx);
+    }
+
+    pub(super) fn submit_search(&mut self, cx: &mut Context<Self>) {
+        let first = || {
+            (!self.query.trim().is_empty())
+                .then(|| self.results().first().copied())
+                .flatten()
+        };
+        if let Some(id) = self.highlighted.or_else(first) {
+            self.install(id, cx);
+        }
+    }
+
+    pub(super) fn search_key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let key = e.keystroke.key.as_str();
+        if !matches!(key, "up" | "down") {
+            return;
+        }
+        let results = self.results();
+        let count = results.len();
+        if count == 0 {
+            return;
+        }
+        let current = results.iter().position(|&id| Some(id) == self.highlighted);
+        let next = if key == "down" {
+            current.map_or(0, |i| (i + 1) % count)
+        } else {
+            current.unwrap_or(0).checked_sub(1).unwrap_or(count - 1)
+        };
+        if current != Some(next) {
+            let id = results[next];
+            self.highlighted = Some(id);
+            self.collapsed_markets.remove(&id.market);
+            self.expanded_packages.insert((id.market, id.package));
+            self.reveal(Entry::Type(id));
+            cx.notify();
+        }
+        cx.stop_propagation();
+        w.prevent_default();
+    }
+
+    pub(super) fn select_row(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(&entry) = self.entries(&self.results()).get(index) {
+            self.activate(entry, cx);
+        }
+    }
+
+    pub(super) fn preview_row(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(&Entry::Type(id)) = self.entries(&self.results()).get(index) {
+            self.show(Page::Details(id), cx);
+        }
+    }
+
+    pub(super) fn use_type(&mut self, cx: &mut Context<Self>) {
+        let id = match self.page {
+            Page::Details(id) => id,
+            Page::Marketplace if let Some((id, _)) = self.error => id,
+            _ => return,
+        };
+        self.install(id, cx);
+    }
+
+    pub(super) fn marketplace(
         &self,
-        results: &[TypeId],
+        view: &SetupView,
+        bounds: Size<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> AnyElement {
+        let rows = self
+            .entries(&self.results())
+            .into_iter()
+            .map(|entry| match entry {
+                Entry::Market(m) => MarketplaceRow::Marketplace {
+                    name: &self.marketplaces[m].name,
+                    expanded: !self.collapsed_markets.contains(&m),
+                },
+                Entry::Package(m, p) => MarketplaceRow::Package {
+                    name: self.marketplaces[m].packages[p].name,
+                    expanded: self.expanded_packages.contains(&(m, p)),
+                },
+                Entry::Type(id) => MarketplaceRow::Type {
+                    name: self.root_type(id).name,
+                    selected: self.selected == Some(id),
+                    highlighted: self.highlighted == Some(id),
+                },
+            });
+        let results = view.marketplace_tree(rows, &self.type_list, window, cx);
+        let error = self.error.map(|(id, reason)| InstallError {
+            package: self.marketplaces[id.market].packages[id.package].name,
+            reason,
+        });
+        view.root_type_picker(
+            RootTypePicker {
+                query: &self.query,
+                local: self.selected.is_none(),
+                results: results.into_any_element(),
+                error,
+            },
+            bounds,
+            window,
+            cx,
+        )
+    }
+}
+
+impl SetupView {
+    fn search(&self, query: &str, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         let t = self.theme;
         let focus = self.focus("type-search", window, cx);
-        let first = results
-            .first()
-            .copied()
-            .filter(|_| !self.query.trim().is_empty());
-        let search = Input::new("type-search", self.query.clone())
+        let search = Input::new("type-search", query.to_owned())
             .focus_handle(&focus)
             .placeholder("Search types, packages or marketplaces")
-            .on_change(cx.listener(|s, query: &String, _, cx| s.filter(query, cx)))
-            .on_submit(cx.listener(move |s, _, _, cx| {
-                if let Some(id) = s.highlighted.or(first) {
-                    s.install(id, cx);
-                }
-            }));
+            .on_change(self.on(|query: &String| SetupEvent::Search(query.clone())))
+            .on_submit(self.on(|_| SetupEvent::SubmitSearch));
         InputGroup::new("root-type-search", search)
             .inline_start(Icon::Search.render(16., t.muted_foreground))
             .render(t, window, cx)
             .aria_label("Search types, packages or marketplaces")
             .debug_selector(|| "root-type-search".into())
-            .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
-                let key = e.keystroke.key.as_str();
-                if !matches!(key, "up" | "down") {
-                    return;
-                }
-                let results = s.results();
-                let count = results.len();
-                if count == 0 {
-                    return;
-                }
-                let current = results.iter().position(|&id| Some(id) == s.highlighted);
-                let next = if key == "down" {
-                    current.map_or(0, |i| (i + 1) % count)
-                } else {
-                    current.unwrap_or(0).checked_sub(1).unwrap_or(count - 1)
-                };
-                if current != Some(next) {
-                    let id = results[next];
-                    s.highlighted = Some(id);
-                    s.collapsed_markets.remove(&id.market);
-                    s.expanded_packages.insert((id.market, id.package));
-                    s.reveal(Entry::Type(id));
-                    cx.notify();
-                }
-                cx.stop_propagation();
-                w.prevent_default();
-            }))
+            .on_key_down(self.on(|event: &KeyDownEvent| SetupEvent::SearchKey(event.clone())))
     }
 
-    fn local_type(&self, cx: &Context<Self>) -> Stateful<Div> {
+    fn local_type(&self, local: bool) -> Stateful<Div> {
         let t = self.theme;
-        let local = self.selected.is_none();
         let mut default_type = Item::new("Workspace").size(ItemSize::Compact).action(
             div()
                 .meta_text()
@@ -193,25 +296,29 @@ impl WorkspaceSetup {
             .aria_label("Workspace (new local type)")
             .h(px(28.))
             .debug_selector(|| "use-local".into())
-            .on_click(cx.listener(|s, _, _, cx| {
-                s.selected = None;
-                s.show(Page::Review, cx);
-            }))
+            .on_click(self.on(|_| SetupEvent::ChooseLocal))
     }
 
-    fn type_row(&self, id: TypeId, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn type_row(
+        &self,
+        index: usize,
+        name: &'static str,
+        selected: bool,
+        highlighted: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Div {
         let t = self.theme;
-        let name = self.root_type(id).name;
-        let key = format!("type-{}-{}-{}", id.market, id.package, id.kind);
+        let key = format!("type-{index}");
         let select = TreeItem::new(key.clone(), name, 2)
             .icon(Icon::Type, t.muted_foreground)
-            .selected(self.selected == Some(id))
+            .selected(selected)
             .full_row_highlight()
-            .on_activate(cx.listener(move |s, _, _, cx| s.activate(Entry::Type(id), cx)))
+            .on_activate(self.on(move |_| SetupEvent::Activate(index)))
             .render_row(t)
             .flex_1()
             .h(px(26.))
-            .when(self.highlighted == Some(id), |r| {
+            .when(highlighted, |r| {
                 r.bg(t.secondary).rounded(px(components::Theme::RADIUS_SM))
             })
             .debug_selector(move || format!("select-{name}"));
@@ -222,7 +329,7 @@ impl WorkspaceSetup {
             Icon::Eye.render(16., t.muted_foreground),
         )
         .size(ButtonSize::IconExtraSmall)
-        .on_click(cx.listener(move |s, _, _, cx| s.show(Page::Details(id), cx)))
+        .on_click(self.on(move |_| SetupEvent::Preview(index)))
         .render(t)
         .debug_selector(move || format!("preview-{name}"));
         row()
@@ -232,63 +339,69 @@ impl WorkspaceSetup {
             .child(Tooltip::new(format!("preview-tip-{key}"), preview, label).render(t, window, cx))
     }
 
-    fn tree_row(&self, entry: Entry, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn tree_row(
+        &self,
+        index: usize,
+        entry: MarketplaceRow<'_>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Div {
         let t = self.theme;
+        let market = matches!(entry, MarketplaceRow::Marketplace { .. });
         let (tree_item, open, selector) = match entry {
-            Entry::Market(m) => {
-                let name = &self.marketplaces[m].name;
-                (
-                    TreeItem::new(format!("market-{m}"), name.clone(), 0)
-                        .icon(Icon::Layers, t.foreground),
-                    !self.collapsed_markets.contains(&m),
-                    format!("marketplace-{name}"),
-                )
-            }
-            Entry::Package(m, p) => {
-                let name = self.marketplaces[m].packages[p].name;
-                (
-                    TreeItem::new(format!("package-{m}-{p}"), name, 1)
-                        .icon(Icon::Box, t.muted_foreground),
-                    self.expanded_packages.contains(&(m, p)),
-                    format!("package-{name}"),
-                )
-            }
-            Entry::Type(id) => return self.type_row(id, window, cx),
+            MarketplaceRow::Marketplace { name, expanded } => (
+                TreeItem::new(format!("market-{index}"), name.to_owned(), 0)
+                    .icon(Icon::Layers, t.foreground),
+                expanded,
+                format!("marketplace-{name}"),
+            ),
+            MarketplaceRow::Package { name, expanded } => (
+                TreeItem::new(format!("package-{index}"), name, 1)
+                    .icon(Icon::Box, t.muted_foreground),
+                expanded,
+                format!("package-{name}"),
+            ),
+            MarketplaceRow::Type {
+                name,
+                selected,
+                highlighted,
+            } => return self.type_row(index, name, selected, highlighted, window, cx),
         };
         let trigger = tree_item
             .full_row_highlight()
-            .branch(open, cx.listener(move |s, _, _, cx| s.activate(entry, cx)))
+            .branch(open, self.on(move |_| SetupEvent::Activate(index)))
             .render_row(t)
             .h(px(26.))
-            .when(matches!(entry, Entry::Market(_)), |r| {
-                r.font_weight(FontWeight::SEMIBOLD)
-            })
+            .when(market, |r| r.font_weight(FontWeight::SEMIBOLD))
             .debug_selector(move || selector.clone());
         column()
             .flex_none()
-            .when(matches!(entry, Entry::Market(m) if m > 0), |r| r.mt_1())
+            .when(market && index > 0, |r| r.mt_1())
             .child(trigger)
     }
 
-    fn type_list(
+    pub fn marketplace_tree<'a>(
         &self,
-        results: &[TypeId],
+        entries: impl IntoIterator<Item = MarketplaceRow<'a>>,
+        scroll: &ScrollHandle,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut App,
     ) -> Stateful<Div> {
         let t = self.theme;
-        let mut rows = ScrollArea::new("root-types", &self.type_list);
-        if results.is_empty() {
+        let mut rows = ScrollArea::new("root-types", scroll);
+        let mut entries = entries.into_iter().peekable();
+        if entries.peek().is_none() {
             rows = rows.child(
                 div()
                     .py_3()
                     .text_center()
                     .text_color(t.muted_foreground)
-                    .child("No matching types"),
+                    .child("No matching types")
+                    .debug_selector(|| "no-matching-types".into()),
             );
         }
-        for entry in self.entries(results) {
-            rows = rows.child(self.tree_row(entry, window, cx));
+        for (index, entry) in entries.enumerate() {
+            rows = rows.child(self.tree_row(index, entry, window, cx));
         }
         rows.render_with_viewport(
             div()
@@ -305,26 +418,25 @@ impl WorkspaceSetup {
             window,
             cx,
         )
-        .flex_1()
-        .min_h_0()
+        .size_full()
         .debug_selector(|| "type-list".into())
     }
 
-    pub(super) fn marketplace(
+    pub fn root_type_picker(
         &self,
-        extent: Size<Pixels>,
+        data: RootTypePicker<'_>,
+        bounds: Size<Pixels>,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut App,
     ) -> AnyElement {
         let t = self.theme;
-        let results = self.results();
-        let search = self.search(&results, window, cx);
+        let search = self.search(data.query, window, cx);
         let close = Button::new("close-picker", "Close")
             .variant(ButtonVariant::Ghost)
             .size(ButtonSize::IconSmall)
             .icon(Icon::Close)
             .icon_color(t.muted_foreground)
-            .on_click(cx.listener(|s, _, _, cx| s.show(Page::Review, cx)))
+            .on_click(self.on(|_| SetupEvent::Show(Page::Review)))
             .render(t)
             .debug_selector(|| "close-picker".into());
         let body = column()
@@ -339,17 +451,17 @@ impl WorkspaceSetup {
                             .child(div().min_w_0().flex_1().child(search))
                             .child(close),
                     )
-                    .child(self.local_type(cx)),
+                    .child(self.local_type(data.local)),
             )
             .child(Separator::new().render(t))
-            .child(self.type_list(&results, window, cx))
-            .when_some(self.error, |body, (id, reason)| {
+            .child(div().flex_1().min_h_0().child(data.results))
+            .when_some(data.error, |body, error| {
                 body.child(
                     div()
                         .flex_none()
                         .px_3()
                         .pb_2()
-                        .child(self.install_error(id, reason, cx)),
+                        .child(self.install_error(error, true)),
                 )
             })
             .child(Separator::new().render(t))
@@ -359,47 +471,15 @@ impl WorkspaceSetup {
                         .variant(ButtonVariant::Ghost)
                         .size(ButtonSize::Small)
                         .icon(Icon::Plus)
-                        .on_click(cx.listener(|s, _, _, cx| s.show(Page::Connect, cx)))
+                        .on_click(self.on(|_| SetupEvent::Show(Page::Connect)))
                         .render(t)
                         .debug_selector(|| "connect-marketplace".into()),
                 ),
             );
-        Dialog::new("choose-root-type", "Choose root type")
+        let dialog = Dialog::new("choose-root-type", "Choose root type")
             .show_close(false)
             .body(body)
-            .on_action(cx.listener(|s, _, _, cx| s.show(Page::Review, cx)))
-            .render_popup(extent, t, window, cx)
-    }
-
-    fn install(&mut self, id: TypeId, cx: &mut Context<Self>) {
-        if self.selected != Some(id) {
-            if let Some(reason) = self.install_failure.take() {
-                self.error = Some((id, reason));
-                self.reveal(Entry::Type(id));
-                cx.notify();
-                return;
-            }
-            self.selected = Some(id);
-        }
-        self.show(Page::Review, cx);
-    }
-
-    pub(super) fn use_button(&self, id: TypeId, cx: &Context<Self>) -> Stateful<Div> {
-        let name = self.root_type(id).name;
-        let retry = self.error.is_some_and(|(failed, _)| failed == id);
-        let label = if retry {
-            "Try again".to_owned()
-        } else {
-            format!("Use {name}")
-        };
-        Button::new("use-type", label)
-            .size(if matches!(self.page, Page::Details(_)) {
-                ButtonSize::Default
-            } else {
-                ButtonSize::ExtraSmall
-            })
-            .on_click(cx.listener(move |s, _, _, cx| s.install(id, cx)))
-            .render(self.theme)
-            .debug_selector(|| "use-type".into())
+            .on_action(self.on(|_| SetupEvent::Show(Page::Review)));
+        self.popup(dialog, bounds, 448., 492., window, cx)
     }
 }

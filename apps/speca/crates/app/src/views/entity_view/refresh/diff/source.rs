@@ -1,8 +1,8 @@
 use super::{Mode, Name, State, WorkspaceScreen, column, common_edges, fold_button, line};
-use crate::entities::{SourceSnapshot, SourceView};
+use crate::entities::{SourceHighlighter, SourceSnapshot, SourceView};
 use components::{Icon, Theme, UiText};
 use gpui::{
-    Context, Div, Entity, FontWeight, HighlightStyle, Role, SharedString, StyledText, Window,
+    App, Context, Div, Entity, FontWeight, HighlightStyle, Role, SharedString, StyledText, Window,
     combine_highlights, div, prelude::*, px,
 };
 use similar::{Algorithm, DiffOp, DiffTag, capture_diff_slices};
@@ -27,8 +27,30 @@ pub fn source_diff(
     cx: &mut Context<WorkspaceScreen>,
 ) -> Div {
     let state = window.use_keyed_state("source-comparison", cx, |_, _| State::default());
-    let diff = state.read(cx).code[usize::from(t.dark)]
-        .get_or_init(|| Diff::new(view, before, &after.text, after.first_line, true, t));
+    let diff = state.read(cx).code[usize::from(t.dark)].get_or_init(|| {
+        Diff::new(
+            view.highlight,
+            before,
+            &after.text,
+            after.first_line,
+            true,
+            t,
+        )
+    });
+    diff.render(&state, mode, t, cx)
+}
+
+pub fn source_changes(
+    highlight: SourceHighlighter,
+    mode: Mode,
+    before: &SourceSnapshot,
+    after: &SourceSnapshot,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let state = window.use_keyed_state("source-comparison", cx, |_, _| State::default());
+    let diff = Diff::new(highlight, before, &after.text, after.first_line, false, t);
     diff.render(&state, mode, t, cx)
 }
 
@@ -71,9 +93,9 @@ fn mark_changes(before: &mut Line, after: &mut Line) {
 }
 
 // Highlight the complete revision first so multiline strings and comments retain their scope.
-fn lines(view: &SourceView, source: &str, first: usize, t: Theme) -> Vec<Line> {
+fn lines(highlight: SourceHighlighter, source: &str, first: usize, t: Theme) -> Vec<Line> {
     let text = source.replace('\t', "    ");
-    let styles = (view.highlight)(&text, t);
+    let styles = highlight(&text, t);
     let mut offset = 0;
     text.split_inclusive('\n')
         .enumerate()
@@ -115,7 +137,7 @@ pub(super) struct Diff {
 
 impl Diff {
     pub(super) fn new(
-        view: &SourceView,
+        highlight: SourceHighlighter,
         original: &SourceSnapshot,
         updated: &str,
         first_after: usize,
@@ -125,8 +147,8 @@ impl Diff {
         let old: Vec<_> = original.text.split_inclusive('\n').collect();
         let new: Vec<_> = updated.split_inclusive('\n').collect();
         let ops = capture_diff_slices(Algorithm::Patience, &old, &new);
-        let mut before = lines(view, &original.text, original.first_line, t);
-        let mut after = lines(view, updated, first_after, t);
+        let mut before = lines(highlight, &original.text, original.first_line, t);
+        let mut after = lines(highlight, updated, first_after, t);
         let (mut added, mut removed) = (0, 0);
         for op in &ops {
             if op.tag() == DiffTag::Equal {
@@ -213,13 +235,7 @@ impl Diff {
         }
     }
 
-    pub(super) fn render(
-        &self,
-        state: &Entity<State>,
-        mode: Mode,
-        t: Theme,
-        cx: &Context<WorkspaceScreen>,
-    ) -> Div {
+    pub(super) fn render(&self, state: &Entity<State>, mode: Mode, t: Theme, cx: &App) -> Div {
         let mut body = column()
             .when(!self.embedded, |s| {
                 s.mt(px(12.))

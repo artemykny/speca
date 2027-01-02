@@ -1,6 +1,16 @@
 mod branches;
+mod changes;
 mod version_control;
 mod workspace;
+
+pub use crate::models::branches::BranchError;
+pub use branches::{active_branches, active_item, update_item};
+pub use changes::{ChangeGroup, ChangeRow, changes_panel};
+pub use version_control::{
+    BranchList, BranchNotice, CommitFile, CommitFiles, CommitForm, History, HistoryEntry,
+    HistoryFile, LocalBranch, MergeBranch, NewBranch, branch_layout, commit_layout,
+};
+pub use workspace::{FileEntry, file_tree};
 
 use crate::{
     WorkspaceScreen,
@@ -15,7 +25,7 @@ use crate::{
     },
     views::{entity_search, propagation, window_layout},
 };
-use components::{Collapsible, Icon, Item, Theme, Tooltip, TreeItem, UiText};
+use components::{Collapsible, Icon, Theme, UiText};
 use gpui::{
     AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, SharedString, Stateful,
     Window, div, prelude::*, px, relative,
@@ -117,7 +127,6 @@ pub struct BranchSidebar {
     pub(crate) search: entity_search::Search,
     focus: FocusHandle,
     version_control: version_control::State,
-    selections: [Option<&'static str>; Activity::ALL.len()],
     explorer: Entity<workspace::Explorer>,
 }
 
@@ -143,13 +152,8 @@ impl BranchSidebar {
             search: entity_search::Search::new(cx),
             focus: cx.focus_handle().tab_index(0).tab_stop(true),
             version_control: version_control::State::default(),
-            selections: [None; Activity::ALL.len()],
             explorer: cx.new(|_| workspace::Explorer::new(catalog)),
         }
-    }
-
-    pub fn selection(&self, activity: Activity) -> Option<&'static str> {
-        self.selections[activity as usize]
     }
 
     pub fn set_collapsed_folders(
@@ -163,37 +167,39 @@ impl BranchSidebar {
     }
 }
 
-pub(crate) type SelectFile = fn(&mut WorkspaceScreen, &'static str, &mut Context<WorkspaceScreen>);
-
-fn select(g: &mut WorkspaceScreen, item: &'static str, cx: &mut Context<WorkspaceScreen>) {
-    let index = g.activity as usize;
-    g.session_mut().sidebar.selections[index] = Some(item);
-    cx.notify();
-}
-
-pub fn render(
-    g: &WorkspaceScreen,
-    activity: Activity,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> AnyElement {
-    let selected = g
-        .session()
-        .sidebar
-        .selection(activity)
-        .or_else(|| branches::tabs(g, cx).first().copied());
-    panel(g, activity, selected, select, window, cx)
-}
-
 pub(crate) fn panel(
     g: &WorkspaceScreen,
     activity: Activity,
     file: Option<&'static str>,
-    on_select: SelectFile,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> AnyElement {
     let t = g.theme;
+    match activity {
+        Activity::Workspace => workspace_panel(
+            branches::selector(g, window, cx),
+            workspace::tree(g, file, window, cx),
+            t,
+        ),
+        Activity::Search => navigation(activity, entity_search::sidebar(g, window, cx), t),
+        Activity::Branches => {
+            let root = cx.entity();
+            navigation(
+                activity,
+                gpui::container_query(move |size, window, cx| {
+                    root.update(cx, |g, cx| {
+                        version_control::branch_panel(g, size.width, window, cx)
+                    })
+                }),
+                t,
+            )
+        }
+        Activity::Changes => changes(g, window, cx),
+        Activity::Commit => navigation(activity, version_control::commit_panel(g, window, cx), t),
+    }
+}
+
+pub fn navigation(activity: Activity, body: impl IntoElement, t: Theme) -> AnyElement {
     let name = activity.name();
     let panel = div()
         .id(name)
@@ -204,44 +210,9 @@ pub(crate) fn panel(
         .flex()
         .flex_col()
         .bg(t.sidebar)
-        .text_color(t.foreground);
-    let panel = match activity {
-        Activity::Workspace => {
-            let branches = branches::selector(g, window, cx);
-            let files = workspace::tree(g, file, on_select, window, cx);
-            panel
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .min_h_0()
-                        .child(tree_heading("Active branches", t))
-                        .child(branches.aria_label("Active branches"))
-                        .flex_none()
-                        .max_h(relative(0.48))
-                        .border_b_1()
-                        .border_color(t.border.opacity(0.65)),
-                )
-                .child(files)
-        }
-        Activity::Search => panel.child(entity_search::sidebar(g, on_select, window, cx)),
-        Activity::Branches => {
-            let root = cx.entity();
-            panel.child(gpui::container_query(move |size, window, cx| {
-                root.update(cx, |g, cx| {
-                    version_control::branch_panel(g, size.width, window, cx)
-                })
-            }))
-        }
-        Activity::Changes => changes(
-            panel,
-            g,
-            g.session().sidebar.selection(activity),
-            window,
-            cx,
-        ),
-        Activity::Commit => scrollable(panel, version_control::commit_panel(g, window, cx)),
-    };
+        .text_color(t.foreground)
+        .when(activity == Activity::Commit, scrollable)
+        .child(body);
     div()
         .size_full()
         .debug_selector(move || format!("sidebar-{name}"))
@@ -249,13 +220,37 @@ pub(crate) fn panel(
         .into_any_element()
 }
 
-fn scrollable(panel: Stateful<Div>, body: Div) -> Stateful<Div> {
+pub fn workspace_panel(
+    branches: impl IntoElement,
+    files: impl IntoElement,
+    t: Theme,
+) -> AnyElement {
+    let body = div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .child(tree_heading("Active branches", t))
+                .child(branches)
+                .flex_none()
+                .max_h(relative(0.48))
+                .border_b_1()
+                .border_color(t.border.opacity(0.65)),
+        )
+        .child(files);
+    navigation(Activity::Workspace, body, t)
+}
+
+fn scrollable(panel: Stateful<Div>) -> Stateful<Div> {
     panel
         .compact_text()
         .overflow_y_scroll()
         .px(px(PANEL_INSET))
         .py(px(5.))
-        .child(body)
 }
 
 fn tree_heading(label: &'static str, t: Theme) -> Stateful<Div> {
@@ -287,76 +282,6 @@ pub(super) fn meta(text: impl Into<SharedString>, t: Theme) -> Div {
         .child(text.into())
 }
 
-struct ChangeGroup {
-    label: SharedString,
-    summary: SharedString,
-    initially_open: bool,
-    iteration: Option<usize>,
-    rows: Vec<Tooltip>,
-}
-
-fn section(
-    g: &WorkspaceScreen,
-    group: ChangeGroup,
-    live_iteration: Option<usize>,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> Stateful<Div> {
-    let ChangeGroup {
-        label,
-        summary,
-        initially_open,
-        iteration,
-        rows,
-    } = group;
-    let expanded = g.expanded(&label, initially_open);
-    let heading = if let Some(number) = iteration.filter(|_| !g.standalone()) {
-        let t = g.theme;
-        let nav = g.session().navigation.read(cx);
-        let target = (Some(number) != live_iteration).then_some(number);
-        let selected = nav.showing_propagation() && nav.selected_iteration() == target;
-        let key = label.clone();
-        let selector = label.clone();
-        TreeItem::new(label.clone(), label.clone(), 0)
-            .branch(
-                expanded,
-                cx.listener(move |g, _, _, cx| {
-                    g.set_expanded(&key, !expanded);
-                    cx.notify();
-                }),
-            )
-            .on_activate(
-                cx.listener(move |g, _, _, cx| window_layout::open_iteration(g, target, cx)),
-            )
-            .selected(selected)
-            .full_row_highlight()
-            .text_color(t.muted_foreground)
-            .render_row(t)
-            .debug_selector(move || format!("group-{selector}"))
-            .h(px(25.))
-            .text_size(px(12.))
-            .font_weight(FontWeight::MEDIUM)
-            .aria_description(summary.clone())
-            .child(
-                meta(summary, t)
-                    .flex_1()
-                    .text_right()
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::NORMAL),
-            )
-    } else {
-        group_heading(g, label.clone(), summary, expanded, cx)
-    };
-    stack()
-        .id(label.clone())
-        .role(Role::Group)
-        .aria_label(label)
-        .child(heading)
-        .when(expanded, |s| {
-            s.child(stack().children(rows.into_iter().map(|row| row.render(g.theme, window, cx))))
-        })
-}
-
 pub(super) fn group_heading(
     g: &WorkspaceScreen,
     label: impl Into<SharedString>,
@@ -364,14 +289,21 @@ pub(super) fn group_heading(
     expanded: bool,
     cx: &Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
-    let t = g.theme;
     let label = label.into();
-    let key = label.clone();
+    heading(label.clone(), summary, expanded, g.theme).on_click(cx.listener(move |g, _, _, cx| {
+        g.set_expanded(&label, !expanded);
+        cx.notify();
+    }))
+}
+
+pub(super) fn heading(
+    label: impl Into<SharedString>,
+    summary: impl Into<SharedString>,
+    expanded: bool,
+    t: Theme,
+) -> Stateful<Div> {
+    let label = label.into();
     Collapsible::new(label.clone(), label.clone(), expanded)
-        .on_change(cx.listener(move |g, open: &bool, _, cx| {
-            g.set_expanded(&key, *open);
-            cx.notify();
-        }))
         .render_compact_trigger(t)
         .debug_selector(move || format!("group-{label}"))
         .h(px(25.))
@@ -389,20 +321,17 @@ pub(super) fn group_heading(
 }
 
 fn changes(
-    panel: Stateful<Div>,
     g: &WorkspaceScreen,
-    selected: Option<&str>,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
-) -> Stateful<Div> {
+) -> AnyElement {
     let t = g.theme;
     let branch = branches::current(g, cx);
     let session = g.session();
     let model = session.inspector.read(cx);
     let run = &model.propagation;
     let nav = session.navigation.read(cx);
-    let live = !g.standalone()
-        && g.refresher.is_some()
+    let live = g.refresher.is_some()
         && (run.iteration > 0
             || branch.review.is_empty() && branch.completed.is_none() && branch.waiting.is_empty());
     let refreshes: Vec<_> = model
@@ -410,23 +339,14 @@ fn changes(
         .iter()
         .filter(|&(&name, r)| r.phase != Phase::Ready && !run.contains(name))
         .collect();
-    let selected = if g.standalone() {
-        selected.or_else(|| branch.review.first().map(|&(name, _)| name))
-    } else {
-        nav.current_file().map(|path| model.catalog().key(path))
-    };
-    let file = |name, status: SharedString, detail: SharedString, icon, color| {
-        let item = Item::compact(model.catalog().label(name), icon, color).action(
-            meta(status.clone(), t)
-                .id("change-status")
-                .role(Role::Label)
-                .aria_label(status)
-                .debug_selector(move || format!("change-status-{name}")),
-        );
-        let trigger = choice(name, item, selected, t, cx)
-            .aria_description(detail.clone())
-            .pl(px(CHILD_PADDING));
-        Tooltip::new(name, trigger, detail)
+    let selected = nav.current_file().map(|path| model.catalog().key(path));
+    let file = |name, status, detail, icon, color| ChangeRow {
+        name,
+        label: model.catalog().label(name),
+        status,
+        detail,
+        icon: (icon, color),
+        selected: selected == Some(name),
     };
     let mut groups = Vec::new();
     if !refreshes.is_empty() {
@@ -449,14 +369,15 @@ fn changes(
         groups.push(ChangeGroup {
             label: "Refreshes".into(),
             summary: "".into(),
-            initially_open: true,
+            expanded: true,
             iteration: None,
+            selected: false,
             rows,
         });
     }
 
-    // The sample branch and running refreshes share the same iteration list.
-    let mut iterations = std::collections::BTreeMap::<usize, Vec<Tooltip>>::new();
+    // Include recorded iterations as well as running refreshes.
+    let mut iterations = std::collections::BTreeMap::<usize, Vec<ChangeRow>>::new();
     let mut waiting = Vec::new();
     let completed = |name, detail| {
         file(
@@ -616,8 +537,10 @@ fn changes(
         groups.push(ChangeGroup {
             label: format!("Iteration {number}").into(),
             summary: status.into(),
-            initially_open: Some(number) == latest,
+            expanded: Some(number) == latest,
             iteration: Some(number),
+            selected: nav.showing_propagation()
+                && nav.selected_iteration() == (Some(number) != live_iteration).then_some(number),
             rows,
         });
     }
@@ -625,58 +548,44 @@ fn changes(
         groups.push(ChangeGroup {
             label: "Waiting to refresh".into(),
             summary: waiting.len().to_string().into(),
-            initially_open: true,
+            expanded: true,
             iteration: None,
+            selected: false,
             rows: waiting,
         });
     }
-    let list = stack()
-        .gap(px(8.))
-        .when(groups.is_empty(), |s| {
-            s.child(meta("No changes to review", t).p_2())
-        })
-        .children(
-            groups
-                .into_iter()
-                .map(|group| section(g, group, live_iteration, window, cx)),
-        );
-    panel
-        .when(live, |panel| {
-            panel.child(
-                div()
-                    .flex_none()
-                    .px(px(PANEL_INSET))
-                    .py(px(4.))
-                    .border_b_1()
-                    .border_color(t.border)
-                    .child(propagation::sidebar_action(g, ready, window, cx)),
-            )
-        })
-        .child(scrollable(
-            div().id("changes-list").flex_1().min_h_0(),
-            list,
-        ))
-}
-
-fn choice(
-    name: &'static str,
-    item: Item,
-    selected: Option<&str>,
-    t: Theme,
-    cx: &Context<WorkspaceScreen>,
-) -> Stateful<Div> {
-    item.render_selectable(name, selected == Some(name), t)
-        .debug_selector(move || format!("select-{name}"))
-        .on_click(cx.listener(move |g, _, _, cx| {
-            select(g, name, cx);
-            if g.standalone() {
-                return;
+    for group in &mut groups {
+        group.expanded = g.expanded(&group.label, group.expanded);
+    }
+    let toolbar =
+        live.then(|| propagation::sidebar_action(g, ready, window, cx).into_any_element());
+    let action = cx.listener(move |g, event: &changes::Action, _, cx| {
+        use changes::Action;
+        match *event {
+            Action::Toggle(ref key, expanded) => {
+                g.set_expanded(key, expanded);
+                cx.notify();
             }
-            let model = g.session().inspector.read(cx);
-            if model.refresh_phase(name).is_some() && !model.propagation.contains(name) {
-                window_layout::open_review(g, name, cx);
-            } else if let Some(path) = model.catalog().path(name) {
-                window_layout::open_file(g, path, cx);
+            Action::Open(number) => {
+                let target = (Some(number) != live_iteration).then_some(number);
+                window_layout::open_iteration(g, target, cx);
             }
-        }))
+            Action::Select(name) => {
+                let model = g.session().inspector.read(cx);
+                if model.refresh_phase(name).is_some() && !model.propagation.contains(name) {
+                    window_layout::open_review(g, name, cx);
+                } else if let Some(path) = model.catalog().path(name) {
+                    window_layout::open_file(g, path, cx);
+                }
+            }
+        }
+    });
+    changes::render(
+        groups,
+        toolbar,
+        Some(std::rc::Rc::new(action)),
+        t,
+        window,
+        cx,
+    )
 }

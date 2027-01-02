@@ -1,4 +1,4 @@
-use crate::{Gallery, preview::tool};
+use crate::{Gallery, catalog::composition_name, preview::tool};
 use components::{Icon, Theme};
 use gpui::{
     Anchor, App, ClipboardItem, Context, DefiniteLength, Div, DivInspectorState, Edges, ElementId,
@@ -21,14 +21,20 @@ impl Target {
             )
         })?;
         let story = gallery.story.definition;
-        let mut path = vec![story.group.to_owned(), story.name.to_owned()];
+        let mut path = vec![story.section.name().to_owned()];
+        if story.group != story.section.name() {
+            path.push(story.group.to_owned());
+        }
+        path.push(story.name.to_owned());
         if let Some(case) = story.cases.get(gallery.story.case) {
             path.push(case.to_string());
+        }
+        if story.composable {
+            path.push(composition_name(gallery.structure).to_owned());
         }
         for element in &ids[root + 1..] {
             match element {
                 ElementId::View(_) | ElementId::FocusHandle(_) => continue,
-                ElementId::NamedInteger(name, _) if name == "branch" => continue,
                 ElementId::Name(s) if s == "component-viewport" => continue,
                 // GPUI inserts the Rust type of each RenderOnce wrapper into the path.
                 ElementId::Name(s) if s.starts_with("components::controls::") => continue,
@@ -298,9 +304,28 @@ mod tests {
         cx.simulate_click(position, Modifiers::none());
         let path = cx.read_from_clipboard().unwrap().text().unwrap();
         assert!(path.starts_with(
-            "Views / Window layout / Sidebars open / left-split / right-split / documents / tab-1 / Checkout\napps/speca/crates/components/src/controls/tabs.rs:"
+            "Views / Window / Window layout / Sidebars open / Composed / left-split / right-split / documents / tab-1 / Checkout\napps/speca/crates/components/src/controls/tabs.rs:"
         ), "{path}");
-        assert!(cx.debug_bounds("Cart").is_some());
+        assert!(cx.debug_bounds("entity-Design/Payment form").is_some());
+    }
+
+    #[gpui::test]
+    fn inspect_the_selected_structure_slot(cx: &mut TestAppContext) {
+        use crate::tests::{click, focus_story};
+
+        let (_, cx) = focus_story(cx, "Window layout");
+        cx.simulate_resize(size(px(1160.), px(780.)));
+        click(cx, "toggle-Structure");
+        let position = cx.debug_bounds("slot-Document").unwrap().center();
+        click(cx, "Select");
+        cx.simulate_mouse_move(position, None, Modifiers::none());
+        cx.simulate_click(position, Modifiers::none());
+        let path = cx.read_from_clipboard().unwrap().text().unwrap();
+        assert!(
+            path.starts_with("Views / Window / Window layout / Sidebars open / Structure / "),
+            "{path}"
+        );
+        assert!(path.lines().next().unwrap().contains("Document"), "{path}");
     }
 
     #[gpui::test]

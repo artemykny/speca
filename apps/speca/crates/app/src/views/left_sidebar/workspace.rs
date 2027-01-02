@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, HashSet};
 
 use components::{Icon, Theme, Tree, TreeItem};
-use gpui::{Context, Div, ScrollHandle, Stateful, Window, prelude::*};
+use gpui::{App, Context, Div, Hsla, ScrollHandle, SharedString, Stateful, Window, prelude::*};
 
-use super::{SelectFile, Sidebar, WorkspaceScreen};
+use super::{Sidebar, WorkspaceScreen};
+use crate::views::window_layout::open_file;
 use crate::{
     entities::Catalog,
     models::inspector::types::Source,
@@ -152,7 +153,6 @@ fn toggle(g: &mut WorkspaceScreen, path: Name, all: bool, cx: &mut Context<Works
 pub(super) fn tree(
     g: &WorkspaceScreen,
     selected: Option<Name>,
-    select: SelectFile,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> Stateful<Div> {
@@ -187,10 +187,10 @@ pub(super) fn tree(
     for (index, row) in rows.into_iter().enumerate() {
         let path = row.path;
         let packages = path == catalog.library.root && row.expanded == Some(true);
-        let item = row.item(&g.sidebar, t, select, cx);
+        let item = row.item(&g.sidebar, t, cx);
         items.push(child_actions::tree_item(item, path, g, window, cx));
         if packages {
-            items.extend(package_items(g, state.read(cx), selected, select, cx));
+            items.extend(package_items(g, state.read(cx), selected, cx));
         }
         if let Some((_, item, reveal_editor)) = adding.take_if(|(at, ..)| *at == index + 1) {
             if reveal_editor {
@@ -200,18 +200,40 @@ pub(super) fn tree(
         }
     }
     let explorer = state.read(cx);
-    let mut tree = Tree::new("files", &explorer.scroll, [])
-        .section(super::tree_heading("Files", t).mb_1(), items);
-    let label = if catalog.external_entries().is_empty() {
-        "Files"
-    } else {
+    let external =
+        (!catalog.external_entries().is_empty()).then(|| external_items(g, explorer, selected, cx));
+    file_tree(
+        items,
+        external,
+        &explorer.scroll.clone(),
+        reveal,
+        t,
+        window,
+        cx,
+    )
+}
+
+pub fn file_tree(
+    items: Vec<TreeItem>,
+    external: Option<Vec<TreeItem>>,
+    scroll: &ScrollHandle,
+    reveal: bool,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let mut tree =
+        Tree::new("files", scroll, []).section(super::tree_heading("Files", t).mb_1(), items);
+    let label = if let Some(external) = external {
         let heading = super::tree_heading("External entities", t)
             .mt_1()
             .mb_1()
             .border_t_1()
             .border_color(t.border.opacity(0.65));
-        tree = tree.section(heading, external_items(g, explorer, selected, select, cx));
+        tree = tree.section(heading, external);
         "Files and external entities"
+    } else {
+        "Files"
     };
     if reveal {
         tree.reveal_selected();
@@ -226,7 +248,6 @@ fn package_items(
     g: &WorkspaceScreen,
     explorer: &Explorer,
     selected: Option<Name>,
-    select: SelectFile,
     cx: &Context<WorkspaceScreen>,
 ) -> Vec<TreeItem> {
     let catalog = &g.sidebar.catalog;
@@ -270,7 +291,7 @@ fn package_items(
                     TreeItem::new(path, ty.name, depth + 1)
                         .icon(icon, tint)
                         .selected(selected == Some(path))
-                        .on_activate(cx.listener(move |g, _, _, cx| select(g, path, cx))),
+                        .on_activate(cx.listener(move |g, _, _, cx| open_file(g, path, cx))),
                 )
             }));
         }
@@ -282,7 +303,6 @@ fn external_items(
     g: &WorkspaceScreen,
     explorer: &Explorer,
     selected: Option<Name>,
-    select: SelectFile,
     cx: &Context<WorkspaceScreen>,
 ) -> Vec<TreeItem> {
     let catalog = &g.sidebar.catalog;
@@ -316,11 +336,41 @@ fn external_items(
         if open {
             items.extend(
                 rows.into_iter()
-                    .map(|row| row.item(&g.sidebar, g.theme, select, cx)),
+                    .map(|row| row.item(&g.sidebar, g.theme, cx)),
             );
         }
     }
     items
+}
+
+pub struct FileEntry {
+    pub path: &'static str,
+    pub label: SharedString,
+    pub depth: usize,
+    pub icon: (Icon, Hsla),
+    pub selected: bool,
+    pub disclosure_only: bool,
+}
+
+impl FileEntry {
+    pub fn item(self, t: Theme) -> TreeItem {
+        let (icon, tint) = self.icon;
+        let item = TreeItem::new(self.path, self.label, self.depth)
+            .selected(self.selected)
+            .icon(
+                icon,
+                if self.selected && !matches!(icon, Icon::Folder) {
+                    t.blue()
+                } else {
+                    tint
+                },
+            );
+        if self.disclosure_only {
+            item
+        } else {
+            item.text_color(t.foreground.blend(t.muted_foreground.opacity(0.2)))
+        }
+    }
 }
 
 struct Row {
@@ -330,13 +380,7 @@ struct Row {
 }
 
 impl Row {
-    fn item(
-        self,
-        sidebar: &Sidebar,
-        t: Theme,
-        select: SelectFile,
-        cx: &Context<WorkspaceScreen>,
-    ) -> TreeItem {
+    fn item(self, sidebar: &Sidebar, t: Theme, cx: &Context<WorkspaceScreen>) -> TreeItem {
         let Self {
             path,
             expanded,
@@ -346,10 +390,16 @@ impl Row {
             path.ends_with('/') || sidebar.catalog.kind(sidebar.catalog.key(path)) == "Folder";
         let depth = sidebar.catalog.ancestors(path).count()
             + usize::from(sidebar.catalog.document(path).external_source.is_some());
-        let (icon, tint) = sidebar.file_icon(path, t);
-        let mut item = TreeItem::new(path, sidebar.catalog.label(path), depth)
-            .selected(active)
-            .icon(icon, if active && !folder { t.blue() } else { tint });
+        let disclosure_only = folder && expanded.is_some() && path != sidebar.catalog.library.root;
+        let mut item = FileEntry {
+            path,
+            label: sidebar.catalog.label(path),
+            depth,
+            icon: sidebar.file_icon(path, t),
+            selected: active,
+            disclosure_only,
+        }
+        .item(t);
         if let Some(open) = expanded {
             item = item.branch(
                 open,
@@ -358,17 +408,16 @@ impl Row {
                 }),
             );
         }
-        if folder && expanded.is_some() && path != sidebar.catalog.library.root {
+        if disclosure_only {
             return item;
         }
-        item.text_color(t.foreground.blend(t.muted_foreground.opacity(0.2)))
-            .on_activate(cx.listener(move |g, modifiers: &gpui::Modifiers, _, cx| {
-                if expanded.is_some() && modifiers.alt {
-                    toggle(g, path, true, cx);
-                } else {
-                    select(g, path, cx);
-                }
-            }))
+        item.on_activate(cx.listener(move |g, modifiers: &gpui::Modifiers, _, cx| {
+            if expanded.is_some() && modifiers.alt {
+                toggle(g, path, true, cx);
+            } else {
+                open_file(g, path, cx);
+            }
+        }))
     }
 }
 

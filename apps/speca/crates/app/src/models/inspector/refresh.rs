@@ -144,7 +144,7 @@ pub enum Outcome {
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum Phase {
+pub enum Phase {
     #[default]
     Ready,
     Running,

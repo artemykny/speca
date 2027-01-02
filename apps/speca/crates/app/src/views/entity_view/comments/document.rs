@@ -73,7 +73,7 @@ pub(crate) fn document(
     if let Some(draft) = state.read(cx).draft.clone() {
         let bounds = state.read(cx).bounds;
         let popup = composer(g, name, &draft, window, cx);
-        let (width, offset) = state.read(cx).popup_placement(320.);
+        let (width, offset) = state.read(cx).popup_placement(super::EDITOR_WIDTH);
         let position = selected.as_ref().map(|r| r.position).or_else(|| {
             let id = draft.editing?;
             state

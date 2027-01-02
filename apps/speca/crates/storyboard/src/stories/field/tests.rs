@@ -1,12 +1,18 @@
+use super::STORY;
+use crate::{Gallery, StoryState};
+
 #[gpui::test]
-fn deleting_nothing_preserves_a_validation_error(cx: &mut gpui::TestAppContext) {
-    let (gallery, cx) = crate::tests::focus_story(cx, "Field");
-    cx.simulate_keystrokes("shift-tab enter backspace delete");
-    gallery.read_with(cx, |g, _| {
-        assert!(g.story.enabled("Submitted"));
-        assert_eq!(g.story.actions.len(), 1);
-        assert_eq!(g.story.actions[0], "Missing change name");
+fn error_is_visible_without_submitting_and_survives_input(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = cx.add_window_view(|window, cx| {
+        let mut gallery = Gallery::new(window, cx);
+        gallery.story = StoryState::new(&STORY, 1);
+        gallery.expanded = true;
+        gallery
     });
+    let outline = cx.debug_bounds("field-ring").unwrap();
+    gallery.read_with(cx, |g, _| assert!(g.story.actions.is_empty()));
+    cx.simulate_keystrokes("shift-tab");
     cx.simulate_input("Draft");
-    gallery.read_with(cx, |g, _| assert!(!g.story.enabled("Submitted")));
+    assert_eq!(cx.debug_bounds("field-ring"), Some(outline));
+    gallery.read_with(cx, |g, _| assert_eq!(g.story.case, 1));
 }

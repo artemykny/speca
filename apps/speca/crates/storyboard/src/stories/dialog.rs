@@ -5,9 +5,10 @@ use fixtures::previews::dialog;
 pub(super) const STORY: Story = Story::component(
     "Dialog",
     Icon::Plus,
-    "Name a change and submit it with Enter.",
+    "A titled form with a close button and two footer actions.",
     dialog::render,
 )
+.passive()
 .controls(&[
     Control::Toggle("Close button", true),
     Control::Toggle("Disabled", false),

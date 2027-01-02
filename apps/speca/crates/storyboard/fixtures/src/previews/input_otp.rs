@@ -5,7 +5,11 @@ use gpui::{AnyElement, Context, Window, div, prelude::*};
 
 pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
     let focus = input::focus(window, cx);
-    let value = input::value(host, cx);
+    let value = host
+        .state_with(cx, || (host.case() == 1).then(|| "193456".to_owned()))
+        .read(cx)
+        .clone()
+        .unwrap_or_default();
     let disabled = host.enabled("Disabled");
     div()
         .flex()

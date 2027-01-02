@@ -3,6 +3,7 @@ use crate::{catalog::Section, stories::STORIES};
 use anyhow::Result;
 use std::{collections::HashSet, path::Path, process::Command};
 
+const COMPONENTS: &str = "crates/components/";
 const CONTROLS: &str = "crates/components/src/controls/";
 const PREVIEWS: &str = "crates/storyboard/fixtures/src/previews/";
 const VIEWS: &str = "crates/app/src/views/";
@@ -13,7 +14,7 @@ pub(super) fn changed(root: &Path, head: &str) -> Result<HashSet<String>> {
     let paths = |args: &[&str]| {
         run(Command::new("git").current_dir(root).args(args).args([
             "--",
-            CONTROLS,
+            COMPONENTS,
             PREVIEWS,
             VIEWS,
             SCREENS,
@@ -34,33 +35,55 @@ pub(super) fn changed(root: &Path, head: &str) -> Result<HashSet<String>> {
         "--exclude-standard",
         "-z",
     ])?);
+    let assets = |directory: &str| files.split('\0').any(|p| p.starts_with(directory));
+    let components = modules(&files, "crates/components/src/");
+    let icons = components.contains("icon") || assets("crates/components/assets/icons/");
+    let fonts = assets("crates/components/assets/fonts/");
     let controls = modules(&files, CONTROLS);
     let previews = modules(&files, PREVIEWS);
-    let views = modules(&files, VIEWS);
+    let mut views = modules(&files, VIEWS);
     let screens = modules(&files, SCREENS);
     let registrations = modules(&files, REGISTRATIONS);
+    // Review presentation spans the changes list and the entity document.
+    if views.contains("propagation")
+        || files.split('\0').any(|path| {
+            path.strip_prefix(VIEWS).is_some_and(|p| {
+                p.starts_with("entity_view/refresh") || p.starts_with("entity_view/comments")
+            })
+        })
+    {
+        views.insert("review");
+    }
     Ok(STORIES
         .iter()
         .filter(|story| {
-            let name = story.name.to_lowercase().replace(' ', "_");
-            let file = Path::new(story.source_file)
+            let Some(module) = Path::new(story.source_file)
                 .file_stem()
-                .and_then(|s| s.to_str());
-            // Inline page declarations in the registry render from separate modules.
-            let preview = match file {
-                Some("mod") if story.group == "Foundations" => "foundations",
-                Some("mod") | None => &name,
-                Some(module) => module,
+                .and_then(|s| s.to_str())
+            else {
+                return false;
             };
-            // App registrations share their module name with the implementation.
-            registrations.contains(preview)
+            registrations.contains(module)
+                || previews.contains(module)
+                || (story.composable && previews.contains("placeholder"))
                 || match story.section {
+                    Section::Foundations => match story.name {
+                        "Icons" => icons,
+                        "Colors" => components.contains("theme"),
+                        "Typography" => components.contains("theme") || fonts,
+                        _ => false,
+                    },
                     Section::Components => {
-                        previews.contains(preview)
-                            || (!story.full && controls.contains(name.as_str()))
+                        let name = story.name.to_lowercase().replace(' ', "_");
+                        controls.contains(name.as_str())
                     }
-                    Section::Views => views.contains(preview),
-                    Section::Screens => screens.contains(preview),
+                    // A standalone view can be implemented alongside its screen.
+                    Section::Views | Section::Screens => {
+                        views.contains(module)
+                            || screens.contains(module)
+                            || (views.contains("child_actions")
+                                && matches!(story.name, "Children" | "Child dialog"))
+                    }
                 }
         })
         .map(|story| story.name.to_owned())
@@ -71,6 +94,7 @@ pub(super) fn changed(root: &Path, head: &str) -> Result<HashSet<String>> {
 fn modules<'a>(files: &'a str, directory: &str) -> HashSet<&'a str> {
     files
         .split('\0')
+        .filter(|path| !path.ends_with("/tests.rs") && !path.contains("/tests/"))
         .filter_map(|path| {
             path.strip_prefix(directory)?
                 .strip_suffix(".rs")?
@@ -111,33 +135,72 @@ mod tests {
         write(VIEWS, "left_sidebar.rs", "shared")?;
         write(SCREENS, "workspace.rs", "new")?;
         write(REGISTRATIONS, "selection.rs", "shared")?;
-        write(PREVIEWS, "foundations.rs", "shared")?;
+        write(COMPONENTS, "src/theme.rs", "text metrics and colors")?;
+        write(COMPONENTS, "assets/icons/check.svg", "icon")?;
+        write(VIEWS, "child_actions/dialogs.rs", "dialog")?;
+        write(REGISTRATIONS, "right_sidebar/tests.rs", "test only")?;
         write(PREVIEWS, "tabs.rs", "preview")?;
         write(REGISTRATIONS, "mod.rs", "registry")?;
         write(CONTROLS, "input/editor.rs", "new")?;
         fs::write(root.join(".gitignore"), "slider.rs")?;
         write(CONTROLS, "slider.rs", "ignored")?;
-        assert_eq!(
-            changed(&root, &head)?,
-            [
-                "Button",
-                "Tabs",
-                "Window layout",
-                "Agentic chat",
-                "Workspace",
-                "Changes",
-                "Commit",
-                "Branches",
-                "Workspace screen",
-                "Checkbox",
-                "Switch",
-                "Colors",
-                "Typography",
-                "Input"
-            ]
-            .map(str::to_owned)
-            .into()
-        );
+        let names = changed(&root, &head)?;
+        for name in [
+            "Button",
+            "Tabs",
+            "Window layout",
+            "Activity bar",
+            "Tab bar",
+            "Agent chat",
+            "Workspace",
+            "Changes sidebar",
+            "Commit",
+            "Branches",
+            "Entity",
+            "Changes",
+            "Review",
+            "Checkbox",
+            "Switch",
+            "Colors",
+            "Typography",
+            "Icons",
+            "Children",
+            "Child dialog",
+            "Input",
+        ] {
+            assert!(names.contains(name), "Missing {name} in {names:?}");
+        }
+        for name in [
+            "Slider",
+            "Inspector",
+            "Workspace setup",
+            "Entity view",
+            "Search",
+        ] {
+            assert!(!names.contains(name), "Unexpected {name} in {names:?}");
+        }
+        write(PREVIEWS, "placeholder.rs", "slot style")?;
+        let names = changed(&root, &head)?;
+        for story in STORIES.iter().filter(|s| s.composable) {
+            assert!(names.contains(story.name), "{}", story.name);
+        }
+        assert!(!names.contains("Search"));
+        write(
+            SCREENS,
+            "workspace_setup/marketplace.rs",
+            "shared setup view",
+        )?;
+        write(PREVIEWS, "right_sidebar.rs", "preview only")?;
+        write(VIEWS, "entity_view/refresh/diff/source.rs", "nested review")?;
+        let names = changed(&root, &head)?;
+        for name in [
+            "Workspace setup",
+            "Root type picker",
+            "Inspector",
+            "Source diff",
+        ] {
+            assert!(names.contains(name), "Missing {name} in {names:?}");
+        }
         Ok(())
     }
 }

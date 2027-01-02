@@ -11,6 +11,12 @@ use gpui::{
 use super::Listener;
 use crate::{Button, ButtonSize, ButtonVariant, Icon, InputGroup, Textarea, Theme, Tooltip};
 
+#[derive(Clone, Copy)]
+pub enum PromptMenu {
+    Effort,
+    Models,
+}
+
 pub enum PromptAction {
     Edit(String),
     SelectModel(usize),
@@ -159,13 +165,46 @@ impl Prompt {
         })
     }
 
+    /// Render the composer’s model control with its menu open in the surrounding layout.
+    pub fn render_menu(
+        mut self,
+        menu: PromptMenu,
+        theme: Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        window.with_element_namespace(self.id.clone(), |window| {
+            self.picker(Some(menu), theme, window, cx)
+        })
+    }
+
+    fn picker(
+        &mut self,
+        menu: Option<PromptMenu>,
+        theme: Theme,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        picker::ModelPicker {
+            models: std::mem::take(&mut self.models),
+            model: self.model,
+            efforts: std::mem::take(&mut self.efforts),
+            effort: self.effort,
+            action: self.action.clone(),
+            menu,
+            theme,
+        }
+        .trigger(self.disabled, self.compact, self.show_effort, window, cx)
+    }
+
     fn composer(
-        self,
+        mut self,
         focus: FocusHandle,
         theme: Theme,
         window: &mut Window,
         cx: &mut App,
     ) -> Stateful<Div> {
+        let picker = self.picker(None, theme, window, cx);
         let stop = self.action.clone();
         let compact = self.compact;
         let has_progress = self.progress.is_some();
@@ -214,15 +253,6 @@ impl Prompt {
         .when(!self.disabled, |button| {
             Tooltip::new("attach-tip", button, "Attach files").render(theme, window, cx)
         });
-        let picker = picker::ModelPicker {
-            models: self.models,
-            model: self.model,
-            efforts: self.efforts,
-            effort: self.effort,
-            action: self.action.clone(),
-            theme,
-        }
-        .trigger(self.disabled, compact, self.show_effort, window, cx);
         let options = div()
             .flex()
             .min_w_0()

@@ -12,6 +12,7 @@ pub(super) const STORY: Story = Story::component(
     Control::Choice("Status", &select::STATUSES, 0),
     Control::Toggle("Small", false),
     Control::Toggle("Disabled", false),
+    Control::Toggle("Pin open", false),
 ]);
 
 #[cfg(test)]

@@ -1,31 +1,44 @@
 use super::{
-    Field, Group, Inspector, Kind, SelectFile, WorkspaceScreen, column, display, fields, markdown,
+    ChildName, Field, Group, Inspector, Kind, WorkspaceScreen, column, display, fields, markdown,
+    open_file,
 };
 use crate::{
     models::inspector::children::Destination,
     views::child_actions::{self, Edit, Editor, Origin},
 };
-use components::{Badge, BadgeVariant, Collapsible, Icon, Table, TableColumn, TableRow, UiText};
-use gpui::{Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
+use components::{
+    Badge, BadgeVariant, Collapsible, Icon, Table, TableColumn, TableRow, Theme, UiText,
+};
+use gpui::{Context, Div, FontWeight, Hsla, SharedString, Stateful, Window, div, prelude::*, px};
 use serde_json::Value;
 use std::collections::HashSet;
 
 type Name = &'static str;
 
-struct Child {
-    path: Name,
-    kind: Name,
-    brief: Vec<(Field, Option<Value>)>,
+pub struct Child {
+    pub path: Name,
+    pub label: SharedString,
+    pub icon: (Icon, Hsla),
+    pub brief: Vec<(Field, Option<Value>)>,
 }
 
 impl Child {
-    fn new(path: Name, model: &Inspector) -> Self {
-        let key = model.catalog().key(path);
+    fn new(path: Name, model: &Inspector, t: Theme) -> Self {
+        let catalog = model.catalog();
+        let key = catalog.key(path);
         let mut brief = fields::values(key, model);
         brief.retain(|(field, _)| field.group == Group::Brief);
+        for (field, value) in &mut brief {
+            if matches!(field.kind, Kind::Entity(_))
+                && let Some(Value::String(reference)) = value
+            {
+                *reference = catalog.reference_label(reference).to_string();
+            }
+        }
         Self {
             path,
-            kind: model.catalog().kind(key),
+            label: catalog.label(path),
+            icon: catalog.icon(catalog.kind(key), t),
             brief,
         }
     }
@@ -53,9 +66,89 @@ impl Column {
     }
 }
 
+pub struct Children {
+    title: Name,
+    count: usize,
+    toggle: Collapsible,
+    add: Option<Stateful<Div>>,
+    table: Option<Stateful<Div>>,
+}
+
+impl Children {
+    fn heading(title: Name, count: usize, expanded: bool) -> Self {
+        Self {
+            title,
+            count,
+            toggle: Collapsible::new("heading", title, expanded),
+            add: None,
+            table: None,
+        }
+    }
+
+    pub fn new(
+        title: Name,
+        rows: &[Child],
+        expanded: bool,
+        editable: bool,
+        creating: Option<ChildName>,
+        t: Theme,
+    ) -> Self {
+        let mut section = Self::heading(title, rows.len(), expanded);
+        if editable {
+            section.add = Some(
+                child_actions::add_trigger(title, t)
+                    .render(t)
+                    .size(px(22.))
+                    .debug_selector(move || format!("add-child-{title}")),
+            );
+        }
+        if expanded && (!rows.is_empty() || creating.is_some()) {
+            let new_row = creating.map(|input| new_child(input.kind, TableRow::spanning(input)));
+            section.table = Some(table(title, rows, editable, t, new_row, |child, row| {
+                if editable {
+                    row.cell(child_actions::row_trigger(child.path, &child.label, t))
+                } else {
+                    row
+                }
+            }));
+        }
+        section
+    }
+
+    pub fn render(self, t: Theme) -> Stateful<Div> {
+        let title = self.title;
+        let toggle = self
+            .toggle
+            .render_compact_trigger(t)
+            .debug_selector(move || format!("toggle-table-{title}"))
+            .px_0()
+            .gap(px(7.))
+            .heading_text()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::NORMAL)
+                    .text_color(t.muted_foreground)
+                    .child(self.count.to_string()),
+            );
+        column()
+            .id(title)
+            .gap(px(3.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(toggle)
+                    .children(self.add),
+            )
+            .children(self.table)
+    }
+}
+
 pub(super) fn tables(
     path: Name,
-    open: SelectFile,
     bottom_inset: f32,
     g: &WorkspaceScreen,
     window: &mut Window,
@@ -74,68 +167,70 @@ pub(super) fn tables(
             field: title,
         };
         let add = child_actions::add_button(dest, g, window, cx);
-        let adding = Editor::current(g, Origin::Table)
-            .is_some_and(|editor| matches!(editor.edit, Edit::New(d, _) if d == dest));
         if paths.is_empty() && add.is_none() {
             continue;
         }
         let expanded = !session.editor.read(cx).collapsed(path, title);
-        let toggle = Collapsible::new("heading", title, expanded)
+        let mut section = Children::heading(title, paths.len(), expanded);
+        section.add = add;
+        section.toggle = section
+            .toggle
             .on_change(cx.listener(move |g, open: &bool, _, cx| {
                 g.session().editor.update(cx, |view, _| {
                     view.set_collapsed(path, title, !open);
                 });
                 cx.notify();
-            }))
-            .render_compact_trigger(t)
-            .debug_selector(move || format!("toggle-table-{title}"))
-            .px_0()
-            .gap(px(7.))
-            .heading_text()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::NORMAL)
-                    .text_color(t.muted_foreground)
-                    .child(paths.len().to_string()),
-            );
-        sections.push(
-            column()
-                .id(title)
-                .gap(px(3.))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(toggle)
-                        .children(add),
-                )
-                .when(expanded && (adding || !paths.is_empty()), |s| {
-                    let rows = paths
-                        .into_iter()
-                        .map(|p| Child::new(p, session.inspector.read(cx)))
-                        .collect::<Vec<_>>();
-                    s.child(table(dest, &rows, open, bottom_inset, g, window, cx))
-                }),
-        );
+            }));
+        if expanded {
+            let editing = Editor::current(g, Origin::Table);
+            let mut new_row = None;
+            if let Some(editor) = editing
+                && let Edit::New(target, kind) = editor.edit
+                && target == dest
+            {
+                new_row = Some(new_child(
+                    kind,
+                    editor_row(editor, dest, bottom_inset, g, window, cx),
+                ));
+            }
+            if new_row.is_some() || !paths.is_empty() {
+                let rows = paths
+                    .into_iter()
+                    .map(|p| Child::new(p, session.inspector.read(cx), t))
+                    .collect::<Vec<_>>();
+                let actions = g.can_edit(catalog.key(path), cx)
+                    && rows.iter().any(|row| catalog.editable_child(row.path));
+                section.table = Some(table(title, &rows, actions, t, new_row, |child, row| {
+                    let path = child.path;
+                    if let Some(editor) = editing
+                        && editor.edit == Edit::Rename(path)
+                    {
+                        return editor_row(editor, dest, bottom_inset, g, window, cx)
+                            .id(path)
+                            .aria_label(format!("Rename {}", child.label));
+                    }
+                    let mut row =
+                        row.on_click(cx.listener(move |g, _, _, cx| open_file(g, path, cx)));
+                    if actions && let Some(menu) = child_actions::row_menu(path, g, window, cx) {
+                        row = row.cell(menu);
+                    }
+                    row
+                }));
+            }
+        }
+        sections.push(section.render(t));
     }
     sections
 }
 
 fn table(
-    dest: Destination,
+    title: Name,
     rows: &[Child],
-    open: SelectFile,
-    bottom_inset: f32,
-    g: &WorkspaceScreen,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
+    actions: bool,
+    t: Theme,
+    new_row: Option<TableRow>,
+    mut decorate: impl FnMut(&Child, TableRow) -> TableRow,
 ) -> Stateful<Div> {
-    let catalog = &g.sidebar.catalog;
-    let t = g.theme;
-    let title = dest.field;
     // Mixed collections can include children with different brief schemas.
     let mut seen = HashSet::new();
     let mut columns = vec![Column::Name];
@@ -147,31 +242,16 @@ fn table(
     // Leave the most room for prose, after shorter reference and choice columns.
     columns[1..].sort_by_key(|col| matches!(col, Column::Brief(f) if f.kind.is_block()));
     let mut layout: Vec<_> = columns.iter().copied().map(Column::layout).collect();
-    let actions = g.can_edit(catalog.key(dest.parent), cx)
-        && rows.iter().any(|row| catalog.editable_child(row.path));
     if actions {
         layout.push(TableColumn::from(""));
     }
     let mut table = Table::new(title, layout);
-    let editing = Editor::current(g, Origin::Table);
     for child in rows {
-        let path = child.path;
-        let name = catalog.label(path);
-        let (icon, tint) = catalog.icon(child.kind, t);
-        if let Some(editor) = editing
-            && editor.edit == Edit::Rename(path)
-        {
-            table = table.row(
-                editor_row(editor, dest, bottom_inset, g, window, cx)
-                    .id(path)
-                    .aria_label(format!("Rename {name}")),
-            );
-            continue;
-        }
+        let name = &child.label;
+        let (icon, tint) = child.icon;
         let mut row = TableRow::new()
-            .id(path)
-            .aria_label(format!("Open {name}"))
-            .on_click(cx.listener(move |g, _, _, cx| open(g, path, cx)));
+            .id(child.path)
+            .aria_label(format!("Open {name}"));
         for col in &columns {
             let value = components::selection::field(name.clone(), || match col {
                 Column::Name => div()
@@ -189,30 +269,24 @@ fn table(
                 Column::Brief(f) => match child.field(f.name) {
                     None => div().text_color(t.muted_foreground).child("—"),
                     Some((_, None)) => div().text_color(t.destructive).child("Unset"),
-                    Some((field, Some(value))) => brief_value(*field, value, g),
+                    Some((field, Some(value))) => brief_value(*field, value, t),
                 },
             });
             row = row.cell(value);
         }
-        if actions && let Some(menu) = child_actions::row_menu(path, g, window, cx) {
-            row = row.cell(menu);
-        }
-        table = table.row(row);
+        table = table.row(decorate(child, row));
     }
-    if let Some(editor) = editing
-        && let Edit::New(target, kind) = editor.edit
-        && target == dest
-    {
-        table = table.row(
-            editor_row(editor, dest, bottom_inset, g, window, cx)
-                .id("new-child")
-                .aria_label(format!("New {kind}")),
-        );
+    if let Some(new_row) = new_row {
+        table = table.row(new_row);
     }
     table
         .render(t)
         .aria_label(title)
         .debug_selector(move || format!("child-table-{title}"))
+}
+
+fn new_child(kind: Name, row: TableRow) -> TableRow {
+    row.id("new-child").aria_label(format!("New {kind}"))
 }
 
 fn editor_row(
@@ -232,8 +306,7 @@ fn editor_row(
     TableRow::spanning(super::reveal_row(content, scroll, bottom_inset))
 }
 
-fn brief_value(field: Field, value: &Value, g: &WorkspaceScreen) -> Div {
-    let t = g.theme;
+fn brief_value(field: Field, value: &Value, t: Theme) -> Div {
     let text = div().text_color(t.foreground.blend(t.muted_foreground.opacity(0.32)));
     match (field.kind, value) {
         (Kind::Markdown, Value::String(s)) if !s.is_empty() => {
@@ -244,9 +317,11 @@ fn brief_value(field: Field, value: &Value, g: &WorkspaceScreen) -> Div {
             .items_center()
             .gap(px(5.))
             .child(Icon::Box.render(14., t.chart[2]))
-            .child(div().min_w_0().child(components::selection::text(
-                g.sidebar.catalog.reference_label(s),
-            ))),
+            .child(
+                div()
+                    .min_w_0()
+                    .child(components::selection::text(s.clone())),
+            ),
         (Kind::Choice(choices), Value::String(s)) if choices.contains(&s.as_str()) => {
             let variant = if s == "Required" {
                 BadgeVariant::Accent

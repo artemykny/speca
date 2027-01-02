@@ -2,15 +2,15 @@ use std::{cell::RefCell, rc::Rc};
 
 use gpui::{
     App, Bounds, Div, ElementId, Entity, FocusHandle, FontWeight, KeyDownEvent, MouseButton,
-    Pixels, Point, Role, ScrollHandle, SharedString, Stateful, Window, anchored, canvas, deferred,
-    div, prelude::*, px,
+    Pixels, Point, Role, ScrollHandle, SharedString, Stateful, Window, anchored, canvas,
+    container_query, deferred, div, prelude::*, px,
 };
 
 use super::{
     Listener, destructive_fill, interactive,
-    popover::{expanded_trigger, option_row, surface},
+    popover::{expanded_trigger, option_row},
 };
-use crate::{Icon, OverlayAlign, OverlaySide, Placement, Theme, UiText};
+use crate::{Icon, OverlayAlign, OverlaySide, Placement, Popover, Theme, UiText};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum DropdownMenuSize {
@@ -309,6 +309,7 @@ struct Geometry {
 
 #[derive(Default)]
 struct MenuState {
+    pinned: bool,
     cursor: Cursor,
     handles: Vec<FocusHandle>,
     geometry: Rc<RefCell<Geometry>>,
@@ -609,6 +610,9 @@ impl Menu {
             .when(expanded && self.mode == Mode::Dropdown, |s| {
                 expanded_trigger(s, theme)
             });
+        if data.pinned {
+            return trigger;
+        }
         let menu = self.clone();
         if self.mode == Mode::Context {
             let close = self.state.clone();
@@ -685,12 +689,9 @@ impl Menu {
     ) -> Div {
         let data = self.state.read(cx);
         // Pointer opens only highlight the hovered row and open submenu ancestors.
-        let active = data
-            .cursor
-            .rows
-            .get(depth)
-            .copied()
-            .filter(|_| window.last_input_was_keyboard() || depth + 1 < data.cursor.rows.len());
+        let active = data.cursor.rows.get(depth).copied().filter(|_| {
+            (!data.pinned && window.last_input_was_keyboard()) || depth + 1 < data.cursor.rows.len()
+        });
         let navigation = self.mode == Mode::Navigation;
         let bounds = data.geometry.clone();
         let height = window.viewport_size().height;
@@ -700,11 +701,11 @@ impl Menu {
             } else {
                 height - px(16.)
             };
-        let popup = surface(theme)
+        let popup = Popover::surface(theme)
             .id(("menu", depth))
             .debug_selector(|| format!("menu-{depth}"))
             .role(Role::Menu)
-            .when(navigation, |s| {
+            .when(navigation && !data.pinned, |s| {
                 let state = self.state.clone();
                 s.on_hover(move |hover, window, cx| {
                     if window.last_input_was_keyboard() {
@@ -721,6 +722,7 @@ impl Menu {
             })
             .map(|s| match (self.mode, depth) {
                 (Mode::Navigation, _) => s.w(px(192.)),
+                (Mode::Dropdown, 0) if data.pinned => s.min_w(px(128.)).w_full(),
                 (Mode::Dropdown, 0) if self.size == DropdownMenuSize::Small => {
                     s.min_w(target.size.width.max(px(128.)))
                 }
@@ -742,7 +744,7 @@ impl Menu {
             .children(items.iter().enumerate().map(|(index, item)| {
                 item.row(index, active == Some(index), self, theme)
                     .debug_selector(move || format!("menu-{depth}-row-{index}"))
-                    .when(item.selectable(), |s| {
+                    .when(!data.pinned && item.selectable(), |s| {
                         let menu = self.clone();
                         let click = self.clone();
                         s.on_hover(move |over, _, cx| {
@@ -781,6 +783,7 @@ pub struct DropdownMenu {
     id: ElementId,
     size: DropdownMenuSize,
     trigger: Option<Stateful<Div>>,
+    pinned: bool,
     pub(super) trigger_focus: Option<FocusHandle>,
     items: Vec<MenuItem>,
     on_select: Option<Rc<Listener<usize>>>,
@@ -803,6 +806,7 @@ impl DropdownMenu {
             id: id.into(),
             size: DropdownMenuSize::Default,
             trigger: None,
+            pinned: false,
             trigger_focus: None,
             items: items.into_iter().collect(),
             on_select: None,
@@ -820,6 +824,12 @@ impl DropdownMenu {
 
     pub fn on_select(mut self, listener: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(listener));
+        self
+    }
+
+    /// Keep the first menu and its first submenu visible in the layout.
+    pub fn pinned(mut self, pinned: bool) -> Self {
+        self.pinned = pinned;
         self
     }
 
@@ -841,6 +851,22 @@ impl DropdownMenu {
     ) -> Stateful<Div> {
         let state = window.use_keyed_state(self.id.clone(), cx, |_, _| MenuState::default());
         state.update(cx, |state, cx| {
+            if self.pinned != state.pinned {
+                state.hover = None;
+                state.cursor.close();
+                state.pinned = self.pinned;
+            }
+            if self.pinned
+                && let Some(items) = self.items.first().and_then(MenuItem::children)
+            {
+                let submenu = items.iter().position(|item| item.children().is_some());
+                if state.cursor.root.is_none() || submenu != state.cursor.rows.first().copied() {
+                    state.cursor.show(0);
+                    if let Some(index) = submenu {
+                        state.cursor.select(0, index, &items[index]);
+                    }
+                }
+            }
             if let Some(handle) = self.trigger_focus {
                 state.handles.clear();
                 state.handles.push(handle);
@@ -876,7 +902,7 @@ impl DropdownMenu {
             })
             .on_children_prepainted(move |bounds, window, _| {
                 let mut geometry = geometry.borrow_mut();
-                if open && geometry.triggers != bounds {
+                if open && !self.pinned && geometry.triggers != bounds {
                     window.on_next_frame(|window, _| window.refresh());
                 }
                 geometry.triggers = bounds;
@@ -887,7 +913,7 @@ impl DropdownMenu {
             );
         let keys = menu.clone();
         let mut container = div()
-            .id(self.id)
+            .id(self.id.clone())
             .flex()
             .items_center()
             .when(mode == Mode::Bar, |s| {
@@ -899,11 +925,50 @@ impl DropdownMenu {
                     .border_color(theme.border)
             })
             .when(mode == Mode::Navigation, |s| s.role(Role::Navigation))
-            .capture_key_down(move |event, w, cx| keys.key(event, w, cx))
+            .when(!self.pinned, |s| {
+                s.capture_key_down(move |event, w, cx| keys.key(event, w, cx))
+            })
             .child(triggers);
         let Some(root) = data.cursor.root else {
             return container;
         };
+        if self.pinned {
+            let items = menu.items(&data.cursor, 0).unwrap_or_default();
+            let mut panel = menu.panel(0, items, Bounds::default(), theme, window, cx);
+            if let Some(&row) = data.cursor.rows.first() {
+                let menu = menu.clone();
+                // Wait for this panel's rows to be measured, still within the same frame.
+                panel = panel.relative().child(
+                    container_query(move |_, window, cx| {
+                        let cursor = &menu.state.read(cx).cursor;
+                        let scroll = &cursor.scroll[0];
+                        let top = scroll.bounds_for_item(row).map_or(px(0.), |bounds| {
+                            bounds.top() + scroll.offset().y - scroll.bounds().top() - px(3.)
+                        });
+                        let items = menu.items(cursor, 1).unwrap_or_default();
+                        div().flex().pt(top).child(menu.panel(
+                            1,
+                            items,
+                            Bounds::default(),
+                            theme,
+                            window,
+                            cx,
+                        ))
+                    })
+                    .absolute()
+                    .left_full()
+                    .top_0(),
+                );
+            }
+            return div()
+                .id(self.id)
+                .flex()
+                .flex_col()
+                .when(mode != Mode::Dropdown, |s| s.items_start())
+                .gap(px(self.placement.offset))
+                .when(mode != Mode::Context, |s| s.child(container))
+                .child(panel);
+        }
         let geometry = data.geometry.borrow();
         let Some(mut target) = geometry.triggers.get(root).copied() else {
             return container;

@@ -21,6 +21,7 @@ struct Gallery {
     empty_section: Option<Section>,
     theme: Theme,
     grid: bool,
+    structure: bool,
     expanded: bool,
     show_sidebar: bool,
     show_actions: bool,
@@ -55,6 +56,7 @@ impl Gallery {
             empty_section: None,
             theme: Theme::from_appearance(window.appearance()),
             grid: false,
+            structure: false,
             expanded: false,
             show_sidebar: true,
             show_actions: false,
@@ -78,16 +80,6 @@ impl Gallery {
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
         let command = key.modifiers.platform || key.modifiers.control;
-        // The gallery owns focus immediately after choosing a screen.
-        if command
-            && self.focus.is_focused(window)
-            && self.empty_section.is_none()
-            && self.review.is_none()
-            && !self.picking
-            && self.story.example.search_shortcut(event, window, cx)
-        {
-            return;
-        }
         match key.key.as_str() {
             "q" if command => cx.quit(),
             "tab" if key.modifiers.shift => window.focus_prev(cx),

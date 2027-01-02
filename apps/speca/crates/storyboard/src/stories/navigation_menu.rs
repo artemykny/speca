@@ -5,10 +5,10 @@ use fixtures::previews::navigation_menu;
 pub(super) const STORY: Story = Story::component(
     "Navigation menu",
     Icon::Tabs,
-    "Navigate to a workspace view or open settings.",
+    "Inline links and a menu of related destinations.",
     navigation_menu::render,
 )
-.controls(&[Control::Choice("Page", navigation_menu::PAGES, 0)]);
+.controls(&[Control::Toggle("Pin open", true)]);
 
 #[cfg(all(test, debug_assertions))]
 mod tests;

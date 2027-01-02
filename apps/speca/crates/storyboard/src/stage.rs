@@ -1,4 +1,4 @@
-use crate::{Gallery, catalog::Preview};
+use crate::Gallery;
 use gpui::{
     Bounds, Context, Div, Hsla, Stateful, Window, canvas, div, fill, point, prelude::*, px, size,
 };
@@ -30,12 +30,8 @@ impl Gallery {
         let story = self.story.definition;
         // Reset window-local editor, popup and scroll state along with the story model.
         let preview_id = ("preview", self.story.state::<()>(cx).entity_id());
-        let preview = window.with_element_namespace(preview_id, |window| match story.preview {
-            Preview::Component(render) => render(self, window, cx),
-            Preview::Application(example) => {
-                example.render(&self.story.example, self.story.case, t, cx)
-            }
-        });
+        let preview =
+            window.with_element_namespace(preview_id, |window| (story.render)(self, window, cx));
         let content = div()
             .id(preview_id)
             .font_family(components::FONT_FAMILY)
@@ -81,6 +77,10 @@ impl fixtures::previews::Host for Gallery {
 
     fn case(&self) -> usize {
         self.story.case
+    }
+
+    fn structure(&self) -> bool {
+        self.story.definition.composable && self.structure
     }
 
     fn value_or(&self, key: &'static str, initial: usize) -> usize {

@@ -12,7 +12,6 @@ pub(super) const STORY: Story = Story::component(
 .controls(&[
     Control::Choice("Variant", &["Default", "Outline", "Muted"], 1),
     Control::Choice("Size", &["Default", "Small", "Extra small"], 0),
-    Control::Toggle("Reviewed", false),
 ]);
 
 #[cfg(all(test, debug_assertions))]

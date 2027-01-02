@@ -12,7 +12,6 @@ pub(super) fn change<H: Host>(
     cx.listener(|host, text: &String, _, cx| {
         host.state::<Option<String>>(cx)
             .update(cx, |value, _| *value = Some(text.clone()));
-        host.set("Submitted", 0);
         host.log(format!("Edited · {} characters", text.chars().count()));
         cx.notify();
     })

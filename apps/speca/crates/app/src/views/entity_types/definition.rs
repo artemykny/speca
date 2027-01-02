@@ -1,12 +1,13 @@
 use super::{
-    Cx, Draft, Name, action, column, count,
+    Cx, Draft, Handler, Name, action, column, count,
     editor::{Editor, Member},
-    heading, muted, notice, row, show,
+    heading, muted, notice, row, show, trigger,
 };
 use crate::{
     WorkspaceScreen,
+    entities::kind_icon,
     models::{
-        fields::Kind,
+        fields::{ChildField, Field, Kind, SchemaRef},
         inspector::{
             Group,
             types::{Source, Update},
@@ -15,167 +16,312 @@ use crate::{
 };
 use components::{
     Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Collapsible, FieldSet, Icon, Table,
-    TableColumn, TableRow,
+    TableColumn, TableRow, Theme,
 };
-use gpui::{Div, FontWeight, Role, div, prelude::*, px};
+use gpui::{AnyElement, Div, FontWeight, Hsla, Role, SharedString, Stateful, div, prelude::*, px};
+use std::rc::Rc;
+
+enum Action {
+    Toggle(Name, bool),
+    Add(Option<Group>),
+    Edit(Member),
+    Remove,
+}
+
+impl Action {
+    fn apply(&self, name: Name, g: &mut WorkspaceScreen, cx: &mut Cx) {
+        match *self {
+            Self::Toggle(title, open) => {
+                g.set_expanded(&section_id(name, title), open);
+                cx.notify();
+            }
+            Self::Add(group) => {
+                g.set_expanded(&section_id(name, title(group)), true);
+                show(g, Draft::Member(Editor::new(name, group)), cx);
+            }
+            Self::Edit(member) => show(g, Draft::Member(Editor::edit(name, member)), cx),
+            Self::Remove => {
+                let mut package = g.sidebar.catalog.library.owner(name).unwrap().clone();
+                package.types.retain(|ty| ty.name != name);
+                show(
+                    g,
+                    Draft::Confirm {
+                        target: g.sidebar.catalog.library.root,
+                        title: format!("Remove {name}?"),
+                        action: "Remove type",
+                        update: Update::local(package),
+                    },
+                    cx,
+                );
+            }
+        }
+    }
+}
+
+fn section_id(name: Name, title: Name) -> String {
+    format!("definition-{name}-{title}")
+}
+
+fn title(group: Option<Group>) -> Name {
+    match group {
+        Some(Group::Brief) => "Brief fields",
+        Some(Group::Content) => "Content fields",
+        None => "Children",
+    }
+}
+
+fn header(name: Name, source: SharedString, (icon, tint): (Icon, Hsla), t: Theme) -> Div {
+    row()
+        .flex_wrap()
+        .child(icon.render(18., tint))
+        .child(heading(name))
+        .child(muted(source, t))
+}
 
 pub(in crate::views) fn definition(name: Name, g: &WorkspaceScreen, cx: &Cx) -> Div {
     let catalog = &g.sidebar.catalog;
     let t = g.theme;
     let package = catalog.library.owner(name);
-    let sdk = catalog.sdk_definition(name);
-    let custom = catalog.custom_type(name);
-    let source = match package {
-        Some(p) if sdk => p.name.to_owned(),
-        Some(p) => format!("{} · {}", p.name, p.origin()),
-        None => custom.map_or("Built-in", |ty| ty.package).to_owned(),
-    };
-    let (icon, tint) = custom.map_or((Icon::Tag, t.chart[3]), |ty| (ty.icon, t.blue()));
-    let mut header = row()
-        .flex_wrap()
-        .child(icon.render(18., tint))
-        .child(heading(name))
-        .child(muted(source, t));
-    if sdk {
+    if catalog.sdk_definition(name) {
+        let custom = catalog.custom_type(name);
+        let source = package
+            .map(|p| p.name)
+            .or_else(|| custom.map(|ty| ty.package))
+            .unwrap_or("Built-in");
+        let icon = custom.map_or((Icon::Tag, t.chart[3]), |ty| (ty.icon, t.blue()));
         let message = "The SDK manages this entity type. You can’t edit it here.";
-        return column().gap_2().child(header).child(
-            row()
-                .id("sdk-definition")
-                .role(Role::Label)
-                .aria_label(message)
-                .debug_selector(|| "sdk-definition".into())
-                .child(Icon::Lock.render(14., t.muted_foreground))
-                .child(muted(message, t)),
-        );
+        return column()
+            .gap_2()
+            .child(header(name, source.into(), icon, t))
+            .child(
+                row()
+                    .id("sdk-definition")
+                    .role(Role::Label)
+                    .aria_label(message)
+                    .debug_selector(|| "sdk-definition".into())
+                    .child(Icon::Lock.render(14., t.muted_foreground))
+                    .child(muted(message, t)),
+            );
     }
 
     let editable = package.is_some_and(|p| p.source == Source::Local) && g.can_edit(name, cx);
-    let model = g.session().inspector.read(cx);
-    let usage = count(model.instances(name).count());
-    header = header.child(
-        muted(usage.clone(), t)
-            .id("type-usage")
-            .role(Role::Label)
-            .aria_label(usage)
-            .ml_auto(),
+    let usage = g.session().inspector.read(cx).instances(name).count();
+    let mut definition = TypeDefinition::new(
+        SchemaRef {
+            name,
+            ..catalog.schema(name)
+        },
+        package.map(|p| (p.name, p.source)),
+        usage,
+        editable,
     );
-    let mut body = column().gap_4().child(header).children(notice(name, g, cx));
-    let schema = catalog.schema(name);
-    for (group, title) in [
-        (Some(Group::Brief), "Brief fields"),
-        (Some(Group::Content), "Content fields"),
-        (None, "Children"),
-    ] {
-        let members: Vec<_> = match group {
-            Some(group) => schema
-                .fields
+    definition.notice = notice(name, g, cx);
+    definition.expanded = GROUPS.map(|group| g.expanded(&section_id(name, title(group)), true));
+    definition.on_action = Some(Rc::new(cx.listener(move |g, action: &Action, _, cx| {
+        action.apply(name, g, cx);
+    })));
+    definition.render(t, |members| {
+        members.table_with(t, |kind| catalog.icon(kind, t))
+    })
+}
+
+const GROUPS: [Option<Group>; 3] = [Some(Group::Brief), Some(Group::Content), None];
+
+/// A type's heading, disclosures and actions surround one table slot per visible section.
+pub struct TypeDefinition<'a> {
+    schema: SchemaRef<'a>,
+    source: SharedString,
+    usage: usize,
+    editable: bool,
+    notice: Option<Div>,
+    expanded: [bool; 3],
+    on_action: Option<Handler<Action>>,
+}
+
+impl<'a> TypeDefinition<'a> {
+    pub fn new(
+        schema: SchemaRef<'a>,
+        package: Option<(Name, Source)>,
+        usage: usize,
+        editable: bool,
+    ) -> Self {
+        let source = match package {
+            Some((name, source)) => format!("{} · {}", name, source.origin()).into(),
+            None => "Built-in".into(),
+        };
+        Self {
+            schema,
+            source,
+            usage,
+            editable,
+            notice: None,
+            expanded: [true; 3],
+            on_action: None,
+        }
+    }
+
+    pub fn render(self, t: Theme, mut slot: impl FnMut(TypeMembers) -> AnyElement) -> Div {
+        let usage = count(self.usage);
+        let header = header(self.schema.name, self.source, (Icon::Tag, t.chart[3]), t).child(
+            muted(usage.clone(), t)
+                .id("type-usage")
+                .role(Role::Label)
+                .aria_label(usage)
+                .ml_auto(),
+        );
+        let mut body = column().gap_4().child(header).children(self.notice);
+        for (group, expanded) in GROUPS.into_iter().zip(self.expanded) {
+            let mut members = match group {
+                Some(group) => TypeMembers::fields(group, self.schema.fields, self.editable),
+                None => TypeMembers::children(self.schema.children, self.editable),
+            };
+            if members.rows.is_empty() && !self.editable {
+                continue;
+            }
+            members.on_action = self.on_action.clone();
+            body = body.child(members.section(t, expanded, &mut slot));
+        }
+        body.when(self.editable, |s| {
+            s.child(
+                row().child(
+                    Button::new("remove-type", "Remove type…")
+                        .variant(ButtonVariant::Ghost)
+                        .size(ButtonSize::ExtraSmall)
+                        .on_click(trigger(&self.on_action, Action::Remove))
+                        .render(t)
+                        .text_color(t.destructive)
+                        .debug_selector(|| "remove-type".into()),
+                ),
+            )
+        })
+    }
+}
+
+/// A table of field requirements or child structures.
+pub struct TypeMembers {
+    group: Option<Group>,
+    rows: Vec<Member>,
+    editable: bool,
+    on_action: Option<Handler<Action>>,
+}
+
+impl TypeMembers {
+    pub fn fields(group: Group, fields: &[Field], editable: bool) -> Self {
+        Self {
+            group: Some(group),
+            rows: fields
                 .iter()
                 .filter(|f| f.group == group)
                 .copied()
                 .map(Member::Field)
                 .collect(),
-            None => schema.children.iter().copied().map(Member::Child).collect(),
-        };
-        if members.is_empty() && !editable {
-            continue;
+            editable,
+            on_action: None,
         }
-        let section = format!("definition-{name}-{title}");
-        let expanded = g.expanded(&section, true);
+    }
+
+    pub fn children(children: &[ChildField], editable: bool) -> Self {
+        Self {
+            group: None,
+            rows: children.iter().copied().map(Member::Child).collect(),
+            editable,
+            on_action: None,
+        }
+    }
+
+    pub fn title(&self) -> Name {
+        title(self.group)
+    }
+
+    pub fn render(self, t: Theme) -> Stateful<Div> {
+        self.section(t, true, |members| members.table(t))
+    }
+
+    fn section(
+        self,
+        t: Theme,
+        expanded: bool,
+        slot: impl FnOnce(Self) -> AnyElement,
+    ) -> Stateful<Div> {
+        let title = self.title();
         let toggle = Collapsible::new("heading", title, expanded)
-            .on_change(cx.listener(move |g, open: &bool, _, cx| {
-                g.set_expanded(&section, *open);
-                cx.notify();
-            }))
+            .on_change(trigger(&self.on_action, Action::Toggle(title, !expanded)))
             .render_compact_trigger(t)
             .debug_selector(move || format!("toggle-{title}"))
             .gap(px(7.))
             .pr_2()
             .font_weight(FontWeight::SEMIBOLD)
-            .child(muted(members.len().to_string(), t).font_weight(FontWeight::NORMAL));
-        let header = row().justify_between().child(toggle).when(editable, |s| {
-            let add = if group.is_some() {
-                "Add field"
-            } else {
-                "Add child"
+            .child(muted(self.rows.len().to_string(), t).font_weight(FontWeight::NORMAL));
+        let header = row()
+            .justify_between()
+            .child(toggle)
+            .when(self.editable, |s| {
+                let add = if self.group.is_some() {
+                    "Add field"
+                } else {
+                    "Add child"
+                };
+                s.child(
+                    action(title, add, Icon::Plus)
+                        .aria_label(format!("{add} to {title}"))
+                        .on_click(trigger(&self.on_action, Action::Add(self.group)))
+                        .render(t)
+                        .text_color(t.muted_foreground)
+                        .debug_selector(move || format!("type-add-{title}")),
+                )
+            });
+        FieldSet::group(title, title)
+            .gap(px(2.))
+            .flex_none()
+            .child(header)
+            .when(expanded, |s| s.child(slot(self)))
+    }
+
+    pub fn table(self, t: Theme) -> AnyElement {
+        self.table_with(t, |kind| kind_icon(kind, t))
+    }
+
+    fn table_with(self, t: Theme, icon: impl Fn(Name) -> (Icon, Hsla)) -> AnyElement {
+        if self.rows.is_empty() {
+            let description = match self.group {
+                Some(Group::Brief) => "Describe what this entity should cover.",
+                Some(Group::Content) => "Define the information this entity stores.",
+                None => "Add a named child or a collection of entities.",
             };
-            s.child(
-                action(title, add, Icon::Plus)
-                    .aria_label(format!("{add} to {title}"))
-                    .on_click(cx.listener(move |g, _, _, cx| {
-                        g.set_expanded(&format!("definition-{name}-{title}"), true);
-                        show(g, Draft::Member(Editor::new(name, group)), cx)
-                    }))
-                    .render(t)
-                    .text_color(t.muted_foreground)
-                    .debug_selector(move || format!("type-add-{title}")),
-            )
-        });
-        body = body.child(
-            FieldSet::group(title, title)
-                .gap(px(2.))
-                .flex_none()
-                .child(header)
-                .when(expanded, |s| {
-                    if members.is_empty() {
-                        let description = match group {
-                            Some(Group::Brief) => "Describe what this entity should cover.",
-                            Some(Group::Content) => "Define the information this entity stores.",
-                            None => "Add a named child or a collection of entities.",
-                        };
-                        return s.child(muted(description, t).pl(px(6.)));
-                    }
-                    let (kind, mode) = if group.is_some() {
-                        ("Value type", "Requirement")
-                    } else {
-                        ("Entity type", "Structure")
-                    };
-                    let mut columns = vec![
-                        TableColumn::flex("Name", 1., px(84.)),
-                        TableColumn::flex(kind, 1., px(108.)),
-                        TableColumn::flex(mode, 0.55, px(100.)),
-                    ];
-                    if editable {
-                        columns.push(TableColumn::from(""));
-                    }
-                    let mut table = Table::new("members", columns);
-                    for member in members {
-                        table = table.row(member_row(name, member, editable, g, cx));
-                    }
-                    s.child(table.render(t).aria_label(title))
-                }),
-        );
+            return muted(description, t)
+                .pl(px(6.))
+                .debug_selector(|| "empty-type-members".into())
+                .into_any_element();
+        }
+        let title = self.title();
+        let (kind, mode) = if self.group.is_some() {
+            ("Value type", "Requirement")
+        } else {
+            ("Entity type", "Structure")
+        };
+        let mut columns = vec![
+            TableColumn::flex("Name", 1., px(84.)),
+            TableColumn::flex(kind, 1., px(108.)),
+            TableColumn::flex(mode, 0.55, px(100.)),
+        ];
+        if self.editable {
+            columns.push(TableColumn::from(""));
+        }
+        let mut table = Table::new("members", columns);
+        for member in self.rows {
+            table = table.row(member_row(member, self.editable, t, &icon, &self.on_action));
+        }
+        table.render(t).aria_label(title).into_any_element()
     }
-    if editable {
-        body = body.child(
-            row().child(
-                Button::new("remove-type", "Remove type…")
-                    .variant(ButtonVariant::Ghost)
-                    .size(ButtonSize::ExtraSmall)
-                    .on_click(cx.listener(move |g, _, _, cx| {
-                        let mut package = g.sidebar.catalog.library.owner(name).unwrap().clone();
-                        package.types.retain(|ty| ty.name != name);
-                        show(
-                            g,
-                            Draft::Confirm {
-                                target: g.sidebar.catalog.library.root,
-                                title: format!("Remove {name}?"),
-                                action: "Remove type",
-                                update: Update::local(package),
-                            },
-                            cx,
-                        );
-                    }))
-                    .render(t)
-                    .text_color(t.destructive)
-                    .debug_selector(|| "remove-type".into()),
-            ),
-        );
-    }
-    body
 }
 
-fn member_row(ty: Name, member: Member, editable: bool, g: &WorkspaceScreen, cx: &Cx) -> TableRow {
-    let t = g.theme;
+fn member_row(
+    member: Member,
+    editable: bool,
+    t: Theme,
+    icon: impl Fn(Name) -> (Icon, Hsla),
+    on_action: &Option<Handler<Action>>,
+) -> TableRow {
     let name = member.name();
     let ((icon, tint), kind, mode) = match member {
         Member::Field(f) => (
@@ -184,9 +330,7 @@ fn member_row(ty: Name, member: Member, editable: bool, g: &WorkspaceScreen, cx:
             if f.optional { "Optional" } else { "Required" },
         ),
         Member::Child(child) => (
-            child.kind.map_or((Icon::Box, t.muted_foreground), |kind| {
-                g.sidebar.catalog.icon(kind, t)
-            }),
+            child.kind.map_or((Icon::Box, t.muted_foreground), icon),
             child.kind.unwrap_or("Any entity").to_string(),
             if child.named {
                 "Named child"
@@ -235,12 +379,10 @@ fn member_row(ty: Name, member: Member, editable: bool, g: &WorkspaceScreen, cx:
         )
         .cell(requirement);
     if editable {
-        item =
-            item.cell(Icon::Pencil.render(13., t.muted_foreground))
-                .aria_label(format!("Edit {label}"))
-                .on_click(cx.listener(move |g, _, _, cx| {
-                    show(g, Draft::Member(Editor::edit(ty, member)), cx)
-                }));
+        item = item
+            .cell(Icon::Pencil.render(13., t.muted_foreground))
+            .aria_label(format!("Edit {label}"))
+            .on_click(trigger(on_action, Action::Edit(member)));
     } else {
         item = item.aria_label(label);
     }

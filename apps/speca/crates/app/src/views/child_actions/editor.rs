@@ -1,7 +1,9 @@
 use super::{Destination, Draft, Name, Origin, set};
 use crate::{WorkspaceScreen, views::window_layout::open_file};
-use components::{Button, Field, Icon, Input, InputSize};
-use gpui::{Context, Div, FocusHandle, SharedString, Stateful, Window, div, prelude::*, px};
+use components::{Button, Field, Icon, Input, InputSize, Theme};
+use gpui::{
+    App, Context, Div, FocusHandle, Hsla, SharedString, Stateful, Window, div, prelude::*, px,
+};
 use std::cell::Cell;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -127,23 +129,24 @@ impl Editor {
         cx: &mut Context<WorkspaceScreen>,
     ) -> Stateful<Div> {
         let t = g.theme;
-        let (kind, action, selector) = match self.edit {
-            Edit::New(_, kind) => (kind, "Create", "child-name".to_owned()),
+        let (kind, rename) = match self.edit {
+            Edit::New(_, kind) => (kind, None),
             Edit::Rename(path) => (
                 g.sidebar.catalog.kind(g.sidebar.catalog.key(path)),
-                "Rename",
-                format!("rename-child-{path}"),
+                Some(path),
             ),
         };
-        let (icon, tint) = g.sidebar.catalog.icon(kind, t);
-        let error = self.error(g);
-        let visible =
-            error.filter(|_| !self.name.is_empty() || matches!(self.edit, Edit::Rename(_)));
-        let input = Input::new("child-name", self.name.clone())
-            .size(InputSize::Small)
+        let mut field = ChildName::new(
+            kind,
+            g.sidebar.catalog.icon(kind, t),
+            self.name.clone(),
+            self.error(g),
+            t,
+        );
+        field.rename = rename;
+        field.input = field
+            .input
             .focus_handle(&self.focus)
-            .placeholder("Name")
-            .invalid(visible.is_some())
             .on_change(cx.listener(|g, value: &String, _, cx| {
                 if let Some(Draft::Edit(editor)) = &mut g.session_mut().child_action {
                     editor.name.clone_from(value);
@@ -151,28 +154,101 @@ impl Editor {
                     cx.notify();
                 }
             }))
-            .on_submit(cx.listener(|g, _, _, cx| Self::submit(g, cx)))
+            .on_submit(cx.listener(|g, _, _, cx| Self::submit(g, cx)));
+        field.save = field
+            .save
+            .on_click(cx.listener(|g, _, _, cx| Self::submit(g, cx)));
+        field.cancel = field
+            .cancel
+            .on_click(cx.listener(|g, _, _, cx| set(g, None, cx)));
+        field
+            .render(window, cx)
+            .capture_key_down(cx.listener(|g, e: &gpui::KeyDownEvent, _, cx| {
+                if e.keystroke.key == "escape" {
+                    set(g, None, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .on_mouse_down_out(cx.listener(|g, _, _, cx| set(g, None, cx)))
+            .on_click(|_, _, cx| cx.stop_propagation())
+    }
+}
+
+/// A name editor can appear in the file tree or span a child table row.
+#[derive(IntoElement)]
+pub struct ChildName {
+    pub(in crate::views) kind: Name,
+    rename: Option<Name>,
+    icon: (Icon, Hsla),
+    input: Input,
+    save: Button,
+    cancel: Button,
+    empty: bool,
+    error: Option<Name>,
+    theme: Theme,
+}
+
+impl ChildName {
+    pub fn new(
+        kind: Name,
+        icon: (Icon, Hsla),
+        name: impl Into<SharedString>,
+        error: Option<Name>,
+        t: Theme,
+    ) -> Self {
+        let name = name.into();
+        Self {
+            kind,
+            rename: None,
+            icon,
+            empty: name.is_empty(),
+            error,
+            input: Input::new("child-name", name)
+                .size(InputSize::Small)
+                .placeholder("Name"),
+            save: Button::icon_action("apply", "Create", Icon::Check.render(14., t.foreground))
+                .disabled(error.is_some()),
+            cancel: Button::icon_action(
+                "cancel",
+                "Cancel",
+                Icon::Close.render(14., t.muted_foreground),
+            ),
+            theme: t,
+        }
+    }
+
+    fn render(self, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        let t = self.theme;
+        let (icon, tint) = self.icon;
+        let visible = self.error.filter(|_| !self.empty || self.rename.is_some());
+        let selector = self.rename.map_or_else(
+            || "child-name".into(),
+            |path| format!("rename-child-{path}"),
+        );
+        let input = self
+            .input
+            .invalid(visible.is_some())
             .render(t, window, cx)
-            .aria_label(format!("{kind} name"))
+            .aria_label(format!("{} name", self.kind))
             .min_w_0()
             .flex_1()
             .px_1()
             .debug_selector(move || selector);
-        let save = Button::icon_action("apply", action, Icon::Check.render(14., t.foreground))
-            .disabled(error.is_some())
-            .on_click(cx.listener(|g, _, _, cx| Self::submit(g, cx)))
+        let save = self
+            .save
+            .aria_label(if self.rename.is_some() {
+                "Rename"
+            } else {
+                "Create"
+            })
             .render(t)
             .size(px(20.))
             .debug_selector(|| "save-child-name".into());
-        let cancel = Button::icon_action(
-            "cancel",
-            "Cancel",
-            Icon::Close.render(14., t.muted_foreground),
-        )
-        .on_click(cx.listener(|g, _, _, cx| set(g, None, cx)))
-        .render(t)
-        .size(px(20.))
-        .debug_selector(|| "cancel-child-name".into());
+        let cancel = self
+            .cancel
+            .render(t)
+            .size(px(20.))
+            .debug_selector(|| "cancel-child-name".into());
         div()
             .id("edit-child")
             .flex()
@@ -193,13 +269,11 @@ impl Editor {
             .when_some(visible, |s, error| {
                 s.child(Field::error_message(SharedString::from(error), t).aria_label(error))
             })
-            .capture_key_down(cx.listener(|g, e: &gpui::KeyDownEvent, _, cx| {
-                if e.keystroke.key == "escape" {
-                    set(g, None, cx);
-                    cx.stop_propagation();
-                }
-            }))
-            .on_mouse_down_out(cx.listener(|g, _, _, cx| set(g, None, cx)))
-            .on_click(|_, _, cx| cx.stop_propagation())
+    }
+}
+
+impl RenderOnce for ChildName {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.render(window, cx)
     }
 }

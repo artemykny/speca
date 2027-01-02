@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use super::{Listener, Prompt, PromptAction};
 use crate::{
-    Icon, OverlayAlign, OverlaySide, Placement, Theme, UiText,
-    controls::popover::{option_row, surface},
+    Icon, OverlayAlign, OverlaySide, Placement, Popover, Theme, UiText,
+    controls::popover::option_row,
 };
 use gpui::{
     App, Bounds, Div, FocusHandle, FontWeight, MouseButton, Pixels, Role, ScrollHandle,
@@ -16,6 +16,16 @@ pub(super) struct Commands {
 }
 
 impl Prompt {
+    /// Render a list of slash commands with a fixed selection, independently of editor focus.
+    pub fn command_menu(
+        items: &[(&'static str, Icon, &'static str)],
+        selected: usize,
+        width: Pixels,
+        theme: Theme,
+    ) -> Stateful<Div> {
+        Commands::menu(items, selected, width, theme, |row, _, _| row)
+    }
+
     /// Each entry supplies the command (including /), its icon, and a short description.
     pub fn slash_commands(
         mut self,
@@ -40,6 +50,70 @@ struct State {
 }
 
 impl Commands {
+    fn menu(
+        items: &[(&'static str, Icon, &'static str)],
+        selected: usize,
+        width: Pixels,
+        t: Theme,
+        bind: impl Fn(Stateful<Div>, usize, &'static str) -> Stateful<Div>,
+    ) -> Stateful<Div> {
+        let show_descriptions = width >= px(310.);
+        Popover::surface(t)
+            .id("slash-commands")
+            .role(Role::ListBox)
+            .aria_label("Chat commands")
+            .debug_selector(|| "slash-commands".into())
+            .p_1()
+            .w(width.min(px(if show_descriptions { 338. } else { 162. })))
+            .overflow_y_scroll()
+            .children(
+                items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &(name, icon, description))| {
+                        let row = option_row(i, false)
+                            .role(Role::ListBoxOption)
+                            .aria_label(name)
+                            .aria_description(description)
+                            .aria_selected(i == selected)
+                            .debug_selector(move || {
+                                format!("slash-{}", name.trim_start_matches('/'))
+                            })
+                            .cursor_pointer()
+                            .gap(px(8.))
+                            .h(px(30.))
+                            .when(i == selected, |s| s.bg(t.accent).aria_active_descendant())
+                            .child(icon.render(
+                                15.,
+                                if selected == i {
+                                    t.blue()
+                                } else {
+                                    t.muted_foreground
+                                },
+                            ))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .min_w(px(106.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(name),
+                            )
+                            .when(show_descriptions, |s| {
+                                s.child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .meta_text()
+                                        .text_color(t.muted_foreground)
+                                        .child(description),
+                                )
+                            });
+                        bind(row, i, name)
+                    }),
+            )
+    }
+
     pub(super) fn render(
         mut self,
         mut prompt: Prompt,
@@ -116,83 +190,36 @@ impl Commands {
             ..Placement::new(side)
         };
         let outside = state.clone();
-        let show_descriptions = target.size.width >= px(310.);
-        let list = surface(t)
-            .id("slash-commands")
-            .role(Role::ListBox)
-            .aria_label("Chat commands")
-            .debug_selector(|| "slash-commands".into())
-            .p_1()
-            .w(target
-                .size
-                .width
-                .min(px(if show_descriptions { 338. } else { 162. })))
-            .max_h((above.max(below) - px(12.)).clamp(px(40.), px(260.)))
-            .overflow_y_scroll()
-            .track_scroll(&scroll)
-            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-            .on_mouse_down_out(move |event, _, cx| {
-                if !target.contains(&event.position) {
-                    outside.update(cx, |s, cx| {
-                        s.dismissed = true;
-                        cx.notify();
-                    });
-                }
-            })
-            .children(
-                self.items
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &(name, icon, description))| {
-                        let select = self.select.clone();
-                        let hover = state.clone();
-                        option_row(i, false)
-                            .role(Role::ListBoxOption)
-                            .aria_label(name)
-                            .aria_description(description)
-                            .aria_selected(i == selected)
-                            .debug_selector(move || format!("slash-{}", &name[1..]))
-                            .cursor_pointer()
-                            .gap(px(8.))
-                            .h(px(30.))
-                            .when(i == selected, |s| s.bg(t.accent).aria_active_descendant())
-                            .on_mouse_move(move |_, _, cx| {
-                                if hover.read(cx).selected != i {
-                                    hover.update(cx, |s, cx| {
-                                        s.selected = i;
-                                        cx.notify();
-                                    });
-                                }
-                            })
-                            .on_click(move |_, w, cx| select(name, w, cx))
-                            .child(icon.render(
-                                15.,
-                                if selected == i {
-                                    t.blue()
-                                } else {
-                                    t.muted_foreground
-                                },
-                            ))
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .min_w(px(106.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(name),
-                            )
-                            .when(show_descriptions, |s| {
-                                s.child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
-                                        .meta_text()
-                                        .text_color(t.muted_foreground)
-                                        .child(description),
-                                )
-                            })
-                    }),
-            );
+        let list = Self::menu(
+            &self.items,
+            selected,
+            target.size.width,
+            t,
+            |row, i, name| {
+                let hover = state.clone();
+                let select = self.select.clone();
+                row.on_mouse_move(move |_, _, cx| {
+                    if hover.read(cx).selected != i {
+                        hover.update(cx, |s, cx| {
+                            s.selected = i;
+                            cx.notify();
+                        });
+                    }
+                })
+                .on_click(move |_, w, cx| select(name, w, cx))
+            },
+        )
+        .max_h((above.max(below) - px(12.)).clamp(px(40.), px(260.)))
+        .track_scroll(&scroll)
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+        .on_mouse_down_out(move |event, _, cx| {
+            if !target.contains(&event.position) {
+                outside.update(cx, |s, cx| {
+                    s.dismissed = true;
+                    cx.notify();
+                });
+            }
+        });
         let command = self.items[selected].0;
         editor
             .child(deferred(placement.anchor(target).child(list)).with_priority(2))

@@ -1,24 +1,25 @@
+mod display;
 mod popup;
 mod query;
 
 use super::{
     Activity,
-    left_sidebar::SelectFile,
     window_layout::{self, LEFT},
 };
 use crate::WorkspaceScreen;
 use components::{
-    Button, ButtonSize, DropdownMenu, DropdownMenuSize, Empty, Icon, Input, InputGroup, InputSize,
-    MenuItem, OverlayAlign, OverlaySide, Placement, Theme, UiText,
+    DropdownMenu, DropdownMenuSize, MenuItem, OverlayAlign, OverlaySide, Placement, Theme,
 };
 use gpui::{
-    App, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Role, ScrollStrategy, Stateful,
-    UniformListScrollHandle, Window, div, prelude::*, px, relative, uniform_list,
+    App, Context, Div, FocusHandle, KeyDownEvent, ScrollStrategy, Stateful,
+    UniformListScrollHandle, Window, prelude::*,
 };
 use query::{Hit, Query};
 use std::rc::Rc;
 
+pub use display::{SearchResult, SearchResults};
 pub(crate) use popup::render as popup;
+pub use popup::{SearchDialog, SearchPreview};
 
 type Name = &'static str;
 pub(super) const SIDEBAR_HINT: &str = if cfg!(target_os = "macos") {
@@ -49,7 +50,7 @@ impl Search {
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
     }
 
-    fn results(&self, g: &WorkspaceScreen, select: SelectFile, cx: &App) -> Results {
+    fn results(&self, g: &WorkspaceScreen, cx: &App) -> Results {
         let hits = self.query.results(g.session().inspector.read(cx));
         let index = hits
             .iter()
@@ -58,7 +59,6 @@ impl Search {
         Results {
             hits: hits.into(),
             index,
-            select,
         }
     }
 }
@@ -80,10 +80,9 @@ impl WorkspaceScreen {
             let sidebar = &self.session().sidebar.search;
             search.query = sidebar.query.clone();
             search.selected = sidebar.selected;
-            search.scroll.scroll_to_item(
-                search.results(self, window_layout::open_file, cx).index,
-                ScrollStrategy::Nearest,
-            );
+            search
+                .scroll
+                .scroll_to_item(search.results(self, cx).index, ScrollStrategy::Nearest);
         }
         self.search_popup = Some(search);
         cx.notify();
@@ -110,7 +109,6 @@ impl WorkspaceScreen {
         };
         if !command
             || key.modifiers.alt
-            || self.standalone()
             || (self.search_popup.is_none()
                 && window
                     .context_stack()
@@ -150,72 +148,30 @@ pub(super) fn open_sidebar(
     cx.notify();
 }
 
-fn branch(g: &WorkspaceScreen, cx: &App) -> Div {
-    let name = g.sidebar.branches.read(cx).local[&g.branch].name.clone();
-    div()
-        .flex()
-        .min_w_0()
-        .items_center()
-        .gap_1()
-        .meta_text()
-        .text_color(g.theme.muted_foreground)
-        .child(Icon::Branch.render(14., g.theme.muted_foreground))
-        .child(div().min_w_0().truncate().child(name))
-}
-
 pub(super) fn sidebar(
     g: &WorkspaceScreen,
-    select: SelectFile,
     window: &mut Window,
     cx: &mut Context<WorkspaceScreen>,
 ) -> Div {
     let search = &g.session().sidebar.search;
-    let results = search.results(g, select, cx);
+    let results = search.results(g, cx);
     let t = g.theme;
-    let header = div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap_2()
-        .h(px(32.))
-        .px_3()
-        .child(
-            div()
-                .compact_text()
-                .font_weight(FontWeight::MEDIUM)
-                .child("Search"),
-        )
-        .child(branch(g, cx));
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .min_h_0()
-        .child(header.flex_none())
-        .child(
-            div()
-                .flex_none()
-                .px(px(10.))
-                .py_1()
-                .child(results.input(search, false, t, window, cx)),
-        )
-        .child(results.list(search, false, g, window, cx))
+    let branch = g.sidebar.branches.read(cx).local[&g.branch].name.clone();
+    display::sidebar(
+        branch,
+        results.input(search, false, t, window, cx),
+        results.list(search, false, g, window, cx),
+        t,
+    )
 }
 
 #[derive(Clone)]
 struct Results {
     hits: Rc<[Hit]>,
     index: usize,
-    select: SelectFile,
 }
 
-fn open(
-    g: &mut WorkspaceScreen,
-    hit: Hit,
-    select: SelectFile,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) {
+fn open(g: &mut WorkspaceScreen, hit: Hit, window: &mut Window, cx: &mut Context<WorkspaceScreen>) {
     let sidebar = g.search_popup.take().is_none();
     if sidebar {
         let search = &mut g.session_mut().sidebar.search;
@@ -224,16 +180,26 @@ fn open(
     } else {
         window.focus(&g.focus, cx);
     }
-    if !g.standalone() {
-        g.session()
-            .sidebar
-            .reveal_child(&g.sidebar.catalog, hit.path, cx);
-    }
-    select(g, hit.path, cx);
-    if !g.standalone()
-        && let Some(field) = hit.field
-    {
+    g.session()
+        .sidebar
+        .reveal_child(&g.sidebar.catalog, hit.path, cx);
+    window_layout::open_file(g, hit.path, cx);
+    if let Some(field) = hit.field {
         window_layout::reveal_field(g, hit.path, field, cx);
+    }
+}
+
+fn result(g: &WorkspaceScreen, path: Name, excerpt: Option<String>) -> SearchResult {
+    let catalog = &g.sidebar.catalog;
+    let doc = catalog.document(catalog.key(path));
+    SearchResult {
+        path,
+        label: catalog.label(path),
+        parent: query::location(catalog, path),
+        kind: doc.kind,
+        icon: catalog.icon(doc.kind, g.theme),
+        external: doc.external_source.is_some(),
+        excerpt,
     }
 }
 
@@ -248,61 +214,25 @@ impl Results {
     ) -> Stateful<Div> {
         let results = self.clone();
         let focus = search.focus.clone();
-        let input = Input::new("entity-query", search.query.text.clone())
-            .placeholder(if popup {
-                "Search by name, type, path or text…"
-            } else {
-                "Search entities…"
-            })
-            .size(if popup {
-                InputSize::Default
-            } else {
-                InputSize::Small
-            })
-            .focus_handle(&focus)
+        let mut field = display::SearchField::new(&search.query.text, &focus, popup, t);
+        field.input = field
+            .input
             .on_change(cx.listener(|g, value: &String, _, cx| {
                 let search = g.active_search();
                 search.query.set_text(value);
                 search.reset_selection();
                 cx.notify();
             }));
-        let mut group = InputGroup::new("entity-search-field", input)
-            .bordered(!popup)
-            .inline_start(Icon::Search.render(
-                if popup { 19. } else { 14. },
-                if focus.is_focused(window) {
-                    t.blue()
-                } else {
-                    t.muted_foreground
-                },
-            ))
-            .editor_style(move |s| {
-                s.aria_label("Search entities")
-                    .debug_selector(|| "entity-search-input".into())
-                    .when(popup, |s| {
-                        s.pl(px(10.)).text_size(px(16.)).line_height(px(22.))
-                    })
-            });
-        if !search.query.text.is_empty() {
-            group = group.inline_end(
-                Button::icon_action(
-                    "clear-query",
-                    "Clear search",
-                    Icon::XCircle.render(15., t.muted_foreground),
-                )
-                .on_click(cx.listener(|g, _, window, cx| {
-                    let search = g.active_search();
-                    search.query.set_text("");
-                    search.reset_selection();
-                    search.focus.focus(window, cx);
-                    cx.notify();
-                }))
-                .render(t)
-                .size(px(18.))
-                .debug_selector(|| "clear-entity-search".into()),
-            );
-        }
-        group.render(t, window, cx).on_key_down(cx.listener(
+        field.clear = field.clear.map(|button| {
+            button.on_click(cx.listener(|g, _, window, cx| {
+                let search = g.active_search();
+                search.query.set_text("");
+                search.reset_selection();
+                search.focus.focus(window, cx);
+                cx.notify();
+            }))
+        });
+        field.render(t, window, cx).on_key_down(cx.listener(
             move |g, event: &KeyDownEvent, window, cx| {
                 if !focus.is_focused(window) || event.keystroke.modifiers.modified() {
                     return;
@@ -323,7 +253,7 @@ impl Results {
                     }
                     "enter" => {
                         if let Some(&hit) = results.hits.get(results.index) {
-                            open(g, hit, results.select, window, cx);
+                            open(g, hit, window, cx);
                         }
                     }
                     "escape" if !popup => window.focus(&g.focus, cx),
@@ -344,80 +274,20 @@ impl Results {
         cx: &mut Context<WorkspaceScreen>,
     ) -> Div {
         let t = g.theme;
-        let count = self.hits.len();
-        let summary = if count == 1 {
-            "1 entity".to_owned()
-        } else {
-            format!("{count} entities")
-        };
-        let header = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .h(px(34.))
-            .flex_none()
-            .pl(px(if popup { 16. } else { 12. }))
-            .pr(px(6.))
-            .gap_1()
-            .child(
-                div()
-                    .id("search-count")
-                    .role(Role::Status)
-                    .aria_label(summary.clone())
-                    .min_w_0()
-                    .truncate()
-                    .meta_text()
-                    .text_color(t.muted_foreground)
-                    .child(summary),
-            )
-            .child(type_filter(search, g, window, cx));
-        let list = div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .min_w_0()
-            .pb(px(6.))
-            .child(header);
-        if count == 0 {
-            return list.child(
-                Empty::new("No matching entities")
-                    .compact(true)
-                    .description(if search.query.kind.is_some() {
-                        "Try another type or change your search."
-                    } else {
-                        "Try a different name or phrase."
-                    })
-                    .render(t)
-                    .px_3()
-                    .flex_1()
-                    .debug_selector(|| "no-matching-entities".into()),
-            );
-        }
         let query = search.query.clone();
         let results = self.clone();
-        list.child(
-            div()
-                .id("results")
-                .role(Role::ListBox)
-                .aria_label("Matching entities")
-                .debug_selector(|| "entity-results".into())
-                .flex_1()
-                .min_h_0()
-                .mx(px(6.))
-                .child(
-                    uniform_list(
-                        "entity-results",
-                        count,
-                        cx.processor(move |g, range: std::ops::Range<usize>, _, cx| {
-                            range
-                                .map(|index| results.row(g, index, &query, popup, cx))
-                                .collect()
-                        }),
-                    )
-                    .track_scroll(&search.scroll)
-                    .size_full(),
-                ),
+        display::list(
+            self.hits.len(),
+            search.query.kind.is_some(),
+            popup,
+            type_filter(search, g, window, cx),
+            &search.scroll,
+            t,
+            cx.processor(move |g, range: std::ops::Range<usize>, _, cx| {
+                range
+                    .map(|index| results.row(g, index, &query, popup, cx))
+                    .collect()
+            }),
         )
     }
 
@@ -431,42 +301,15 @@ impl Results {
     ) -> Stateful<Div> {
         let hit = self.hits[index];
         let path = hit.path;
-        let catalog = &g.sidebar.catalog;
-        let name = catalog.key(path);
-        let doc = catalog.document(name);
-        let label = catalog.label(path);
-        let parent = query::location(catalog, path);
-        let t = g.theme;
-        let (icon, tint) = catalog.icon(doc.kind, t);
-        let select = self.select;
+        let name = g.sidebar.catalog.key(path);
         let active = self.index == index;
         let excerpt = hit.field.and_then(|key| {
             query::fields(g.session().inspector.read(cx), name)
                 .find(|(f, _)| (f.group, f.name) == key)
                 .map(|(_, text)| query.matching_line(&text))
         });
-        let detail = excerpt.unwrap_or_else(|| parent.replace('/', " / "));
-        div()
-            .id(path)
-            .role(Role::ListBoxOption)
-            .aria_label(label.clone())
-            .aria_description(format!("{} in {parent}", doc.kind))
-            .aria_selected(active)
-            .debug_selector(move || format!("search-result-{path}"))
-            .flex()
-            .items_start()
-            .gap(px(7.))
-            .w_full()
-            .h(px(44.))
-            .px(px(8.))
-            .py(px(5.))
-            .rounded(px(Theme::RADIUS_MD))
-            .cursor_pointer()
-            .when_else(
-                active,
-                |s| s.bg(t.selection_fill()).aria_active_descendant(),
-                |s| s.hover(|s| s.bg(t.secondary)),
-            )
+        result(g, path, excerpt)
+            .render(active, query, g.theme)
             .when(popup && !active, |s| {
                 s.on_mouse_move(cx.listener(move |g, _, _, cx| {
                     if let Some(search) = &mut g.search_popup {
@@ -475,51 +318,7 @@ impl Results {
                     }
                 }))
             })
-            .on_click(cx.listener(move |g, _, window, cx| open(g, hit, select, window, cx)))
-            .child(div().flex_none().pt(px(2.)).child(icon.render(15., tint)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(1.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .compact_text()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(query.highlight(label, t)),
-                            )
-                            .when(doc.external_source.is_some(), |s| {
-                                s.child(Icon::Lock.render(12., t.muted_foreground))
-                            })
-                            .child(
-                                div()
-                                    .max_w(relative(0.42))
-                                    .truncate()
-                                    .compact_meta_text()
-                                    .text_color(t.muted_foreground)
-                                    .child(query.highlight(doc.kind, t)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .text_ellipsis_start()
-                            .compact_meta_text()
-                            .text_color(t.muted_foreground)
-                            .when(hit.field.is_some(), |s| s.text_ellipsis())
-                            .child(query.highlight(detail, t)),
-                    ),
-            )
+            .on_click(cx.listener(move |g, _, window, cx| open(g, hit, window, cx)))
     }
 }
 
@@ -539,27 +338,7 @@ fn type_filter(
         .chain(kinds.into_iter().map(Some))
         .collect();
     let selected = search.query.kind;
-    let label = selected.unwrap_or("All types");
-    let trigger = Button::icon_action(
-        "filter-trigger",
-        format!("Filter by type, {label}"),
-        div().truncate().child(label),
-    )
-    .popup_trigger()
-    .size(ButtonSize::IconExtraSmall)
-    .render(t)
-    .w_auto()
-    .px(px(6.))
-    .gap_1()
-    .meta_text()
-    .flex_shrink_1()
-    .text_color(if selected.is_some() {
-        t.blue()
-    } else {
-        t.muted_foreground
-    })
-    .child(Icon::ChevronDown.render(11., t.muted_foreground))
-    .debug_selector(|| "search-type-filter".into());
+    let trigger = display::filter_trigger(selected, t);
     let items = choices
         .iter()
         .enumerate()
@@ -578,5 +357,4 @@ fn type_filter(
             cx.notify();
         }))
         .render(t, window, cx)
-        .max_w(relative(0.66))
 }

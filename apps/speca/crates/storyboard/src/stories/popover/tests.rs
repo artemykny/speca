@@ -6,6 +6,7 @@ fn edit_then_escape_preserves_the_field_and_hides_the_popover(cx: &mut gpui::Tes
     let (gallery, cx) = cx.add_window_view(Gallery::new);
     gallery.update(cx, |gallery, cx| {
         gallery.story = crate::catalog::StoryState::new(&STORY, 0);
+        gallery.story.set("Pin open", 0);
         cx.notify();
     });
     cx.run_until_parked();
@@ -23,4 +24,33 @@ fn edit_then_escape_preserves_the_field_and_hides_the_popover(cx: &mut gpui::Tes
         let value = gallery.story.state::<Option<String>>(cx);
         assert_eq!(value.read(cx).as_deref(), Some("Review"));
     });
+}
+
+#[gpui::test]
+fn pinned_panels_follow_the_selected_side_without_hover_or_focus(cx: &mut gpui::TestAppContext) {
+    use crate::stories::{hover_card, tooltip};
+    let (gallery, cx) = cx.add_window_view(Gallery::new);
+    for (story, trigger, panel) in [
+        (&STORY, "popover-trigger", "popover"),
+        (&tooltip::STORY, "tooltip-trigger", "tooltip"),
+        (&hover_card::STORY, "reviewer", "popover"),
+    ] {
+        for side in 0..4 {
+            gallery.update(cx, |g, cx| {
+                g.story = crate::StoryState::new(story, 0);
+                g.story.set("Side", side);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let anchor = cx.debug_bounds(trigger).expect(trigger);
+            let surface = cx.debug_bounds(panel).expect(panel);
+            let gap = match side {
+                0 => anchor.top() - surface.bottom(),
+                1 => surface.left() - anchor.right(),
+                2 => surface.top() - anchor.bottom(),
+                _ => anchor.left() - surface.right(),
+            };
+            assert_eq!(gap, gpui::px(4.), "{} side {side}", story.name);
+        }
+    }
 }

@@ -2,6 +2,7 @@ mod definition;
 mod editor;
 mod packages;
 mod review;
+mod source;
 
 use crate::{
     WorkspaceScreen,
@@ -16,13 +17,34 @@ use components::{
     UiText, control_focus,
 };
 pub(super) use definition::definition;
+pub use definition::{TypeDefinition, TypeMembers};
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, prelude::*,
+    AnyElement, App, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div,
+    prelude::*,
 };
 pub(super) use packages::packages;
+pub use packages::{PackageGroup, PackageList, PackageStatus, PackageType};
+pub use review::{PackageUpdate, UpdateBlocker, UpdateReport};
+pub use source::{PackageOffer, PackageSource};
+use std::rc::Rc;
 
 type Name = &'static str;
 type Cx<'a> = Context<'a, WorkspaceScreen>;
+
+// Bind a control to a view action without giving the view a workspace session.
+type Handler<A> = Rc<dyn Fn(&A, &mut Window, &mut App)>;
+
+fn trigger<A: 'static, E>(
+    handler: &Option<Handler<A>>,
+    action: A,
+) -> impl Fn(&E, &mut Window, &mut App) + use<A, E> {
+    let handler = handler.clone();
+    move |_, window, cx| {
+        if let Some(handler) = &handler {
+            handler(&action, window, cx);
+        }
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -43,7 +65,7 @@ pub(crate) enum Draft {
         package: String,
         ty: String,
     },
-    Install(packages::Install),
+    Install(source::Install),
     Member(editor::Editor),
     Confirm {
         target: Name,
@@ -134,15 +156,27 @@ fn input(
     window: &mut Window,
     cx: &mut Cx,
 ) -> Stateful<Div> {
-    let focus = control_focus(("focus".into(), id), window, cx);
-    let control = Input::new(id, value.to_owned())
-        .focus_handle(&focus)
-        .on_change(cx.listener(move |g, value: &String, _, cx| {
+    let control =
+        Input::new(id, value.to_owned()).on_change(cx.listener(move |g, value: &String, _, cx| {
             if let Some(draft) = &mut g.session_mut().type_editor.dialog {
                 change(draft, value);
                 cx.notify();
             }
-        }))
+        }));
+    input_field(id, label, control, t, window, cx)
+}
+
+fn input_field(
+    id: Name,
+    label: Name,
+    control: Input,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    let focus = control_focus(("focus".into(), id), window, cx);
+    let control = control
+        .focus_handle(&focus)
         .render(t, window, cx)
         .aria_label(label)
         .w_full()

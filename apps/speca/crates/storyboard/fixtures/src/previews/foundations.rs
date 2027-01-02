@@ -1,5 +1,5 @@
 use super::Host;
-use components::UiText;
+use components::{Icon, UiText};
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, FontWeight, Hsla, Role, Window, container_query, div,
     prelude::*, px,
@@ -32,6 +32,7 @@ pub fn colors<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElem
                 ("card", t.card),
                 ("popover", t.popover),
                 ("sidebar", t.sidebar),
+                ("muted", t.muted),
             ],
         ),
         (
@@ -40,6 +41,7 @@ pub fn colors<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElem
                 ("foreground", t.foreground),
                 ("muted-foreground", t.muted_foreground),
                 ("primary", t.primary),
+                ("primary-foreground", t.primary_foreground),
                 ("secondary", t.secondary),
                 ("accent", t.accent),
                 ("border", t.border),
@@ -48,6 +50,16 @@ pub fn colors<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElem
             ],
         ),
         ("Feedback", &[("destructive", t.destructive)]),
+        (
+            "Charts",
+            &[
+                ("chart-1", t.chart[0]),
+                ("chart-2", t.chart[1]),
+                ("chart-3", t.chart[2]),
+                ("chart-4", t.chart[3]),
+                ("chart-5", t.chart[4]),
+            ],
+        ),
     ];
 
     let mut sections = Vec::new();
@@ -169,10 +181,22 @@ pub fn typography<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyE
             div().ui_text().child("Review changes"),
         ),
         (
+            "Compact interface",
+            13.,
+            FontWeight::NORMAL,
+            div().compact_text().child("Guest checkout"),
+        ),
+        (
             "Caption",
             12.,
             FontWeight::NORMAL,
             div().meta_text().child("Updated 2 minutes ago"),
+        ),
+        (
+            "Compact caption",
+            11.5,
+            FontWeight::NORMAL,
+            div().compact_meta_text().child("Ready for review"),
         ),
     ];
     let mut list = div().px_6().py_2();
@@ -197,4 +221,49 @@ pub fn typography<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyE
         .overflow_y_scroll()
         .child(list)
         .into_any_element()
+}
+
+pub fn icons<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    container_query(move |size, _, _| {
+        let columns = ((f32::from(size.width) - 48.) / 144.).clamp(1., 6.) as u16;
+        let mut icons = Icon::ALL.to_vec();
+        icons.sort_unstable_by_key(|&(_, name)| name);
+        let grid = div()
+            .grid()
+            .grid_cols(columns)
+            .gap_3()
+            .p_6()
+            .max_w(px(960.))
+            .w_full()
+            .flex_none()
+            .children(icons.into_iter().map(|(icon, name)| {
+                div()
+                    .debug_selector(move || format!("icon-{name}"))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_2()
+                    .py_3()
+                    .min_w_0()
+                    .child(icon.render(20., t.foreground))
+                    .child(
+                        div()
+                            .max_w_full()
+                            .truncate()
+                            .meta_text()
+                            .text_color(t.muted_foreground)
+                            .child(name),
+                    )
+            }));
+        div()
+            .id("icons")
+            .size_full()
+            .flex()
+            .flex_col()
+            .items_center()
+            .overflow_y_scroll()
+            .child(grid)
+    })
+    .into_any_element()
 }

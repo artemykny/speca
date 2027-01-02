@@ -5,7 +5,7 @@ use fixtures::previews::attachment;
 pub(super) const STORY: Story = Story::component(
     "Attachment",
     Icon::Paperclip,
-    "Open or remove a file and inspect its upload state.",
+    "A file card with an upload status and removal action.",
     attachment::render,
 )
 .controls(&[

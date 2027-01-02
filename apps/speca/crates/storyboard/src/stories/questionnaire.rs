@@ -5,7 +5,7 @@ use fixtures::previews::questionnaire;
 pub(super) const STORY: Story = Story::component(
     "Questionnaire",
     Icon::Checkbox,
-    "Collect a status and change name in two steps.",
+    "Single choice, multiple choice and text answers with optional keyboard shortcuts.",
     questionnaire::render,
 )
 .controls(&[Control::Choice(
@@ -13,7 +13,7 @@ pub(super) const STORY: Story = Story::component(
     &["None", "Letters", "Numbers"],
     0,
 )])
-.cases(&["Required", "Multiple choice"]);
+.cases(&["Single choice", "Multiple choice", "Text", "Error"]);
 
 #[cfg(test)]
 mod tests;

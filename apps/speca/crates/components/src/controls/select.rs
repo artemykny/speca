@@ -65,6 +65,7 @@ pub struct Picker<Style> {
     id: ElementId,
     items: Vec<SelectOption>,
     selected: Vec<usize>,
+    pinned: bool,
     disabled: bool,
     invalid: bool,
     size: InputSize,
@@ -121,6 +122,7 @@ impl<Style> Picker<Style> {
             id: id.into(),
             items: items.into_iter().map(Into::into).collect(),
             selected: vec![],
+            pinned: false,
             disabled: false,
             invalid: false,
             size: InputSize::Default,
@@ -135,6 +137,12 @@ impl<Style> Picker<Style> {
 
     pub fn selected(mut self, selected: impl Into<Option<usize>>) -> Self {
         self.selected = selected.into().into_iter().collect();
+        self
+    }
+
+    /// Keep the options in the layout below the trigger.
+    pub fn pinned(mut self, pinned: bool) -> Self {
+        self.pinned = pinned;
         self
     }
 
@@ -205,7 +213,8 @@ impl<Style> Picker<Style> {
         let state = model.read(cx);
         let focus = self.focus.clone().unwrap_or_else(|| state.focus.clone());
         let target = state.bounds;
-        let open = command || state.open;
+        let pinned = self.pinned && !self.disabled;
+        let open = command || state.open || pinned;
         let scroll = state.scroll.clone();
         let query = state.query.as_deref().unwrap_or_default();
         let visible = if command {
@@ -326,18 +335,13 @@ impl<Style> Picker<Style> {
             return picker.child(list);
         }
         let gap = px(if kind == Kind::Combo { 6. } else { 4. });
-        // Let the list flip to the roomier side without covering its trigger.
-        let space = target
-            .top()
-            .max(window.viewport_size().height - target.bottom());
-        let available = (space - gap).max(px(0.));
         let popup = list
             .debug_selector(|| "picker-popup".into())
-            .max_h(if kind == Kind::Select {
-                available
-            } else {
-                available.min(px(252.))
-            })
+            .rounded(px(Theme::RADIUS_XL))
+            .shadow(theme.popup_shadows())
+            .bg(theme.popover)
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .when(kind == Kind::Combo, |s| {
                 let model = model.clone();
                 s.on_hover(move |over, window, cx| {
@@ -350,17 +354,38 @@ impl<Style> Picker<Style> {
                         });
                     }
                 })
+            });
+        // A combobox aligns to the inside edge of its input group's border.
+        let inset = if kind == Kind::Combo && !self.chips {
+            1.
+        } else {
+            0.
+        };
+        if pinned {
+            return div()
+                .id(self.id)
+                .flex()
+                .flex_col()
+                .gap(gap)
+                .child(picker)
+                .child(popup.ml(px(inset)).max_h(px(252.)));
+        }
+        // Let the list flip to the roomier side without covering its trigger.
+        let space = target
+            .top()
+            .max(window.viewport_size().height - target.bottom());
+        let available = (space - gap).max(px(0.));
+        let popup = popup
+            .max_h(if kind == Kind::Select {
+                available
+            } else {
+                available.min(px(252.))
             })
             .w(match kind {
                 Kind::Select => target.size.width.max(px(144.)),
                 Kind::Combo if !self.chips => target.size.width - px(1.),
                 _ => target.size.width,
             })
-            .rounded(px(Theme::RADIUS_XL))
-            .shadow(theme.popup_shadows())
-            .bg(theme.popover)
-            .occlude()
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .on_mouse_down_out(move |event, _, cx| {
                 if !target.contains(&event.position) {
                     model.update(cx, |state, cx| {
@@ -369,12 +394,6 @@ impl<Style> Picker<Style> {
                     });
                 }
             });
-        // A combobox aligns to the inside edge of its input group's border.
-        let inset = if kind == Kind::Combo && !self.chips {
-            1.
-        } else {
-            0.
-        };
         let position = anchored()
             .attach(target, Anchor::BottomLeft)
             .offset(point(px(inset), gap));

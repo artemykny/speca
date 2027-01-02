@@ -1,4 +1,4 @@
-mod commands;
+pub mod commands;
 mod stream;
 pub mod workspace;
 
@@ -8,14 +8,10 @@ use std::{
 };
 
 use components::{
-    AlertDialog, Attachment, AttachmentFile, Button, ButtonSize, ButtonVariant, Dialog,
-    DialogAction, Icon, Prompt, PromptAction, Theme, Toast, ToastKind, Toaster, Tooltip, UiText,
-    pick_files,
+    AlertDialog, AttachmentFile, Button, ButtonSize, ButtonVariant, Dialog, DialogAction, Icon,
+    Prompt, PromptAction, Theme, Toast, ToastKind, Toaster, pick_files,
 };
-use gpui::{
-    App, ClickEvent, Context, Div, Entity, FocusHandle, ScrollHandle, Task, Window, div,
-    prelude::*, px,
-};
+use gpui::{App, Context, Div, Entity, FocusHandle, ScrollHandle, Task, Window, div, prelude::*};
 
 use self::workspace::Mode;
 use crate::models::chat::{Action, Conversation, Phase, Query, ReplyState, Request, Run};
@@ -25,7 +21,6 @@ pub struct Agent {
     chat: Entity<Chat>,
     mode: Mode,
     sizing: Entity<workspace::Sizing>,
-    detached_path: Option<&'static str>,
 }
 
 impl Agent {
@@ -34,17 +29,11 @@ impl Agent {
             chat: cx.new(|cx| Chat::new(client, cx)),
             mode: Mode::default(),
             sizing: cx.new(|_| workspace::Sizing::default()),
-            detached_path: None,
         }
     }
 
     pub fn chat(&self) -> Entity<Chat> {
         self.chat.clone()
-    }
-
-    pub fn detach(&mut self, path: &'static str, mode: Mode) {
-        self.detached_path = Some(path);
-        self.mode = mode;
     }
 
     pub fn restore(&mut self, conversation: Conversation, mode: Mode, cx: &mut App) {
@@ -121,16 +110,6 @@ fn button(label: &'static str) -> Button {
     Button::new(label, label)
         .size(ButtonSize::Small)
         .variant(ButtonVariant::Outline)
-}
-
-fn click(
-    cx: &Context<Chat>,
-    update: impl Fn(&mut Chat, &mut Window, &mut Context<Chat>) + 'static,
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
-    cx.listener(move |chat, _, window, cx| {
-        update(chat, window, cx);
-        cx.notify();
-    })
 }
 
 impl Chat {
@@ -274,91 +253,6 @@ impl Chat {
         if !queued {
             self.scroll.scroll_to_bottom();
         }
-    }
-
-    fn files(
-        &self,
-        files: &[AttachmentFile],
-        removable: bool,
-        cx: &Context<Self>,
-    ) -> impl IntoElement + use<> {
-        Attachment::group("files")
-            .flex_wrap()
-            .children(files.iter().enumerate().map(|(index, file)| {
-                let file = file.clone();
-                let mut item = file.chip(index).on_open(click(cx, move |chat, _, _| {
-                    chat.panel = Some(Panel::Attachment(file.clone()))
-                }));
-                if removable {
-                    item = item.on_remove(click(cx, move |chat, _, _| {
-                        chat.draft.files.remove(index);
-                    }));
-                }
-                item.render(self.theme).min_h(px(51.))
-            }))
-    }
-
-    fn queue(&self, cx: &Context<Self>) -> Div {
-        let t = self.theme;
-        let conversation = self.conversation();
-        column()
-            .gap_0()
-            .px_3()
-            .py_1()
-            .border_b_1()
-            .border_color(t.border)
-            .meta_text()
-            .child(
-                row()
-                    .justify_between()
-                    .text_color(t.muted_foreground)
-                    .child(format!("Queued ({})", conversation.queue.len()))
-                    .child(
-                        button("Send next")
-                            .size(ButtonSize::ExtraSmall)
-                            .variant(ButtonVariant::Ghost)
-                            .disabled(!conversation.last_run_complete())
-                            .on_click(click(cx, |chat, _, cx| {
-                                chat.conversation_mut().send_queued();
-                                chat.receive_next(cx);
-                                chat.update_sidebar(cx);
-                                chat.scroll.scroll_to_bottom();
-                            }))
-                            .render(t)
-                            .debug_selector(|| "send-queued".into()),
-                    ),
-            )
-            .child(
-                div()
-                    .id("queue")
-                    .max_h(px(52.))
-                    .overflow_y_scroll()
-                    .children(conversation.queue.iter().enumerate().map(|(i, run)| {
-                        row()
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .flex_1()
-                                    .truncate()
-                                    .child(run.request.prompt.clone()),
-                            )
-                            .child(
-                                Button::new(
-                                    ("remove", i),
-                                    format!("Remove queued message {}", i + 1),
-                                )
-                                .icon(Icon::Close)
-                                .variant(ButtonVariant::Ghost)
-                                .size(ButtonSize::IconExtraSmall)
-                                .on_click(click(cx, move |chat, _, cx| {
-                                    chat.conversation_mut().queue.remove(i);
-                                    chat.update_sidebar(cx);
-                                }))
-                                .render(t)
-                                .debug_selector(move || format!("remove-queued-{i}")),
-                            )
-                    })),
-            )
     }
 
     fn attach(&self, cx: &mut Context<Self>) {

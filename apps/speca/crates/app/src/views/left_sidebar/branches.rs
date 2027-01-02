@@ -20,10 +20,6 @@ pub(super) fn current(g: &WorkspaceScreen, cx: &Context<WorkspaceScreen>) -> Bra
     g.sidebar.branches.read(cx).local[&g.branch].clone()
 }
 
-pub(super) fn tabs(g: &WorkspaceScreen, cx: &Context<WorkspaceScreen>) -> &'static [&'static str] {
-    current(g, cx).tabs
-}
-
 enum Update {
     Reply(workspace::Reply),
     Refresh(&'static str, Phase),
@@ -45,15 +41,8 @@ impl Update {
         !self.complete() || matches!(self, Self::Reply(reply) if reply.unread)
     }
 
-    fn row(
-        self,
-        index: usize,
-        branch: &str,
-        tree: &BranchTree,
-        t: Theme,
-        cx: &Context<WorkspaceScreen>,
-    ) -> TreeItem {
-        let (name, status, icon, tint) = match &self {
+    fn item(&self, branch: &str, t: Theme) -> (SharedString, TreeItem) {
+        let (name, status, icon, tint) = match self {
             Self::Reply(reply) => (
                 reply.title.as_str(),
                 reply.status,
@@ -71,44 +60,50 @@ impl Update {
             }
             Self::Completed(name) => (*name, "Refreshed", Icon::CheckCircle, t.chart[2]),
         };
-        let reply = match &self {
-            Self::Reply(reply) => Some(reply.conversation),
-            _ => None,
-        };
-        let id: SharedString = match reply {
-            Some(conversation) => format!("reply-{branch}-{conversation}"),
-            None => format!("update-{branch}-{name}"),
+        let id: SharedString = match self {
+            Self::Reply(reply) => format!("reply-{branch}-{}", reply.conversation),
+            _ => format!("update-{branch}-{name}"),
         }
         .into();
-        let selection = id.clone();
-        let live = match self {
-            Self::Refresh(name, _) => Some(name),
-            _ => None,
+        let label = match self {
+            Self::Refresh(name, _) => crate::entities::file_name(name),
+            _ => name,
         };
-        let row = TreeItem::new(
-            id.clone(),
-            live.map(crate::entities::file_name)
-                .unwrap_or(name)
-                .to_owned(),
-            1,
-        )
-        .detail(status)
-        .icon(icon, tint)
-        .selected(tree.selected.as_ref() == Some(&id))
-        .on_activate(cx.listener(move |g, _, _, cx| {
-            if let Some(conversation) = reply
-                && !g.standalone()
-            {
-                switch(g, index, cx);
-                workspace::show_reply(g, conversation, cx);
-            } else if let Some(name) = live {
-                switch(g, index, cx);
-                window_layout::open_review(g, name, cx);
-            } else {
-                g.sidebar.tree.selected = Some(selection.clone());
-                cx.notify();
-            }
-        }));
+        let item = TreeItem::new(id.clone(), label.to_owned(), 1)
+            .detail(status)
+            .icon(icon, tint);
+        (id, item)
+    }
+
+    fn row(
+        self,
+        index: usize,
+        branch: &str,
+        tree: &BranchTree,
+        t: Theme,
+        cx: &Context<WorkspaceScreen>,
+    ) -> TreeItem {
+        let (id, item) = self.item(branch, t);
+        let selection = id.clone();
+        let (reply, live) = match &self {
+            Self::Reply(reply) => (Some(reply.conversation), None),
+            Self::Refresh(name, _) => (None, Some(*name)),
+            _ => (None, None),
+        };
+        let row = item
+            .selected(tree.selected.as_ref() == Some(&id))
+            .on_activate(cx.listener(move |g, _, _, cx| {
+                if let Some(conversation) = reply {
+                    switch(g, index, cx);
+                    workspace::show_reply(g, conversation, cx);
+                } else if let Some(name) = live {
+                    switch(g, index, cx);
+                    window_layout::open_review(g, name, cx);
+                } else {
+                    g.sidebar.tree.selected = Some(selection.clone());
+                    cx.notify();
+                }
+            }));
         if !self.complete() {
             return row;
         }
@@ -232,15 +227,7 @@ pub(super) fn selector(
         let pending = updates.iter().filter(|update| update.pending()).count();
 
         let expanded = !tree.collapsed.contains(&index);
-        let mut row = TreeItem::new(format!("branch-{name}"), name.clone(), 0)
-            .icon(
-                Icon::Branch,
-                if selected {
-                    t.blue()
-                } else {
-                    t.muted_foreground
-                },
-            )
+        let mut row = active_item(name.clone(), selected, t)
             .selected(selected && tree.selected.is_none())
             .on_activate(cx.listener(move |g, _, _, cx| switch(g, index, cx)));
         if !updates.is_empty() {
@@ -268,7 +255,46 @@ pub(super) fn selector(
             );
         }
     }
-    Tree::new("active-branches", &tree.scroll, items)
+    active_branches(items, &tree.scroll, t, window, cx)
+}
+
+pub fn active_item(name: impl Into<SharedString>, current: bool, t: Theme) -> TreeItem {
+    let name = name.into();
+    TreeItem::new(format!("branch-{name}"), name, 0)
+        .icon(
+            Icon::Branch,
+            if current {
+                t.blue()
+            } else {
+                t.muted_foreground
+            },
+        )
+        .selected(current)
+}
+
+pub fn update_item(branch: &str, name: &'static str, complete: bool, t: Theme) -> TreeItem {
+    let update = if complete {
+        Update::Completed(name)
+    } else {
+        Update::Review(name)
+    };
+    let (_, item) = update.item(branch, t);
+    if complete {
+        item.on_close(|_, _, _| {})
+    } else {
+        item
+    }
+}
+
+pub fn active_branches(
+    items: Vec<TreeItem>,
+    scroll: &ScrollHandle,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> Stateful<Div> {
+    Tree::new("active-branches", scroll, items)
         .render(t, window, cx)
+        .aria_label("Active branches")
         .debug_selector(|| "active-branches".into())
 }

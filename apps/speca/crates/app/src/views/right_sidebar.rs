@@ -1,79 +1,129 @@
-use super::left_sidebar::{CHILD_PADDING, group_heading, meta, stack};
-use crate::{
-    WorkspaceScreen,
-    models::inspector::{
-        Details, Document,
-        refresh::{Dependency, Phase},
-    },
-};
+mod references;
+mod workspace;
+
+pub use references::{Reference, References, Version};
+pub(crate) use workspace::panel;
+pub use workspace::section;
+
+use super::left_sidebar::{CHILD_PADDING, heading, meta, stack};
 use components::{
-    Button, ButtonSize, ButtonVariant, ContextMenu, DropdownMenu, DropdownMenuSize, Icon, Item,
-    MenuItem, OverlayAlign, OverlaySide, Placement, Tooltip, UiText,
+    Button, ButtonSize, ButtonVariant, DropdownMenu, DropdownMenuSize, Icon, MenuItem,
+    OverlayAlign, OverlaySide, Placement, Theme, Tooltip, UiText,
 };
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px, relative,
+    AnyElement, App, Div, ElementId, FontWeight, Hsla, Role, SharedString, Stateful, Window, div,
+    prelude::*, px,
 };
+use references::Relation;
+use std::rc::Rc;
 
-/// Custom entity sections use the inspector's disclosure and spacing.
-pub fn section(
-    g: &WorkspaceScreen,
-    label: &'static str,
-    content: impl IntoElement,
-    cx: &Context<WorkspaceScreen>,
-) -> Stateful<Div> {
-    let expanded = g.expanded(label, true);
-    stack()
-        .id(label)
-        .role(Role::Group)
-        .aria_label(label)
-        .child(group_heading(g, label, "", expanded, cx))
-        .when(expanded, |s| s.child(content))
+type Name = &'static str;
+
+/// Display values for an entity or a reference to it. The stable key can differ
+/// from the title, e.g. for a declaration inside a file.
+pub struct Entry {
+    pub name: Name,
+    pub label: SharedString,
+    pub kind: Name,
+    pub icon: (Icon, Hsla),
+    pub external: bool,
 }
+
+pub enum Status {
+    Fresh,
+    Outdated(String),
+    Invalid(String),
+    External,
+}
+
+impl Status {
+    fn from_reasons(invalid: Option<String>, outdated: Option<String>) -> Self {
+        match (invalid, outdated) {
+            (Some(reason), _) => Self::Invalid(reason),
+            (_, Some(reason)) => Self::Outdated(reason),
+            _ => Self::Fresh,
+        }
+    }
+
+    fn render(self, t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+        let (status, icon, tint, reason) = match self {
+            Self::Invalid(reason) => ("Invalid", Icon::XCircle, t.destructive, reason),
+            Self::Outdated(reason) => ("Outdated", Icon::Warning, t.chart[4], reason),
+            Self::Fresh => (
+                "Fresh",
+                Icon::CheckCircle,
+                t.chart[2],
+                "All dependencies are current.".into(),
+            ),
+            Self::External => return meta("External", t).into_any_element(),
+        };
+        let indicator = div()
+            .id("freshness")
+            .role(Role::Status)
+            .tab_index(0)
+            .aria_label(status)
+            .aria_description(reason.clone())
+            .debug_selector(move || format!("status-{status}"))
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .rounded(px(4.))
+            .focus_visible(|s| s.shadow(vec![t.focus_ring(1.)]))
+            .child(icon.render(13., tint))
+            .child(meta(status, t));
+        Tooltip::new("freshness-tip", indicator, tip(reason))
+            .render(t, window, cx)
+            .into_any_element()
+    }
+}
+
+pub fn freshness(
+    t: Theme,
+    invalid_reason: Option<String>,
+    outdated_reason: Option<String>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    Status::from_reasons(invalid_reason, outdated_reason).render(t, window, cx)
+}
+
+#[derive(Default)]
+pub struct Autonomy {
+    pub selected: usize,
+    pub inherited_independence: bool,
+}
+
+/// A custom entity can supply an additional section above the standard controls.
+pub struct Inspector {
+    pub entity: Entry,
+    pub version: u32,
+    pub status: Status,
+    pub extension: Option<AnyElement>,
+    pub autonomy: Option<Autonomy>,
+    pub depends_on: References,
+    pub used_by: References,
+    /// None hides the add button. An empty list disables it.
+    pub available: Option<Vec<MenuItem>>,
+}
+
+enum Action {
+    Expand(Name, bool),
+    Autonomy(usize),
+    Add(usize),
+    Remove(Name),
+    OpenDependency(Name),
+    OpenOwner(Name),
+    SearchByType,
+}
+
+type Handler = Rc<dyn Fn(&Action, &mut Window, &mut App)>;
 
 fn tip(text: String) -> Div {
     div().max_w(px(174.)).child(text)
 }
 
-pub(super) fn freshness(
-    g: &WorkspaceScreen,
-    invalid_reason: Option<String>,
-    outdated_reason: Option<String>,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> AnyElement {
-    let t = g.theme;
-    let (status, icon, tint, reason) = match (invalid_reason, outdated_reason) {
-        (Some(reason), _) => ("Invalid", Icon::XCircle, t.destructive, reason),
-        (_, Some(reason)) => ("Outdated", Icon::Warning, t.chart[4], reason),
-        (None, None) => (
-            "Fresh",
-            Icon::CheckCircle,
-            t.chart[2],
-            "All dependencies are current.".into(),
-        ),
-    };
-    let indicator = div()
-        .id("freshness")
-        .role(Role::Status)
-        .tab_index(0)
-        .aria_label(status)
-        .aria_description(reason.clone())
-        .debug_selector(move || format!("status-{status}"))
-        .flex()
-        .items_center()
-        .gap(px(4.))
-        .rounded(px(4.))
-        .focus_visible(|s| s.shadow(vec![t.focus_ring(1.)]))
-        .child(icon.render(13., tint))
-        .child(meta(status, t));
-    Tooltip::new("freshness-tip", indicator, tip(reason))
-        .render(t, window, cx)
-        .into_any_element()
-}
-
-fn identity(g: &WorkspaceScreen, doc: Document, status: AnyElement) -> Div {
-    let t = g.theme;
-    let (symbol, tint) = g.sidebar.catalog.icon(doc.kind, t);
+fn identity(doc: &Entry, version: u32, status: AnyElement, t: Theme) -> Div {
+    let (symbol, tint) = doc.icon;
     stack()
         .px(px(12.))
         .pt(px(12.))
@@ -90,11 +140,11 @@ fn identity(g: &WorkspaceScreen, doc: Document, status: AnyElement) -> Div {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .child(g.sidebar.catalog.label(doc.name))
+                        .child(doc.label.clone())
                         .text_size(px(14.))
                         .font_weight(FontWeight::MEDIUM),
                 )
-                .child(meta(format!("@{:04x}", doc.version), t)),
+                .child(meta(format!("@{version:04x}"), t)),
         )
         .child(
             div()
@@ -107,255 +157,15 @@ fn identity(g: &WorkspaceScreen, doc: Document, status: AnyElement) -> Div {
         )
 }
 
-fn add_dependency(
-    g: &WorkspaceScreen,
-    source: &'static str,
-    available: Vec<Document>,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> Stateful<Div> {
-    let t = g.theme;
-    let trigger = Button::new("add-dependency", "Add dependency")
-        .size(ButtonSize::IconExtraSmall)
-        .variant(ButtonVariant::Ghost)
-        .icon(Icon::Plus)
-        .icon_color(t.muted_foreground)
-        .disabled(available.is_empty())
-        .popup_trigger()
-        .render(t)
-        .debug_selector(|| "add-dependency".into());
-    if available.is_empty() {
-        return trigger;
-    }
-    let items = available.iter().enumerate().map(|(index, &doc)| {
-        MenuItem::new(index, g.sidebar.catalog.dependency_label(source, doc.name))
-            .icon(g.sidebar.catalog.icon(doc.kind, t).0)
-    });
-    DropdownMenu::new("available-dependencies", trigger, items)
-        .size(DropdownMenuSize::Small)
-        .placement(Placement {
-            align: OverlayAlign::End,
-            ..Placement::new(OverlaySide::Bottom)
-        })
-        .on_select(cx.listener(move |g, index: &usize, _, cx| {
-            let target = available[*index];
-            g.session()
-                .inspector
-                .update(cx, |state, _| state.add(source, target));
-            g.set_expanded("Depends on", true);
-            cx.notify();
-        }))
-        .render(t, window, cx)
-}
-
-enum Relation {
-    DependsOn(Document, u32),
-    UsedBy(Document, u32),
-    Review(Dependency),
-}
-
-fn version_tip(title: String, recorded: u32, current: u32) -> Div {
-    stack()
-        .max_w(px(236.))
-        .min_w(px(124.))
-        .py(px(2.))
-        .child(
-            div()
-                .font_weight(FontWeight::MEDIUM)
-                .pb(px(4.))
-                .child(title),
-        )
-        .children(
-            [("Recorded", recorded), ("Current", current)].map(|(label, version)| {
-                div()
-                    .flex()
-                    .justify_between()
-                    .gap(px(18.))
-                    .debug_selector(move || format!("dependency-{label}-{version:04x}"))
-                    .child(div().opacity(0.8).child(label))
-                    .child(format!("@{version:04x}"))
-            }),
-        )
-}
-
-fn relation(
-    g: &WorkspaceScreen,
-    source: Document,
-    link: Relation,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> Stateful<Div> {
-    let t = g.theme;
-    let (owner, target, version) = match link {
-        Relation::DependsOn(doc, version) => (source, doc, version),
-        Relation::UsedBy(doc, version) => (doc, source, version),
-        Relation::Review(dep) => (source, dep.target, dep.proposed.or(dep.recorded).unwrap()),
-    };
-    let reverse = matches!(link, Relation::UsedBy(..));
-    let related = if reverse { owner } else { target };
-    let name = related.name;
-    let (icon, tint) = g.sidebar.catalog.icon(related.kind, t);
-    let catalog = &g.sidebar.catalog;
-    let field = catalog.reference_field(owner.name, target.name);
-    let label = catalog.dependency_label(owner.name, target.name);
-    let unresolved = related.kind == "Unknown" || catalog.unresolved_field(owner.name, target.name);
-    let destination = if reverse {
-        catalog.label(name)
-    } else {
-        label.clone()
-    };
-    let mut item = Item::compact(catalog.label(name), icon, tint);
-    if let Some(field) = field {
-        item = item.title_suffix(
-            div()
-                .flex_none()
-                .max_w(relative(0.5))
-                .truncate()
-                .text_color(t.muted_foreground)
-                .when(reverse, |s| s.ml_auto().pl(px(4.)))
-                .debug_selector(move || format!("relation-field-{name}"))
-                .child(format!(".{field}")),
-        );
-    }
-    if related.external_source.is_some() {
-        item = item.action(Icon::Lock.render(13., t.muted_foreground));
-    }
-    let detail;
-    let content;
-    if let Relation::Review(dep) = link
-        && dep.recorded != dep.proposed
-    {
-        let version_text = |v| meta(format!("@{v:04x}"), t);
-        let change = div()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .debug_selector(move || format!("review-dependency-{name}"));
-        let change = match (dep.recorded, dep.proposed) {
-            (Some(old), Some(new)) => {
-                detail = format!("Update {label} from @{old:04x} to @{new:04x}");
-                change
-                    .child(version_text(old))
-                    .child(Icon::ArrowRight.render(13., t.muted_foreground))
-                    .child(
-                        version_text(new)
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(t.foreground),
-                    )
-            }
-            (None, Some(_)) | (Some(_), None) => {
-                let (action, symbol, color) = if dep.recorded.is_none() {
-                    ("Add", Icon::Plus, t.chart[2])
-                } else {
-                    ("Remove", Icon::Minus, t.destructive)
-                };
-                detail = format!("{action} dependency {label}@{version:04x}");
-                change
-                    .rounded(px(4.))
-                    .px(px(4.))
-                    .bg(color.opacity(0.13))
-                    .child(symbol.render(12., color))
-                    .child(version_text(version).text_color(t.foreground))
-            }
-            (None, None) => unreachable!(),
-        };
-        item = item.action(change);
-        content = tip(detail.clone());
-    } else if unresolved {
-        detail = format!("{label} no longer exists.");
-        content = tip(detail.clone());
-        item = item.action(meta("Unresolved", t).text_color(t.destructive));
-    } else {
-        let current = match link {
-            Relation::Review(dep) => dep.current,
-            _ => g
-                .session()
-                .inspector
-                .read(cx)
-                .dependency_version(owner.name, target),
-        };
-        let title = match link {
-            Relation::UsedBy(..) => format!("{destination} uses {label}"),
-            _ if target.kind == "Folder" => format!("Parent · {label}"),
-            _ if target.kind == "Entity type" => format!("Type definition · {label}"),
-            _ => label.to_string(),
-        };
-        detail = format!("{title}. Recorded @{version:04x}. Current @{current:04x}.");
-        content = version_tip(title, version, current);
-        let version_label = meta(format!("@{version:04x}"), t)
-            .debug_selector(move || format!("relation-version-{name}-{version:04x}"));
-        let versions = div()
-            .flex()
-            .items_center()
-            .justify_end()
-            .gap(px(6.))
-            // Align field names in Used by across current and outdated references.
-            .when(reverse && field.is_some(), |s| s.min_w(px(62.)))
-            .when(version != current, |s| {
-                s.child(
-                    Icon::Warning
-                        .render(14., t.chart[4])
-                        .debug_selector(move || format!("relation-warning-{name}")),
-                )
-            })
-            .child(version_label);
-        item = item.action(versions);
-    }
-    let trigger = if unresolved {
-        item.render(t)
-            .id(name)
-            .aria_label(format!("Unresolved reference to {label}"))
-    } else {
-        item.render_selectable(name, false, t)
-            .aria_label(format!("Open {destination}"))
-            .on_click(cx.listener(move |g, _, _, cx| {
-                if reverse {
-                    let path = g.sidebar.catalog.path(name).unwrap_or(name);
-                    super::window_layout::open_file(g, path, cx);
-                } else {
-                    super::window_layout::open_dependency(g, owner.name, name, cx);
-                }
-            }))
-    }
-    .debug_selector(move || format!("relation-{name}"))
-    .aria_description(detail)
-    .pl(px(CHILD_PADDING));
-    let tooltip = if matches!(link, Relation::DependsOn(..)) && g.can_edit(source.name, cx) {
-        let menu = ContextMenu::new(
-            ("dependency".into(), name),
-            trigger,
-            [MenuItem::new(0, "Remove dependency").destructive(true)],
-        )
-        .size(DropdownMenuSize::Small)
-        .on_select(cx.listener(move |g, _, _, cx| {
-            g.session()
-                .inspector
-                .update(cx, |state, _| state.remove(source.name, name));
-            cx.notify();
-        }))
-        .render(t, window, cx)
-        .w_full();
-        Tooltip::new(name, menu, content).for_child()
-    } else {
-        Tooltip::new(name, trigger, content)
-    };
-    tooltip.render(t, window, cx)
-}
-
 fn autonomy(
-    g: &WorkspaceScreen,
-    source: &'static str,
-    selected: usize,
+    policy: Autonomy,
+    t: Theme,
+    action: Option<Handler>,
     window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
+    cx: &mut App,
 ) -> Div {
-    let t = g.theme;
-    let inherited = if g
-        .session()
-        .inspector
-        .read(cx)
-        .inherited_independence(source)
-    {
+    let selected = policy.selected;
+    let inherited = if policy.inherited_independence {
         "Inherit · Act independently"
     } else {
         "Inherit · Ask first"
@@ -375,28 +185,25 @@ fn autonomy(
         .aria_value(policies[selected])
         .debug_selector(|| "agent-autonomy".into())
         .child(Icon::ChevronDown.render(13., t.muted_foreground));
-    let items = policies.iter().enumerate().map(|(i, &policy)| {
-        let item = MenuItem::new(i, policy);
-        if selected == i {
-            item.icon(Icon::CheckRegular)
-        } else {
-            item.inset(true)
-        }
+    let menu = trigger.when_some(action, |trigger, action| {
+        let items = policies.iter().enumerate().map(|(i, &policy)| {
+            let item = MenuItem::new(i, policy);
+            if selected == i {
+                item.icon(Icon::CheckRegular)
+            } else {
+                item.inset(true)
+            }
+        });
+        DropdownMenu::new("autonomy", trigger, items)
+            .size(DropdownMenuSize::Small)
+            .placement(Placement {
+                align: OverlayAlign::End,
+                ..Placement::new(OverlaySide::Bottom)
+            })
+            .on_select(move |index, window, cx| action(&Action::Autonomy(*index), window, cx))
+            .render(t, window, cx)
+            .min_w_0()
     });
-    let menu = DropdownMenu::new("autonomy", trigger, items)
-        .size(DropdownMenuSize::Small)
-        .placement(Placement {
-            align: OverlayAlign::End,
-            ..Placement::new(OverlaySide::Bottom)
-        })
-        .on_select(cx.listener(move |g, index: &usize, _, cx| {
-            g.session().inspector.update(cx, |state, _| {
-                state.set_autonomy(source, *index);
-            });
-            cx.notify();
-        }))
-        .render(t, window, cx)
-        .min_w_0();
     div()
         .flex()
         .items_center()
@@ -406,206 +213,138 @@ fn autonomy(
         .child(menu.ml_auto())
 }
 
-fn details(
-    g: &WorkspaceScreen,
-    data: Details,
-    extension: Option<AnyElement>,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
+fn group_heading(
+    label: Name,
+    summary: String,
+    expanded: bool,
+    t: Theme,
+    action: Option<Handler>,
 ) -> Stateful<Div> {
-    let source = data.document;
-    let external = source.external_source.is_some();
-    let editable = g.can_edit(source.name, cx);
-    let session = g.session();
-    let review = session
-        .navigation
-        .read(cx)
-        .review_path()
-        .filter(|&path| g.sidebar.catalog.key(path) == source.name)
-        .and_then(|_| session.inspector.read(cx).refreshes.get(source.name))
-        .filter(|r| r.phase != Phase::Ready);
-    let edit_dependencies = editable && review.is_none();
-    let mut changes = String::new();
-    let dependencies: Vec<_> = if let Some(r) = review {
-        let dependencies = r
-            .selected()
-            .map_or(&r.dependencies, |revision| &revision.dependencies);
-        let count = dependencies
-            .iter()
-            .filter(|dep| dep.recorded != dep.proposed)
-            .count();
-        changes = match count {
-            0 => String::new(),
-            1 => "1 change".to_owned(),
-            _ => format!("{count} changes"),
-        };
-        dependencies.iter().copied().map(Relation::Review).collect()
-    } else {
-        data.depends_on
-            .into_iter()
-            .map(|(doc, version)| Relation::DependsOn(doc, version))
-            .collect()
-    };
-    let definition = source.kind == "Entity type";
-    let used_by = (!definition).then(|| {
-        let items = data
-            .used_by
-            .into_iter()
-            .map(|(doc, version)| Relation::UsedBy(doc, version))
-            .collect();
-        ("Used by", items, String::new(), None)
-    });
-    let mut body = stack()
-        .gap(px(8.))
-        .when_some(extension, |s, extension| {
-            s.child(
-                stack()
-                    .id("entity-extension")
-                    .debug_selector(|| "sidebar-extension".into())
-                    .child(extension)
-                    .pb(px(10.))
-                    .border_b_1()
-                    .border_color(g.theme.border),
-            )
+    heading(label, summary, expanded, t).when_some(action, |s, action| {
+        s.on_click(move |_, window, cx| action(&Action::Expand(label, !expanded), window, cx))
+    })
+}
+
+/// The same disclosure and alignment for injected sections and built-in groups.
+pub fn section_view(
+    label: Name,
+    expanded: bool,
+    content: impl IntoElement,
+    t: Theme,
+) -> Stateful<Div> {
+    section_with(label, expanded, content, heading(label, "", expanded, t))
+}
+
+fn section_with(
+    label: Name,
+    expanded: bool,
+    content: impl IntoElement,
+    heading: Stateful<Div>,
+) -> Stateful<Div> {
+    stack()
+        .id(label)
+        .role(Role::Group)
+        .aria_label(label)
+        .child(heading)
+        .when(expanded, |s| s.child(content))
+}
+
+impl Inspector {
+    pub fn render(self, t: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        window.with_element_namespace("right-sidebar", |window| {
+            self.render_with("right-sidebar".into(), t, None, window, cx)
         })
-        .when(editable, |s| {
-            s.child(autonomy(g, source.name, data.autonomy, window, cx))
-        });
-    let inputs = ("Depends on", dependencies, changes, Some(data.available));
-    for (label, items, summary, menu) in std::iter::once(inputs).chain(used_by) {
-        if external && menu.is_some() && items.is_empty() {
-            continue;
-        }
-        let expanded = g.expanded(label, true);
-        let heading = group_heading(g, label, summary, expanded, cx).flex_1();
-        let header = div()
-            .flex()
-            .items_center()
-            .child(heading)
-            .when_some(menu.filter(|_| edit_dependencies), |s, available| {
-                s.child(add_dependency(g, source.name, available, window, cx))
+    }
+
+    fn render_with(
+        self,
+        id: ElementId,
+        t: Theme,
+        action: Option<Handler>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        let Self {
+            entity: source,
+            version,
+            status,
+            extension,
+            autonomy: policy,
+            depends_on,
+            used_by,
+            available,
+        } = self;
+        let header = identity(&source, version, status.render(t, window, cx), t);
+        let mut body = stack()
+            .gap(px(8.))
+            .when_some(extension, |s, extension| {
+                s.child(
+                    stack()
+                        .id("entity-extension")
+                        .debug_selector(|| "sidebar-extension".into())
+                        .child(extension)
+                        .pb(px(10.))
+                        .border_b_1()
+                        .border_color(t.border),
+                )
+            })
+            .when_some(policy, |s, policy| {
+                s.child(autonomy(policy, t, action.clone(), window, cx))
             });
-        body = body.child(
-            stack()
-                .id(label)
-                .role(Role::Group)
-                .aria_label(label)
-                .child(header)
-                .when(expanded, |s| {
-                    s.when(items.is_empty(), |s| {
-                        s.child(
-                            meta("None", g.theme)
-                                .pl(px(CHILD_PADDING))
-                                .line_height(px(22.)),
-                        )
-                    })
-                    .children(
-                        items
-                            .into_iter()
-                            .map(|item| relation(g, source, item, window, cx)),
-                    )
-                }),
-        );
-    }
-    if definition {
-        let kind = source.name;
-        let search = Button::new("search-by-type", format!("All entities of type {kind}"))
-            .icon(Icon::Search)
-            .icon_color(g.theme.blue())
-            .variant(ButtonVariant::Link)
-            .size(ButtonSize::ExtraSmall)
-            .wrap(true)
-            .on_click(cx.listener(move |g, _, _, cx| g.search_by_type(kind, cx)))
-            .render(g.theme)
-            .pl(px(CHILD_PADDING))
-            .py_1()
-            .gap(px(6.))
-            .text_color(g.theme.blue())
-            .debug_selector(|| "search-by-type".into());
-        body = body.child(section(g, "Used by", search, cx));
-    }
-    div()
-        .id("entity-details")
-        .flex_1()
-        .min_h_0()
-        .overflow_y_scroll()
-        .px(px(6.))
-        .py(px(6.))
-        .child(body)
-}
-
-pub(crate) fn panel(
-    g: &WorkspaceScreen,
-    path: &'static str,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> AnyElement {
-    sidebar(g, path, true, None, window, cx)
-        .debug_selector(|| "right-sidebar".into())
-        .into_any_element()
-}
-
-fn sidebar(
-    g: &WorkspaceScreen,
-    path: &'static str,
-    outdated: bool,
-    placeholder: Option<AnyElement>,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> Stateful<Div> {
-    let t = g.theme;
-    let name = g.sidebar.catalog.key(path);
-    let id = ("right-sidebar".into(), path);
-    window.with_element_namespace(id.clone(), |window| {
-        let model = g.session().inspector.read(cx);
-        let mut data = if model.catalog().kind(name) == "Entity type" {
-            model.inputs(name, outdated)
+        if !source.external || !depends_on.rows.is_empty() {
+            body = body.child(depends_on.render(
+                Relation::DependsOn(available),
+                t,
+                action.clone(),
+                window,
+                cx,
+            ));
+        }
+        if source.kind == "Entity type" {
+            let expanded = used_by.expanded;
+            let kind = source.name;
+            let mut search = Button::new("search-by-type", format!("All entities of type {kind}"))
+                .icon(Icon::Search)
+                .icon_color(t.blue())
+                .variant(ButtonVariant::Link)
+                .size(ButtonSize::ExtraSmall)
+                .wrap(true);
+            if let Some(action) = action.clone() {
+                search =
+                    search.on_click(move |_, window, cx| action(&Action::SearchByType, window, cx));
+            }
+            let search = search
+                .render(t)
+                .pl(px(CHILD_PADDING))
+                .py_1()
+                .gap(px(6.))
+                .text_color(t.blue())
+                .debug_selector(|| "search-by-type".into());
+            let heading = group_heading("Used by", String::new(), expanded, t, action);
+            body = body.child(section_with("Used by", expanded, search, heading));
         } else {
-            model.details(name, outdated)
-        };
-        let (status, extension) = if data.document.external_source.is_some() {
-            (meta("External", t).into_any_element(), None)
-        } else {
-            let invalid = model.entity_problem(name);
-            let status = freshness(g, invalid, data.outdated_reason.take(), window, cx);
-            let extension = g
-                .sidebar
-                .catalog
-                .custom_entity(data.document.name)
-                .and_then(|ty| ty.sidebar)
-                .and_then(|render| render(g, path, window, cx))
-                .or(placeholder);
-            (status, extension)
-        };
+            body = body.child(used_by.render(Relation::UsedBy(&source), t, action, window, cx));
+        }
+        let details = div()
+            .id("entity-details")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(px(6.))
+            .py(px(6.))
+            .child(body);
         div()
             .id(id)
             .role(Role::Complementary)
-            .aria_label(g.sidebar.catalog.label(name))
+            .debug_selector(|| "right-sidebar".into())
+            .aria_label(source.label)
             .size_full()
             .flex()
             .flex_col()
             .bg(t.sidebar)
             .text_color(t.foreground)
             .compact_text()
-            .child(identity(g, data.document, status))
-            .child(details(g, data, extension, window, cx))
-    })
-}
-
-pub fn render(
-    g: &WorkspaceScreen,
-    path: &'static str,
-    outdated: bool,
-    placeholder: Option<AnyElement>,
-    window: &mut Window,
-    cx: &mut Context<WorkspaceScreen>,
-) -> AnyElement {
-    div()
-        .size_full()
-        .debug_selector(|| "sidebar-Right sidebar".into())
-        .child(
-            sidebar(g, path, outdated, placeholder, window, cx)
-                .debug_selector(|| "sidebar-navigation".into()),
-        )
-        .into_any_element()
+            .child(header)
+            .child(details)
+    }
 }

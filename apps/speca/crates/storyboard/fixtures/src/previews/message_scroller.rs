@@ -1,18 +1,16 @@
 use super::Host;
-use components::{Button, ButtonVariant, MessageScroller};
+use components::MessageScroller;
 use gpui::{AnyElement, Context, ScrollHandle, Window, div, prelude::*, px};
 
 pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
     let t = host.theme();
-    let added = host.value("Added");
-    let count = added + 12;
     let scroll = host.state::<ScrollHandle>(cx);
     let messages = MessageScroller::new("messages", scroll.read(cx))
         .label("Review messages")
-        .follow(host.enabled("Follow new messages"))
+        .show_jump_buttons(host.enabled("Jump buttons"))
         .gap(16.)
         .padding(16.)
-        .children((1..=count).map(|i| {
+        .children((1..=12).map(|i| {
             div()
                 .p_4()
                 .bg(t.muted)
@@ -29,22 +27,10 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
     div()
         .w(px(448.).min(window.viewport_size().width * 0.85))
         .max_w_full()
-        .h(px(372.))
+        .h(px(324.))
         .max_h_full()
         .flex()
         .flex_col()
-        .gap_4()
         .child(messages)
-        .child(
-            Button::new("add", "Add message")
-                .variant(ButtonVariant::Outline)
-                .on_click(cx.listener(move |host, _, _, cx| {
-                    host.set("Added", added + 1);
-                    host.log(format!("Added message {}", count + 1));
-                    cx.notify();
-                }))
-                .render(t)
-                .w_full(),
-        )
         .into_any_element()
 }

@@ -5,10 +5,11 @@ use fixtures::previews::message_scroller;
 pub(super) const STORY: Story = Story::component(
     "Message scroller",
     Icon::ArrowDown,
-    "Follow new messages or jump to either end of the conversation.",
+    "Scroll through a conversation with optional shortcuts to the first and last message.",
     message_scroller::render,
 )
-.controls(&[Control::Toggle("Follow new messages", false)]);
+.controls(&[Control::Toggle("Jump buttons", true)])
+.passive();
 
 #[cfg(test)]
 mod tests;

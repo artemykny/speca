@@ -2,6 +2,32 @@ use super::Host;
 use components::{Icon, ScrollArea, UiText};
 use gpui::{AnyElement, Context, FontWeight, Window, div, prelude::*, px};
 
+const FILES: &[&str] = &[
+    "Cart",
+    "Checkout",
+    "Guest checkout",
+    "Delivery options",
+    "Payment rules",
+    "Delivery area",
+    "Orders",
+    "Order emails",
+    "Refunds",
+    "Cart drawer",
+    "Payment form",
+    "Card selector",
+    "Billing address",
+    "Order total",
+    "Inline errors",
+    "Payment progress",
+    "Receipt",
+    "Component",
+    "Design rule",
+    "Feature",
+    "Screen",
+    "Specification",
+    "brief.md",
+];
+
 pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
     let t = host.theme();
 
@@ -18,7 +44,7 @@ pub fn render<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
                 .text_color(t.muted_foreground)
                 .child("Changed files"),
         )
-        .children(crate::file_names().map(|name| {
+        .children(FILES.iter().map(|&name| {
             div()
                 .flex()
                 .items_center()

@@ -8,6 +8,7 @@ pub(super) const STORY: Story = Story::component(
     "Ask for confirmation before discarding a draft.",
     alert_dialog::render,
 )
+.passive()
 .controls(&[
     Control::Choice("Size", &["Default", "Small"], 0),
     Control::Toggle("Icon", false),

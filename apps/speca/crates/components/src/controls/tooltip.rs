@@ -1,4 +1,5 @@
 use gpui::{App, Div, ElementId, Stateful, Window, prelude::*};
+use std::{cell::Cell, rc::Rc};
 
 use super::popover::Trigger;
 use crate::{OverlaySide, Placement, Popover, Theme};
@@ -24,16 +25,24 @@ impl Tooltip {
         self
     }
 
+    pub fn pinned(self, pinned: bool) -> Self {
+        Self(self.0.pinned(pinned))
+    }
+
     pub fn render(self, theme: Theme, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         self.0.render_trigger(Trigger::Tooltip, theme, window, cx)
     }
 }
 
-pub(super) fn pointer(target: gpui::Bounds<gpui::Pixels>, theme: Theme) -> impl IntoElement {
+pub(super) fn pointer(
+    target: Rc<Cell<gpui::Bounds<gpui::Pixels>>>,
+    theme: Theme,
+) -> impl IntoElement {
     use gpui::{PathBuilder, canvas, point, px};
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
+            let target = target.get();
             let center = target.center();
             let delta = px(5.)
                 .min(bounds.size.width * 0.5)

@@ -22,6 +22,7 @@ struct Gallery {
     story: StoryState,
     theme: Theme,
     grid: bool,
+    structure: bool,
 }
 
 impl Render for Gallery {
@@ -70,43 +71,53 @@ fn scan(
         if changed.contains(story.name) {
             continue;
         }
+        let section = story.section.name();
+        if baseline::Gallery::modes(section, story.name) != Some(story.modes()) {
+            changed.insert(story.name);
+            continue;
+        }
         for case in 0..story.cases.len().max(1) {
             let stage = stages
                 .get(story.name)
                 .and_then(|sizes| sizes.get(case))
                 .map_or(viewport, |&[w, h]| size(px(w), px(h)));
-            for &theme in themes {
-                let before = baseline::Gallery::new(
-                    story.name,
-                    story.cases.get(case).copied(),
-                    theme.dark,
-                    grid,
-                );
-                let Some(before) = before.filter(|g| g.cases() == story.cases) else {
-                    changed.insert(story.name);
-                    continue 'stories;
-                };
-                let before = cx.new(|_| before);
-                let after = cx.new(|_| Gallery {
-                    story: StoryState::new(story, case),
-                    theme,
-                    grid,
-                });
-                let mut capture = |view| {
-                    window.update(cx, |preview, _, cx| {
-                        preview.size = stage;
-                        preview.view = Some(view);
-                        cx.notify();
-                    })?;
-                    cx.run_until_parked();
-                    // Scroll controls need another layout with their measured bounds.
-                    cx.simulate_window_scale_factor_change(window.into(), scale);
-                    cx.run_until_parked();
-                    cx.capture_screenshot(window.into())
-                };
-                if capture(before.into())? != capture(after.into())? {
-                    changed.insert(story.name);
-                    continue 'stories;
+            for &structure in story.modes() {
+                for &theme in themes {
+                    let before = baseline::Gallery::new(
+                        section,
+                        story.name,
+                        story.cases.get(case).copied(),
+                        theme.dark,
+                        grid,
+                        structure,
+                    );
+                    let Some(before) = before.filter(|g| g.cases() == story.cases) else {
+                        changed.insert(story.name);
+                        continue 'stories;
+                    };
+                    let before = cx.new(|_| before);
+                    let after = cx.new(|_| Gallery {
+                        story: StoryState::new(story, case),
+                        structure,
+                        theme,
+                        grid,
+                    });
+                    let mut capture = |view| {
+                        window.update(cx, |preview, _, cx| {
+                            preview.size = stage;
+                            preview.view = Some(view);
+                            cx.notify();
+                        })?;
+                        cx.run_until_parked();
+                        // Scroll controls need another layout with their measured bounds.
+                        cx.simulate_window_scale_factor_change(window.into(), scale);
+                        cx.run_until_parked();
+                        cx.capture_screenshot(window.into())
+                    };
+                    if capture(before.into())? != capture(after.into())? {
+                        changed.insert(story.name);
+                        continue 'stories;
+                    }
                 }
             }
         }

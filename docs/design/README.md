@@ -1,6 +1,6 @@
 # Design
 
-- [Workspace design plan](plan.md) lists upcoming design tasks.
+- [Storyboard design rules](AGENTS.md) guide the choice of stories and cases.
 - [Mockups](mockups/) illustrate workspace interactions.
 
 ## Design in small iterations
@@ -18,23 +18,27 @@ cd apps/speca
 cargo run -p storyboard
 ```
 
-Use the left activity bar to browse **Components**, **Views** (parts of a screen), or **Screens**. Select the active icon again to hide or show the story list.
+Use the activity bar to browse **Foundations**, **Components**, **Views** or **Screens**. Select the active icon again to hide or show the story list.
 
-Press `Cmd+K` on macOS or `Ctrl+K` elsewhere to search all sections. Enter opens an exact name match or the first result. Use **Controls** to change the preview and **Actions** to inspect events.
+Press `Cmd+K` on macOS or `Ctrl+K` elsewhere to search all sections. Enter opens an exact name match or the first result.
+
+Select a case above the preview. When the tabs don’t fit, choose from the menu. Switching cases or choosing **Reset** restores the sample. On the first case of a configurable component, use **Controls** to change its properties and **Actions** to inspect local events.
+
+Views with slots open in **Composed** mode. Choose **Structure** to identify the slots and see how much space they occupy. Storyboard remembers the mode across compatible views. Use the theme button to switch between light and dark.
 
 Open **Size** to adjust width and height with sliders or enter pixel values. Clear a field to fill the available space along that axis. **Reset** in this menu restores both dimensions to **Auto**. Storyboard keeps the size when you switch stories.
 
 ## Review a design
 
-At startup, Storyboard checks each story against Git `HEAD`. Blue entries indicate edits to a registration, preview or UI module, or a visual difference in at least one case. The scan uses default controls in both themes at 820 × 560 and in the current theme at the selected preview size and display scale.
+At startup, Storyboard checks each story against Git `HEAD`. Blue entries indicate edits to a registration, preview or UI module, or a visual difference in any case or composition mode. The scan uses default controls in both themes at 820 × 560 and in the current theme at the selected preview size and display scale.
 
 Choose **Changed** to filter the list. Hover over an entry to see what changed.
 
-Choose **Select** and hover over the preview. Scroll to highlight a parent. Click to copy the component path and Rust source location, then paste them into your message to the agent.
+Choose **Select** and hover over the preview. Scroll to highlight a parent. Click to copy the catalog path, case, mode, element and Rust source location, then paste them into your message to the agent.
 
-Choose **Compare** to interact with **Before** (the committed version) and **After** (your working tree). In **Split**, drag the divider to reveal more of either side. Each side keeps its own input and action log as you switch views. **Controls** and **Reset** apply to both sides.
+Choose **Compare** to inspect **Before** (the committed version) and **After** (your working tree). If the selected story, case or mode is missing from the commit, only the working tree appears. In **Split**, drag the divider to reveal more of either side. Each side keeps its own input and action log as you switch views. **Controls** and **Reset** apply to both sides.
 
-After editing code or switching commits, choose **Rebuild** in the sidebar or comparison toolbar. Storyboard recompiles, reopens the current preview or comparison, and checks for changes again. It keeps the selected case, controls and preview size, and clears temporary input and actions.
+After editing code or switching commits, choose **Rebuild** in the sidebar or comparison toolbar. Storyboard recompiles, reopens the current preview or comparison, and checks for changes again. It keeps the case, composition mode, theme, controls and preview size. It clears temporary input and actions.
 
 Press Esc to exit either tool.
 

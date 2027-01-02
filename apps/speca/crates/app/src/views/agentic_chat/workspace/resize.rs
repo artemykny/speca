@@ -1,13 +1,13 @@
-use super::{Chat, MIN_TRANSCRIPT_HEIGHT, Mode, Workspace};
+use super::{MIN_TRANSCRIPT_HEIGHT, Mode};
 use gpui::{
-    Bounds, Context, CursorStyle, DispatchPhase, Div, MouseButton, MouseMoveEvent, MouseUpEvent,
-    Pixels, Point, ResizeEdge, Size, Stateful, canvas, div, prelude::*, px, size,
+    App, Bounds, CursorStyle, DispatchPhase, Div, Entity, EntityId, MouseButton, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, ResizeEdge, Size, Stateful, canvas, div, prelude::*, px, size,
 };
 use std::ops::Range;
 
 pub(super) const MARGIN: f32 = 12.;
 
-#[derive(Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub(super) struct Area {
     pub size: Size<Pixels>,
     pub document: Range<Pixels>,
@@ -97,7 +97,7 @@ impl Drag {
 }
 
 #[derive(Default)]
-pub(in crate::views::agentic_chat) struct Sizing {
+pub struct Sizing {
     popup: Placement,
     wide: Placement,
     measured: Bounds<Pixels>,
@@ -127,8 +127,34 @@ impl Sizing {
     }
 }
 
-impl Workspace {
-    pub(super) fn width(&self, cx: &gpui::App) -> Pixels {
+/// Geometry and local resizing state for a chat panel.
+pub struct PanelLayout {
+    pub(super) mode: Mode,
+    pub(super) area: Area,
+    pub(super) sizing: Entity<Sizing>,
+    pub(super) review: bool,
+    pub(super) owner: EntityId,
+    pub(super) document_owner: Option<EntityId>,
+}
+
+impl PanelLayout {
+    pub const POPUP_WIDTH: f32 = 492.;
+
+    pub fn new(mode: Mode, size: Size<Pixels>, sizing: Entity<Sizing>, owner: EntityId) -> Self {
+        Self {
+            mode,
+            area: Area {
+                size,
+                document: px(0.)..size.width,
+            },
+            sizing,
+            review: false,
+            owner,
+            document_owner: None,
+        }
+    }
+
+    pub fn width(&self, cx: &App) -> Pixels {
         let state = self.sizing.read(cx);
         let margin = px(MARGIN * 2.);
         let width = match self.mode {
@@ -137,7 +163,10 @@ impl Workspace {
             Mode::Popup | Mode::Minimized => {
                 let document = &self.area.document;
                 let available = document.end - document.start - margin;
-                let width = state.popup.width.unwrap_or(available.min(px(492.)));
+                let width = state
+                    .popup
+                    .width
+                    .unwrap_or(available.min(px(Self::POPUP_WIDTH)));
                 if self.mode == Mode::Minimized {
                     width.min(available)
                 } else {
@@ -148,16 +177,11 @@ impl Workspace {
         width.min(self.area.size.width - margin).max(px(0.))
     }
 
-    fn handle(
-        &self,
-        id: &'static str,
-        edge: Option<ResizeEdge>,
-        cx: &Context<Chat>,
-    ) -> Stateful<Div> {
+    fn handle(&self, id: &'static str, edge: Option<ResizeEdge>, cx: &App) -> Stateful<Div> {
         use ResizeEdge::*;
         let mode = self.mode;
         let sizing = self.sizing.clone();
-        let chat = cx.entity_id();
+        let chat = self.owner;
         let cursor = match edge {
             Some(TopLeft | BottomRight) => CursorStyle::ResizeUpLeftDownRight,
             Some(TopRight | BottomLeft) => CursorStyle::ResizeUpRightDownLeft,
@@ -191,7 +215,7 @@ impl Workspace {
             })
     }
 
-    pub(super) fn title_bar(&self, cx: &Context<Chat>) -> Stateful<Div> {
+    pub(super) fn title_bar(&self, cx: &App) -> Stateful<Div> {
         self.handle("agent-title-bar", None, cx)
             .h_full()
             .flex_1()
@@ -204,7 +228,7 @@ impl Workspace {
         card: Stateful<Div>,
         height: Option<Pixels>,
         minimum: Pixels,
-        cx: &Context<Chat>,
+        cx: &App,
     ) -> Div {
         use ResizeEdge::*;
         let mode = self.mode;
@@ -282,9 +306,9 @@ impl Workspace {
             );
 
         let measure = self.sizing.clone();
-        let root = self.root.entity_id();
+        let root = self.document_owner;
         let moving = self.sizing.clone();
-        let chat = cx.entity_id();
+        let chat = self.owner;
         frame
             .flex()
             .flex_col()
@@ -312,7 +336,7 @@ impl Workspace {
                         state.inset = inset;
                     }
                 });
-                if inset_changed {
+                if inset_changed && let Some(root) = root {
                     cx.notify(root);
                 }
             })

@@ -70,3 +70,32 @@ fn popup_follows_its_trigger_when_the_window_shrinks(cx: &mut gpui::TestAppConte
     assert_eq!(popup.left(), trigger.left());
     assert_eq!(popup.bottom(), trigger.top() - px(4.));
 }
+
+#[cfg(debug_assertions)]
+#[gpui::test]
+fn pinning_exposes_each_list_without_focusing_it(cx: &mut gpui::TestAppContext) {
+    use crate::{
+        Gallery, StoryState,
+        stories::{combobox, native_select},
+    };
+    let (gallery, cx) = cx.add_window_view(Gallery::new);
+    for (story, case) in [
+        (&STORY, 0),
+        (&native_select::STORY, 0),
+        (&combobox::STORY, 3),
+    ] {
+        gallery.update(cx, |g, cx| {
+            g.story = StoryState::new(story, case);
+            if case == 0 {
+                g.story.set("Pin open", 1);
+            }
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let popup = cx.debug_bounds("picker-popup").expect(story.name);
+        let stage = cx.debug_bounds("story-stage").unwrap();
+        assert!(popup.size.height > px(80.));
+        assert!(stage.contains(&popup.center()));
+        cx.update(|window, cx| assert!(gallery.read(cx).focus.is_focused(window)));
+    }
+}

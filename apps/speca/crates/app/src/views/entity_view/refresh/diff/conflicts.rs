@@ -102,20 +102,34 @@ pub(in super::super) fn actions(
     paused: bool,
     cx: &Context<WorkspaceScreen>,
 ) -> Div {
-    let button =
-        |choice, id: Name, label: Name, icon, tint| {
-            Button::new(id, label)
-                .size(ButtonSize::Small)
-                .variant(ButtonVariant::Outline)
-                .icon(icon)
-                .icon_color(tint)
-                .disabled(paused)
-                .on_click(cx.listener(move |g, _, _, cx| {
-                    g.resolve_conflict(name, file, revision, choice, cx)
-                }))
-                .render(t)
-                .debug_selector(move || format!("{id}-{file}"))
-        };
+    resolution_controls(file, paused, t, |button, choice| {
+        button.on_click(
+            cx.listener(move |g, _, _, cx| g.resolve_conflict(name, file, revision, choice, cx)),
+        )
+    })
+}
+
+pub(in super::super) fn conflict_actions(file: Name, t: Theme) -> Div {
+    resolution_controls(file, false, t, |button, _| button)
+}
+
+fn resolution_controls(
+    file: Name,
+    paused: bool,
+    t: Theme,
+    bind: impl Fn(Button, Resolution) -> Button,
+) -> Div {
+    let button = |choice, id: Name, label: Name, icon, tint| {
+        let button = Button::new(id, label)
+            .size(ButtonSize::Small)
+            .variant(ButtonVariant::Outline)
+            .icon(icon)
+            .icon_color(tint)
+            .disabled(paused);
+        bind(button, choice)
+            .render(t)
+            .debug_selector(move || format!("{id}-{file}"))
+    };
     line()
         .flex_wrap()
         .ml_auto()

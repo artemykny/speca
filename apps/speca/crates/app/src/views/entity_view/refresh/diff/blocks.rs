@@ -1,6 +1,6 @@
-use super::{Mode, Pane, State, WorkspaceScreen, column, columns, markdown, words};
+use super::{Mode, Pane, State, column, columns, markdown, words};
 use components::{CodeBlock, CodeLineVariant, Icon, Table, TableColumn, TableRow, Theme, UiText};
-use gpui::{Context, Div, Entity, FontWeight, Role, div, prelude::*, px};
+use gpui::{App, Div, Entity, FontWeight, Role, div, prelude::*, px};
 use similar::{Algorithm, DiffTag, capture_diff_slices};
 
 // Keep tables and fenced code together when matching the surrounding prose.
@@ -82,7 +82,7 @@ pub(super) fn render(
     state: &Entity<State>,
     mode: Mode,
     t: Theme,
-    cx: &Context<WorkspaceScreen>,
+    cx: &App,
 ) -> Div {
     let split = mode == Mode::SideBySide;
     let before = blocks(old);

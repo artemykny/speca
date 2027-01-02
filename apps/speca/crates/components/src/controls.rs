@@ -106,7 +106,7 @@ pub use navigation_menu::NavigationMenu;
 pub use pagination::Pagination;
 pub use popover::{OverlayAlign, OverlaySide, Placement, Popover, PopoverHandle};
 pub use progress::Progress;
-pub use prompt::{Prompt, PromptAction};
+pub use prompt::{Prompt, PromptAction, PromptMenu};
 pub use questionnaire::{
     Questionnaire, QuestionnaireChoice, QuestionnaireItem, QuestionnaireShortcuts,
     QuestionnaireState,

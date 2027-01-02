@@ -5,7 +5,7 @@ use gpui::{
     prelude::*, px, transparent_black,
 };
 
-use super::{Listener, PromptAction};
+use super::{Listener, PromptAction, PromptMenu};
 use crate::{
     Icon, Orientation, OverlayAlign, OverlaySide, Placement, Popover, Select, Slider, Theme,
     UiText,
@@ -18,6 +18,7 @@ pub(super) struct ModelPicker {
     pub efforts: Vec<SharedString>,
     pub effort: usize,
     pub action: Rc<Listener<PromptAction>>,
+    pub menu: Option<PromptMenu>,
     pub theme: Theme,
 }
 
@@ -90,7 +91,9 @@ impl ModelPicker {
             })
             .read(cx)
             .clone();
+        let pinned = self.menu.is_some();
         Popover::new("model-picker", trigger, Panel(self, focus.clone()))
+            .pinned(pinned)
             .placement(Placement {
                 align: if compact {
                     OverlayAlign::End
@@ -307,7 +310,8 @@ struct Panel(ModelPicker, FocusHandle);
 
 impl RenderOnce for Panel {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let page = window.use_keyed_state("choosing-model", cx, |_, _| false);
+        let models = matches!(self.0.menu, Some(PromptMenu::Models));
+        let page = window.use_keyed_state("choosing-model", cx, |_, _| models);
         let handles = window.use_keyed_state(("model-focus", self.0.models.len()), cx, |_, cx| {
             (0..self.0.models.len())
                 .map(|_| cx.focus_handle().tab_index(0))

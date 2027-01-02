@@ -1,18 +1,32 @@
-use super::{Page, RootType, TypeId, WorkspaceSetup, column, row};
+use super::{Page, RootType, SetupEvent, SetupView, column, row};
 use crate::models::{fields::Kind, inspector::Group};
 use components::{
-    Alert, AlertVariant, Badge, BadgeVariant, Dialog, Icon, ScrollArea, Separator, UiText,
+    Alert, AlertVariant, Badge, BadgeVariant, Button, ButtonSize, Dialog, Icon, ScrollArea,
+    Separator, UiText,
 };
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Pixels, Role, Size, Stateful, Window, div, prelude::*,
-    px, relative,
+    AnyElement, App, Div, FontWeight, Pixels, Role, ScrollHandle, Size, Stateful, Window, div,
+    prelude::*, px, relative,
 };
 
 fn name_cell(name: &'static str) -> Div {
     div().w(relative(0.42)).flex_none().child(name)
 }
 
-impl WorkspaceSetup {
+pub struct RootTypeDetails<'a> {
+    pub marketplace: &'a str,
+    pub package: &'static str,
+    pub root_type: &'a RootType,
+    pub selected: bool,
+    pub error: Option<&'static str>,
+}
+
+pub struct InstallError {
+    pub package: &'static str,
+    pub reason: &'static str,
+}
+
+impl SetupView {
     fn section(&self, title: &'static str, column_title: &'static str) -> Stateful<Div> {
         column()
             .id(title)
@@ -86,23 +100,29 @@ impl WorkspaceSetup {
             }))
     }
 
-    pub(super) fn install_error(
-        &self,
-        id: TypeId,
-        reason: &'static str,
-        cx: &Context<Self>,
-    ) -> Stateful<Div> {
-        let package = self.marketplaces[id.market].packages[id.package].name;
-        let mut alert = Alert::new("installation-error", format!("Couldn’t install {package}"))
-            .variant(AlertVariant::Destructive)
-            .icon(Icon::Warning)
-            .description(reason);
-        if matches!(self.page, Page::Marketplace) {
-            alert = alert.action(self.use_button(id, cx));
+    pub(super) fn install_error(&self, error: InstallError, inline_retry: bool) -> Stateful<Div> {
+        let mut alert = Alert::new(
+            "installation-error",
+            format!("Couldn’t install {}", error.package),
+        )
+        .variant(AlertVariant::Destructive)
+        .icon(Icon::Warning)
+        .description(error.reason);
+        if inline_retry {
+            alert = alert.action(self.use_button(None, ButtonSize::ExtraSmall));
         }
         alert
             .render(self.theme)
             .debug_selector(|| "install-failed".into())
+    }
+
+    fn use_button(&self, name: Option<&'static str>, size: ButtonSize) -> Stateful<Div> {
+        let label = name.map_or_else(|| "Try again".to_owned(), |name| format!("Use {name}"));
+        Button::new("use-type", label)
+            .size(size)
+            .on_click(self.on(|_| SetupEvent::UseType))
+            .render(self.theme)
+            .debug_selector(|| "use-type".into())
     }
 
     fn fields_section(&self, kind: &RootType, group: Group) -> Stateful<Div> {
@@ -139,17 +159,18 @@ impl WorkspaceSetup {
         section
     }
 
-    pub(super) fn type_details(
+    pub fn root_type_details(
         &self,
-        id: TypeId,
-        extent: Size<Pixels>,
+        data: RootTypeDetails<'_>,
+        scroll: &ScrollHandle,
+        bounds: Size<Pixels>,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        cx: &mut App,
     ) -> AnyElement {
         let t = self.theme;
-        let market = &self.marketplaces[id.market];
-        let package = &market.packages[id.package];
-        let kind = &package.types[id.kind];
+        let kind = data.root_type;
+        let rows = kind.fields.len() + kind.children.len().max(1);
+        let height = (248. + rows as f32 * 27.).min(600.);
         let title = row()
             .flex_none()
             .pl_4()
@@ -167,7 +188,7 @@ impl WorkspaceSetup {
                     .meta_text()
                     .text_color(t.muted_foreground)
                     .truncate()
-                    .child(format!("{} · {}", market.name, package.name)),
+                    .child(format!("{} · {}", data.marketplace, data.package)),
             );
         let fields = column()
             .p_4()
@@ -180,7 +201,7 @@ impl WorkspaceSetup {
             )
             .child(self.children_section(kind));
         let focus = self.focus("type-fields", window, cx);
-        let scroll = ScrollArea::new("type-fields", &self.field_list)
+        let scroll = ScrollArea::new("type-fields", scroll)
             .child(fields)
             .render(t, window, cx)
             .track_focus(&focus)
@@ -189,9 +210,12 @@ impl WorkspaceSetup {
             .debug_selector(|| "type-fields".into());
         let actions = row()
             .justify_between()
-            .child(self.navigate("back-to-types", "Back to types", Page::Marketplace, cx))
-            .when(self.selected != Some(id), |r| {
-                r.child(self.use_button(id, cx))
+            .child(self.navigate("back-to-types", "Back to types", Page::Marketplace))
+            .when(!data.selected, |r| {
+                r.child(self.use_button(
+                    data.error.is_none().then_some(kind.name),
+                    ButtonSize::Default,
+                ))
             });
         let body = column()
             .size_full()
@@ -205,15 +229,20 @@ impl WorkspaceSetup {
                     .px_4()
                     .py_3()
                     .gap_2()
-                    .when_some(
-                        self.error.filter(|(failed, _)| *failed == id),
-                        |body, (_, reason)| body.child(self.install_error(id, reason, cx)),
-                    )
+                    .when_some(data.error, |body, reason| {
+                        body.child(self.install_error(
+                            InstallError {
+                                package: data.package,
+                                reason,
+                            },
+                            false,
+                        ))
+                    })
                     .child(actions),
             );
-        Dialog::new("type-details", kind.name)
+        let dialog = Dialog::new("type-details", kind.name)
             .body(body)
-            .on_action(cx.listener(|s, _, _, cx| s.show(Page::Marketplace, cx)))
-            .render_popup(extent, t, window, cx)
+            .on_action(self.on(|_| SetupEvent::Show(Page::Marketplace)));
+        self.popup(dialog, bounds, 480., height, window, cx)
     }
 }
