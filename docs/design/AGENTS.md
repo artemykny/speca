@@ -10,7 +10,7 @@ Treat the native GPUI Storyboard as a design reference. A reviewer should be abl
 | Components | Reusable controls independent of the app, such as buttons, inputs and tabs. |
 | Views | Application-specific parts, including layouts with replaceable content. |
 | Screens | A small selection of complete application windows. |
-| Scenarios | Tasks where a reviewer needs to explore several actions or outcomes across related previews. |
+| Scenarios | Actions and outcomes a reviewer can explore within one view. |
 
 Group related views by their visual responsibility. Keep the hierarchy shallow. Avoid groups with one story unless they help reviewers find it.
 
@@ -23,6 +23,12 @@ Start with the smallest component or view that displays the difference. Check ex
 - Use a **control** for a property reviewers can vary independently, such as button size or selection.
 
 Merge examples that differ only by sample data, entity type or previous actions. Two entity types that share a form can share a story. A specialized renderer deserves its own story when it introduces a distinct design, such as a source editor with a line-number gutter.
+
+## Keep scenario layouts consistent
+
+Choose the smallest view that covers every step. For example, show only the sidebar when activating a branch. Split a task when it moves to another view.
+
+Keep the same layout throughout, even when a step needs the full window. Anchor local menus and popovers to their controls. For a window-level dialog, use the app layout with placeholders for unrelated regions.
 
 ## Show the selected state immediately
 

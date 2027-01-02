@@ -1,4 +1,4 @@
-use super::{click, open};
+use super::{click, open, save_current_file};
 use crate::setup::Fixture;
 use app::{WorkspaceScreen, models::inspector::Group::Content};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
@@ -30,6 +30,7 @@ fn tab_dots_track_the_last_save_and_stay_with_the_branch(cx: &mut TestAppContext
     replace(cx, "editor-Primary action", "Place order");
     assert_eq!(cx.debug_bounds("tab-Payment form"), Some(tab));
     assert!(cx.debug_bounds(dot).is_some());
+    assert!(cx.debug_bounds("save-file").is_none());
     click(cx, "tree-item-branch-saved-carts");
     click(cx, "tree-item-Design/Payment form");
     assert!(cx.debug_bounds(dot).is_none());
@@ -38,11 +39,7 @@ fn tab_dots_track_the_last_save_and_stay_with_the_branch(cx: &mut TestAppContext
     replace(cx, "editor-Primary action", "Pay now");
     assert!(cx.debug_bounds(dot).is_none());
     replace(cx, "editor-Primary action", "Confirm payment");
-    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
-        "cmd-s"
-    } else {
-        "ctrl-s"
-    });
+    save_current_file(cx);
     assert!(cx.debug_bounds(dot).is_none());
     replace(cx, "editor-Primary action", "Pay now");
     assert!(cx.debug_bounds(dot).is_some());
@@ -55,7 +52,7 @@ fn tab_dots_track_the_last_save_and_stay_with_the_branch(cx: &mut TestAppContext
             "Confirm payment"
         );
     });
-    click(cx, "save-file");
+    save_current_file(cx);
     assert!(cx.debug_bounds(dot).is_none());
     click(cx, "tree-item-update-guest-checkout-Payment form");
     assert!(cx.debug_bounds("entity-Design/Payment form").is_some());
@@ -71,7 +68,7 @@ fn saving_a_file_leaves_the_changes_list_in_place(cx: &mut TestAppContext) {
     click(cx, "select-Cart drawer");
     assert!(cx.debug_bounds("entity-Design/Cart drawer").is_some());
     assert!(cx.debug_bounds("tab-Review").is_none());
-    click(cx, "save-file");
+    save_current_file(cx);
     assert!(cx.debug_bounds("save-affected").is_none());
     assert_eq!(cx.debug_bounds("group-Waiting to refresh"), Some(waiting));
     assert!(cx.debug_bounds("unsaved-Payment form").is_some());
@@ -94,13 +91,13 @@ fn saving_a_file_leaves_the_changes_list_in_place(cx: &mut TestAppContext) {
 fn invalid_input_blocks_save_until_corrected(cx: &mut TestAppContext) {
     let (screen, cx) = workspace(cx, Fixture::Workspace);
     replace(cx, "editor-Step", "oops");
-    click(cx, "save-file");
+    assert!(cx.debug_bounds("save-file").is_none());
+    save_current_file(cx);
     assert!(cx.debug_bounds("unsaved-Payment form").is_some());
     assert!(cx.debug_bounds("field-error").is_some());
     replace(cx, "editor-Step", "4");
-    click(cx, "save-file");
+    save_current_file(cx);
     assert!(cx.debug_bounds("unsaved-Payment form").is_none());
-    assert!(cx.debug_bounds("save-file").is_none());
     screen.read_with(cx, |g, cx| {
         let model = g.session().inspector.read(cx);
         assert_eq!(

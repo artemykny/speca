@@ -1,4 +1,4 @@
-use super::{Host, placeholder};
+use super::{Host, placeholder, review};
 use app::{
     entities::{file_name, kind_icon},
     models::{
@@ -9,9 +9,10 @@ use app::{
         Child, ChildDialog, ChildName, Children, EntityHeader, EntityView, FieldRow,
         IncomingReference, field_group, page, refresh::ReviewPhase,
     },
+    views::window_layout::TabBar,
 };
 use components::{Icon, Theme};
-use gpui::{AnyElement, App, Context, Window, prelude::*, px};
+use gpui::{AnyElement, App, Context, Window, div, prelude::*, px};
 use serde_json::{Value, json};
 
 const BRIEF_HEIGHT: f32 = 93.;
@@ -19,6 +20,7 @@ pub(super) const PAYMENT_PATH: &str = "Design/Payment form";
 pub(super) const PAYMENT: &str = "Payment form";
 pub const PAYMENT_INTENT: &str =
     "Let shoppers check the final amount and pay by card without leaving checkout.";
+pub(super) const GUEST_INTENT: &str = "Let guests pay by card without signing in. Email the receipt to the address entered at checkout.";
 pub const PAYMENT_FEATURE: &str = "Checkout";
 pub const PAYMENT_BODY: &str = "Show the **order total** alongside the saved card. \
     Let shoppers use a different card without replacing their default.
@@ -65,50 +67,96 @@ pub fn payment_form(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
 }
 
 fn document(expanded: bool, t: Theme, window: &mut Window, cx: &mut App) -> EntityView {
-    payment_document(
-        payment_header(expanded),
-        ReviewPhase::Review,
-        2.into(),
-        t,
-        window,
-        cx,
-    )
+    EntityView {
+        children: vec![components(0, t), design_rules(t)],
+        ..payment_document(
+            expanded.then_some(PAYMENT_INTENT),
+            ReviewPhase::Review,
+            content(0, false, 2.into(), None, t, window, cx),
+            t,
+            window,
+            cx,
+        )
+    }
+}
+
+fn payment_document(
+    intent: Option<&'static str>,
+    phase: ReviewPhase,
+    fields: AnyElement,
+    t: Theme,
+    window: &mut Window,
+    cx: &mut App,
+) -> EntityView {
+    EntityView {
+        header: payment_header(intent.is_some())
+            .render(PAYMENT, Some(0), Some(phase), t)
+            .into_any_element(),
+        brief: intent.map(|text| brief_fields(text, t, window, cx)),
+        content: Some(fields),
+        children: Vec::new(),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Edit {
+    Open,
+    Invalid,
+    NumberDraft,
+    NumberSaved,
+    Brief,
+    BriefDraft,
+    BriefSaved,
+    Pending,
+    Accepted,
+    Revised,
 }
 
 pub fn edit<H: Host>(
     host: &H,
     window: &mut Window,
     cx: &mut Context<H>,
-    step: impl Into<Value>,
-    save_enabled: Option<bool>,
+    state: Edit,
 ) -> AnyElement {
+    use Edit::*;
     let t = host.theme();
-    let header = EntityHeader {
-        save_enabled,
-        ..payment_header(false)
+    let step = match state {
+        Invalid => "3a".into(),
+        NumberDraft | NumberSaved => 3.into(),
+        _ => 2.into(),
     };
-    payment_document(header, ReviewPhase::Ready, step.into(), t, window, cx)
-        .render(PAYMENT_PATH, PAYMENT, 0., None, t)
+    let intent = match state {
+        Brief => Some(PAYMENT_INTENT),
+        BriefDraft | BriefSaved | Pending | Accepted | Revised => Some(GUEST_INTENT),
+        _ => None,
+    };
+    let (phase, action) = match state {
+        Pending => (ReviewPhase::Review, None),
+        Accepted => (ReviewPhase::Approved, Some(review::PROPOSED_ACTION)),
+        Revised => (ReviewPhase::Approved, Some(review::REVISED_ACTION)),
+        _ => (ReviewPhase::Ready, None),
+    };
+    let dirty = matches!(state, Invalid | NumberDraft | BriefDraft);
+    let tabs = TabBar {
+        entries: vec![(PAYMENT.into(), Icon::FileText, dirty)],
+        selected: Some(0),
+        ..Default::default()
+    };
+    let fields = content(0, false, step, action, t, window, cx);
+    let document = payment_document(intent, phase, fields, t, window, cx).render(
+        PAYMENT_PATH,
+        PAYMENT,
+        0.,
+        None,
+        t,
+    );
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(tabs.render(t, window, cx))
+        .child(div().flex_1().min_h_0().child(document))
         .into_any_element()
-}
-
-fn payment_document(
-    header: EntityHeader,
-    phase: ReviewPhase,
-    step: Value,
-    t: Theme,
-    window: &mut Window,
-    cx: &mut App,
-) -> EntityView {
-    let expanded = header.brief_expanded == Some(true);
-    EntityView {
-        header: header
-            .render(PAYMENT, Some(0), Some(phase), t)
-            .into_any_element(),
-        brief: expanded.then(|| brief_fields(t, window, cx)),
-        content: Some(content(0, false, step, t, window, cx)),
-        children: vec![components(0, t), design_rules(t)],
-    }
 }
 
 fn payment_header(expanded: bool) -> EntityHeader {
@@ -121,7 +169,7 @@ fn payment_header(expanded: bool) -> EntityHeader {
 
 pub fn header<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
     let t = host.theme();
-    let header = if host.case() == 2 {
+    let header = if host.case() == 1 {
         EntityHeader {
             external_source: Some("Go standard library"),
             parent: Some("context".into()),
@@ -129,11 +177,7 @@ pub fn header<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyEleme
         }
         .render("Context", None, None, t)
     } else {
-        EntityHeader {
-            save_enabled: (host.case() == 1).then_some(true),
-            ..payment_header(false)
-        }
-        .render(PAYMENT, Some(0), Some(ReviewPhase::Ready), t)
+        payment_header(false).render(PAYMENT, Some(0), Some(ReviewPhase::Ready), t)
     };
     page("header", header, t).into_any_element()
 }
@@ -149,7 +193,7 @@ pub fn brief<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> Any
             .h(px(BRIEF_HEIGHT))
             .into_any_element()
     } else {
-        brief_fields(t, window, cx)
+        brief_fields(PAYMENT_INTENT, t, window, cx)
     };
     EntityView {
         header: disclosure.render(PAYMENT, None, None, t).into_any_element(),
@@ -161,11 +205,11 @@ pub fn brief<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> Any
     .into_any_element()
 }
 
-fn brief_fields(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
+fn brief_fields(intent: &'static str, t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
     field_group(
         Brief,
         [
-            FieldRow::editor(INTENT, PAYMENT_INTENT),
+            FieldRow::editor(INTENT, intent),
             FieldRow::editor(FEATURE, PAYMENT_FEATURE).references([
                 "Cart",
                 PAYMENT_FEATURE,
@@ -194,7 +238,7 @@ pub fn payment_brief(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement 
 }
 
 pub(super) fn payment_content(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
-    content(2, false, 2.into(), t, window, cx)
+    content(2, false, 2.into(), None, t, window, cx)
 }
 
 pub fn fields<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
@@ -206,7 +250,7 @@ pub fn fields<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
     };
     page(
         "fields",
-        content(host.case(), host.structure(), step, t, window, cx),
+        content(host.case(), host.structure(), step, None, t, window, cx),
         t,
     )
     .into_any_element()
@@ -216,6 +260,7 @@ fn content(
     case: usize,
     structure: bool,
     step: Value,
+    guest_action: Option<&'static str>,
     t: Theme,
     window: &mut Window,
     cx: &mut App,
@@ -248,14 +293,29 @@ fn content(
     if !valid {
         step = step.error("Enter a valid number.");
     }
+    let body = if guest_action.is_some() {
+        review::PROPOSED_BODY
+    } else {
+        PAYMENT_BODY
+    };
     field_group(
         Content,
         [
-            row(BODY, PAYMENT_BODY.into(), "Markdown", Icon::FileText),
-            row(ACTION, PAYMENT_ACTION.into(), "Text", Icon::Type),
+            row(BODY, body.into(), "Markdown", Icon::FileText),
+            row(
+                ACTION,
+                guest_action.unwrap_or(PAYMENT_ACTION).into(),
+                "Text",
+                Icon::Type,
+            ),
             status,
             step,
-            row(SIGN_IN, true.into(), "Checkbox", Icon::Checkbox),
+            row(
+                SIGN_IN,
+                guest_action.is_none().into(),
+                "Checkbox",
+                Icon::Checkbox,
+            ),
         ],
         t,
         window,

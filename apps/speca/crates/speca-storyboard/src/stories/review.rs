@@ -1,35 +1,56 @@
 use crate::Story;
-use crate::previews::review;
+use crate::previews::review::{
+    self, ConflictStep, GuestReview, conflict, guest_review,
+    receipt::{self, Stage},
+};
 use components::Icon;
-use storyboard::Scenario;
+use storyboard::scenario;
 
-pub(super) const SCENARIO: Story = Story::scenario(
+pub(super) const SCENARIO: Story = scenario!(
     "Review edits",
     Icon::GitDiff,
-    "Refresh the Payment form for guest checkout. Review the result, request changes or retry a failed refresh.",
-    review::scenario,
-    &Scenario::new([
-        ("Ready to refresh", &[("Start refresh", 1)]),
-        (
-            "Refreshing",
-            &[
-                ("Edits proposed", 3),
-                ("No edits needed", 4),
-                ("Refresh fails", 2),
-            ],
-        ),
-        ("Refresh failed", &[("Retry refresh", 1)]),
-        (
-            "Proposed edits",
-            &[("Approve edits", 6), ("Request changes", 5)],
-        ),
-        ("No changes", &[("Approve refresh", 7)]),
-        ("Feedback added", &[("Request revisions", 8)]),
-        ("Edits approved", &[]),
-        ("Refresh approved", &[]),
-        ("Revised edits", &[("Approve revision", 9)]),
-        ("Revision approved", &[]),
-    ]),
+    "Refresh the Payment form for guest checkout. Compare edits, comment on a field or retry a blocked approval.",
+    "Ready to refresh" => guest_review(GuestReview::Ready), [("Start refresh", 1), ("Act independently", 8)];
+    "Refreshing" => guest_review(GuestReview::Running), [("Edits proposed", 3), ("No edits needed", 6), ("Refresh fails", 2)];
+    "Refresh failed" => review::failed, [("Retry refresh", 1)];
+    "Proposed edits" => guest_review(GuestReview::Proposed), [("Approve edits", 4), ("Add feedback", 10), ("Approval blocked", 5)];
+    "Edits approved" => guest_review(GuestReview::Accepted), [];
+    "Approval blocked" => guest_review(GuestReview::Blocked), [("Retry refresh", 1)];
+    "No changes" => review::unchanged(false), [("Approve refresh", 7)];
+    "Refresh approved" => review::unchanged(true), [];
+    "Automatic mode" => guest_review(GuestReview::AutomaticReady), [("Start refresh", 9)];
+    "Auto-approved" => guest_review(GuestReview::Automatic), [];
+    "Feedback added" => guest_review(GuestReview::Feedback), [("Show comments", 11), ("Request revisions", 12)];
+    "Comments open" => guest_review(GuestReview::Comments), [("Close comments", 10)];
+    "Revised edits" => guest_review(GuestReview::Revised), [("Approve revision", 13)];
+    "Revision approved" => guest_review(GuestReview::Approved), [];
+);
+
+pub(super) const PROPAGATE: Story = scenario!(
+    "Propagate changes",
+    Icon::Branch,
+    "Update Receipt after the Payment form changes. Review how guests receive their receipt.",
+    "Receipt outdated" => receipt::show(Stage::Ready), [("Start propagation", 1)];
+    "Updating Receipt" => receipt::show(Stage::Running), [("Review Receipt", 2)];
+    "Receipt proposal" => receipt::show(Stage::Review), [("Approve edits", 3)];
+    "Propagation complete" => receipt::show(Stage::Done), [];
+);
+
+pub(super) const CONFLICT: Story = scenario!(
+    "Resolve a conflict",
+    Icon::Warning,
+    "Save a draft button label and choose between your edit and the agent’s proposal.",
+    "Approval paused" => conflict(ConflictStep::Draft), [("Save file", 1)];
+    "Saved edit conflicts" => conflict(ConflictStep::Saved), [
+        ("Keep disk", 2),
+        ("Accept refresh", 4),
+        ("Checkout changes", 3),
+    ];
+    "Kept disk version" => conflict(ConflictStep::Kept), [];
+    "Dependency changed" => conflict(ConflictStep::Outdated), [("Keep disk", 5), ("Accept refresh", 4)];
+    "Accepted refresh" => conflict(ConflictStep::Accepted), [];
+    "Refreshing again" => conflict(ConflictStep::Running), [("Checks pass", 6)];
+    "Saved label verified" => conflict(ConflictStep::Verified), [];
 );
 
 pub(super) const PROPAGATION: Story = Story::view(

@@ -17,7 +17,7 @@ use app::{
     },
 };
 use components::{Icon, Theme};
-use gpui::{AnyElement, Context, Window, prelude::*, px};
+use gpui::{AnyElement, Context, Div, Window, prelude::*, px};
 
 const FEATURE: Schema = Schema {
     name: "Feature",
@@ -52,13 +52,15 @@ const CURRENT: &str = "ca18fe0";
 const REVISION: &str = "7a2db41";
 
 pub fn definition<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
-    feature_definition(host.case() == 0, host.structure(), host.theme())
-}
-
-fn feature_definition(editable: bool, structure: bool, t: Theme) -> AnyElement {
-    let feature = TypeDefinition::new(FEATURE, Some(("Product", Source::Local)), 5, editable);
+    let t = host.theme();
+    let feature = TypeDefinition::new(
+        FEATURE,
+        Some(("Product", Source::Local)),
+        5,
+        host.case() == 0,
+    );
     let definition = feature.render(t, |members| {
-        if structure {
+        if host.structure() {
             placeholder(members.title(), Icon::Table, t)
                 .h(px(110.))
                 .into_any_element()
@@ -80,10 +82,11 @@ pub fn members<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElem
 }
 
 pub fn packages<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
-    package_list(false, true, host.theme())
+    let t = host.theme();
+    page("type-packages", package_list(false, true, t), t).into_any_element()
 }
 
-fn package_list(updated: bool, expand_local: bool, t: Theme) -> AnyElement {
+fn package_list(updated: bool, expand_local: bool, t: Theme) -> Div {
     let ty = |name, usage| PackageType {
         name,
         icon: kind_icon(name, t),
@@ -161,7 +164,7 @@ fn package_list(updated: bool, expand_local: bool, t: Theme) -> AnyElement {
             });
         }
     }
-    page("type-packages", list.render(t), t).into_any_element()
+    list.render(t)
 }
 
 pub fn source<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
@@ -196,19 +199,36 @@ pub fn source<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
 }
 
 pub fn update<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
-    package_update(host.case() == 1, host.structure(), host.theme())
+    let t = host.theme();
+    let content = package_update(host.case() == 1, host.structure(), t);
+    page("package-update", content, t).into_any_element()
 }
 
-pub fn scenario<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
-    match host.case() {
-        0 | 3 | 4 => package_list(host.case() == 3, false, host.theme()),
-        1 | 2 => package_update(host.case() == 2, false, host.theme()),
-        5 => feature_definition(true, false, host.theme()),
-        _ => unreachable!(),
-    }
+pub(crate) enum PackageStep {
+    Available,
+    Review,
+    Blocked,
+    Applied,
 }
 
-fn package_update(blocked: bool, structure: bool, t: Theme) -> AnyElement {
+pub(crate) fn package_step<H: Host>(
+    host: &H,
+    _: &mut Window,
+    _: &mut Context<H>,
+    step: PackageStep,
+) -> AnyElement {
+    use PackageStep::*;
+    let t = host.theme();
+    let content = match step {
+        Available | Applied => package_list(matches!(step, Applied), false, t),
+        Review | Blocked => package_update(matches!(step, Blocked), false, t),
+    };
+    page("type-packages", content, t)
+        .debug_selector(|| "package-document".into())
+        .into_any_element()
+}
+
+fn package_update(blocked: bool, structure: bool, t: Theme) -> Div {
     let update = PackageUpdate {
         name: "Writing",
         repository: REPOSITORY,
@@ -222,7 +242,7 @@ fn package_update(blocked: bool, structure: bool, t: Theme) -> AnyElement {
     } else {
         impact_report(blocked).render(t)
     };
-    page("package-update", update.render(report, t), t).into_any_element()
+    update.render(report, t)
 }
 
 fn impact_report(blocked: bool) -> UpdateReport {

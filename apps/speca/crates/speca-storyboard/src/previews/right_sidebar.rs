@@ -169,6 +169,48 @@ pub fn inspector(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Dependency {
+    Current,
+    BriefChanged,
+    FormApproved,
+    ReceiptApproved,
+}
+
+pub fn inspect<H: Host>(
+    host: &H,
+    window: &mut Window,
+    cx: &mut Context<H>,
+    state: Dependency,
+) -> AnyElement {
+    use Dependency::*;
+    let t = host.theme();
+    let mut view = payment(t, State::Fresh);
+    match state {
+        Current => (),
+        BriefChanged => {
+            view.status = Status::Outdated("The brief has changed since the last refresh.".into())
+        }
+        FormApproved | ReceiptApproved => view.version += 1,
+    }
+    view.used_by.rows = vec![reference(
+        t,
+        "Receipt",
+        "Screen",
+        Version::Recorded {
+            recorded: if state == ReceiptApproved {
+                view.version
+            } else {
+                PAYMENT_VERSION
+            },
+            current: view.version,
+        },
+    )];
+    view.render(t, window, cx)
+        .debug_selector(|| "sidebar-Inspector".into())
+        .into_any_element()
+}
+
 pub fn review_inspector(t: Theme, window: &mut Window, cx: &mut App) -> AnyElement {
     payment(t, State::Review)
         .render(t, window, cx)

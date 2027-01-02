@@ -1,29 +1,41 @@
 use crate::Story;
-use crate::previews::left_sidebar;
+use crate::previews::left_sidebar::{
+    self, Activation, CommitStep, MergeStep, activation, commit_step, merge_step,
+};
 use components::Icon;
-use storyboard::Scenario;
+use storyboard::scenario;
 
-pub(super) const SCENARIO: Story = Story::scenario(
-    "Commit and merge",
+pub(super) const ACTIVATE: Story = scenario!(
+    "Activate a branch",
     Icon::Branch,
-    "Commit the guest checkout changes, then merge the branch into main.",
-    left_sidebar::scenario,
-    &Scenario::new([
-        ("Staged changes", &[("Commit", 2), ("Omit message", 1)]),
-        ("Missing message", &[("Add message", 0)]),
-        ("Committed", &[("Merge branch", 3)]),
-        (
-            "Merge into main",
-            &[
-                ("Merge succeeds", 5),
-                ("Merge fails", 4),
-                ("Cancel merge", 6),
-            ],
-        ),
-        ("Merge failed", &[("Retry merge", 3)]),
-        ("Merged into main", &[]),
-        ("Merge canceled", &[]),
-    ]),
+    "Inspect guest-checkout in Branches and activate it for editing.",
+    "Inactive branch" => activation(Activation::Inspect), [("Right-click guest-checkout", 1)];
+    "Branch menu" => activation(Activation::Menu), [("Activate", 3), ("Activation fails", 2)];
+    "Activation failed" => activation(Activation::Failed), [("Retry", 3)];
+    "Active branch" => activation(Activation::Active), [];
+);
+
+pub(super) const COMMIT_SCENARIO: Story = scenario!(
+    "Commit changes",
+    Icon::CheckCircle,
+    "Stage the Payment form and Receipt, then commit both changes on guest-checkout.",
+    "Unstaged changes" => commit_step(CommitStep::Unstaged), [("Stage both files", 1)];
+    "Staged changes" => commit_step(CommitStep::Staged), [("Enter message", 3), ("Omit message", 2)];
+    "Missing message" => commit_step(CommitStep::Invalid), [("Add message", 3)];
+    "Ready to commit" => commit_step(CommitStep::Ready), [("Commit", 4)];
+    "Working tree clean" => commit_step(CommitStep::Clean), [];
+);
+
+pub(super) const MERGE_SCENARIO: Story = scenario!(
+    "Merge a branch",
+    Icon::Branch,
+    "Inspect the guest checkout commit and merge guest-checkout into main.",
+    "Committed changes" => merge_step(MergeStep::History), [("Merge branch", 1)];
+    "Merge into main" => merge_step(MergeStep::Choose), [
+        ("Merge succeeds", 3), ("Merge fails", 2), ("Cancel merge", 0),
+    ];
+    "Merge failed" => merge_step(MergeStep::Failed), [("Retry merge", 3), ("Cancel merge", 0)];
+    "Merged into main" => merge_step(MergeStep::Merged), [];
 );
 
 pub(super) const WORKSPACE: Story = Story::view(

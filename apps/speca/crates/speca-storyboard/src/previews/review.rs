@@ -1,6 +1,10 @@
+pub mod receipt;
+
 use super::{
     Host,
-    entity_view::{PAYMENT, PAYMENT_ACTION, PAYMENT_BODY, PAYMENT_PATH, payment_content},
+    entity_view::{
+        GUEST_INTENT, PAYMENT, PAYMENT_ACTION, PAYMENT_BODY, PAYMENT_PATH, payment_content,
+    },
     placeholder, source,
 };
 use app::{
@@ -24,9 +28,10 @@ use components::{Icon, Theme};
 use gpui::{AnyElement, App, Context, Div, Window, div, prelude::*, px};
 use serde_json::Value;
 
-const PROPOSED_ACTION: &str = "Pay as guest";
-const SUMMARY: &str = "Guests can pay by card without signing in. Send the receipt to the email address entered at checkout.";
-const PROPOSED_BODY: &str = "Show the **order total** above the card fields for guests. Let shoppers use a different card without replacing their default.\n\n- Use the delivery address for billing by default.\n- Keep the address if payment fails.\n- Open the receipt after a successful payment.\n- Email the receipt to the address entered at checkout.";
+pub(super) const PROPOSED_ACTION: &str = "Pay as guest";
+pub(super) const REVISED_ACTION: &str = "Place order";
+const SUMMARY: &str = "Guests can pay without signing in. Verified the order total, card payment and receipt address against the brief.";
+pub(super) const PROPOSED_BODY: &str = "Show the **order total** above the card fields for guests. Let shoppers use a different card without replacing their default.\n\n- Use the delivery address for billing by default.\n- Keep the address if payment fails.\n- Open the receipt after a successful payment.\n- Email the receipt to the address entered at checkout.";
 
 fn payment_edits(mode: ReviewMode, t: Theme, window: &mut Window, cx: &mut App) -> Div {
     payment_proposal(PROPOSED_ACTION, mode, t, window, cx)
@@ -200,49 +205,115 @@ fn review_page(
     .render(PAYMENT_PATH, PAYMENT, 0., None, t)
 }
 
-pub fn scenario<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    use ReviewPhase::*;
-    const REVISED_ACTION: &str = "Place order";
+pub fn failed<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
     let t = host.theme();
-    let case = host.case();
-    let phase = match case {
-        0 => Ready,
-        1 => Running,
-        2 => Failed,
-        3..=5 | 8 => Review,
-        6 | 7 | 9 => Approved,
-        _ => unreachable!(),
+    let header = payment_header(ReviewPhase::Failed, t);
+    review_page(header.render(PAYMENT, t), Comparison::default(), None, t)
+}
+
+pub fn unchanged<H: Host>(
+    host: &H,
+    window: &mut Window,
+    cx: &mut Context<H>,
+    approved: bool,
+) -> AnyElement {
+    let t = host.theme();
+    let phase = if approved {
+        ReviewPhase::Approved
+    } else {
+        ReviewPhase::Review
     };
     let mut header = payment_header(phase, t);
-    if matches!(phase, Ready | Running | Failed) {
-        let preview = (phase == Ready).then(|| payment_content(t, window, cx));
-        return review_page(header.render(PAYMENT, t), Comparison::default(), preview, t);
+    header.summary = Some(
+        "Guests use a separate form. Verified that this screen still requires sign-in for saved cards.".into(),
+    );
+    if phase == ReviewPhase::Review {
+        header.controls =
+            ReviewControls::new(PAYMENT, Some(0), Some(ReviewAction::ApproveRefresh), t);
     }
-    if matches!(case, 4 | 7) {
-        header.summary = Some(
-            "Guests use a separate form. This screen still requires sign-in for saved cards."
-                .into(),
-        );
-        if phase == Review {
-            header.controls =
-                ReviewControls::new(PAYMENT, Some(0), Some(ReviewAction::ApproveRefresh), t);
+    let no_edits = refresh::proposed_edits(&[], ReviewMode::Inline, t, window, cx);
+    let preview = div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(no_edits)
+        .child(payment_content(t, window, cx));
+    review_page(
+        header.render(PAYMENT, t),
+        Comparison::default(),
+        Some(preview.into_any_element()),
+        t,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GuestReview {
+    Ready,
+    AutomaticReady,
+    Running,
+    Proposed,
+    Blocked,
+    Feedback,
+    Comments,
+    Revised,
+    Accepted,
+    Approved,
+    Automatic,
+}
+
+pub(crate) fn guest_review<H: Host>(
+    host: &H,
+    window: &mut Window,
+    cx: &mut Context<H>,
+    stage: GuestReview,
+) -> AnyElement {
+    use GuestReview::*;
+    let t = host.theme();
+    let phase = match stage {
+        Ready | AutomaticReady => ReviewPhase::Ready,
+        Running => ReviewPhase::Running,
+        Proposed | Feedback | Comments | Revised => ReviewPhase::Review,
+        Blocked => ReviewPhase::Blocked,
+        Accepted | Approved | Automatic => ReviewPhase::Approved,
+    };
+    let mut header = payment_header(phase, t);
+    match stage {
+        Ready | AutomaticReady => {
+            header.summary = Some(if stage == AutomaticReady {
+                header.detail = "Act independently".into();
+                format!(
+                    "{GUEST_INTENT} Speca will apply the edits automatically if validation passes and there are no conflicts."
+                )
+            } else {
+                GUEST_INTENT.into()
+            });
+            return review_page(
+                header.render(PAYMENT, t),
+                Comparison::default(),
+                Some(payment_content(t, window, cx)),
+                t,
+            );
         }
-        let no_edits = refresh::proposed_edits(&[], ReviewMode::Inline, t, window, cx);
-        let preview = div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(no_edits)
-            .child(payment_content(t, window, cx));
-        return review_page(
-            header.render(PAYMENT, t),
-            Comparison::default(),
-            Some(preview.into_any_element()),
-            t,
-        );
+        Running => {
+            header.summary = Some(
+                "Checking guest payments and the receipt address against the updated brief.".into(),
+            );
+            return review_page(header.render(PAYMENT, t), Comparison::default(), None, t);
+        }
+        Blocked => {
+            header.summary = Some(
+                "The proposed edits passed the guest payment checks. No changes were applied."
+                    .into(),
+            );
+            header.warning = Some(
+                "The proposed link to Receipt would create a cycle. Receipt already depends on Payment form. Retry without the link.",
+            );
+        }
+        Automatic => header.status_title = Some("Approved automatically"),
+        _ => {}
     }
 
-    let action = if matches!(case, 8 | 9) {
+    let action = if matches!(stage, Revised | Approved) {
         header.detail = "Revision 2 of 2".into();
         header.summary = Some(format!(
             "Changed the button to “{REVISED_ACTION}”. {SUMMARY}"
@@ -251,29 +322,140 @@ pub fn scenario<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> 
     } else {
         PROPOSED_ACTION
     };
-    let mode = if phase == Approved {
+    let mode = if phase == ReviewPhase::Approved {
         ReviewMode::After
     } else {
         ReviewMode::Inline
     };
-    let edits = payment_proposal(action, mode, t, window, cx);
-    let body = if case == 5 {
-        header.controls = ReviewControls::new(PAYMENT, Some(1), Some(ReviewAction::Revise), t);
-        let note = action_comment(format!(
+    let body = if matches!(stage, Feedback | Comments) {
+        let notes = [action_comment(format!(
             "Use “{REVISED_ACTION}” to match the final checkout step."
-        ));
-        div()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(comments::list(PAYMENT, &[note], t, window))
-            .child(edits)
+        ))];
+        let controls =
+            ReviewControls::new(PAYMENT, Some(notes.len()), Some(ReviewAction::Revise), t);
+        header.controls = if stage == Comments {
+            controls.with_open_comments(PAYMENT, &notes, t, window)
+        } else {
+            controls
+        };
+        comments::highlighted(&notes, t, || payment_proposal(action, mode, t, window, cx))
     } else {
-        edits
+        payment_proposal(action, mode, t, window, cx)
     };
     review_page(
         header.render(PAYMENT, t),
         Comparison::new(mode, body, t),
+        None,
+        t,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConflictStep {
+    Draft,
+    Saved,
+    Kept,
+    Accepted,
+    Outdated,
+    Running,
+    Verified,
+}
+
+pub(crate) fn conflict<H: Host>(
+    host: &H,
+    window: &mut Window,
+    cx: &mut Context<H>,
+    step: ConflictStep,
+) -> AnyElement {
+    use ConflictStep::*;
+    let t = host.theme();
+    let mut header = payment_header(
+        match step {
+            Draft => ReviewPhase::Review,
+            Saved | Outdated => ReviewPhase::Conflict,
+            Kept | Accepted | Verified => ReviewPhase::Approved,
+            Running => ReviewPhase::Running,
+        },
+        t,
+    );
+    header.detail = "Act independently".into();
+    header.summary = Some(format!(
+        "The agent proposed “{PROPOSED_ACTION}” for the payment button."
+    ));
+    let mode = match step {
+        Draft => {
+            header.status_title = Some("Approval paused");
+            header.save_enabled = Some(true);
+            header.controls = ReviewControls::new(PAYMENT, Some(0), None, t);
+            header.warning = Some(
+                "Your draft says “Place order”. Save the file to compare it with the proposal.",
+            );
+            ReviewMode::Inline
+        }
+        Saved | Outdated => {
+            header.warning = Some(if step == Saved {
+                "You saved “Place order”. Choose which label to keep."
+            } else {
+                "Checkout changed during review. If you keep your saved label, Speca will refresh the form against the new requirements."
+            });
+            ReviewMode::SideBySide
+        }
+        Kept => {
+            header.status_title = Some("Kept disk version");
+            header.summary = Some(
+                "Your saved label is unchanged. The brief and dependencies are current, so no further refresh is needed.".into(),
+            );
+            ReviewMode::Before
+        }
+        Accepted => {
+            header.status_title = Some("Accepted refresh");
+            header.summary = Some(format!(
+                "Replaced “{REVISED_ACTION}” with “{PROPOSED_ACTION}” in the saved form."
+            ));
+            ReviewMode::After
+        }
+        Running => {
+            header.detail = "Attempt 2".into();
+            header.summary = Some(format!(
+                "Kept “{REVISED_ACTION}”. Checking your saved form against the updated Checkout requirements."
+            ));
+            return review_page(header.render(PAYMENT, t), Comparison::default(), None, t);
+        }
+        Verified => {
+            header.detail = "Attempt 2".into();
+            header.status_title = Some("Approved automatically");
+            header.summary = Some(format!(
+                "Verified that “{REVISED_ACTION}” meets the updated Checkout requirements. Your saved form is current."
+            ));
+            let no_edits = refresh::proposed_edits(&[], ReviewMode::Inline, t, window, cx);
+            return review_page(
+                header.render(PAYMENT, t),
+                Comparison::default(),
+                Some(no_edits.into_any_element()),
+                t,
+            );
+        }
+    };
+    let before = if step == Draft {
+        PAYMENT_ACTION
+    } else {
+        REVISED_ACTION
+    };
+    let edits = refresh::proposed_edits(
+        &[FieldChange {
+            field: "Primary action",
+            kind: Kind::Text,
+            before: &Value::from(before),
+            after: &Value::from(PROPOSED_ACTION),
+        }],
+        mode,
+        t,
+        window,
+        cx,
+    );
+    review_page(
+        header.render(PAYMENT, t),
+        Comparison::new(mode, edits, t),
         None,
         t,
     )

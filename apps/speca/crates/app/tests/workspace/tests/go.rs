@@ -1,4 +1,4 @@
-use super::{click, menu_for, open, reset};
+use super::{click, menu_for, open, reset, save_current_file};
 use crate::{
     project::{catalog, go::*},
     setup::Fixture,
@@ -424,7 +424,7 @@ fn source_edits_member_names_and_descriptions_and_follows_the_type(cx: &mut Test
     );
     assert!(cx.debug_bounds("unsaved-Request").is_some());
     assert!(cx.debug_bounds("unsaved-service.go").is_some());
-    click(cx, "save-file");
+    save_current_file(cx);
     assert!(cx.debug_bounds("unsaved-Request").is_none());
     assert!(cx.debug_bounds("unsaved-service.go").is_none());
     click(cx, "tab-service.go");
@@ -730,13 +730,13 @@ fn go_edit_updates_the_file_and_symbol_then_resets(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("5 *");
     assert!(cx.debug_bounds("go-invalid").is_some());
-    assert!(cx.debug_bounds("save-file").is_some());
+    assert!(cx.debug_bounds("unsaved-PaymentTimeout").is_some());
     inspector.read_with(cx, |model, _| {
         assert_eq!(model.changed(PAYMENT, Content, "Source"), None)
     });
     cx.simulate_keystrokes("escape");
     assert!(cx.debug_bounds("go-invalid").is_none());
-    assert!(cx.debug_bounds("save-file").is_none());
+    assert!(cx.debug_bounds("unsaved-PaymentTimeout").is_none());
     click(cx, VALUE);
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("5 * time.Second");

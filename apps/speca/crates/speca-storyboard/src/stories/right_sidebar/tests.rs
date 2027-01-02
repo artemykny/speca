@@ -79,3 +79,34 @@ fn reference_tooltips_work_without_workspace_actions(cx: &mut TestAppContext) {
     }
     gallery.read_with(cx, |g, _| assert!(g.story.actions.is_empty()));
 }
+
+#[gpui::test]
+fn the_dependency_warning_moves_from_payment_to_receipt(cx: &mut TestAppContext) {
+    let (_, cx) = crate::tests::focus_story(cx, super::SCENARIO.name);
+    for (action, status, reference) in [
+        (None, "status-Fresh", "relation-version-Receipt-8b16"),
+        (
+            Some("Brief changed"),
+            "status-Outdated",
+            "relation-version-Receipt-8b16",
+        ),
+        (
+            Some("Form approved"),
+            "status-Fresh",
+            "relation-warning-Receipt",
+        ),
+        (
+            Some("Receipt approved"),
+            "status-Fresh",
+            "relation-version-Receipt-8b17",
+        ),
+    ] {
+        if let Some(action) = action {
+            crate::tests::click(cx, action);
+        }
+        for selector in ["sidebar-Inspector", status, reference] {
+            assert!(cx.debug_bounds(selector).is_some(), "{action:?} {selector}");
+        }
+        assert!(cx.debug_bounds("layout-tabs").is_none());
+    }
+}

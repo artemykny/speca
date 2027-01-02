@@ -1,6 +1,27 @@
-use super::{DEFINITION, MEMBERS, PACKAGES, SOURCE, UPDATE};
+use super::{DEFINITION, MEMBERS, PACKAGES, SCENARIO, SOURCE, UPDATE};
 use crate::tests::{click, focus_story};
 use gpui::TestAppContext;
+
+#[gpui::test]
+fn package_review_stays_in_the_packages_document(cx: &mut TestAppContext) {
+    let (_, cx) = focus_story(cx, SCENARIO.name);
+    let document = cx.debug_bounds("package-document").unwrap();
+    for (choice, visible) in [
+        ("Type still in use", "Blockers-Entity types/Feature"),
+        ("Cancel", "update-Writing"),
+        ("Review update", "apply-update"),
+        ("Cancel", "update-Writing"),
+        ("Review update", "apply-update"),
+        ("Apply update", "open-type-Milestone"),
+    ] {
+        click(cx, choice);
+        assert_eq!(cx.debug_bounds("package-document"), Some(document));
+        assert!(cx.debug_bounds(visible).is_some(), "{choice}");
+        assert!(cx.debug_bounds("type-member-Steps").is_none());
+    }
+    assert!(cx.debug_bounds("update-Writing").is_none());
+    assert!(cx.debug_bounds("scenario-end").is_some());
+}
 
 #[gpui::test]
 fn definition_keeps_its_controls_around_the_table_slots(cx: &mut TestAppContext) {

@@ -1,14 +1,14 @@
 use super::{
-    Name, Phase, Picking, Selection, Target, WorkspaceScreen, available, begin, composer, picking,
-    tint,
+    Comment, Name, Phase, Picking, Selection, Target, WorkspaceScreen, available, begin, composer,
+    picking, popup_placement, tint,
 };
 use components::{
     Button, Icon, Theme,
     selection::{TextMap, TextRange},
 };
 use gpui::{
-    Anchor, AnyElement, Context, DispatchPhase, Div, Entity, MouseButton, MouseMoveEvent, Pixels,
-    Point, Stateful, Window, anchored, canvas, deferred, div, fill, point, prelude::*, px,
+    Anchor, AnyElement, Bounds, Context, DispatchPhase, Div, Entity, MouseButton, MouseMoveEvent,
+    Pixels, Point, Stateful, Window, anchored, canvas, deferred, div, fill, point, prelude::*, px,
 };
 
 pub(crate) fn document(
@@ -73,7 +73,8 @@ pub(crate) fn document(
     if let Some(draft) = state.read(cx).draft.clone() {
         let bounds = state.read(cx).bounds;
         let popup = composer(g, name, &draft, window, cx);
-        let (width, offset) = state.read(cx).popup_placement(super::EDITOR_WIDTH);
+        let button = state.read(cx).button;
+        let (width, offset) = popup_placement(bounds, button, super::EDITOR_WIDTH);
         let position = selected.as_ref().map(|r| r.position).or_else(|| {
             let id = draft.editing?;
             state
@@ -83,7 +84,6 @@ pub(crate) fn document(
                 .find(|m| m.0 == id)
                 .map(|m| m.1.top_center())
         });
-        let button = state.read(cx).button;
         let anchor = if position.is_none() && !button.is_empty() {
             anchored()
                 .attach(button, Anchor::BottomLeft)
@@ -242,6 +242,52 @@ fn select(
     surface
 }
 
+/// Display saved passage comments without installing selection or editing handlers.
+pub fn highlighted(comments: &[Comment], theme: Theme, build: impl FnOnce() -> Div) -> Div {
+    let (map, body) = TextMap::collect(build);
+    let annotations = comments
+        .iter()
+        .enumerate()
+        .filter_map(|(id, note)| Some((id, note.selection.clone()?)))
+        .collect::<Vec<_>>();
+    body.relative().child(
+        canvas(
+            |_, _, _| (),
+            move |_, _, window, _| {
+                paint_marks(&map, &annotations, None, theme, window);
+            },
+        )
+        .absolute()
+        .inset_0()
+        .size_full(),
+    )
+}
+
+fn paint_marks(
+    map: &TextMap,
+    annotations: &[(usize, Selection)],
+    hover: Option<usize>,
+    theme: Theme,
+    window: &mut Window,
+) -> Vec<(usize, Bounds<Pixels>)> {
+    if annotations.is_empty() {
+        return Vec::new();
+    }
+    let marks = map.marks(annotations.iter().map(|(id, selection)| {
+        (
+            *id,
+            selection.field.as_str(),
+            selection.offset,
+            selection.quote.as_str(),
+        )
+    }));
+    for &(id, bounds) in &marks {
+        let opacity = if hover == Some(id) { 0.42 } else { 0.26 };
+        window.paint_quad(fill(bounds, tint(theme).opacity(opacity)));
+    }
+    marks
+}
+
 fn highlights(
     paint: Entity<Picking>,
     map: TextMap,
@@ -261,27 +307,8 @@ fn highlights(
             measure.update(cx, |s, _| s.bounds = bounds);
         },
         move |_, _, window, cx| {
-            let marks = if annotations.is_empty() {
-                Vec::new()
-            } else {
-                map.marks(annotations.iter().map(|(id, selection)| {
-                    (
-                        *id,
-                        selection.field.as_str(),
-                        selection.offset,
-                        selection.quote.as_str(),
-                    )
-                }))
-            };
-            let hover = paint.read(cx).hover;
-            for &(id, bounds) in &marks {
-                let opacity = if hover.is_some_and(|(active, _)| id == active) {
-                    0.42
-                } else {
-                    0.26
-                };
-                window.paint_quad(fill(bounds, tint(theme).opacity(opacity)));
-            }
+            let hover = paint.read(cx).hover.map(|(id, _)| id);
+            let marks = paint_marks(&map, &annotations, hover, theme, window);
             paint.update(cx, |s, _| {
                 if s.hover.is_some_and(|h| !marks.contains(&h)) {
                     s.hover = None;

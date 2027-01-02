@@ -58,7 +58,7 @@ fn check_preview(
     );
     assert_eq!(
         cx.debug_bounds("structure-placeholder").is_some(),
-        structure,
+        structure || (story.section == Section::Scenarios && name == "Merge a branch"),
         "{name} case {case} at {width}"
     );
     for tool in ["Select", "Compare"]

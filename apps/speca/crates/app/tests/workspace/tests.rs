@@ -39,6 +39,14 @@ pub(crate) fn click(cx: &mut VisualTestContext, label: &'static str) {
     cx.simulate_click(target, Modifiers::none());
 }
 
+fn save_current_file(cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-s"
+    } else {
+        "ctrl-s"
+    });
+}
+
 fn menu_for(cx: &mut VisualTestContext, selector: &'static str) {
     let position = cx.debug_bounds(selector).expect(selector).center();
     cx.simulate_mouse_down(position, MouseButton::Right, Modifiers::none());

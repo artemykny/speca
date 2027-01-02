@@ -1,21 +1,16 @@
 use crate::Story;
-use crate::previews::entity_types;
+use crate::previews::entity_types::{self, PackageStep, package_step};
 use components::Icon;
-use storyboard::Scenario;
+use storyboard::scenario;
 
-pub(super) const SCENARIO: Story = Story::scenario(
+pub(super) const SCENARIO: Story = scenario!(
     "Update a package",
     Icon::Box,
-    "Review the Writing package update and see what happens if a type is still in use.",
-    entity_types::scenario,
-    &Scenario::new([
-        ("Update available", &[("Review update", 1), ("Blocked", 2)]),
-        ("Impact report", &[("Apply update", 3), ("Cancel", 4)]),
-        ("Blocked by usage", &[("Inspect Feature", 5), ("Cancel", 4)]),
-        ("Update applied", &[]),
-        ("Update canceled", &[]),
-        ("Feature references", &[]),
-    ]),
+    "Review the Writing update or see which references prevent removing Specification.",
+    "Update available" => package_step(PackageStep::Available), [("Review update", 1), ("Type still in use", 2)];
+    "Impact report" => package_step(PackageStep::Review), [("Apply update", 3), ("Cancel", 0)];
+    "Blocked by usage" => package_step(PackageStep::Blocked), [("Cancel", 0)];
+    "Update applied" => package_step(PackageStep::Applied), [];
 );
 
 pub(super) const DEFINITION: Story = Story::view(

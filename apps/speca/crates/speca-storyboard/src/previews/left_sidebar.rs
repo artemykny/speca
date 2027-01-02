@@ -1,7 +1,8 @@
 mod version_control;
 
 pub use version_control::{
-    branch_error, branches, commit, commit_files, history, merge, new_branch, scenario,
+    Activation, CommitStep, MergeStep, activation, branch_error, branches, commit, commit_files,
+    commit_step, history, merge, merge_step, new_branch,
 };
 
 use super::{

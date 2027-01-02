@@ -1,6 +1,6 @@
 mod change;
 mod iteration;
-pub use change::{ChangeRow, summary};
+pub use change::{ChangeRow, ChangedInput, ReadyRow, summary};
 pub use iteration::{Approval, Expansion, Iteration};
 
 use super::{
@@ -17,8 +17,8 @@ use crate::{
     },
 };
 use components::{
-    Button, ButtonSize, ButtonVariant, DropdownMenu, DropdownMenuSize, Icon, Item, MenuItem,
-    OverlayAlign, OverlaySide, Placement, Spinner, Theme,
+    Button, ButtonSize, DropdownMenu, DropdownMenuSize, Icon, MenuItem, OverlayAlign, OverlaySide,
+    Placement, Spinner, Theme,
 };
 use gpui::{AnyElement, App, Context, Div, ScrollHandle, Window, div, prelude::*, px};
 use std::{rc::Rc, time::Duration};
@@ -345,46 +345,38 @@ fn section(t: Theme) -> Div {
 }
 
 fn pending(g: &WorkspaceScreen, candidate: Candidate, cx: &Context<WorkspaceScreen>) -> Div {
-    let t = g.theme;
     let name = candidate.name;
-    let model = g.session().inspector.read(cx);
-    let path = model.catalog().path(name).unwrap_or(name);
-    let (icon, tint) = model.catalog().icon(model.catalog().kind(name), t);
-    let entity = Item::compact(g.sidebar.catalog.label(name), icon, tint)
-        .render_selectable(name, false, t)
-        .flex_1()
-        .min_w_0()
-        .aria_description(candidate.reason)
-        .debug_selector(move || format!("propagation-ready-{name}"))
-        .on_click(cx.listener(move |g, _, _, cx| window_layout::open_file(g, path, cx)));
-    let sources = candidate
-        .changed_inputs
-        .into_iter()
-        .filter_map(|(source, from, to)| {
-            model.catalog().path(source)?;
-            let label = format!(
-                "{} @{from:04x} → @{to:04x}",
-                g.sidebar.catalog.dependency_label(name, source)
-            );
-            let button = Button::new((name.into(), source), label)
-                .variant(ButtonVariant::Ghost)
-                .size(ButtonSize::ExtraSmall)
-                .on_click(cx.listener(move |g, _, _, cx| {
-                    window_layout::open_dependency(g, name, source, cx)
-                }));
-            let button = if model.catalog().document(source).external_source.is_some() {
-                button.icon(Icon::Lock)
-            } else {
-                button
-            };
-            Some(
-                button
-                    .render(t)
-                    .text_color(t.muted_foreground)
-                    .debug_selector(move || format!("propagation-source-{name}-{source}")),
+    let catalog = g.session().inspector.read(cx).catalog();
+    let path = catalog.path(name).unwrap_or(name);
+    ReadyRow {
+        name,
+        label: g.sidebar.catalog.label(name),
+        icon: catalog.icon(catalog.kind(name), g.theme),
+        reason: candidate.reason,
+        sources: candidate
+            .changed_inputs
+            .into_iter()
+            .filter_map(|(source, from, to)| {
+                catalog.path(source)?;
+                Some(ChangedInput {
+                    name: source,
+                    label: g.sidebar.catalog.dependency_label(name, source),
+                    from,
+                    to,
+                    external: catalog.document(source).external_source.is_some(),
+                })
+            })
+            .collect(),
+    }
+    .render_with(
+        g.theme,
+        |item| item.on_click(cx.listener(move |g, _, _, cx| window_layout::open_file(g, path, cx))),
+        |source, button| {
+            button.on_click(
+                cx.listener(move |g, _, _, cx| window_layout::open_dependency(g, name, source, cx)),
             )
-        });
-    section(t).child(row().min_h(px(28.)).child(entity).children(sources))
+        },
+    )
 }
 
 fn toggle(

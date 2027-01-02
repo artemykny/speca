@@ -1,3 +1,4 @@
+use super::super::window_layout;
 use super::{BRANCH, Host, PAYMENT_PATH, placeholder};
 use app::{
     entities::kind_icon,
@@ -7,12 +8,17 @@ use app::{
             self as sidebar, BranchError, BranchList, BranchNotice, CommitFile, CommitFiles,
             CommitForm, History, HistoryEntry, HistoryFile, LocalBranch, MergeBranch, NewBranch,
         },
+        window_layout::{TabBar, WindowLayout},
     },
 };
-use components::{Icon, Select, Theme};
-use gpui::{AnyElement, App, Context, Div, Window, container_query, div, prelude::*, px};
+use components::{ContextMenu, DropdownMenuSize, Icon, MenuItem, Select, Theme};
+use gpui::{AnyElement, App, Context, Div, Window, container_query, deferred, div, prelude::*, px};
 
 const SUBJECT: &str = "Allow guest orders";
+const GUEST_SUBJECT: &str = "Allow guest checkout";
+const GUEST_FILES: [&str; 2] = [PAYMENT_PATH, "Design/Receipt"];
+const RESTORE_FAILED: BranchError =
+    BranchError::Activation("Couldn’t restore your changes. They’re still in the stash.");
 
 fn changes(t: Theme, empty: bool) -> CommitFiles {
     if empty {
@@ -52,16 +58,7 @@ pub fn commit<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> An
     } else {
         changes(t, false).render(t, window, cx)
     };
-    commit_panel(files, host.case() == 1, t, window, cx)
-}
-
-fn commit_panel(
-    files: Div,
-    invalid: bool,
-    t: Theme,
-    window: &mut Window,
-    cx: &mut App,
-) -> AnyElement {
+    let invalid = host.case() == 1;
     let form = CommitForm {
         message: if invalid {
             String::new()
@@ -73,22 +70,87 @@ fn commit_panel(
         staged: true,
     }
     .render(t, window, cx);
-    sidebar::navigation(
-        Activity::Commit,
-        sidebar::commit_layout(Some(form), files),
-        t,
-    )
+    commit_panel(files, Some(form), t)
 }
 
-fn history_list(open: bool, t: Theme) -> History {
-    let entry = |subject: &'static str, byline, hash, file_count| HistoryEntry {
+fn commit_panel(files: Div, form: Option<Div>, t: Theme) -> AnyElement {
+    sidebar::navigation(Activity::Commit, sidebar::commit_layout(form, files), t)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CommitStep {
+    Unstaged,
+    Staged,
+    Invalid,
+    Ready,
+    Clean,
+}
+
+pub fn commit_step<H: Host>(
+    host: &H,
+    window: &mut Window,
+    cx: &mut Context<H>,
+    step: CommitStep,
+) -> AnyElement {
+    let t = host.theme();
+    let mut files = CommitFiles::default();
+    let form = (step != CommitStep::Clean).then(|| {
+        let staged = step != CommitStep::Unstaged;
+        files.files.extend(GUEST_FILES.map(|path| CommitFile {
+            path,
+            icon: kind_icon("Screen", t),
+            staged,
+            new_file: false,
+        }));
+        CommitForm {
+            message: if step == CommitStep::Ready {
+                GUEST_SUBJECT.into()
+            } else {
+                String::new()
+            },
+            invalid: step == CommitStep::Invalid,
+            enabled: true,
+            staged,
+        }
+        .render(t, window, cx)
+    });
+    commit_panel(files.render(t, window, cx), form, t)
+}
+
+fn entry(
+    subject: &'static str,
+    byline: &'static str,
+    hash: &'static str,
+    file_count: usize,
+) -> HistoryEntry {
+    HistoryEntry {
         subject: subject.into(),
         byline,
         short_id: Some(hash),
         file_count,
         selected: false,
         files: None,
-    };
+    }
+}
+
+fn guest_history() -> History {
+    History {
+        branch: BRANCH.into(),
+        expanded: true,
+        entries: vec![
+            entry("Define checkout", "Sam Lee · 12 days ago", "26e871c", 1),
+            entry(
+                "Add the cart drawer",
+                "Maya Chen · 9 days ago",
+                "c77ab05",
+                2,
+            ),
+            entry("Validate payment fields", "You · 6 days ago", "41b8e3f", 1),
+        ],
+    }
+}
+
+fn history_list(open: bool, t: Theme) -> History {
     let latest = HistoryEntry {
         selected: open,
         files: open.then(|| {
@@ -112,23 +174,13 @@ fn history_list(open: bool, t: Theme) -> History {
         }),
         ..entry(SUBJECT, "You · 24 min ago", "85fc1db", 2)
     };
-    History {
-        branch: BRANCH.into(),
-        expanded: true,
-        entries: vec![
-            entry("Define checkout", "Sam Lee · 12 days ago", "26e871c", 1),
-            entry(
-                "Add the cart drawer",
-                "Maya Chen · 9 days ago",
-                "c77ab05",
-                2,
-            ),
-            entry("Validate payment fields", "You · 6 days ago", "41b8e3f", 1),
-            entry("Add receipts", "Sam Lee · 3 days ago", "0b15ef3", 2),
-            entry("Show cart totals", "Maya Chen · Yesterday", "62de570", 2),
-            latest,
-        ],
-    }
+    let mut history = guest_history();
+    history.entries.extend([
+        entry("Add receipts", "Sam Lee · 3 days ago", "0b15ef3", 2),
+        entry("Show cart totals", "Maya Chen · Yesterday", "62de570", 2),
+        latest,
+    ]);
+    history
 }
 
 pub fn history<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
@@ -149,12 +201,71 @@ pub fn history<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElem
 pub fn branches<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
     let t = host.theme();
     let history = (!host.structure()).then(|| history_list(false, t));
-    branch_panel(host.case() == 0, history, t)
+    branch_panel(host.case() == 0, history, None, t)
 }
 
-fn branch_panel(expanded: bool, history: Option<History>, t: Theme) -> AnyElement {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Activation {
+    Inspect,
+    Menu,
+    Failed,
+    Active,
+}
+
+impl Activation {
+    fn popup(self, t: Theme, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        let panel = match self {
+            Self::Menu => ContextMenu::new(
+                "branch-menu",
+                div().id("branch-trigger"),
+                [
+                    MenuItem::new(0, "Activate"),
+                    MenuItem::new(1, "Merge into…"),
+                    MenuItem::separator(),
+                    MenuItem::new(2, "Delete…").destructive(true),
+                ],
+            )
+            .size(DropdownMenuSize::Small)
+            .pinned(true)
+            .render(t, window, cx)
+            .into_any_element(),
+            Self::Failed => BranchNotice::new(BRANCH, &RESTORE_FAILED)
+                .surface(t)
+                .into_any_element(),
+            Self::Inspect | Self::Active => return None,
+        };
+        Some(deferred(div().absolute().left_2().top(px(24.)).child(panel)).into_any_element())
+    }
+}
+
+pub fn activation<H: Host>(
+    host: &H,
+    _: &mut Window,
+    _: &mut Context<H>,
+    state: Activation,
+) -> AnyElement {
+    branch_panel(true, Some(guest_history()), Some(state), host.theme())
+}
+
+fn branch_panel(
+    expanded: bool,
+    history: Option<History>,
+    activation: Option<Activation>,
+    t: Theme,
+) -> AnyElement {
     let merged = history.as_ref().is_some_and(|h| h.branch == "main");
     let current = if merged { "main" } else { BRANCH };
+    let names: &[&str] = if activation.is_some() {
+        &[BRANCH, "main"]
+    } else {
+        &[
+            BRANCH,
+            "saved-carts",
+            "order-emails",
+            "main",
+            "delivery-estimates",
+        ]
+    };
     sidebar::navigation(
         Activity::Branches,
         container_query(move |size, window, cx| {
@@ -162,25 +273,27 @@ fn branch_panel(expanded: bool, history: Option<History>, t: Theme) -> AnyElemen
                 primary_selected: merged,
                 no_commits: false,
                 expanded,
-                rows: [
-                    BRANCH,
-                    "saved-carts",
-                    "order-emails",
-                    "main",
-                    "delivery-estimates",
-                ]
-                .into_iter()
-                .map(|name| {
-                    LocalBranch {
-                        name: name.into(),
-                        current: name == current,
-                        primary: name == "main",
-                        active: !matches!(name, "main" | "delivery-estimates")
-                            && !(merged && name == BRANCH),
-                    }
-                    .render(size.width, t, window, cx)
-                })
-                .collect(),
+                rows: names
+                    .iter()
+                    .map(|&name| {
+                        LocalBranch {
+                            name: name.into(),
+                            current: name == current,
+                            primary: name == "main",
+                            active: match name {
+                                BRANCH => {
+                                    !merged && activation.is_none_or(|s| s == Activation::Active)
+                                }
+                                "main" | "delivery-estimates" => false,
+                                _ => true,
+                            },
+                        }
+                        .render(size.width, t, window, cx)
+                        .when_some(activation.filter(|_| name == BRANCH), |row, state| {
+                            row.relative().children(state.popup(t, window, cx))
+                        })
+                    })
+                    .collect(),
             }
             .render(size.width, t, window, cx);
             let history = if let Some(history) = history {
@@ -234,39 +347,77 @@ fn merge_dialog(failed: bool, t: Theme, window: &mut Window, cx: &mut App) -> An
     dialog.inline().render(t, window, cx)
 }
 
-pub fn scenario<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    let t = host.theme();
-    match host.case() {
-        0 | 1 => {
-            let mut files = changes(t, false);
-            files
-                .files
-                .retain(|file| matches!(file.path, "Product/Checkout" | "Product/Orders"));
-            for file in &mut files.files {
-                file.staged = true;
-            }
-            commit_panel(files.render(t, window, cx), host.case() == 1, t, window, cx)
-        }
-        2 | 5 | 6 => {
-            let merged = host.case() == 5;
-            let mut history = history_list(!merged, t);
-            history.entries.last_mut().unwrap().byline = "You · Just now";
-            if merged {
-                history.branch = "main".into();
-                history.entries.push(HistoryEntry {
-                    subject: format!("Merge {BRANCH} into main").into(),
-                    byline: "You · Just now",
-                    short_id: Some("26ac080"),
-                    file_count: 2,
-                    selected: true,
-                    files: None,
-                });
-            }
-            branch_panel(true, Some(history), t)
-        }
-        3 | 4 => merge_dialog(host.case() == 4, t, window, cx),
-        _ => unreachable!(),
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MergeStep {
+    History,
+    Choose,
+    Failed,
+    Merged,
+}
+
+fn merge_history(merged: bool, t: Theme) -> History {
+    let mut history = guest_history();
+    let files = (!merged).then(|| {
+        let mut files = vec![HistoryFile {
+            path: "Design",
+            icon: (Icon::Folder, t.chart[1]),
+            expanded: Some(true),
+        }];
+        files.extend(GUEST_FILES.map(|path| HistoryFile {
+            path,
+            icon: kind_icon("Screen", t),
+            expanded: None,
+        }));
+        files
+    });
+    history.entries.push(HistoryEntry {
+        selected: !merged,
+        files,
+        ..entry(
+            GUEST_SUBJECT,
+            "You · Just now",
+            "14f6bc2",
+            GUEST_FILES.len(),
+        )
+    });
+    if merged {
+        history.branch = "main".into();
+        history.entries.push(HistoryEntry {
+            subject: format!("Merge {BRANCH} into main").into(),
+            byline: "You · Just now",
+            short_id: Some("26ac080"),
+            file_count: GUEST_FILES.len(),
+            selected: true,
+            files: None,
+        });
     }
+    history
+}
+
+pub fn merge_step<H: Host>(
+    host: &H,
+    window: &mut Window,
+    cx: &mut Context<H>,
+    step: MergeStep,
+) -> AnyElement {
+    let t = host.theme();
+    let document = placeholder("Document", Icon::FileText, t)
+        .size_full()
+        .into_any_element();
+    let mut layout = WindowLayout::new(document, TabBar::default());
+    let history = merge_history(step == MergeStep::Merged, t);
+    layout.sidebar = Some((
+        Activity::Branches,
+        branch_panel(true, Some(history), None, t),
+    ));
+    div()
+        .relative()
+        .size_full()
+        .child(window_layout::preview(host, layout, cx))
+        .when(matches!(step, MergeStep::Choose | MergeStep::Failed), |s| {
+            s.child(merge_dialog(step == MergeStep::Failed, t, window, cx))
+        })
+        .into_any_element()
 }
 
 pub fn branch_error<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> AnyElement {
@@ -277,7 +428,7 @@ pub fn branch_error<H: Host>(host: &H, _: &mut Window, _: &mut Context<H>) -> An
             reason: "Close the other app using its worktree.",
         }
     } else {
-        BranchError::Activation("Couldn’t restore your changes. They’re still in the stash.")
+        RESTORE_FAILED
     };
     div()
         .size_full()

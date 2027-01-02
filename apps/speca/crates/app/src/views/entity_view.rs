@@ -424,7 +424,6 @@ pub(crate) fn panel(
             fields::values(name, session.inspector.read(cx))
         };
         let has_brief = fields.iter().any(|(field, _)| field.group == Group::Brief);
-        let state = session.file_state(path, cx);
         let can_refresh = g.refresher.is_some() && editable && catalog.kind(name) != "Unknown";
         let parent = if catalog.kind(name) == "Entity type" && !catalog.library.root.is_empty() {
             Some(catalog.library.root)
@@ -442,7 +441,6 @@ pub(crate) fn panel(
                     catalog.label(path)
                 }
             }),
-            save_enabled: (state.unsaved() && editable).then_some(state == FileState::Unsaved),
         };
         let comments = comments::button(g, name, window, cx);
         let refresh = can_refresh.then(|| refresh::button(g, name, cx));
@@ -457,7 +455,6 @@ pub(crate) fn panel(
                 });
                 cx.notify();
             }
-            HeaderAction::Save => g.save_file(path, cx),
             HeaderAction::OpenParent => {
                 if let Some(parent) = parent {
                     open_file(g, parent, cx)
@@ -489,13 +486,7 @@ pub(crate) fn panel(
         };
         EntityView {
             header: header
-                .render_with(
-                    label.clone(),
-                    comments,
-                    refresh,
-                    Some(Rc::new(on_action)),
-                    t,
-                )
+                .render_with(comments, refresh, Some(Rc::new(on_action)), t)
                 .into_any_element(),
             brief,
             content,

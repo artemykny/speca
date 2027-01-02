@@ -1,13 +1,17 @@
 use super::{
-    Name, Phase, Target, WorkspaceScreen, available, begin, excerpt, finish, meta, picking, remove,
-    stack,
+    Name, Phase, Target, WorkspaceScreen, available, begin, excerpt, finish, meta, picking,
+    popup_placement, remove, stack,
 };
 use crate::models::inspector::refresh::Comment;
 use components::{
     Button, ButtonSize, ButtonVariant, Icon, OverlayAlign, OverlaySide, Placement, Popover, Theme,
     Tooltip, UiText,
 };
-use gpui::{Context, Div, FontWeight, Role, Stateful, Window, div, prelude::*, px};
+use gpui::{
+    Context, Div, FontWeight, Role, Stateful, Window, container_query, deferred, div, prelude::*,
+    px,
+};
+use std::{cell::Cell, rc::Rc};
 
 const PANEL_WIDTH: f32 = 344.;
 
@@ -43,7 +47,8 @@ pub(crate) fn button(
                 Action::Remove(id) => remove(g, name, id, cx),
             }))
         });
-        let (width, offset) = state.read(cx).popup_placement(PANEL_WIDTH);
+        let location = state.read(cx);
+        let (width, offset) = popup_placement(location.bounds, location.button, PANEL_WIDTH);
         let popup = Popover::new("comments-popover", button, content)
             .compact(width, title)
             .placement(Placement {
@@ -90,6 +95,46 @@ pub(in super::super) fn trigger(name: Name, count: usize, t: Theme) -> Div {
         .flex()
         .flex_none()
         .child(control(name, name, count, false, t).0)
+}
+
+pub(in super::super) fn open_trigger(
+    name: Name,
+    notes: &[Comment],
+    t: Theme,
+    window: &Window,
+) -> Div {
+    let button = control(name, name, notes.len(), false, t)
+        .0
+        .aria_expanded(true)
+        .bg(t.muted);
+    let panel = list(name, notes, t, window);
+    // Measure the counter before placing the detached list, including on the first frame.
+    let bounds = Rc::new(Cell::default());
+    let target = bounds.clone();
+    let counter = div()
+        .flex()
+        .child(button)
+        .on_children_prepainted(move |children, _, _| {
+            target.set(children[0]);
+        });
+    let overlay = container_query(move |size, window, _| {
+        let (width, offset) =
+            popup_placement(window.content_mask().bounds, bounds.get(), PANEL_WIDTH);
+        div().relative().size_full().child(deferred(
+            panel
+                .absolute()
+                .left(offset)
+                .top(size.height + px(4.))
+                .w(width)
+                .max_w(width),
+        ))
+    });
+    div()
+        .relative()
+        .flex()
+        .flex_none()
+        .child(counter)
+        .child(overlay.absolute().inset_0())
 }
 
 fn control(

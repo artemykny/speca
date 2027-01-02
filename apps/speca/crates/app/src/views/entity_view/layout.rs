@@ -54,7 +54,6 @@ fn brief_section(fields: impl IntoElement, t: Theme) -> Div {
 
 pub(super) enum HeaderAction {
     ShowBrief(bool),
-    Save,
     OpenParent,
 }
 
@@ -65,7 +64,6 @@ pub struct EntityHeader {
     pub external_source: Option<&'static str>,
     pub brief_expanded: Option<bool>,
     pub parent: Option<SharedString>,
-    pub save_enabled: Option<bool>,
 }
 
 impl EntityHeader {
@@ -77,7 +75,6 @@ impl EntityHeader {
         t: Theme,
     ) -> Div {
         self.render_with(
-            label.into(),
             comment_count.map(|count| comments::trigger(label, count, t)),
             phase.map(|phase| refresh::refresh_button(phase, t)),
             None,
@@ -87,7 +84,6 @@ impl EntityHeader {
 
     pub(super) fn render_with(
         self,
-        label: SharedString,
         comments: Option<Div>,
         refresh: Option<Stateful<Div>>,
         action: Option<Action>,
@@ -132,18 +128,6 @@ impl EntityHeader {
             })
             .children(comments)
             .children(refresh)
-            .when_some(self.save_enabled, |s, enabled| {
-                let mut save = Button::new("save-file", "Save")
-                    .aria_label(format!("Save {label}"))
-                    .variant(ButtonVariant::Outline)
-                    .size(ButtonSize::ExtraSmall)
-                    .disabled(!enabled);
-                if let Some(action) = action.clone() {
-                    save =
-                        save.on_click(move |_, window, cx| action(&HeaderAction::Save, window, cx));
-                }
-                s.child(save.render(t).debug_selector(|| "save-file".into()))
-            })
             .when_some(self.parent, |s, parent| {
                 let mut button = Button::new("parent", parent.clone())
                     .aria_label(format!("Open parent {parent}"))

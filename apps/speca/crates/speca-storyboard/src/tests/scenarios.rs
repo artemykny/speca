@@ -1,6 +1,6 @@
 use super::click;
 use crate::{Gallery, stories::STORIES};
-use gpui::{Modifiers, TestAppContext, px, size};
+use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, px, size};
 use std::collections::HashSet;
 use storyboard::Section;
 
@@ -92,14 +92,14 @@ fn review_follows_the_chosen_path_through_retry_and_revisions(cx: &mut TestAppCo
         ("Refresh fails", "retry-refresh"),
         ("Retry refresh", "Edits proposed"),
         ("Edits proposed", "approve-refresh"),
-        ("Request changes", "comments-panel"),
+        ("Add feedback", "request-revisions"),
         ("Request revisions", "approve-refresh"),
         ("Approve revision", "refresh-Approved"),
         ("scenario-back", "Approve revision"),
         ("scenario-back", "request-revisions"),
         ("scenario-back", "Approve edits"),
         ("Approve edits", "scenario-end"),
-        ("scenario-back", "Request changes"),
+        ("scenario-back", "Add feedback"),
         ("scenario-back", "Refresh fails"),
         ("scenario-back", "retry-refresh"),
         ("scenario-restart", "Start refresh"),
@@ -158,10 +158,13 @@ fn map_follows_choices_and_opens_any_step(cx: &mut TestAppContext) {
     for story in STORIES.iter().filter(|s| s.section == Section::Scenarios) {
         super::find_story(cx, story.name);
         let map = cx.debug_bounds("scenario-map").unwrap();
+        let diagram = cx.debug_bounds("scenario-diagram").unwrap();
+        let fits = diagram.size.width <= map.size.width && diagram.size.height <= map.size.height;
+        let bounds = if fits { map } else { diagram };
         for &case in story.cases {
             let state = cx.debug_bounds(case).expect(case);
             assert!(
-                map.contains(&state.origin) && map.contains(&state.bottom_right()),
+                bounds.contains(&state.origin) && bounds.contains(&state.bottom_right()),
                 "{} / {case}",
                 story.name
             );
@@ -169,4 +172,36 @@ fn map_follows_choices_and_opens_any_step(cx: &mut TestAppContext) {
     }
     cx.simulate_keystrokes("escape");
     assert!(cx.debug_bounds("story-stage").is_some());
+}
+
+#[gpui::test]
+fn map_scrolls_and_follows_the_selected_step(cx: &mut TestAppContext) {
+    let (gallery, cx) = cx.add_window_view(Gallery::new);
+    cx.simulate_resize(size(px(960.), px(410.)));
+    cx.run_until_parked();
+    super::find_story(cx, "Review edits");
+    click(cx, "toggle-Map");
+    let viewport = cx.debug_bounds("scenario-map").unwrap();
+    let visible = |cx: &mut gpui::VisualTestContext, name| {
+        let step = cx.debug_bounds(name).expect(name);
+        viewport.contains(&step.origin) && viewport.contains(&step.bottom_right())
+    };
+    assert!(visible(cx, "Ready to refresh"));
+    assert!(!visible(cx, "Revision approved"));
+    click(cx, "scenario-step");
+    cx.simulate_keystrokes("end enter");
+    assert!(visible(cx, "Revision approved"));
+    click(cx, "scenario-back");
+    assert!(visible(cx, "Ready to refresh"));
+    let target = cx.debug_bounds("Comments open").unwrap();
+    cx.simulate_event(ScrollEvent {
+        position: viewport.center(),
+        delta: ScrollDelta::Pixels(viewport.center() - target.center()),
+        ..Default::default()
+    });
+    assert!(visible(cx, "Comments open"));
+    click(cx, "Comments open");
+    gallery.read_with(cx, |g, _| {
+        assert_eq!(g.story.definition.cases[g.story.case], "Comments open");
+    });
 }

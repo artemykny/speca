@@ -1,7 +1,7 @@
 use super::{Name, ReviewPhase, column, diff, line, note};
-use crate::views::entity_view::comments;
+use crate::{models::inspector::refresh::Comment, views::entity_view::comments};
 use components::{Button, ButtonSize, ButtonVariant, Icon, Spinner, Theme, UiText};
-use gpui::{AnyElement, Div, FontWeight, Role, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, Div, FontWeight, Role, SharedString, Window, div, prelude::*, px};
 
 #[derive(Clone, Copy)]
 pub(super) enum HeaderAction {
@@ -38,6 +38,17 @@ impl ReviewControls {
             primary: Some(diff::conflicts::conflict_actions(name, t).into_any_element()),
             ..Self::new(name, count, None, t)
         }
+    }
+
+    pub fn with_open_comments(
+        mut self,
+        name: Name,
+        notes: &[Comment],
+        t: Theme,
+        window: &Window,
+    ) -> Self {
+        self.comments = Some(comments::open_trigger(name, notes, t, window));
+        self
     }
 }
 

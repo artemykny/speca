@@ -1,17 +1,28 @@
 use crate::Story;
-use crate::previews::{entity_search, entity_view, entity_view::edit};
+use crate::previews::entity_view::{self, Edit, edit};
 use components::Icon;
 use storyboard::{scenario, view};
+
+const SAVE: &str = if cfg!(target_os = "macos") {
+    "Press ⌘S"
+} else {
+    "Press Ctrl+S"
+};
 
 pub(super) const SCENARIO: Story = scenario!(
     "Edit an entity",
     Icon::Pencil,
-    "Find the Payment form and change its Step field from 2 to 3.",
-    "Search results" => entity_search::dialog, [("Open Payment form", 1)];
-    "Payment form" => edit(2, None), [("Enter 3", 3), ("Enter 3a", 2)];
-    "Invalid number" => edit("3a", Some(false)), [("Correct to 3", 3), ("Restore 2", 1)];
-    "Unsaved edit" => edit(3, Some(true)), [("Save", 4), ("Restore 2", 1)];
-    "Changes saved" => edit(3, None), [];
+    "Edit the Payment form’s step number or change its brief to allow guest checkout. The tab dot marks unsaved edits.",
+    "Payment form" => edit(Edit::Open), [("Open brief", 4), ("Enter 3", 2), ("Enter 3a", 1)];
+    "Invalid number" => edit(Edit::Invalid), [("Correct to 3", 2), ("Restore 2", 0)];
+    "Unsaved edit" => edit(Edit::NumberDraft), [(SAVE, 3), ("Restore 2", 0)];
+    "Changes saved" => edit(Edit::NumberSaved), [];
+    "Current brief" => edit(Edit::Brief), [("Allow guest payments", 5)];
+    "Unsaved brief" => edit(Edit::BriefDraft), [(SAVE, 6), ("Undo edit", 4)];
+    "Brief saved" => edit(Edit::BriefSaved), [("Edits proposed", 7)];
+    "Review pending" => edit(Edit::Pending), [("Edits approved", 8), ("Revision approved", 9)];
+    "Updated form" => edit(Edit::Accepted), [];
+    "Revised form" => edit(Edit::Revised), [];
 );
 
 pub(super) const STORY: Story = Story::view(
@@ -30,7 +41,7 @@ pub(super) const HEADER: Story = Story::view(
     entity_view::header,
 )
 .group("Entity")
-.cases(&["Default", "Unsaved", "Read-only"]);
+.cases(&["Default", "Read-only"]);
 
 pub(super) const BRIEF: Story = Story::view(
     "Brief",

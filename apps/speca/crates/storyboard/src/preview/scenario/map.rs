@@ -30,9 +30,15 @@ impl Map {
     fn fit(&mut self, available: Size<Pixels>) -> f32 {
         const MIN_COMPRESSION: f32 = 0.69;
         let width_ratio = available.width / self.size.width;
-        let scale = (width_ratio / MIN_COMPRESSION)
-            .min(available.height / self.size.height)
-            .clamp(0.68, 1.);
+        let height_ratio = available.height / self.size.height;
+        // If the path needs scrolling anyway, keep room for two lines per step.
+        let scale = if height_ratio < 0.68 {
+            (width_ratio / MIN_COMPRESSION).clamp(0.85, 1.)
+        } else {
+            (width_ratio / MIN_COMPRESSION)
+                .min(height_ratio)
+                .clamp(0.68, 1.)
+        };
         let compression = (width_ratio / scale).clamp(MIN_COMPRESSION, 1.);
         for node in &mut self.nodes {
             node.x *= compression;
@@ -153,9 +159,22 @@ impl Edge {
             let dy = if a.y == b.y { px(12.) } else { px(0.) };
             let turn = if a.y < b.y { radius } else { -radius };
             let end = point(b.x + map.node_width * 0.5 * sign, b.y - dy);
-            path.move_to(point(a.x + map.node_width * 0.5 * sign, a.y + dy));
-            path.line_to(point(x - r, a.y + dy));
-            path.curve_to(point(x, a.y + dy + turn), point(x, a.y + dy));
+            // Leave an interior step from below so its retry never runs through a sibling.
+            let y = if map
+                .nodes
+                .iter()
+                .any(|p| p.y == a.y && (p.x - a.x) * sign > px(0.))
+            {
+                let bottom = a.y + HEIGHT * 0.5;
+                path.move_to(point(a.x, bottom));
+                path.curve_to(point(a.x + r, bottom + radius), point(a.x, bottom + radius));
+                bottom + radius
+            } else {
+                path.move_to(point(a.x + map.node_width * 0.5 * sign, a.y + dy));
+                a.y + dy
+            };
+            path.line_to(point(x - r, y));
+            path.curve_to(point(x, y + turn), point(x, y));
             path.line_to(point(x, end.y - turn));
             path.curve_to(point(x - r, end.y), point(x, end.y));
             (end, point(px(7.) * sign, px(0.)), point(px(0.), px(4.)))
@@ -295,7 +314,13 @@ impl<C: Catalog> Gallery<C> {
                 })
                 .collect::<Vec<_>>();
             let mut labels = Vec::new();
-            for (edge, &color) in map.edges.iter().zip(&colors) {
+            for (i, (edge, &color)) in map.edges.iter().zip(&colors).enumerate() {
+                // Converging choices share a caption. Keep the highlighted edge's color.
+                if map.edges[i + 1..].iter().any(|other| {
+                    edge.to == other.to && edge.rail == other.rail && edge.label == other.label
+                }) {
+                    continue;
+                }
                 let at = edge.caption(&map.nodes) * scale;
                 let line = px(18. * scale.max(0.8));
                 let label_width = width.max(px(92.));
@@ -303,10 +328,13 @@ impl<C: Catalog> Gallery<C> {
                     div()
                         .absolute()
                         .left(at.x - label_width * 0.5)
-                        .top(at.y - line * 0.5)
+                        .top(at.y - line)
                         .w(label_width)
+                        .h(line * 2.)
                         .flex()
+                        .items_center()
                         .justify_center()
+                        .text_center()
                         .text_color(color)
                         .text_size(px(11. * scale.max(0.9)))
                         .line_height(line)
@@ -330,6 +358,7 @@ impl<C: Catalog> Gallery<C> {
             .inset_0()
             .size_full();
             let diagram = div()
+                .debug_selector(|| "scenario-diagram".into())
                 .relative()
                 .flex_none()
                 .w(size.width)

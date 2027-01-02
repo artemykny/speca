@@ -1,11 +1,70 @@
 use super::{Listener, NO_CHANGES, Name, Phase, meta, row, section, spinner};
 use crate::views::entity_view::refresh::ReviewControls;
-use components::{Button, Icon, Item, ItemMedia, ItemSize, Theme, Tooltip, selection};
+use components::{
+    Button, ButtonSize, ButtonVariant, Icon, Item, ItemMedia, ItemSize, Theme, Tooltip, selection,
+};
 use gpui::{AnyElement, App, Div, Hsla, Role, SharedString, Stateful, Window, div, prelude::*, px};
 
 pub(super) enum Action {
     Toggle,
     Open,
+}
+
+pub struct ReadyRow {
+    pub name: Name,
+    pub label: SharedString,
+    pub icon: (Icon, Hsla),
+    pub reason: String,
+    pub sources: Vec<ChangedInput>,
+}
+
+pub struct ChangedInput {
+    pub name: Name,
+    pub label: SharedString,
+    pub from: u32,
+    pub to: u32,
+    pub external: bool,
+}
+
+impl ReadyRow {
+    pub fn render(self, t: Theme) -> Div {
+        self.render_with(t, |item| item, |_, button| button)
+    }
+
+    pub(super) fn render_with(
+        self,
+        t: Theme,
+        bind_entity: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
+        bind_source: impl Fn(Name, Button) -> Button,
+    ) -> Div {
+        let name = self.name;
+        let entity = Item::compact(self.label, self.icon.0, self.icon.1)
+            .render_selectable(name, false, t)
+            .flex_1()
+            .min_w_0()
+            .aria_description(self.reason)
+            .debug_selector(move || format!("propagation-ready-{name}"));
+        let sources = self.sources.into_iter().map(|input| {
+            let source = input.name;
+            let label = format!("{} @{:04x} → @{:04x}", input.label, input.from, input.to);
+            let mut button = Button::new((name.into(), source), label)
+                .variant(ButtonVariant::Ghost)
+                .size(ButtonSize::ExtraSmall);
+            if input.external {
+                button = button.icon(Icon::Lock);
+            }
+            bind_source(source, button)
+                .render(t)
+                .text_color(t.muted_foreground)
+                .debug_selector(move || format!("propagation-source-{name}-{source}"))
+        });
+        section(t).child(
+            row()
+                .min_h(px(28.))
+                .child(bind_entity(entity))
+                .children(sources),
+        )
+    }
 }
 
 pub struct ChangeRow {

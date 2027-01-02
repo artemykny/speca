@@ -1,9 +1,10 @@
 mod document;
 mod popover;
 pub(crate) use document::document;
+pub use document::highlighted;
 pub(crate) use popover::button;
 pub use popover::list;
-pub(super) use popover::trigger;
+pub(super) use popover::{open_trigger, trigger};
 
 use super::WorkspaceScreen;
 use crate::{
@@ -33,21 +34,23 @@ struct Picking {
     range: Option<TextRange>,
 }
 
-impl Picking {
-    /// Return the popup width and horizontal offset from the button's left edge.
-    fn popup_placement(&self, max_width: f32) -> (Pixels, Pixels) {
-        let margin = px(8.);
-        let available = (self.bounds.size.width - margin * 2.).max(px(0.));
-        let width = px(max_width).min(available);
-        let left = self.bounds.left() + margin;
-        let x = if self.button.center().x < self.bounds.center().x {
-            self.button.left()
-        } else {
-            self.button.right() - width
-        };
-        let x = x.clamp(left, left + (available - width));
-        (width, x - self.button.left())
-    }
+/// Return the popup width and horizontal offset from the button's left edge.
+fn popup_placement(
+    bounds: Bounds<Pixels>,
+    button: Bounds<Pixels>,
+    max_width: f32,
+) -> (Pixels, Pixels) {
+    let margin = px(8.);
+    let available = (bounds.size.width - margin * 2.).max(px(0.));
+    let width = px(max_width).min(available);
+    let left = bounds.left() + margin;
+    let x = if button.center().x < bounds.center().x {
+        button.left()
+    } else {
+        button.right() - width
+    };
+    let x = x.clamp(left, left + (available - width));
+    (width, x - button.left())
 }
 
 #[derive(Clone)]

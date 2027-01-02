@@ -72,19 +72,12 @@ fn field_errors_are_present_before_any_input_in_both_modes(cx: &mut TestAppConte
 #[gpui::test]
 fn header_and_collection_preserve_the_selected_design(cx: &mut TestAppContext) {
     let (gallery, cx) = focus_story(cx, super::HEADER.name);
-    gallery.update(cx, |g, cx| g.set_story(&super::HEADER, 1, cx));
-    cx.run_until_parked();
-    for action in [
-        "save-file",
-        "entity-parent",
-        "toggle-refresh",
-        "toggle-brief",
-    ] {
+    for action in ["entity-parent", "toggle-refresh", "toggle-brief"] {
         click(cx, action);
-        assert!(cx.debug_bounds("save-file").is_some());
+        assert!(cx.debug_bounds("save-file").is_none());
         assert!(cx.debug_bounds("field-Intent").is_none());
     }
-    gallery.update(cx, |g, cx| g.set_story(&super::HEADER, 2, cx));
+    gallery.update(cx, |g, cx| g.set_story(&super::HEADER, 1, cx));
     cx.run_until_parked();
     assert!(cx.debug_bounds("external-source").is_some());
     assert!(cx.debug_bounds("save-file").is_none());
@@ -148,4 +141,33 @@ fn a_field_keeps_its_sample_value_after_input(cx: &mut TestAppContext) {
     let tree = cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
     assert!(tree.contains(crate::previews::entity_view::PAYMENT_ACTION));
     assert!(!tree.contains("Replace payment action"));
+}
+
+#[gpui::test]
+fn edits_keep_the_document_visible_and_mark_the_tab_until_saved(cx: &mut TestAppContext) {
+    let (_, cx) = focus_story(cx, super::SCENARIO.name);
+    for (action, dirty, error) in [
+        ("Enter 3a", true, true),
+        ("Correct to 3", true, false),
+        (super::SAVE, false, false),
+        ("scenario-restart", false, false),
+        ("Open brief", false, false),
+        ("Allow guest payments", true, false),
+        (super::SAVE, false, false),
+        ("Edits proposed", false, false),
+        ("Revision approved", false, false),
+    ] {
+        click(cx, action);
+        assert_eq!(
+            cx.debug_bounds("unsaved-Payment form").is_some(),
+            dirty,
+            "{action}"
+        );
+        assert_eq!(cx.debug_bounds("field-error").is_some(), error, "{action}");
+        assert!(cx.debug_bounds("entity-Design/Payment form").is_some());
+        assert!(cx.debug_bounds("tab-Payment form").is_some());
+        assert!(cx.debug_bounds("save-file").is_none());
+        assert!(cx.debug_bounds("sidebar-Inspector").is_none());
+        assert!(cx.debug_bounds("review-content").is_none());
+    }
 }

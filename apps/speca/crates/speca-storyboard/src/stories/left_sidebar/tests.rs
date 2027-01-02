@@ -1,8 +1,117 @@
 use super::{
-    BRANCH_ERROR, BRANCHES, CHANGES, COMMIT, COMMIT_FILES, HISTORY, MERGE, NEW_BRANCH, WORKSPACE,
+    ACTIVATE, BRANCH_ERROR, BRANCHES, CHANGES, COMMIT, COMMIT_FILES, COMMIT_SCENARIO, HISTORY,
+    MERGE, MERGE_SCENARIO, NEW_BRANCH, WORKSPACE,
 };
 use crate::tests::{click, focus_story};
-use gpui::{TestAppContext, px};
+use gpui::{TestAppContext, px, size};
+
+#[gpui::test]
+fn activation_keeps_the_selected_branch_and_history_in_place(cx: &mut TestAppContext) {
+    let (_, cx) = focus_story(cx, ACTIVATE.name);
+    cx.simulate_accessibility_activation();
+    cx.run_until_parked();
+    let regions = [
+        "tree-selection-local-guest-checkout",
+        "history-Validate payment fields",
+    ];
+    let bounds = regions.map(|label| cx.debug_bounds(label).unwrap());
+    for (action, expected, status) in [
+        ("Right-click guest-checkout", "menu-0-row-0", "Inactive"),
+        ("Activation fails", "retry-activation", "Inactive"),
+        ("Retry", "scenario-end", "Active"),
+        ("scenario-restart", "Right-click guest-checkout", "Inactive"),
+        ("Right-click guest-checkout", "menu-0-row-0", "Inactive"),
+        ("Activate", "scenario-end", "Active"),
+    ] {
+        click(cx, action);
+        assert!(cx.debug_bounds(expected).is_some(), "{expected}");
+        assert_eq!(regions.map(|label| cx.debug_bounds(label).unwrap()), bounds);
+        assert!(cx.debug_bounds("layout-activity-bar").is_none());
+        let tree = cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+        let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
+        assert!(
+            tree["nodes"].as_object().unwrap().values().any(|node| {
+                let aria = &node["aria"];
+                aria["label"] == "guest-checkout" && aria["description"] == status
+            }),
+            "{action}"
+        );
+    }
+}
+
+#[gpui::test]
+fn committing_both_files_ends_in_the_clean_commit_sidebar(cx: &mut TestAppContext) {
+    let (_, cx) = focus_story(cx, COMMIT_SCENARIO.name);
+    cx.simulate_accessibility_activation();
+    cx.run_until_parked();
+    let sidebar = cx.debug_bounds("sidebar-Commit").unwrap();
+    for label in ["stage-Payment form", "stage-Receipt"] {
+        assert!(cx.debug_bounds(label).is_some(), "{label}");
+    }
+    for action in ["Stage both files", "Omit message", "Add message"] {
+        click(cx, action);
+        assert_eq!(cx.debug_bounds("sidebar-Commit"), Some(sidebar));
+        assert_eq!(
+            cx.debug_bounds("commit-error").is_some(),
+            action == "Omit message"
+        );
+        for label in ["unstage-Payment form", "unstage-Receipt", "commit-message"] {
+            assert!(cx.debug_bounds(label).is_some(), "{label}");
+        }
+    }
+    let tree = cx.update(|window, _| window.debug_a11y_tree_json().unwrap());
+    assert!(tree.contains("Allow guest checkout"));
+    click(cx, "Commit");
+    assert_eq!(cx.debug_bounds("sidebar-Commit"), Some(sidebar));
+    assert!(cx.debug_bounds("commit-clean").is_some());
+    assert!(cx.debug_bounds("commit-files").is_none());
+    assert!(cx.debug_bounds("commit-message").is_none());
+    assert!(cx.debug_bounds("scenario-end").is_some());
+}
+
+#[gpui::test]
+fn merge_dialog_and_error_stay_over_the_same_window(cx: &mut TestAppContext) {
+    let (_, cx) = focus_story(cx, MERGE_SCENARIO.name);
+    for width in [820., 1220.] {
+        cx.simulate_resize(size(px(width), px(720.)));
+        cx.run_until_parked();
+        click(cx, "scenario-restart");
+        let stage = cx.debug_bounds("story-stage").unwrap();
+        let regions = ["sidebar-Branches", "slot-Document"];
+        let bounds = regions.map(|label| cx.debug_bounds(label).unwrap());
+        assert!(
+            bounds[0].size.width >= px(148.),
+            "Branches too narrow at {width}: {bounds:?}"
+        );
+        for label in [
+            "history-Allow guest checkout",
+            "history-file-3-Design/Payment form",
+            "history-file-3-Design/Receipt",
+        ] {
+            assert!(cx.debug_bounds(label).is_some(), "{label}");
+        }
+        for (action, expected, overlay) in [
+            ("Merge branch", "merge-target", true),
+            ("Cancel merge", "tree-selection-local-guest-checkout", false),
+            ("Merge branch", "merge-target", true),
+            ("Merge fails", "merge-error", true),
+            ("Retry merge", "tree-selection-local-main", false),
+        ] {
+            click(cx, action);
+            assert_eq!(regions.map(|label| cx.debug_bounds(label).unwrap()), bounds);
+            assert!(cx.debug_bounds(expected).is_some(), "{action}");
+            let dialog = cx.debug_bounds("dialog-panel");
+            assert_eq!(dialog.is_some(), overlay, "{action}");
+            if let Some(panel) = dialog {
+                assert!(stage.contains(&panel.origin) && stage.contains(&panel.bottom_right()));
+            }
+        }
+        assert!(
+            cx.debug_bounds("history-Merge guest-checkout into main")
+                .is_some()
+        );
+    }
+}
 
 #[gpui::test]
 fn workspace_exposes_its_two_immediate_regions(cx: &mut TestAppContext) {
