@@ -1,11 +1,11 @@
-use crate::Gallery;
-use components::Icon;
+use crate::{Catalog, Gallery, Symbol};
 use gpui::{AnyElement, AnyEntity, App, AppContext, Context, Entity, Window};
 use std::any::TypeId;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 
-type RenderStory = fn(&Gallery, &mut Window, &mut Context<Gallery>) -> AnyElement;
+/// A preview can take a generic [`crate::Host`] or the catalog's concrete gallery.
+pub type RenderStory<C> = fn(&Gallery<C>, &mut Window, &mut Context<Gallery<C>>) -> AnyElement;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
@@ -32,28 +32,29 @@ impl Section {
         }
     }
 
-    pub fn icon(self) -> Icon {
+    pub(crate) fn icon(self) -> Symbol {
         match self {
-            Self::Foundations => Icon::Colors,
-            Self::Components => Icon::Box,
-            Self::Views => Icon::Grid,
-            Self::Screens => Icon::Sidebar,
+            Self::Foundations => Symbol::Colors,
+            Self::Components => Symbol::Box,
+            Self::Views => Symbol::Grid,
+            Self::Screens => Symbol::Sidebar,
         }
     }
 }
 
-pub fn composition_name(structure: bool) -> &'static str {
+pub const fn composition_name(structure: bool) -> &'static str {
     if structure { "Structure" } else { "Composed" }
 }
 
-pub struct Story {
+/// A catalog entry. Components render centered, other sections fill the preview.
+pub struct Story<C: Catalog> {
     pub source_file: &'static str,
     pub section: Section,
     pub group: &'static str,
     pub name: &'static str,
-    pub icon: Icon,
+    pub icon: C::Icon,
     pub description: &'static str,
-    pub render: RenderStory,
+    pub render: RenderStory<C>,
     pub composable: bool,
     pub cases: &'static [&'static str],
     pub controls: &'static [Control],
@@ -61,14 +62,14 @@ pub struct Story {
     pub interactive: bool,
 }
 
-impl Story {
+impl<C: Catalog> Story<C> {
     #[track_caller]
     const fn new(
         section: Section,
         name: &'static str,
-        icon: Icon,
+        icon: C::Icon,
         description: &'static str,
-        render: RenderStory,
+        render: RenderStory<C>,
     ) -> Self {
         Self {
             source_file: std::panic::Location::caller().file(),
@@ -89,9 +90,9 @@ impl Story {
     #[track_caller]
     pub const fn foundation(
         name: &'static str,
-        icon: Icon,
+        icon: C::Icon,
         description: &'static str,
-        render: RenderStory,
+        render: RenderStory<C>,
     ) -> Self {
         Self::new(Section::Foundations, name, icon, description, render)
     }
@@ -99,9 +100,9 @@ impl Story {
     #[track_caller]
     pub const fn component(
         name: &'static str,
-        icon: Icon,
+        icon: C::Icon,
         description: &'static str,
-        render: RenderStory,
+        render: RenderStory<C>,
     ) -> Self {
         Self::new(Section::Components, name, icon, description, render)
     }
@@ -109,9 +110,9 @@ impl Story {
     #[track_caller]
     pub const fn view(
         name: &'static str,
-        icon: Icon,
+        icon: C::Icon,
         description: &'static str,
-        render: RenderStory,
+        render: RenderStory<C>,
     ) -> Self {
         Self::new(Section::Views, name, icon, description, render)
     }
@@ -119,9 +120,9 @@ impl Story {
     #[track_caller]
     pub const fn screen(
         name: &'static str,
-        icon: Icon,
+        icon: C::Icon,
         description: &'static str,
-        render: RenderStory,
+        render: RenderStory<C>,
     ) -> Self {
         Self::new(Section::Screens, name, icon, description, render)
     }
@@ -156,6 +157,7 @@ impl Story {
         self
     }
 
+    /// Show controls on the component's first case.
     pub const fn controls(mut self, controls: &'static [Control]) -> Self {
         self.controls = controls;
         self
@@ -177,13 +179,16 @@ impl Story {
     }
 }
 
+/// The first argument names the control in the inspector and in [`crate::Host`].
+#[derive(Clone, Copy)]
 pub enum Control {
+    /// Labels and the zero-based index of the default choice.
     Choice(&'static str, &'static [&'static str], usize),
     Toggle(&'static str, bool),
 }
 
 impl Control {
-    fn initial(&self) -> (&'static str, usize) {
+    pub fn initial(&self) -> (&'static str, usize) {
         match *self {
             Self::Choice(name, _, index) => (name, index),
             Self::Toggle(name, on) => (name, on.into()),
@@ -191,16 +196,16 @@ impl Control {
     }
 }
 
-pub struct StoryState {
-    pub definition: &'static Story,
+pub struct StoryState<C: Catalog> {
+    pub definition: &'static Story<C>,
     pub case: usize,
     pub actions: VecDeque<String>,
     values: HashMap<&'static str, usize>,
     entities: RefCell<HashMap<TypeId, AnyEntity>>,
 }
 
-impl StoryState {
-    pub fn new(definition: &'static Story, case: usize) -> Self {
+impl<C: Catalog> StoryState<C> {
+    pub fn new(definition: &'static Story<C>, case: usize) -> Self {
         Self {
             definition,
             case,
@@ -244,132 +249,5 @@ impl StoryState {
     pub fn log(&mut self, message: impl Into<String>) {
         self.actions.push_front(message.into());
         self.actions.truncate(100);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::stories::{DEFAULT, STORIES};
-    use std::collections::HashSet;
-
-    #[test]
-    fn sections_and_groups_are_contiguous_in_the_sidebar() {
-        let sections = STORIES.chunk_by(|a, b| a.section == b.section);
-        assert_eq!(
-            sections.clone().map(|s| s[0].section).collect::<Vec<_>>(),
-            Section::ALL
-        );
-        for section in sections {
-            let mut labels = HashSet::new();
-            for group in section.chunk_by(|a, b| a.group_label() == b.group_label()) {
-                let label = group[0].group_label();
-                assert!(labels.insert(label), "Split group {label}");
-            }
-        }
-    }
-
-    #[test]
-    fn stories_have_unique_names_and_valid_controls() {
-        let mut names = HashSet::new();
-        for story in STORIES {
-            assert!(
-                names.insert(story.name.to_lowercase()),
-                "Duplicate story {}",
-                story.name
-            );
-            assert!(
-                story.matches(story.name),
-                "Unsearchable story {}",
-                story.name
-            );
-            assert!(
-                !story.full || story.controls.is_empty(),
-                "Full pages have no control panel"
-            );
-            if story.section == Section::Views {
-                assert_ne!(story.group, "Views", "Ungrouped view {}", story.name);
-                assert!(
-                    !story
-                        .cases
-                        .iter()
-                        .any(|case| matches!(*case, "Structure" | "Composed")),
-                    "Composition case in {}",
-                    story.name
-                );
-            } else {
-                assert!(!story.composable, "{}", story.name);
-            }
-            if story.section == Section::Screens {
-                assert!(story.cases.is_empty(), "{}", story.name);
-            }
-            let mut cases = HashSet::new();
-            for case in story.cases {
-                assert!(cases.insert(case), "Duplicate case in {}", story.name);
-            }
-            let mut keys = HashSet::new();
-            for control in story.controls {
-                let (name, default) = control.initial();
-                assert!(keys.insert(name), "Duplicate control in {}", story.name);
-                if let Control::Choice(_, choices, _) = control {
-                    assert!(default < choices.len(), "{} / {name}", story.name);
-                }
-            }
-        }
-        assert!(names.contains(&DEFAULT.name.to_lowercase()));
-    }
-
-    #[test]
-    fn every_control_has_a_preview() {
-        let directory =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../components/src/controls");
-        let previews = STORIES
-            .iter()
-            .filter(|s| !s.full)
-            .map(|s| s.name.to_lowercase().replace(' ', "_"))
-            .collect::<HashSet<_>>();
-        let mut missing = vec![];
-        for entry in directory.read_dir().unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().is_some_and(|ext| ext == "rs") {
-                let name = path.file_stem().unwrap().to_str().unwrap();
-                if !previews.contains(name) {
-                    missing.push(name.to_owned());
-                }
-            }
-        }
-        assert!(missing.is_empty(), "Missing previews for {missing:?}");
-    }
-
-    #[test]
-    fn search_finds_names_and_groups() {
-        assert!(DEFAULT.matches("  bUTTon "));
-        assert!(DEFAULT.matches("basic components"));
-        assert!(DEFAULT.matches("components"));
-        assert!(!DEFAULT.matches("workSpace"));
-        assert!(STORIES.iter().all(|story| story.matches("")));
-    }
-
-    #[test]
-    fn actions_keep_most_recent_first() {
-        let mut state = StoryState::new(DEFAULT, 0);
-        for i in 0..110 {
-            state.log(i.to_string());
-        }
-        assert_eq!(state.actions.len(), 100);
-        assert_eq!(state.actions[0], "109");
-        assert_eq!(state.actions[99], "10");
-    }
-
-    #[test]
-    fn reset_rebuilds_the_selected_case() {
-        let mut state = StoryState::new(DEFAULT, 0);
-        state.set("Disabled", 1);
-        state.set("Icon", 1);
-        state.log("Clicked");
-        state = StoryState::new(state.definition, state.case);
-        assert!(state.actions.is_empty());
-        assert!(!state.enabled("Disabled"));
-        assert_eq!(state.value("Icon"), 0);
     }
 }

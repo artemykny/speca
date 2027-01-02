@@ -1,7 +1,9 @@
-use crate::Gallery;
+use crate::{Catalog, Gallery};
 use gpui::{
     Bounds, Context, Div, Hsla, Stateful, Window, canvas, div, fill, point, prelude::*, px, size,
 };
+
+pub(super) const SOURCE: &str = file!();
 
 fn dots(color: Hsla) -> impl IntoElement {
     canvas(
@@ -24,8 +26,8 @@ fn dots(color: Hsla) -> impl IntoElement {
     .size_full()
 }
 
-impl Gallery {
-    pub fn stage(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+impl<C: Catalog> Gallery<C> {
+    pub(crate) fn stage(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme;
         let story = self.story.definition;
         // Reset window-local editor, popup and scroll state along with the story model.
@@ -34,7 +36,7 @@ impl Gallery {
             window.with_element_namespace(preview_id, |window| (story.render)(self, window, cx));
         let content = div()
             .id(preview_id)
-            .font_family(components::FONT_FAMILY)
+            .when_some(t.font_family, |content, family| content.font_family(family))
             .relative()
             .flex_1()
             .min_h_0()
@@ -67,39 +69,5 @@ impl Gallery {
                         ),
                 )
         }
-    }
-}
-
-impl fixtures::previews::Host for Gallery {
-    fn theme(&self) -> components::Theme {
-        self.theme
-    }
-
-    fn case(&self) -> usize {
-        self.story.case
-    }
-
-    fn structure(&self) -> bool {
-        self.story.definition.composable && self.structure
-    }
-
-    fn value_or(&self, key: &'static str, initial: usize) -> usize {
-        self.story.value_or(key, initial)
-    }
-
-    fn set(&mut self, key: &'static str, value: usize) {
-        self.story.set(key, value);
-    }
-
-    fn log(&mut self, message: impl Into<String>) {
-        self.story.log(message);
-    }
-
-    fn state_with<T: 'static>(
-        &self,
-        cx: &mut gpui::App,
-        init: impl FnOnce() -> T,
-    ) -> gpui::Entity<T> {
-        self.story.state_with(cx, init)
     }
 }

@@ -566,22 +566,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
-name = "baseline"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "gpui",
- "objc2-foundation 0.3.2",
- "regex",
- "serde_json",
- "similar",
- "tree-sitter",
- "tree-sitter-go",
- "unicode-segmentation",
- "url",
-]
-
-[[package]]
 name = "bit-set"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1577,16 +1561,6 @@ name = "fixedbitset"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
-
-[[package]]
-name = "fixtures"
-version = "0.1.0"
-dependencies = [
- "app",
- "components",
- "gpui",
- "serde_json",
-]
 
 [[package]]
 name = "flate2"
@@ -5050,6 +5024,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "speca-storyboard"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "app",
+ "chrono",
+ "components",
+ "gpui",
+ "gpui_platform",
+ "objc2-foundation 0.3.2",
+ "regex",
+ "serde_json",
+ "similar",
+ "storyboard",
+ "tempfile",
+ "tree-sitter",
+ "tree-sitter-go",
+ "unicode-segmentation",
+ "url",
+]
+
+[[package]]
 name = "spin"
 version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5093,14 +5089,10 @@ name = "storyboard"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "baseline",
- "components",
- "fixtures",
  "gpui",
  "gpui_platform",
  "serde",
  "serde_json",
- "tempfile",
 ]
 
 [[package]]

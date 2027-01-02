@@ -1,5 +1,4 @@
-use crate::{Gallery, catalog::composition_name, preview::tool};
-use components::{Icon, Theme};
+use crate::{Catalog, Gallery, Symbol, Theme, catalog::composition_name, preview::tool};
 use gpui::{
     Anchor, App, ClipboardItem, Context, DefiniteLength, Div, DivInspectorState, Edges, ElementId,
     Empty, FontWeight, InspectorElementId, Length, Pixels, Refineable, Style, Window, anchored,
@@ -8,11 +7,12 @@ use gpui::{
 
 pub(super) struct Target {
     path: String,
+    prefix: &'static str,
     source: String,
 }
 
 impl Target {
-    fn from_element(id: &InspectorElementId, gallery: &Gallery) -> Option<Self> {
+    fn from_element<C: Catalog>(id: &InspectorElementId, gallery: &Gallery<C>) -> Option<Self> {
         // Everything before the preview (including entity IDs) belongs to the gallery.
         let ids = &id.path.global_id;
         let root = ids.iter().position(|id| {
@@ -37,34 +37,31 @@ impl Target {
                 ElementId::View(_) | ElementId::FocusHandle(_) => continue,
                 ElementId::Name(s) if s == "component-viewport" => continue,
                 // GPUI inserts the Rust type of each RenderOnce wrapper into the path.
-                ElementId::Name(s) if s.starts_with("components::controls::") => continue,
+                ElementId::Name(s) if s.contains("::") => continue,
                 _ => path.push(element.to_string()),
             }
         }
         let location = id.path.source_location;
-        let file = location.file().replace('\\', "/");
-        let (_, relative) = file.rsplit_once("crates/")?;
-        if relative == "storyboard/src/stage.rs" {
+        if location.file() == crate::stage::SOURCE {
             return None;
         }
-        let source = format!(
-            "apps/speca/crates/{relative}:{}:{}",
-            location.line(),
-            location.column()
-        );
+        let file = location.file().replace('\\', "/");
+        let (prefix, relative) = C::source_path(&file)?;
+        let source = format!("{relative}:{}:{}", location.line(), location.column());
         if id.instance_id > 0 {
             path.push(format!("#{}", id.instance_id + 1));
         }
         Some(Self {
             path: path.join(" / "),
+            prefix,
             source,
         })
     }
 
     fn copy(&self, cx: &mut App) {
         cx.write_to_clipboard(ClipboardItem::new_string(format!(
-            "{}\n{}",
-            self.path, self.source
+            "{}\n{}{}",
+            self.path, self.prefix, self.source
         )));
     }
 }
@@ -85,10 +82,10 @@ fn spacing(edges: Edges<Pixels>) -> String {
     }
 }
 
-pub(super) fn install(cx: &mut App) {
+pub(super) fn install<C: Catalog>(cx: &mut App) {
     cx.register_inspector_element::<DivInspectorState, _, _>(|_, _| {
         |id, state, window, cx| {
-            let Some(root) = window.root::<Gallery>().flatten() else {
+            let Some(root) = window.root::<Gallery<C>>().flatten() else {
                 return Empty.into_any_element();
             };
             let gallery = root.read(cx);
@@ -113,10 +110,6 @@ pub(super) fn install(cx: &mut App) {
                 Some(part) if part != story => format!("{story} / {part}"),
                 _ => story.to_owned(),
             };
-            let source = target
-                .source
-                .strip_prefix("apps/speca/crates/")
-                .unwrap_or(&target.source);
             let info = div()
                 .debug_selector(|| "component-info".into())
                 .max_w(px(400.))
@@ -147,7 +140,7 @@ pub(super) fn install(cx: &mut App) {
                             f32::from(bounds.size.height)
                         )),
                 )
-                .child(source.to_owned())
+                .child(target.source)
                 .when(margin.max() > px(0.), |s| {
                     s.child(format!("Margin   {}", spacing(margin)))
                 })
@@ -199,7 +192,7 @@ pub(super) fn install(cx: &mut App) {
         let id = inspector.active_element_id().cloned();
         // GPUI temporarily removes the inspector from the window while rendering it.
         window.defer(cx, move |window, cx| {
-            if let Some(root) = window.root::<Gallery>().flatten() {
+            if let Some(root) = window.root::<Gallery<C>>().flatten() {
                 root.update(cx, |gallery, cx| {
                     if !gallery.picking {
                         return;
@@ -217,8 +210,8 @@ pub(super) fn install(cx: &mut App) {
     }));
 }
 
-impl Gallery {
-    pub fn start_picking(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+impl<C: Catalog> Gallery<C> {
+    pub(crate) fn start_picking(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.picked = None;
         self.review = None;
         self.picking = true;
@@ -227,7 +220,7 @@ impl Gallery {
         cx.notify();
     }
 
-    pub fn stop_picking(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn stop_picking(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.picking {
             window.toggle_inspector(cx);
             self.picking = false;
@@ -235,7 +228,7 @@ impl Gallery {
         self.picked = None;
     }
 
-    pub fn picker_bar(&self, t: Theme, cx: &Context<Self>) -> Div {
+    pub(crate) fn picker_bar(&self, t: Theme, cx: &Context<Self>) -> Div {
         let bar = div()
             .flex()
             .items_center()
@@ -244,7 +237,8 @@ impl Gallery {
             .min_w_0()
             .text_size(px(13.));
         if let Some(target) = &self.picked {
-            bar.child(Icon::Check.render(16., t.foreground))
+            bar.debug_selector(|| "copied-path".into())
+                .child(t.widgets.symbol(Symbol::Check, 16., t.foreground))
                 .child("Copied")
                 .child(
                     div()
@@ -254,14 +248,16 @@ impl Gallery {
                         .child(target.path.clone()),
                 )
                 .child(
-                    tool("Copy path", Icon::Copy, t, false).on_click(cx.listener(|g, _, _, cx| {
-                        if let Some(target) = &g.picked {
-                            target.copy(cx);
-                        }
-                    })),
+                    tool("Copy path", Symbol::Copy, t, false).on_click(cx.listener(
+                        |g, _, _, cx| {
+                            if let Some(target) = &g.picked {
+                                target.copy(cx);
+                            }
+                        },
+                    )),
                 )
                 .child(
-                    tool("Dismiss path", Icon::Close, t, false).on_click(cx.listener(
+                    tool("Dismiss path", Symbol::Close, t, false).on_click(cx.listener(
                         |g, _, _, cx| {
                             g.picked = None;
                             cx.notify();
@@ -269,7 +265,7 @@ impl Gallery {
                     )),
                 )
         } else {
-            bar.child(Icon::Button.render(17., t.foreground))
+            bar.child(t.widgets.symbol(Symbol::Button, 17., t.foreground))
                 .child("Click a component to copy its path")
                 .child(
                     div()
@@ -277,87 +273,5 @@ impl Gallery {
                         .child("Scroll for parent · Esc to cancel"),
                 )
         }
-    }
-}
-
-#[cfg(all(test, debug_assertions))]
-mod tests {
-    use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
-
-    #[gpui::test]
-    fn select_parent_in_window_layout_without_switching_tabs(cx: &mut TestAppContext) {
-        let (_, cx) = crate::tests::focus_story(cx, "Window layout");
-        cx.simulate_resize(size(px(1160.), px(780.)));
-        cx.run_until_parked();
-        let select = cx.debug_bounds("Select").unwrap();
-        let position = cx.debug_bounds("tab-Checkout").unwrap().center();
-        cx.simulate_click(select.center(), Modifiers::none());
-        cx.simulate_mouse_move(position, None, Modifiers::none());
-        let child = cx.debug_bounds("component-info").unwrap();
-        cx.simulate_event(ScrollEvent {
-            position,
-            delta: ScrollDelta::Pixels(point(px(0.), px(36.))),
-            ..Default::default()
-        });
-        let parent = cx.debug_bounds("component-info").unwrap();
-        assert!(parent.size.height > child.size.height);
-        cx.simulate_click(position, Modifiers::none());
-        let path = cx.read_from_clipboard().unwrap().text().unwrap();
-        assert!(path.starts_with(
-            "Views / Window / Window layout / Sidebars open / Composed / left-split / right-split / documents / tab-1 / Checkout\napps/speca/crates/components/src/controls/tabs.rs:"
-        ), "{path}");
-        assert!(cx.debug_bounds("entity-Design/Payment form").is_some());
-    }
-
-    #[gpui::test]
-    fn inspect_the_selected_structure_slot(cx: &mut TestAppContext) {
-        use crate::tests::{click, focus_story};
-
-        let (_, cx) = focus_story(cx, "Window layout");
-        cx.simulate_resize(size(px(1160.), px(780.)));
-        click(cx, "toggle-Structure");
-        let position = cx.debug_bounds("slot-Document").unwrap().center();
-        click(cx, "Select");
-        cx.simulate_mouse_move(position, None, Modifiers::none());
-        cx.simulate_click(position, Modifiers::none());
-        let path = cx.read_from_clipboard().unwrap().text().unwrap();
-        assert!(
-            path.starts_with("Views / Window / Window layout / Sidebars open / Structure / "),
-            "{path}"
-        );
-        assert!(path.lines().next().unwrap().contains("Document"), "{path}");
-    }
-
-    #[gpui::test]
-    fn inspect_button_without_activating_or_moving_it(cx: &mut TestAppContext) {
-        let (gallery, cx) = crate::tests::focus_story(cx, "Button");
-        let select = cx.debug_bounds("Select").unwrap();
-        let button = cx.debug_bounds("example-button-0").unwrap();
-        cx.simulate_click(select.center(), Modifiers::none());
-        assert_eq!(cx.debug_bounds("example-button-0").unwrap(), button);
-        cx.simulate_mouse_move(button.center(), None, Modifiers::none());
-        assert!(cx.debug_bounds("component-info").is_some());
-        cx.simulate_click(button.center(), Modifiers::none());
-        let path = cx.read_from_clipboard().unwrap().text().unwrap();
-        assert!(
-            path.contains("Components / Button / Playground / example-0"),
-            "{path}"
-        );
-        assert!(
-            path.contains("apps/speca/crates/components/src/controls/button.rs:"),
-            "{path}"
-        );
-        gallery.read_with(cx, |g, _| {
-            assert!(g.story.actions.is_empty());
-            assert!(!g.picking);
-            assert!(g.picked.is_some());
-        });
-        cx.simulate_keystrokes("escape");
-        cx.simulate_click(button.center(), Modifiers::none());
-        gallery.read_with(cx, |g, _| {
-            assert!(g.picked.is_none());
-            assert!(g.expanded);
-            assert_eq!(g.story.actions.len(), 1);
-        });
     }
 }

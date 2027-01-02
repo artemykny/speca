@@ -1,16 +1,16 @@
+mod baseline;
 mod overlay;
 mod reload;
 mod snapshot;
-mod sources;
+pub use baseline::Baseline;
+pub use snapshot::Project;
 
 use crate::{
-    Gallery, Story, StoryState,
+    Catalog, Choice, Gallery, Story, StoryState, Symbol, Theme,
     catalog::{Control, composition_name},
     preview::tool,
     sidebar::action,
 };
-use baseline::Gallery as Before;
-use components::{Icon, Tabs, Theme};
 use gpui::{
     AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, Stateful, Subscription,
     Window, div, prelude::*, px,
@@ -18,9 +18,10 @@ use gpui::{
 pub(super) use reload::{BuildStatus, Session};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::rc::Rc;
 
 #[derive(Default)]
-pub(super) struct Changes {
+pub struct Changes {
     pub sources: HashSet<String>,
     pub previews: HashSet<String>,
     pub scanning: bool,
@@ -46,8 +47,8 @@ enum View {
     After,
 }
 
-pub(super) struct Review {
-    before: Option<Entity<Before>>,
+pub(super) struct Review<C: Catalog> {
+    before: Option<Entity<C::Before>>,
     view: View,
     _watch: gpui::Task<()>,
     split: f32,
@@ -63,7 +64,7 @@ struct PanelFocus {
 }
 
 impl PanelFocus {
-    fn new(before: bool, window: &mut Window, cx: &mut Context<Gallery>) -> Self {
+    fn new<C: Catalog>(before: bool, window: &mut Window, cx: &mut Context<Gallery<C>>) -> Self {
         let handle = cx.focus_handle();
         let listener = cx.on_focus_in(&handle, window, move |g, _, cx| g.inspect(before, cx));
         Self {
@@ -73,24 +74,30 @@ impl PanelFocus {
     }
 }
 
-fn button(label: &'static str, icon: Icon, t: Theme) -> Stateful<Div> {
+fn button(label: &'static str, icon: Symbol, t: Theme) -> Stateful<Div> {
     action(label, label, t)
         .h(px(30.))
         .px_2()
         .gap(px(6.))
         .text_size(px(13.))
         .font_weight(FontWeight::MEDIUM)
-        .child(icon.render(16., t.muted_foreground))
+        .child(t.widgets.symbol(icon, 16., t.muted_foreground))
         .child(label)
         .debug_selector(move || label.to_owned())
 }
 
-impl Gallery {
+impl<C: Catalog> Gallery<C> {
     pub fn scan_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = C::PROJECT else { return };
         if self.changes.scanning {
             return;
         }
-        if self.empty_section.is_none() && self.stage_bounds().size.width <= px(0.) {
+        if project.commit.is_none() {
+            self.changes.error = Some("Git HEAD unavailable".into());
+            cx.notify();
+            return;
+        }
+        if self.stage_bounds().size.width <= px(0.) {
             cx.on_next_frame(window, Self::scan_changes);
             return;
         }
@@ -100,9 +107,9 @@ impl Gallery {
         cx.notify();
         cx.spawn(async move |this, cx| {
             let (head, modified, sources) = cx
-                .background_spawn(async {
-                    let (head, modified) = snapshot::revision();
-                    let sources = sources::changed(snapshot::workspace(), &head);
+                .background_spawn(async move {
+                    let (head, modified) = project.revision();
+                    let sources = project.changed_sources(&head);
                     (head, modified, sources)
                 })
                 .await;
@@ -125,9 +132,9 @@ impl Gallery {
             }
             let result = cx
                 .background_spawn(async move {
-                    let names = snapshot::changed_previews(requests)?;
+                    let names = project.changed_previews(requests)?;
                     anyhow::ensure!(
-                        snapshot::revision() == (head, modified),
+                        project.revision() == (head, modified),
                         "Files changed during the scan."
                     );
                     Ok::<_, anyhow::Error>(names)
@@ -147,7 +154,7 @@ impl Gallery {
         .detach();
     }
 
-    pub fn set_story(&mut self, story: &'static Story, case: usize, cx: &mut Context<Self>) {
+    pub fn set_story(&mut self, story: &'static Story<C>, case: usize, cx: &mut Context<Self>) {
         self.picked = None;
         self.story = StoryState::new(story, case);
         self.show_actions = false;
@@ -176,34 +183,37 @@ impl Gallery {
     pub fn set_control(&mut self, control: &Control, value: usize, cx: &mut Context<Self>) {
         self.picked = None;
         self.story.set(control.name(), value);
-        if let Some(before) = self.review.as_ref().and_then(|r| r.before.as_ref()) {
+        if let Some(before) = self.before() {
             before.update(cx, |before, _| control.apply(before, value));
         }
         cx.notify();
     }
 
-    pub fn review_tools(&self, cx: &Context<Self>) -> Div {
+    pub(crate) fn review_tools(&self, cx: &Context<Self>) -> Div {
         div()
             .flex()
             .flex_none()
             .gap_1()
             .child(
-                button("Select", Icon::Button, self.theme)
+                button("Select", Symbol::Button, self.theme)
                     .aria_label("Select component")
                     .on_click(cx.listener(|g, _, window, cx| g.start_picking(window, cx))),
             )
-            .child(
-                button("Compare", Icon::GitDiff, self.theme)
-                    .on_click(cx.listener(|g, _, window, cx| g.compare(window, cx))),
-            )
+            .when(C::PROJECT.is_some(), |bar| {
+                bar.child(
+                    button("Compare", Symbol::GitDiff, self.theme)
+                        .on_click(cx.listener(|g, _, window, cx| g.compare(window, cx))),
+                )
+            })
     }
 
     fn compare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.picked = None;
+        let Some(project) = C::PROJECT else { return };
         self.review = Some(Review {
             before: self.story.before(self.theme, self.grid, self.structure, cx),
             view: View::Split,
-            _watch: Self::watch(cx),
+            _watch: Self::watch(project, cx),
             split: 0.5,
             dragging: false,
             inspect_before: false,
@@ -214,7 +224,7 @@ impl Gallery {
         cx.notify();
     }
 
-    pub fn preview_stage(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn preview_stage(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let after = self.stage(window, cx);
         let Some(review) = &self.review else {
             return after.into_any_element();
@@ -261,7 +271,11 @@ impl Gallery {
         }
     }
 
-    pub fn inspected_before(&self) -> Option<&Entity<Before>> {
+    pub fn before(&self) -> Option<&Entity<C::Before>> {
+        self.review.as_ref()?.before.as_ref()
+    }
+
+    pub fn inspected_before(&self) -> Option<&Entity<C::Before>> {
         let review = self.review.as_ref()?;
         review.before.as_ref().filter(|_| review.inspect_before)
     }
@@ -276,7 +290,7 @@ impl Gallery {
             Control::Choice(name, options, _) => before
                 .choice(name)
                 .and_then(|label| options.iter().position(|&s| s == label)),
-            Control::Toggle(name, _) => before.enabled(name).map(usize::from),
+            Control::Toggle(name, _) => before.toggle(name).map(usize::from),
         }
         .unwrap_or(current)
     }
@@ -289,34 +303,41 @@ impl Control {
         }
     }
 
-    fn apply(&self, before: &mut Before, value: usize) {
-        match *self {
-            Self::Choice(name, options, _) => {
-                if let Some(label) = options.get(value) {
-                    before.set_choice(name, label);
+    fn apply(&self, before: &mut impl Baseline, value: usize) {
+        match (*self, before.control(self.name())) {
+            (Self::Choice(_, options, _), Some(Self::Choice(name, previous, _))) => {
+                if let Some(label) = options.get(value)
+                    && let Some(index) = previous.iter().position(|s| s == label)
+                {
+                    before.set_control_index(name, index);
                 }
             }
-            Self::Toggle(name, _) => before.set_enabled(name, value != 0),
+            (Self::Toggle(..), Some(Self::Toggle(name, _))) => {
+                before.set_control_index(name, usize::from(value != 0))
+            }
+            _ => {}
         }
     }
 }
 
-impl StoryState {
+impl<C: Catalog> StoryState<C> {
     fn before(
         &self,
         theme: Theme,
         grid: bool,
         structure: bool,
-        cx: &mut Context<Gallery>,
-    ) -> Option<Entity<Before>> {
+        cx: &mut Context<Gallery<C>>,
+    ) -> Option<Entity<C::Before>> {
         let case = self.definition.cases.get(self.case).copied();
-        let mut before = Before::new(
+        C::PROJECT?.commit?;
+        let mut before = C::Before::open(
             self.definition.section.name(),
             self.definition.name,
             case,
             theme.dark,
             grid,
             self.definition.composable && structure,
+            cx,
         )?;
         // Private story state can contain indexes that are invalid in the other revision.
         // Only share declared controls, matching options by label.
@@ -329,7 +350,7 @@ impl StoryState {
     }
 }
 
-impl Review {
+impl<C: Catalog> Review<C> {
     pub fn inspector_label(&self) -> Option<&'static str> {
         (self.before.is_some() && self.view == View::Split).then_some(if self.inspect_before {
             "Before"
@@ -338,7 +359,7 @@ impl Review {
         })
     }
 
-    pub fn toolbar(&self, gallery: &Gallery, cx: &Context<Gallery>) -> Div {
+    pub fn toolbar(&self, gallery: &Gallery<C>, cx: &Context<Gallery<C>>) -> Div {
         let t = gallery.theme;
         let bar = div()
             .flex()
@@ -347,44 +368,47 @@ impl Review {
             .items_center()
             .gap_2()
             .text_size(px(13.));
-        let label = match baseline::COMMIT {
+        let label = match C::PROJECT
+            .and_then(|p| p.commit)
+            .map(|id| id.get(..7).unwrap_or(id))
+        {
             None => "Git HEAD unavailable · Working tree".to_string(),
             Some(commit)
                 if self.before.is_none()
                     && gallery.story.definition.composable
-                    && Before::modes(
+                    && C::Before::modes(
                         gallery.story.definition.section.name(),
                         gallery.story.definition.name,
                     )
                     .is_some_and(|modes| !modes.contains(&gallery.structure)) =>
             {
                 let mode = composition_name(gallery.structure);
-                format!("{mode} unavailable in {} · Working tree", &commit[..7])
+                format!("{mode} unavailable in {commit} · Working tree")
             }
             Some(commit) if self.before.is_none() => {
-                format!("New since {} · Working tree", &commit[..7])
+                format!("New since {commit} · Working tree")
             }
-            Some(commit) => format!("{} → Working tree", &commit[..7]),
+            Some(commit) => format!("{commit} → Working tree"),
         };
         bar.when(self.before.is_some(), |bar| {
-            bar.child(
-                Tabs::new(
-                    "comparison",
-                    &["Before", "Split", "After"],
-                    self.view as usize,
-                )
-                .on_select(cx.listener(|g, index: &usize, _, cx| {
-                    if let Some(review) = &mut g.review {
-                        review.view = [View::Before, View::Split, View::After][*index];
-                        review.dragging = false;
-                        if review.view != View::Split {
-                            review.inspect_before = review.view == View::Before;
+            bar.child(t.widgets.tabs(
+                t,
+                Choice {
+                    id: "comparison",
+                    labels: &["Before", "Split", "After"],
+                    selected: self.view as usize,
+                    select: Rc::new(cx.listener(|g, index: &usize, _, cx| {
+                        if let Some(review) = &mut g.review {
+                            review.view = [View::Before, View::Split, View::After][*index];
+                            review.dragging = false;
+                            if review.view != View::Split {
+                                review.inspect_before = review.view == View::Before;
+                            }
+                            cx.notify();
                         }
-                        cx.notify();
-                    }
-                }))
-                .render(t),
-            )
+                    })),
+                },
+            ))
         })
         .child(
             div()
@@ -396,14 +420,16 @@ impl Review {
         .child(div().flex_1())
         .child(gallery.build_status.button(t, false, cx))
         .child(
-            tool("Close comparison", Icon::Close, t, false).on_click(cx.listener(|g, _, w, cx| {
-                g.review = None;
-                w.focus(&g.focus, cx);
-                cx.notify();
-            })),
+            tool("Close comparison", Symbol::Close, t, false).on_click(cx.listener(
+                |g, _, w, cx| {
+                    g.review = None;
+                    w.focus(&g.focus, cx);
+                    cx.notify();
+                },
+            )),
         )
     }
 }
 
-#[cfg(all(test, debug_assertions))]
-mod tests;
+#[cfg(test)]
+mod reload_tests;

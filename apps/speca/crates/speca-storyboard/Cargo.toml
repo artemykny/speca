@@ -1,0 +1,42 @@
+[package]
+name = "speca-storyboard"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+default-run = "storyboard"
+
+[[bin]]
+name = "storyboard"
+path = "src/main.rs"
+
+[features]
+snapshot = ["storyboard/snapshot"]
+
+# Isolate the committed sources from the working tree in the executable.
+[lib]
+name = "baseline"
+path = "src/baseline.rs"
+test = false
+doctest = false
+
+[dependencies]
+anyhow = "1"
+app = { path = "../app" }
+chrono = "0.4"
+components.workspace = true
+gpui.workspace = true
+regex = "1"
+serde_json = "1"
+similar.workspace = true
+storyboard = { path = "../storyboard" }
+tree-sitter.workspace = true
+tree-sitter-go.workspace = true
+unicode-segmentation = "1"
+url = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDictionary", "NSObject", "NSString", "NSUserDefaults", "NSValue"] }
+
+[dev-dependencies]
+gpui_platform = { workspace = true, features = ["test-support"] }
+tempfile = "3"

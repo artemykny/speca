@@ -1,5 +1,4 @@
-use crate::Gallery;
-use components::Theme;
+use crate::{Catalog, Gallery, Theme};
 use gpui::{
     Bounds, Context, CursorStyle, DispatchPhase, Div, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Role, Window, canvas, div, fill, point, prelude::*, px,
@@ -8,12 +7,12 @@ use gpui::{
 
 type Rect = Bounds<Pixels>;
 
-pub(super) fn split(
+pub(super) fn split<C: Catalog>(
     before: impl IntoElement,
     after: impl IntoElement,
     fraction: f32,
     t: Theme,
-    cx: &Context<Gallery>,
+    cx: &Context<Gallery<C>>,
 ) -> Div {
     let drag = cx.listener(|g, event: &MouseMoveEvent, _, cx| {
         g.move_divider(event.position.x, cx);
@@ -102,7 +101,7 @@ fn panel(stage: impl IntoElement, fraction: f32, left: bool) -> Div {
         .child(anchored(fraction.recip()).flex().flex_col().child(stage))
 }
 
-impl Gallery {
+impl<C: Catalog> Gallery<C> {
     fn move_divider(&mut self, x: Pixels, cx: &mut Context<Self>) {
         let bounds = self.stage_bounds();
         if let Some(review) = self.review.as_mut()

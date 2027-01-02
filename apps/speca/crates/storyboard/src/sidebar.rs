@@ -1,9 +1,7 @@
 use crate::{
-    Gallery,
+    Catalog, Gallery, Symbol, Theme,
     catalog::{Section, Story},
-    stories::STORIES,
 };
-use components::{Icon, OverlaySide, Placement, Spinner, Theme, Tooltip};
 use gpui::{
     Context, Div, ElementId, FontWeight, Keystroke, Role, Stateful, Window, div, prelude::*, px,
 };
@@ -23,22 +21,18 @@ pub fn action(id: impl Into<ElementId>, name: &'static str, t: Theme) -> Statefu
         .focus_visible(|s| s.bg(t.accent).text_color(t.primary))
 }
 
-enum Row {
+enum Row<C: Catalog> {
     Group(&'static str),
-    Story(&'static Story),
+    Story(&'static Story<C>),
 }
 
-fn change_color(t: Theme) -> gpui::Hsla {
-    if t.dark { t.chart[1] } else { t.ring }
-}
-
-impl Gallery {
+impl<C: Catalog> Gallery<C> {
     fn section(&self) -> Section {
-        self.empty_section.unwrap_or(self.story.definition.section)
+        self.story.definition.section
     }
 
-    fn first_changed(&self, section: Section) -> Option<&'static Story> {
-        STORIES
+    fn first_changed(&self, section: Section) -> Option<&'static Story<C>> {
+        C::STORIES
             .iter()
             .find(|story| story.section == section && self.changes.reason(story.name).is_some())
     }
@@ -65,34 +59,21 @@ impl Gallery {
             last
         };
         self.show_sidebar = true;
-        if let Some(story) = target.or_else(|| STORIES.iter().find(|s| s.section == section)) {
+        if let Some(story) = target.or_else(|| C::STORIES.iter().find(|s| s.section == section)) {
             self.select(story, window, cx);
-        } else {
-            self.remember_story();
-            self.empty_section = Some(section);
-            self.review = None;
-            self.stop_picking(window, cx);
-            self.clear_search();
-            window.focus(&self.focus, cx);
-            cx.notify();
         }
     }
 
-    fn remember_story(&mut self) {
+    fn select(&mut self, story: &'static Story<C>, window: &mut Window, cx: &mut Context<Self>) {
         let previous = self.story.definition;
         self.last_story.insert(previous.section, previous);
-    }
-
-    fn select(&mut self, story: &'static Story, window: &mut Window, cx: &mut Context<Self>) {
-        self.remember_story();
-        self.empty_section = None;
         self.set_story(story, 0, cx);
         self.collapsed.remove(story.group_label());
         self.clear_search();
         window.focus(&self.focus, cx);
     }
 
-    fn matches_scope(&self, story: &Story) -> bool {
+    fn matches_scope(&self, story: &Story<C>) -> bool {
         if self.query.is_empty() {
             story.section == self.section()
         } else {
@@ -100,10 +81,10 @@ impl Gallery {
         }
     }
 
-    fn counts(&self, matches: impl Fn(&Story) -> bool) -> (usize, usize) {
+    fn counts(&self, matches: impl Fn(&Story<C>) -> bool) -> (usize, usize) {
         let mut total = 0;
         let mut changed = 0;
-        for story in STORIES.iter().filter(|story| matches(story)) {
+        for story in C::STORIES.iter().filter(|story| matches(story)) {
             total += 1;
             changed += usize::from(self.changes.reason(story.name).is_some());
         }
@@ -111,12 +92,12 @@ impl Gallery {
     }
 
     // Scrolling and keyboard selection use the same rows as the sidebar.
-    fn story_rows(&self) -> Vec<Row> {
+    fn story_rows(&self) -> Vec<Row<C>> {
         let section = self.section();
         let searching = !self.query.is_empty();
         let mut rows = Vec::new();
         let mut previous_group = None;
-        for story in STORIES {
+        for story in C::STORIES {
             if !self.matches_scope(story)
                 || (self.changed_only && self.changes.reason(story.name).is_none())
             {
@@ -136,7 +117,7 @@ impl Gallery {
         rows
     }
 
-    pub fn clear_search(&mut self) {
+    pub(crate) fn clear_search(&mut self) {
         self.query.clear();
         self.reveal_story();
     }
@@ -151,7 +132,12 @@ impl Gallery {
         }
     }
 
-    pub fn search_key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn search_key(
+        &mut self,
+        key: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match key.key.as_str() {
             "enter" => {
                 if let Some(story) = self
@@ -190,7 +176,11 @@ impl Gallery {
         }
     }
 
-    pub fn activity_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn activity_bar(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let t = self.theme;
         div()
             .id("activity-bar")
@@ -215,18 +205,21 @@ impl Gallery {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(Icon::Layers.render(21., t.primary_foreground)),
+                    .child(t.widgets.symbol(Symbol::Layers, 21., t.primary_foreground)),
             )
-            .children(Section::ALL.map(|section| {
+            .children(Section::ALL.into_iter().filter_map(|section| {
                 let name = section.name();
                 let (total, changed) = self.counts(|story| story.section == section);
+                if total == 0 {
+                    return None;
+                }
                 let active = section == self.section();
                 let color = if active {
                     t.primary
                 } else {
                     t.muted_foreground
                 };
-                let button = action("section", name, t)
+                let button = action((ElementId::from("section"), name), name, t)
                     .debug_selector(move || format!("section-{name}"))
                     .aria_selected(active)
                     .relative()
@@ -245,7 +238,7 @@ impl Gallery {
                                 .bg(t.primary),
                         )
                     })
-                    .child(section.icon().render(22., color))
+                    .child(t.widgets.symbol(section.icon(), 22., color))
                     .when(changed > 0, |s| {
                         s.child(
                             div()
@@ -254,19 +247,18 @@ impl Gallery {
                                 .right(px(2.))
                                 .size(px(6.))
                                 .rounded_full()
-                                .bg(change_color(t)),
+                                .bg(t.changed),
                         )
                     })
                     .on_click(cx.listener(move |gallery, _, window, cx| {
                         gallery.select_section(section, window, cx);
                     }));
-                Tooltip::new(
-                    name,
-                    button,
-                    format!("{name} · {changed} of {total} changed"),
-                )
-                .placement(Placement::new(OverlaySide::Right))
-                .render(t, window, cx)
+                let label = if C::PROJECT.is_some() {
+                    format!("{name} · {changed} of {total} changed")
+                } else {
+                    name.to_owned()
+                };
+                Some(t.widgets.section_hint(t, name, button, label, window, cx))
             }))
     }
 
@@ -298,7 +290,7 @@ impl Gallery {
             .border_color(t.border)
             .bg(t.background)
             .focus(|s| s.border_color(t.ring))
-            .child(Icon::Search.render(16., t.muted_foreground))
+            .child(t.widgets.symbol(Symbol::Search, 16., t.muted_foreground))
             .child(
                 div()
                     .flex_1()
@@ -333,7 +325,7 @@ impl Gallery {
                     action("clear", "Clear search", t)
                         .size(px(18.))
                         .justify_center()
-                        .child(Icon::Close.render(14., t.muted_foreground))
+                        .child(t.widgets.symbol(Symbol::Close, 14., t.muted_foreground))
                         .on_click(cx.listener(|gallery, _, window, cx| {
                             gallery.clear_search();
                             window.focus(&gallery.search, cx);
@@ -369,7 +361,7 @@ impl Gallery {
                     div()
                         .text_size(px(11.))
                         .text_color(if changed_only && changed > 0 {
-                            change_color(t)
+                            t.changed
                         } else {
                             t.muted_foreground
                         })
@@ -380,7 +372,7 @@ impl Gallery {
                     |s| {
                         s.gap_1()
                             .aria_label(format!("Changed ({count}) · Checking for changes"))
-                            .child(Spinner::new().size(12.).color(t.muted_foreground).render(t))
+                            .child(t.widgets.spinner(t, 12.))
                     },
                 )
                 .when_some(
@@ -390,7 +382,7 @@ impl Gallery {
                             error.chars().take(240).collect::<String>().into();
                         s.gap_1()
                             .aria_label(format!("Changed ({count}) · Change check incomplete"))
-                            .child(Icon::Warning.render(12., t.destructive))
+                            .child(t.widgets.symbol(Symbol::Warning, 12., t.destructive))
                             .tooltip(move |_, cx| {
                                 cx.new(|_| crate::preview::Tooltip(detail.clone(), t))
                                     .into()
@@ -430,9 +422,9 @@ impl Gallery {
         let t = self.theme;
         let open = !self.collapsed.contains(group);
         let arrow = if open {
-            Icon::ChevronDown
+            Symbol::ChevronDown
         } else {
-            Icon::ChevronRight
+            Symbol::ChevronRight
         };
         let id = (ElementId::from("group"), group);
         let heading = if self.query.is_empty() && !self.changed_only {
@@ -440,7 +432,7 @@ impl Gallery {
                 .aria_expanded(open)
                 .justify_between()
                 .child(group)
-                .child(arrow.render(13., t.muted_foreground))
+                .child(t.widgets.symbol(arrow, 13., t.muted_foreground))
                 .on_click(cx.listener(move |gallery, _, _, cx| {
                     if open {
                         gallery.collapsed.insert(group);
@@ -462,12 +454,12 @@ impl Gallery {
             .text_color(t.muted_foreground)
     }
 
-    fn story_link(&self, story: &'static Story, cx: &Context<Self>) -> Stateful<Div> {
+    fn story_link(&self, story: &'static Story<C>, cx: &Context<Self>) -> Stateful<Div> {
         let t = self.theme;
-        let active = self.empty_section.is_none() && story.name == self.story.definition.name;
+        let active = story.name == self.story.definition.name;
         let reason = self.changes.reason(story.name);
         let color = if reason.is_some() {
-            change_color(t)
+            t.changed
         } else if active {
             t.primary
         } else {
@@ -487,7 +479,7 @@ impl Gallery {
                     .text_color(t.primary)
                     .font_weight(FontWeight::SEMIBOLD)
             })
-            .child(story.icon.render(17., color))
+            .child(C::icon(story.icon, 17., color))
             .child(div().flex_1().truncate().child(story.name))
             .when_some(reason, |s, reason| {
                 s.text_color(color)
@@ -500,7 +492,7 @@ impl Gallery {
             .on_click(cx.listener(move |gallery, _, window, cx| gallery.select(story, window, cx)))
     }
 
-    pub fn sidebar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn sidebar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme;
         let rows = self.story_rows();
         let title = if self.query.is_empty() {
@@ -523,9 +515,7 @@ impl Gallery {
                         .text_color(t.muted_foreground)
                         .p_4()
                         .text_size(px(13.))
-                        .child(if self.empty_section.is_some() && self.query.is_empty() {
-                            "No stories yet"
-                        } else if !self.changed_only {
+                        .child(if !self.changed_only {
                             "No matching stories"
                         } else if self.changes.scanning {
                             "Checking for changes…"
@@ -563,10 +553,12 @@ impl Gallery {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(16.))
                     .child(div().min_w_0().truncate().child(title))
-                    .child(self.build_status.button(t, true, cx)),
+                    .when(C::PROJECT.is_some(), |bar| {
+                        bar.child(self.build_status.button(t, true, cx))
+                    }),
             )
             .child(self.search_box(window, cx))
-            .child(self.filters(cx))
+            .when(C::PROJECT.is_some(), |bar| bar.child(self.filters(cx)))
             .child(list)
     }
 }

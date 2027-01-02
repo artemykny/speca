@@ -11,11 +11,11 @@
 
 ## Run the native storyboard
 
-To preview the interface with sample data, run [Storyboard](../../apps/speca/crates/storyboard/) from the repository root.
+To preview the interface with sample data, run [Speca Storyboard](../../apps/speca/crates/speca-storyboard/) from the repository root.
 
 ```sh
 cd apps/speca
-cargo run -p storyboard
+cargo run -p speca-storyboard
 ```
 
 Use the activity bar to browse **Foundations**, **Components**, **Views** or **Screens**. Select the active icon again to hide or show the story list.

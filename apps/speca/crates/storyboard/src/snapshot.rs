@@ -1,15 +1,8 @@
 //! Report visual differences for the Changed filter. The interactive comparison
 //! renders the same two revisions directly in the Storyboard window.
-#![cfg(not(test))]
-#![allow(dead_code)]
 
-mod catalog;
-mod stage;
-mod stories;
-
+use crate::{Baseline, Catalog, Gallery};
 use anyhow::{Context as _, Result, ensure};
-use catalog::StoryState;
-use components::Theme;
 use gpui::{AnyView, Context, HeadlessAppContext, Pixels, Size, Window, div, prelude::*, px, size};
 use serde_json::Value;
 use std::{
@@ -17,27 +10,6 @@ use std::{
     env,
     sync::Arc,
 };
-
-struct Gallery {
-    story: StoryState,
-    theme: Theme,
-    grid: bool,
-    structure: bool,
-}
-
-impl Render for Gallery {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .bg(self.theme.background)
-            .text_color(self.theme.foreground)
-            .text_size(px(14.))
-            .line_height(px(20.))
-            .child(self.stage(window, cx))
-    }
-}
 
 // Responsive stories can depend on both the full window and their stage within it.
 #[derive(Default)]
@@ -56,23 +28,23 @@ impl Render for Preview {
     }
 }
 
-fn scan(
+fn scan<C: Catalog>(
     cx: &mut HeadlessAppContext,
     viewport: Size<Pixels>,
     scale: f32,
-    themes: &[Theme],
+    themes: &[bool],
     grid: bool,
     stages: &HashMap<String, Vec<[f32; 2]>>,
     changed: &mut HashSet<&'static str>,
 ) -> Result<()> {
     let window = cx.open_window(viewport, |_, cx| cx.new(|_| Preview::default()))?;
     cx.simulate_window_scale_factor_change(window.into(), scale);
-    'stories: for story in stories::STORIES {
+    'stories: for story in C::STORIES {
         if changed.contains(story.name) {
             continue;
         }
         let section = story.section.name();
-        if baseline::Gallery::modes(section, story.name) != Some(story.modes()) {
+        if C::Before::modes(section, story.name) != Some(story.modes()) {
             changed.insert(story.name);
             continue;
         }
@@ -82,25 +54,28 @@ fn scan(
                 .and_then(|sizes| sizes.get(case))
                 .map_or(viewport, |&[w, h]| size(px(w), px(h)));
             for &structure in story.modes() {
-                for &theme in themes {
-                    let before = baseline::Gallery::new(
-                        section,
-                        story.name,
-                        story.cases.get(case).copied(),
-                        theme.dark,
-                        grid,
-                        structure,
-                    );
+                for &dark in themes {
+                    let before = cx.update(|cx| {
+                        C::Before::open(
+                            section,
+                            story.name,
+                            story.cases.get(case).copied(),
+                            dark,
+                            grid,
+                            structure,
+                            cx,
+                        )
+                    });
                     let Some(before) = before.filter(|g| g.cases() == story.cases) else {
                         changed.insert(story.name);
                         continue 'stories;
                     };
                     let before = cx.new(|_| before);
-                    let after = cx.new(|_| Gallery {
-                        story: StoryState::new(story, case),
-                        structure,
-                        theme,
-                        grid,
+                    let after = cx.new(|cx| {
+                        let mut gallery = Gallery::<C>::for_story(story, case, dark, cx);
+                        gallery.structure = structure;
+                        gallery.grid = grid;
+                        gallery
                     });
                     let mut capture = |view| {
                         window.update(cx, |preview, _, cx| {
@@ -125,40 +100,35 @@ fn scan(
     Ok(())
 }
 
-fn main() -> Result<()> {
+pub(super) fn run<C: Catalog>() -> Result<()> {
     ensure!(
-        baseline::COMMIT.is_some(),
+        C::PROJECT.and_then(|p| p.commit).is_some(),
         "Cannot find the committed catalog."
     );
     let mut settings: Value =
-        serde_json::from_str(&env::args().nth(1).context("Missing scan settings")?)?;
+        serde_json::from_str(&env::args().nth(2).context("Missing scan settings")?)?;
     let [width, height]: [f32; 2] = serde_json::from_value(settings["viewport"].take())?;
     let mut cx = HeadlessAppContext::with_platform(
         gpui_platform::current_platform(true).text_system(),
         Arc::new(()),
         gpui_platform::current_headless_renderer,
     );
-    cx.update(|cx| components::load_fonts(cx));
+    cx.update(|cx| C::init(cx));
     let mut changed = HashSet::new();
-    scan(
+    scan::<C>(
         &mut cx,
         size(px(820.), px(560.)),
         1.,
-        &[Theme::light(), Theme::dark()],
+        &[false, true],
         false,
         &HashMap::new(),
         &mut changed,
     )?;
-    let theme = if settings["dark"] == true {
-        Theme::dark()
-    } else {
-        Theme::light()
-    };
-    scan(
+    scan::<C>(
         &mut cx,
         size(px(width), px(height)),
         serde_json::from_value(settings["scale"].take())?,
-        &[theme],
+        &[settings["dark"] == true],
         settings["grid"] == true,
         &serde_json::from_value(settings["stages"].take())?,
         &mut changed,

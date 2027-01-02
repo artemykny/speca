@@ -1,28 +1,25 @@
 mod sizing;
 
 use crate::{
-    Gallery,
+    Baseline, Catalog, Choice, Gallery, Symbol, Theme,
     catalog::{Control, Story, composition_name},
     sidebar::action,
-    stories::STORIES,
-};
-use components::{
-    Icon, Select, Switch, Tabs, Theme, Toggle, ToggleGroup, ToggleSize, ToggleVariant,
 };
 use gpui::{
     Bounds, Context, Div, FontWeight, Pixels, Size, Stateful, Window, container_query, div,
     prelude::*, px, size,
 };
+use std::rc::Rc;
 
 const PREVIEW_BAR: Pixels = px(45.);
 const INSPECTOR_MARGIN: Pixels = px(16.);
 const INSPECTOR_HEADER: Pixels = px(43.);
 
-fn has_preview_bar(story: &Story) -> bool {
+fn has_preview_bar<C: Catalog>(story: &Story<C>) -> bool {
     !story.full || story.composable || !story.cases.is_empty()
 }
 
-fn inspector_height(story: &Story, case: usize, window: &Window) -> Option<Pixels> {
+fn inspector_height<C: Catalog>(story: &Story<C>, case: usize, window: &Window) -> Option<Pixels> {
     let rows = if case == 0 { story.controls.len() } else { 0 };
     (!story.full && (story.interactive || rows > 0))
         .then(|| px(rows.max(2) as f32 * 52.).min(window.viewport_size().height * 0.32))
@@ -32,7 +29,12 @@ fn row() -> Div {
     div().flex().flex_none().items_center()
 }
 
-pub(super) fn tool(name: &'static str, icon: Icon, theme: Theme, selected: bool) -> Stateful<Div> {
+pub(super) fn tool(
+    name: &'static str,
+    icon: Symbol,
+    theme: Theme,
+    selected: bool,
+) -> Stateful<Div> {
     let color = if selected {
         theme.primary
     } else {
@@ -42,7 +44,7 @@ pub(super) fn tool(name: &'static str, icon: Icon, theme: Theme, selected: bool)
         .size(px(30.))
         .justify_center()
         .when(selected, |s| s.bg(theme.accent))
-        .child(icon.render(17., color))
+        .child(theme.widgets.symbol(icon, 17., color))
         .tooltip(move |_, cx| cx.new(|_| Tooltip(name.into(), theme)).into())
 }
 
@@ -80,14 +82,14 @@ fn tab(name: &'static str, selected: bool, t: Theme) -> Stateful<Div> {
         .child(name)
 }
 
-impl Gallery {
+impl<C: Catalog> Gallery<C> {
     fn toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let story = self.story.definition;
         let (expand_label, expand_icon) = if self.expanded {
-            ("Exit focus mode", Icon::Collapse)
+            ("Exit focus mode", Symbol::Collapse)
         } else {
-            ("Focus on preview", Icon::Expand)
+            ("Focus on preview", Symbol::Expand)
         };
         let bar = row()
             .h(px(52.))
@@ -111,7 +113,7 @@ impl Gallery {
         }
         bar.when(!self.expanded, |s| {
             s.child(
-                tool("Toggle sidebar", Icon::PanelLeft, t, false).on_click(cx.listener(
+                tool("Toggle sidebar", Symbol::PanelLeft, t, false).on_click(cx.listener(
                     |gallery, _, _, cx| {
                         gallery.show_sidebar = !gallery.show_sidebar;
                         cx.notify();
@@ -126,7 +128,10 @@ impl Gallery {
                     .text_color(t.muted_foreground)
                     .child(story.group),
             )
-            .child(Icon::ChevronRight.render(12., t.muted_foreground))
+            .child(
+                t.widgets
+                    .symbol(Symbol::ChevronRight, 12., t.muted_foreground),
+            )
         })
         .child(
             div()
@@ -148,14 +153,14 @@ impl Gallery {
                 .gap(px(7.))
                 .text_size(px(13.))
                 .font_weight(FontWeight::MEDIUM)
-                .child(if t.dark { Icon::Moon } else { Icon::Sun }.render(17., t.muted_foreground))
+                .child(t.widgets.symbol(
+                    if t.dark { Symbol::Moon } else { Symbol::Sun },
+                    17.,
+                    t.muted_foreground,
+                ))
                 .child(if t.dark { "Dark" } else { "Light" })
                 .on_click(cx.listener(|gallery, _, _, cx| {
-                    gallery.theme = if gallery.theme.dark {
-                        Theme::light()
-                    } else {
-                        Theme::dark()
-                    };
+                    gallery.set_dark(!gallery.theme.dark);
                     cx.notify();
                 })),
         )
@@ -176,7 +181,14 @@ impl Gallery {
         let story = self.story.definition;
         let selected = self.story.case;
         let theme = self.theme;
-        let select = cx.listener(move |g, index: &usize, _, cx| g.set_story(story, *index, cx));
+        let choice = Choice {
+            id: story.name,
+            labels: story.cases,
+            selected,
+            select: Rc::new(
+                cx.listener(move |g, index: &usize, _, cx| g.set_story(story, *index, cx)),
+            ),
+        };
         let tabs = row()
             .size_full()
             .gap(GAP)
@@ -207,17 +219,12 @@ impl Gallery {
                 return tabs;
             }
             row().size_full().child(
-                Select::new(
-                    ("story-cases".into(), story.name),
-                    story.cases.iter().copied(),
-                )
-                .selected(selected)
-                .small(true)
-                .on_select(select)
-                .render(theme, window, cx)
-                .aria_label("Visual variant")
-                .debug_selector(|| "case-selector".into())
-                .w(size.width.min(px(240.))),
+                theme
+                    .widgets
+                    .select(theme, choice, window, cx)
+                    .aria_label("Visual variant")
+                    .debug_selector(|| "case-selector".into())
+                    .w(size.width.min(px(240.))),
             )
         })
         .flex_1()
@@ -244,17 +251,18 @@ impl Gallery {
             })
             .child(self.case_selector(cx))
             .when(definition.composable, |s| {
-                let modes = definition.modes().iter().map(|&structure| {
-                    let label = composition_name(structure);
-                    Toggle::new(label, label, self.structure == structure)
-                        .on_click(cx.listener(move |g, _, _, cx| g.set_structure(structure, cx)))
-                });
+                const MODES: &[&str] = &[composition_name(true), composition_name(false)];
+                let choice = Choice {
+                    id: "composition",
+                    labels: MODES,
+                    selected: usize::from(!self.structure),
+                    select: Rc::new(
+                        cx.listener(|g, index: &usize, _, cx| g.set_structure(*index == 0, cx)),
+                    ),
+                };
                 s.child(
-                    ToggleGroup::new("composition", modes)
-                        .variant(ToggleVariant::Segmented)
-                        .size(ToggleSize::Small)
-                        .spacing(2.)
-                        .render(t)
+                    t.widgets
+                        .composition(t, choice)
                         .flex_none()
                         .aria_label("Composition")
                         .debug_selector(|| "composition".into()),
@@ -262,7 +270,7 @@ impl Gallery {
             })
             .when(!definition.full, |s| {
                 s.child(
-                    tool("Toggle dot grid", Icon::Grid, t, self.grid).on_click(cx.listener(
+                    tool("Toggle dot grid", Symbol::Grid, t, self.grid).on_click(cx.listener(
                         |gallery, _, _, cx| {
                             gallery.picked = None;
                             gallery.grid = !gallery.grid;
@@ -279,7 +287,7 @@ impl Gallery {
                     .gap(px(6.))
                     .text_size(px(13.))
                     .text_color(t.muted_foreground)
-                    .child(Icon::Reset.render(15., t.muted_foreground))
+                    .child(t.widgets.symbol(Symbol::Reset, 15., t.muted_foreground))
                     .child("Reset")
                     .on_click(cx.listener(|gallery, _, _, cx| {
                         gallery.set_story(definition, gallery.story.case, cx);
@@ -287,7 +295,7 @@ impl Gallery {
             )
     }
 
-    pub(crate) fn stage_bounds(&self) -> Bounds<Pixels> {
+    pub fn stage_bounds(&self) -> Bounds<Pixels> {
         let mut stage = self.preview_scroll.bounds_for_item(0).unwrap_or_default();
         stage.origin += self.preview_scroll.offset();
         stage
@@ -350,21 +358,34 @@ impl Gallery {
         let t = self.theme;
         let (name, widget) = match *control {
             Control::Choice(name, options, _) => {
-                let choices = Tabs::new(name, options, self.control_value(control, cx))
-                    .on_select(cx.listener(move |gallery, i: &usize, _, cx| {
-                        gallery.set_control(control, *i, cx);
-                    }))
-                    .render(t)
+                let choices = t
+                    .widgets
+                    .tabs(
+                        t,
+                        Choice {
+                            id: name,
+                            labels: options,
+                            selected: self.control_value(control, cx),
+                            select: Rc::new(cx.listener(move |gallery, i: &usize, _, cx| {
+                                gallery.set_control(control, *i, cx);
+                            })),
+                        },
+                    )
                     .aria_label(name);
                 (name, choices)
             }
             Control::Toggle(name, _) => {
                 let on = self.control_value(control, cx) != 0;
-                let toggle = Switch::new(name, on)
-                    .on_click(cx.listener(move |gallery, _, _, cx| {
-                        gallery.set_control(control, usize::from(!on), cx);
-                    }))
-                    .render(t)
+                let toggle = t
+                    .widgets
+                    .toggle(
+                        t,
+                        name,
+                        on,
+                        Rc::new(cx.listener(move |gallery, _, _, cx| {
+                            gallery.set_control(control, usize::from(!on), cx);
+                        })),
+                    )
                     .aria_label(name);
                 (name, toggle)
             }
@@ -390,7 +411,11 @@ impl Gallery {
                     .min_w_0()
                     .h_full()
                     .overflow_x_scroll()
-                    .child(widget.flex_none()),
+                    .child(
+                        widget
+                            .flex_none()
+                            .debug_selector(move || format!("control-{name}")),
+                    ),
             )
     }
 
@@ -503,7 +528,7 @@ impl Gallery {
                         .gap_2()
                         .border_b_1()
                         .border_color(t.border)
-                        .child(Icon::ArrowRight.render(14., t.primary))
+                        .child(t.widgets.symbol(Symbol::ArrowRight, 14., t.primary))
                         .child(message.clone())
                 }))
         } else {
@@ -522,13 +547,8 @@ impl Gallery {
 
     // The first painted stage already accounts for all fixed spacing and navigation.
     // Only the wrapped heading, case bar and inspector vary across stories.
-    pub(crate) fn stage_sizes(&self, window: &Window) -> Vec<(&'static str, Size<Pixels>)> {
-        // An empty section has no preview to measure when Storyboard reopens.
-        let stage = if self.empty_section.is_some() {
-            window.viewport_size()
-        } else {
-            self.preview_scroll.bounds().size
-        };
+    pub fn stage_sizes(&self, window: &Window) -> Vec<(&'static str, Size<Pixels>)> {
+        let stage = self.preview_scroll.bounds().size;
         let text_height = |text: &'static str, font_size, line_height, weight| {
             let mut run = window.text_style().to_run(text.len());
             run.font.weight = weight;
@@ -546,7 +566,7 @@ impl Gallery {
                 .map(|line| line.size(window.pixel_snap(px(line_height))).height)
                 .sum::<Pixels>()
         };
-        let overhead = |story: &Story, case| {
+        let overhead = |story: &Story<C>, case| {
             let mut height = if has_preview_bar(story) {
                 window.pixel_snap(PREVIEW_BAR)
             } else {
@@ -565,7 +585,7 @@ impl Gallery {
         };
         let available = stage.height + overhead(self.story.definition, self.story.case);
         let mut sizes = Vec::new();
-        for story in STORIES {
+        for story in C::STORIES {
             for case in 0..story.cases.len().max(1) {
                 let height = window.pixel_snap(available - overhead(story, case));
                 sizes.push((
@@ -580,7 +600,7 @@ impl Gallery {
         sizes
     }
 
-    pub fn preview(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn preview(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let story = self.story.definition;
         let inset = if self.expanded {
@@ -628,45 +648,5 @@ impl Gallery {
                         |s, height| s.child(self.inspector(height, window, cx)),
                     ),
             )
-    }
-}
-
-#[cfg(test)]
-#[gpui::test]
-fn startup_stage_sizes_match_rendered_cases(cx: &mut gpui::TestAppContext) {
-    let (gallery, cx) = cx.add_window_view(Gallery::new);
-    for (width, height, scale, preview) in [
-        (1160., 780., 2., Size::default()),
-        (820., 600., 1., Size::default()),
-        (901., 651., 1.25, Size::default()),
-        (1160., 780., 2., size(Some(px(280.)), None)),
-        (1160., 780., 2., size(Some(px(1.)), Some(px(1.)))),
-    ] {
-        cx.simulate_resize(size(px(width), px(height)));
-        cx.simulate_scale_factor_change(scale);
-        gallery.update(cx, |g, cx| {
-            g.preview_size = preview;
-            cx.notify();
-        });
-        cx.run_until_parked();
-        let sizes = cx.update(|window, cx| gallery.read(cx).stage_sizes(window));
-        let mut sizes = sizes.into_iter().map(|(_, size)| size);
-        for story in STORIES {
-            for case in 0..story.cases.len().max(1) {
-                gallery.update(cx, |g, cx| {
-                    g.story = crate::StoryState::new(story, case);
-                    cx.notify();
-                });
-                cx.run_until_parked();
-                let actual = gallery.read_with(cx, |g, _| g.stage_bounds().size);
-                assert_eq!(
-                    sizes.next(),
-                    Some(actual),
-                    "{} case {case} at {width}",
-                    story.name
-                );
-            }
-        }
-        assert!(sizes.next().is_none());
     }
 }

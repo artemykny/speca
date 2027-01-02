@@ -1,12 +1,10 @@
 use super::{View, button, snapshot};
 use crate::{
-    Gallery, StoryState,
-    catalog::{Control, Section},
+    Catalog, Gallery, Project, StoryState, Symbol, Theme,
+    catalog::Control,
     preview::{Tooltip, tool},
-    stories::STORIES,
 };
 use anyhow::{Context as _, Result};
-use components::{Icon, Spinner, Theme};
 use gpui::{Bounds, Context, Div, Pixels, Role, Size, Stateful, Task, Window, div, prelude::*, px};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -23,7 +21,12 @@ pub(crate) enum BuildStatus {
 }
 
 impl BuildStatus {
-    pub fn button(&self, theme: Theme, sidebar: bool, cx: &Context<Gallery>) -> Stateful<Div> {
+    pub fn button<C: Catalog>(
+        &self,
+        theme: Theme,
+        sidebar: bool,
+        cx: &Context<Gallery<C>>,
+    ) -> Stateful<Div> {
         let bar = div()
             .id(if sidebar {
                 "sidebar-build"
@@ -38,16 +41,16 @@ impl BuildStatus {
         let rebuild = match self {
             Self::Current if !sidebar => tool(
                 "Rebuild and reopen comparison",
-                Icon::ArrowClockwise,
+                Symbol::ArrowClockwise,
                 theme,
                 false,
             ),
-            Self::Current | Self::Stale => button("Rebuild", Icon::ArrowClockwise, theme),
+            Self::Current | Self::Stale => button("Rebuild", Symbol::ArrowClockwise, theme),
             Self::Building => {
                 return bar
                     .role(Role::Status)
                     .aria_label("Rebuilding")
-                    .child(Spinner::new().render(theme))
+                    .child(theme.widgets.spinner(theme, 16.))
                     .child("Rebuilding…");
             }
             Self::Failed(message) => {
@@ -55,7 +58,7 @@ impl BuildStatus {
                     gpui::SharedString::from(message.chars().take(360).collect::<String>());
                 button(
                     if sidebar { "Retry" } else { "Retry build" },
-                    Icon::Warning,
+                    Symbol::Warning,
                     theme,
                 )
                 .aria_label("Retry build")
@@ -76,35 +79,35 @@ impl BuildStatus {
     }
 }
 
-fn build() -> Result<PathBuf> {
-    let output = snapshot::run(snapshot::cargo("build").args([
-        "--bin",
-        "storyboard",
-        "--message-format=json-render-diagnostics",
-    ]))?;
+fn build(project: Project<'_>) -> Result<PathBuf> {
+    let output = snapshot::run(
+        project
+            .cargo("build")
+            .args(["--message-format=json-render-diagnostics"]),
+    )?;
     // Cargo may use a custom target directory.
     output
         .lines()
         .rev()
         .find_map(|line| {
             let artifact: Value = serde_json::from_str(line).ok()?;
-            (artifact["target"]["name"] == "storyboard")
+            (artifact["target"]["name"] == project.binary)
                 .then(|| artifact["executable"].as_str().map(PathBuf::from))?
         })
         .context("Cargo did not report the Storyboard executable.")
 }
 
-impl Gallery {
-    pub(super) fn watch(cx: &Context<Self>) -> Task<()> {
+impl<C: Catalog> Gallery<C> {
+    pub(super) fn watch(project: Project<'static>, cx: &Context<Self>) -> Task<()> {
         cx.spawn(async move |this, cx| {
             loop {
-                let (head, modified) = cx.background_spawn(async { snapshot::revision() }).await;
+                let (head, modified) = cx.background_spawn(async move { project.revision() }).await;
                 let stale = this.update(cx, |g, cx| {
                     let changed = g
                         .changes
                         .initial_revision
                         .is_some_and(|start| start != modified)
-                        || baseline::COMMIT.is_some_and(|commit| commit != head);
+                        || project.commit.is_some_and(|commit| commit != head);
                     if changed && matches!(g.build_status, BuildStatus::Current) {
                         g.build_status = BuildStatus::Stale;
                         cx.notify();
@@ -122,12 +125,13 @@ impl Gallery {
     }
 
     fn rebuild(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(project) = C::PROJECT else { return };
         if matches!(self.build_status, BuildStatus::Building) {
             return;
         }
         self.build_status = BuildStatus::Building;
         cx.spawn_in(window, async move |this, cx| {
-            let binary = cx.background_spawn(async { build() }).await;
+            let binary = cx.background_spawn(async move { build(project) }).await;
             let _ = this.update_in(cx, |g, window, cx| {
                 let result = binary.and_then(|binary| {
                     let session = Session::capture(g, window);
@@ -171,7 +175,6 @@ pub(crate) struct Session {
     sidebar: bool,
     #[serde(default)]
     changed_only: bool,
-    empty_section: Option<String>,
     view: Option<View>,
     split: f32,
 }
@@ -185,7 +188,7 @@ impl Session {
         serde_json::from_str(&args.next()?).ok()
     }
 
-    fn capture(g: &Gallery, window: &Window) -> Self {
+    pub(super) fn capture<C: Catalog>(g: &Gallery<C>, window: &Window) -> Self {
         let story = g.story.definition;
         let controls = story
             .controls
@@ -218,14 +221,18 @@ impl Session {
             expanded: g.expanded,
             sidebar: g.show_sidebar,
             changed_only: g.changed_only,
-            empty_section: g.empty_section.map(|s| s.name().to_owned()),
             view: g.review.as_ref().map(|r| r.view),
             split: g.review.as_ref().map_or(0.5, |r| r.split),
         }
     }
 
-    pub fn restore(self, g: &mut Gallery, window: &mut Window, cx: &mut Context<Gallery>) {
-        let Some(story) = STORIES.iter().find(|s| s.name == self.story) else {
+    pub fn restore<C: Catalog>(
+        self,
+        g: &mut Gallery<C>,
+        window: &mut Window,
+        cx: &mut Context<Gallery<C>>,
+    ) {
+        let Some(story) = C::STORIES.iter().find(|s| s.name == self.story) else {
             return;
         };
         let case = story
@@ -247,24 +254,17 @@ impl Session {
                 g.story.set(name, value);
             }
         }
-        g.theme = if self.dark {
-            Theme::dark()
-        } else {
-            Theme::light()
-        };
+        g.set_dark(self.dark);
         g.grid = self.grid;
         g.structure = self.structure;
         g.preview_size = self.preview_size;
         g.expanded = self.expanded;
         g.show_sidebar = self.sidebar;
-        g.changed_only = self.changed_only;
+        g.changed_only = self.changed_only && C::PROJECT.is_some();
         g.clear_search();
-        if let Some(section) = Section::ALL
-            .into_iter()
-            .find(|s| Some(s.name()) == self.empty_section.as_deref())
+        if let Some(view) = self.view
+            && C::PROJECT.is_some()
         {
-            g.select_section(section, window, cx);
-        } else if let Some(view) = self.view {
             g.compare(window, cx);
             let review = g.review.as_mut().unwrap();
             review.view = view;
@@ -272,138 +272,4 @@ impl Session {
             review.split = self.split.clamp(0.01, 0.99);
         }
     }
-}
-
-#[cfg(test)]
-#[gpui::test]
-fn rebuild_restores_the_preview_without_entering_comparison(cx: &mut gpui::TestAppContext) {
-    let (gallery, window) = crate::tests::focus_story(cx, "Button");
-    let session = window.update(|window, cx| {
-        gallery.update(cx, |g, cx| {
-            g.expanded = false;
-            g.set_story(g.story.definition, 1, cx);
-            g.preview_size.height = Some(px(300.));
-            g.changed_only = true;
-            serde_json::to_string(&Session::capture(g, window)).unwrap()
-        })
-    });
-    let (restored, cx) = cx.add_window_view(|window, cx| {
-        let mut g = Gallery::new(window, cx);
-        serde_json::from_str::<Session>(&session)
-            .unwrap()
-            .restore(&mut g, window, cx);
-        g
-    });
-    cx.run_until_parked();
-    restored.read_with(cx, |g, _| {
-        assert!(g.review.is_none());
-        assert!(g.changed_only && g.show_sidebar && !g.expanded);
-        assert_eq!(g.story.definition.name, "Button");
-        assert_eq!(g.story.case, 1);
-        assert_eq!(g.stage_bounds().size.height, px(300.));
-    });
-}
-
-#[cfg(test)]
-#[gpui::test]
-fn rebuilt_comparison_restores_the_composition_and_case(cx: &mut gpui::TestAppContext) {
-    let (gallery, window) = crate::tests::focus_story(cx, "Window layout");
-    let saved = window.update(|window, cx| {
-        gallery.update(cx, |g, cx| {
-            g.set_story(g.story.definition, 1, cx);
-            g.set_structure(true, cx);
-            g.theme = Theme::dark();
-            g.preview_size = gpui::size(Some(px(900.)), Some(px(470.)));
-            g.compare(window, cx);
-            serde_json::to_string(&Session::capture(g, window)).unwrap()
-        })
-    });
-    let (restored, cx) = cx.add_window_view(|window, cx| {
-        let mut g = Gallery::new(window, cx);
-        serde_json::from_str::<Session>(&saved)
-            .unwrap()
-            .restore(&mut g, window, cx);
-        g
-    });
-    cx.run_until_parked();
-    restored.read_with(cx, |g, _| {
-        assert_eq!(g.story.definition.name, "Window layout");
-        assert!(g.structure && g.theme.dark);
-        assert_eq!(g.story.case, 1);
-        assert_eq!(g.stage_bounds().size, gpui::size(px(900.), px(470.)));
-        assert!(g.review.as_ref().unwrap().view == View::Split);
-    });
-}
-
-#[cfg(test)]
-#[gpui::test]
-fn rebuilt_screen_restores_its_preview_for_scanning(cx: &mut gpui::TestAppContext) {
-    let (gallery, window) = cx.add_window_view(Gallery::new);
-    let session = window.update(|window, cx| {
-        gallery.update(cx, |g, cx| {
-            g.select_section(Section::Screens, window, cx);
-            Session::capture(g, window)
-        })
-    });
-    let (restored, cx) = cx.add_window_view(|window, cx| {
-        let mut g = Gallery::new(window, cx);
-        session.restore(&mut g, window, cx);
-        g
-    });
-    cx.run_until_parked();
-    cx.update(|window, cx| {
-        let reopened = restored.read(cx);
-        assert!(reopened.empty_section.is_none());
-        assert_eq!(reopened.story.definition.name, "Entity");
-        assert!(reopened.review.is_none());
-        assert!(
-            reopened
-                .stage_sizes(window)
-                .iter()
-                .all(|(_, size)| size.width > px(0.) && size.height > px(0.))
-        );
-    });
-}
-
-#[cfg(test)]
-#[gpui::test]
-fn reopened_comparison_restores_selection_and_controls(cx: &mut gpui::TestAppContext) {
-    let (gallery, window) = crate::tests::focus_story(cx, "Button");
-    let saved = window.update(|window, cx| {
-        gallery.update(cx, |g, cx| {
-            g.story.set("Size", 3);
-            g.story.set("Disabled", 1);
-            g.story.log("Clicked");
-            g.theme = Theme::dark();
-            g.preview_size.width = Some(gpui::px(320.));
-            g.grid = true;
-            g.compare(window, cx);
-            let review = g.review.as_mut().unwrap();
-            review.view = View::Before;
-            review.split = 0.3;
-            serde_json::to_string(&Session::capture(g, window)).unwrap()
-        })
-    });
-    let session: Session = serde_json::from_str(&saved).unwrap();
-    let (restored, cx) = cx.add_window_view(|window, cx| {
-        let mut g = Gallery::new(window, cx);
-        session.restore(&mut g, window, cx);
-        g
-    });
-    cx.run_until_parked();
-    restored.read_with(cx, |g, cx| {
-        assert!(g.theme.dark && g.grid && g.expanded);
-        assert_eq!(g.preview_size, gpui::size(Some(gpui::px(320.)), None));
-        assert_eq!(g.story.definition.name, "Button");
-        assert_eq!(g.story.value("Size"), 3);
-        assert!(g.story.enabled("Disabled"));
-        assert!(g.story.actions.is_empty());
-        let review = g.review.as_ref().unwrap();
-        assert_eq!(review.split, 0.3);
-        if baseline::COMMIT.is_some() {
-            let before = g.inspected_before().unwrap().read(cx);
-            assert_eq!(before.choice("Size"), Some("Large"));
-            assert_eq!(before.enabled("Disabled"), Some(true));
-        }
-    });
 }
