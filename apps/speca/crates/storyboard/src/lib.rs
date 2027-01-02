@@ -3,10 +3,13 @@
 //! Run the included catalog with `cargo run -p storyboard --example counter`.
 
 mod catalog;
+#[doc(hidden)]
+pub mod component;
 mod host;
 mod picker;
 mod preview;
 mod review;
+mod scenario;
 mod sidebar;
 #[cfg(feature = "snapshot")]
 mod snapshot;
@@ -16,11 +19,12 @@ mod tests;
 mod theme;
 
 pub use catalog::{
-    Choices, Control, RenderStory, Scenario, Section, Story, StoryState, composition_name,
+    Choices, Control, Example, RenderStory, Scenario, Section, Story, StoryState, composition_name,
 };
+pub use component::options;
 pub use host::Host;
 pub use review::{Baseline, Changes, Project};
-pub use theme::{Choice, Listener, SizeMenu, Symbol, Theme, Widgets};
+pub use theme::{Choice, InputField, Listener, SizeMenu, Symbol, Theme, Widgets};
 
 use gpui::{
     AnyElement, App, Bounds, Context, FocusHandle, Hsla, KeyDownEvent, Pixels, QuitMode,

@@ -22,7 +22,7 @@ Choose a section in the activity bar. Select its icon again to hide or show the 
 
 Press `Cmd+K` on macOS or `Ctrl+K` elsewhere to search all sections. Enter opens an exact name match or the first result.
 
-Select a case above the preview. When the tabs don’t fit, choose from the menu. Switching cases or choosing **Reset** restores the sample. On the first case of a configurable component, use **Controls** to change its properties and **Actions** to inspect local events.
+Select a case above the preview. When the tabs don’t fit, choose from the menu. Switching cases or choosing **Reset** restores the sample. On the first case of a component, open **Controls** to edit its properties. For a slot such as **Card → Action**, choose a component and edit its indented properties. Switching back to a previous choice restores its edits. **Actions** shows local events and identifies the slot that emitted each one.
 
 Views with slots open in **Composed** mode. Choose **Structure** to identify the slots and see how much space they occupy. Storyboard remembers the mode across compatible views. Use the theme button to switch between light and dark.
 

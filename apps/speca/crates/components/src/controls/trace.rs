@@ -7,7 +7,7 @@ use gpui::{
 use super::{Listener, interactive};
 use crate::{Icon, Spinner, Theme, UiText};
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum TraceStatus {
     #[default]
     Done,

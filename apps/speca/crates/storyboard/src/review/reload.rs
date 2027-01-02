@@ -1,13 +1,12 @@
 use super::{View, button, snapshot};
 use crate::{
     Catalog, Gallery, Project, StoryState, Symbol, Theme,
-    catalog::Control,
     preview::{Tooltip, tool},
 };
 use anyhow::{Context as _, Result};
 use gpui::{Bounds, Context, Div, Pixels, Role, Size, Stateful, Task, Window, div, prelude::*, px};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{collections::HashMap, env, path::PathBuf, process::Command, time::Duration};
 
 // Both rebuild buttons share one build, even if the user leaves comparison.
@@ -192,18 +191,6 @@ impl Session {
 
     pub(super) fn capture<C: Catalog>(g: &Gallery<C>, window: &Window) -> Self {
         let story = g.story.definition;
-        let controls = story
-            .controls
-            .iter()
-            .map(|control| {
-                let name = control.name();
-                let value = match control {
-                    Control::Choice(_, options, _) => json!(options.get(g.story.value(name))),
-                    Control::Toggle(..) => json!(g.story.enabled(name)),
-                };
-                (name.to_owned(), value)
-            })
-            .collect();
         Self {
             // macOS reports the whole frame but opens a window at the requested content size.
             bounds: match window.window_bounds() {
@@ -222,7 +209,7 @@ impl Session {
                 .iter()
                 .map(|&i| story.cases[i].to_owned())
                 .collect(),
-            controls,
+            controls: g.story.properties(),
             dark: g.theme.dark,
             grid: g.grid,
             structure: g.structure,
@@ -249,18 +236,8 @@ impl Session {
         if case.is_some() && !story.choices.is_empty() {
             g.story.history = self.history.iter().filter_map(|s| find_case(s)).collect();
         }
-        for control in story.controls {
-            let name = control.name();
-            let Some(saved) = self.controls.get(name) else {
-                continue;
-            };
-            let value = match control {
-                Control::Choice(_, options, _) => options.iter().position(|&s| s == saved),
-                Control::Toggle(..) => saved.as_bool().map(usize::from),
-            };
-            if let Some(value) = value {
-                g.story.set(name, value);
-            }
+        for (key, value) in self.controls {
+            g.story.set_property(&key, value);
         }
         g.set_dark(self.dark);
         g.grid = self.grid;

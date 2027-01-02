@@ -7,7 +7,7 @@ use super::{Listener, checkbox::indicator_target, indicator_outline, interactive
 use crate::Theme;
 use std::rc::Rc;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum SwitchSize {
     Default,
     Small,

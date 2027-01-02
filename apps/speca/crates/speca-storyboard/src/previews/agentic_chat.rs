@@ -15,7 +15,20 @@ fn header() -> AgentHeader {
     AgentHeader::new("Checkout summary", BRANCH)
 }
 
-fn transcript(t: Theme, case: usize, compact: bool, scroll: ScrollHandle) -> Transcript<'static> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Conversation {
+    Complete,
+    Thinking,
+    Interrupted,
+    Empty,
+}
+
+fn transcript(
+    t: Theme,
+    conversation: Conversation,
+    compact: bool,
+    scroll: ScrollHandle,
+) -> Transcript<'static> {
     let (icon, tint) = kind_icon("Screen", t);
     let subject = Subject {
         name: PAYMENT.into(),
@@ -29,21 +42,21 @@ fn transcript(t: Theme, case: usize, compact: bool, scroll: ScrollHandle) -> Tra
         scroll,
         ..Transcript::default()
     };
-    let (output, status) = match case {
-        1 => ("", ReplyStatus::Working),
-        2 => (
+    let (output, status) = match conversation {
+        Conversation::Thinking => ("", ReplyStatus::Working),
+        Conversation::Interrupted => (
             "Shoppers can review the total and pay by card without leaving checkout.",
             ReplyStatus::Stopped {
                 reason: "Explorer stopped on exit",
                 resume: Some(true),
             },
         ),
-        3 => {
+        Conversation::Empty => {
             transcript.empty = Some(subject);
             transcript.suggest = true;
             return transcript;
         }
-        _ => (
+        Conversation::Complete => (
             "Let shoppers check the final amount and pay by card without leaving checkout.\n\nShow the order total alongside the saved card. Let shoppers use a different card without replacing their default.",
             ReplyStatus::Complete {
                 source: Some(subject),
@@ -87,19 +100,16 @@ fn composer(case: usize, files: &[AttachmentFile]) -> AgentPrompt<'_> {
     }
 }
 
-pub fn render<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    let mode = [Mode::Popup, Mode::Wide, Mode::Tab][host.case()];
-    panel(host, mode, 0, cx)
-}
-
-pub fn scenario<H: Host>(host: &H, _: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    let conversation = [3, 1, 2, 0][host.case()];
-    panel(host, Mode::Tab, conversation, cx)
-}
-
-fn panel<H: Host>(host: &H, mode: Mode, conversation: usize, cx: &mut Context<H>) -> AnyElement {
+pub fn panel<H: Host>(
+    host: &H,
+    _: &mut Window,
+    cx: &mut Context<H>,
+    mode: Mode,
+    conversation: Conversation,
+) -> AnyElement {
     let t = host.theme();
     let structure = host.structure();
+    let working = conversation == Conversation::Thinking;
     let sizing = host.state::<Sizing>(cx);
     let scroll = host.state::<ScrollHandle>(cx).read(cx).clone();
     let owner = cx.entity_id();
@@ -122,7 +132,7 @@ fn panel<H: Host>(host: &H, mode: Mode, conversation: usize, cx: &mut Context<H>
                     cx,
                 ),
                 view.prompt(
-                    composer(usize::from(conversation == 1), &[]),
+                    composer(usize::from(working), &[]),
                     layout.width(cx),
                     window,
                     cx,
@@ -130,7 +140,7 @@ fn panel<H: Host>(host: &H, mode: Mode, conversation: usize, cx: &mut Context<H>
             )
         };
         let mut header = header();
-        header.working = conversation == 1;
+        header.working = working;
         div()
             .relative()
             .size_full()
@@ -139,7 +149,12 @@ fn panel<H: Host>(host: &H, mode: Mode, conversation: usize, cx: &mut Context<H>
     .into_any_element()
 }
 
-pub fn conversation<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+pub fn conversation<H: Host>(
+    host: &H,
+    window: &mut Window,
+    cx: &mut Context<H>,
+    state: Conversation,
+) -> AnyElement {
     let t = host.theme();
     let scroll = host.state::<ScrollHandle>(cx).read(cx).clone();
     div()
@@ -147,11 +162,7 @@ pub fn conversation<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>)
         .flex()
         .flex_col()
         .ui_text()
-        .child(AgentView::new(t).conversation(
-            transcript(t, host.case(), false, scroll),
-            window,
-            cx,
-        ))
+        .child(AgentView::new(t).conversation(transcript(t, state, false, scroll), window, cx))
         .into_any_element()
 }
 

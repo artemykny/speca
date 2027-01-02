@@ -3,7 +3,7 @@ use gpui::{Div, FontWeight, SharedString, div, prelude::*, px, transparent_black
 use super::destructive_fill;
 use crate::{Theme, UiText};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum BadgeVariant {
     Default,
     Secondary,

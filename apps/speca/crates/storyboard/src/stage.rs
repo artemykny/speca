@@ -32,8 +32,8 @@ impl<C: Catalog> Gallery<C> {
         let story = self.story.definition;
         // Reset window-local editor, popup and scroll state along with the story model.
         let preview_id = ("preview", self.story.state::<()>(cx).entity_id());
-        let preview =
-            window.with_element_namespace(preview_id, |window| (story.render)(self, window, cx));
+        let render = self.story.renderer();
+        let preview = window.with_element_namespace(preview_id, |window| render(self, window, cx));
         let content = div()
             .id(preview_id)
             .when_some(t.font_family, |content, family| content.font_family(family))

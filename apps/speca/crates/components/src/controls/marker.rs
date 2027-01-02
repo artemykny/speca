@@ -1,7 +1,7 @@
 use crate::{Icon, Theme, UiText};
 use gpui::{Div, SharedString, div, prelude::*, px};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantArray, strum::VariantNames)]
 pub enum MarkerVariant {
     Default,
     Separator,

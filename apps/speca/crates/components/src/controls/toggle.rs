@@ -5,7 +5,7 @@ use gpui::{
     prelude::*, px,
 };
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum ToggleVariant {
     #[default]
     Default,
@@ -14,8 +14,9 @@ pub enum ToggleVariant {
     Segmented,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum ToggleSize {
+    #[strum(serialize = "Extra small")]
     ExtraSmall,
     Small,
     #[default]

@@ -935,6 +935,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "objc2-foundation 0.3.2",
+ "strum",
  "unicode-segmentation",
 ]
 
@@ -5038,6 +5039,7 @@ dependencies = [
  "serde_json",
  "similar",
  "storyboard",
+ "strum",
  "tempfile",
  "tree-sitter",
  "tree-sitter-go",
@@ -5093,6 +5095,7 @@ dependencies = [
  "gpui_platform",
  "serde",
  "serde_json",
+ "strum",
 ]
 
 [[package]]

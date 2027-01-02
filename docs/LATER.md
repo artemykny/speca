@@ -12,7 +12,5 @@
 
 ## Design
 
-- Restructure Storyboard.
+- Generate Storyboard controls, editable slots, and mock callbacks from component constructors and builder methods. Infer defaults and optional inputs even when a story omits a method such as `Button::icon`. Keep sample values and scenarios in the story.
 - Simplify the design of the Workspace screen.
-- Create an interactive workflow engine.
-- Add several workflows.

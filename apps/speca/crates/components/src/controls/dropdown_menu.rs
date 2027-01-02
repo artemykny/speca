@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{Icon, OverlayAlign, OverlaySide, Placement, Popover, Theme, UiText};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantArray, strum::VariantNames)]
 pub enum DropdownMenuSize {
     Default,
     Small,

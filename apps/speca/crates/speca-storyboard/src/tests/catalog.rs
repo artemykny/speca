@@ -110,8 +110,10 @@ fn stories_have_unique_names_and_valid_controls() {
         for control in story.controls {
             let (name, default) = control.initial();
             assert!(keys.insert(name), "Duplicate control in {}", story.name);
-            if let Control::Choice(_, choices, _) = control {
+            if let Control::Choice(_, choices, _) | Control::Slot(_, choices, _) = control {
                 assert!(default < choices.len(), "{} / {name}", story.name);
+                let unique: HashSet<_> = choices.iter().collect();
+                assert_eq!(unique.len(), choices.len(), "{} / {name}", story.name);
             }
         }
     }

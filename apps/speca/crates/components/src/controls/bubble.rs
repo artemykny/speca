@@ -6,7 +6,7 @@ use gpui::{
 use super::{Listener, destructive_fill};
 use crate::{Theme, UiText};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum BubbleVariant {
     Default,
     Secondary,

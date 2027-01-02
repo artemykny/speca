@@ -1,42 +1,44 @@
 use crate::Story;
-use crate::previews::agentic_chat;
+use crate::previews::agentic_chat::{
+    self,
+    Conversation::{Complete, Empty, Interrupted, Thinking},
+    conversation, panel,
+};
+use app::views::agentic_chat::workspace::Mode;
 use components::Icon;
-use storyboard::Scenario;
+use storyboard::{scenario, view};
 
-pub(super) const SCENARIO: Story = Story::scenario(
+pub(super) const SCENARIO: Story = scenario!(
     "Ask the agent",
     Icon::Chat,
     "Ask for a summary of the Payment form and resume an interrupted reply.",
-    agentic_chat::scenario,
-    &Scenario::new([
-        ("New conversation", &[("Summarize this screen", 1)]),
-        (
-            "Thinking",
-            &[("Agent replies", 3), ("Reply interrupted", 2)],
-        ),
-        ("Interrupted", &[("Resume", 1)]),
-        ("Summary ready", &[]),
-    ]),
+    "New conversation" => panel(Mode::Tab, Empty), [("Summarize this screen", 1)];
+    "Thinking" => panel(Mode::Tab, Thinking), [("Agent replies", 3), ("Reply interrupted", 2)];
+    "Interrupted" => panel(Mode::Tab, Interrupted), [("Resume", 1)];
+    "Summary ready" => panel(Mode::Tab, Complete), [];
 );
 
-pub(super) const STORY: Story = Story::view(
+pub(super) const STORY: Story = view!(
     "Agent chat",
     Icon::Chat,
     "The conversation and prompt share a resizable panel or a full tab.",
-    agentic_chat::render,
+    "Popup" => panel(Mode::Popup, Complete),
+    "Wide" => panel(Mode::Wide, Complete),
+    "Tab" => panel(Mode::Tab, Complete),
 )
 .group("Agent")
-.composable()
-.cases(&["Popup", "Wide", "Tab"]);
+.composable();
 
-pub(super) const CONVERSATION: Story = Story::view(
+pub(super) const CONVERSATION: Story = view!(
     "Conversation",
     Icon::ChatCircle,
     "Questions, replies and their status in a scrolling conversation.",
-    agentic_chat::conversation,
+    "Default" => conversation(Complete),
+    "Thinking" => conversation(Thinking),
+    "Interrupted" => conversation(Interrupted),
+    "Empty" => conversation(Empty),
 )
-.group("Agent")
-.cases(&["Default", "Thinking", "Interrupted", "Empty"]);
+.group("Agent");
 
 pub(super) const PROMPT: Story = Story::view(
     "Agent prompt",

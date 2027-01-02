@@ -75,21 +75,19 @@ fn document(expanded: bool, t: Theme, window: &mut Window, cx: &mut App) -> Enti
     )
 }
 
-pub fn scenario<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    let (step, save_enabled) = match host.case() {
-        0 => return super::entity_search::dialog(host, window, cx),
-        1 => (2.into(), None),
-        2 => ("3a".into(), Some(false)),
-        3 => (3.into(), Some(true)),
-        4 => (3.into(), None),
-        _ => unreachable!(),
-    };
+pub fn edit<H: Host>(
+    host: &H,
+    window: &mut Window,
+    cx: &mut Context<H>,
+    step: impl Into<Value>,
+    save_enabled: Option<bool>,
+) -> AnyElement {
     let t = host.theme();
     let header = EntityHeader {
         save_enabled,
         ..payment_header(false)
     };
-    payment_document(header, ReviewPhase::Ready, step, t, window, cx)
+    payment_document(header, ReviewPhase::Ready, step.into(), t, window, cx)
         .render(PAYMENT_PATH, PAYMENT, 0., None, t)
         .into_any_element()
 }
@@ -357,50 +355,56 @@ fn design_rules(t: Theme) -> AnyElement {
         .into_any_element()
 }
 
-pub fn child_dialog<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
-    let t = host.theme();
-    let reference = |path, kind, description: &str| IncomingReference {
+fn reference(path: &'static str, kind: &str, description: &str, t: Theme) -> IncomingReference {
+    IncomingReference {
         label: file_name(path).into(),
         path: path.into(),
         icon: kind_icon(kind, t),
         description: description.into(),
-    };
-    let dialog = if host.case() == 0 {
-        ChildDialog::Move {
-            label: "Guest checkout".into(),
-            source: "Product/Checkout/Guest checkout".into(),
-            destinations: vec![
-                "Product/Cart  ·  Steps".into(),
-                "Product/Orders  ·  Steps".into(),
-            ],
-            selected: Some(0),
-            error: None,
-            target: Some("Product/Cart/Guest checkout".into()),
-            effect: Some("The new parent makes this child outdated.".into()),
-            references: vec![reference(
-                "Product/Orders",
-                "Feature",
-                "References Guest checkout.Body",
-            )],
-        }
-    } else {
-        ChildDialog::Delete {
-            label: "Checkout".into(),
-            paths: [
-                "Product/Checkout",
-                "Product/Checkout/Guest checkout",
-                "Product/Checkout/Delivery options",
-                "Product/Checkout/Payment rules",
-                "Product/Checkout/Delivery area",
-            ]
-            .map(str::to_owned)
-            .into(),
-            keep: true,
-            references: vec![
-                reference("Product/Orders", "Feature", "References Checkout"),
-                reference(PAYMENT_PATH, "Screen", "Brief / Feature → Checkout"),
-            ],
-        }
-    };
-    dialog.inline(t, window, cx)
+    }
+}
+
+pub fn move_child<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    ChildDialog::Move {
+        label: "Guest checkout".into(),
+        source: "Product/Checkout/Guest checkout".into(),
+        destinations: vec![
+            "Product/Cart  ·  Steps".into(),
+            "Product/Orders  ·  Steps".into(),
+        ],
+        selected: Some(0),
+        error: None,
+        target: Some("Product/Cart/Guest checkout".into()),
+        effect: Some("The new parent makes this child outdated.".into()),
+        references: vec![reference(
+            "Product/Orders",
+            "Feature",
+            "References Guest checkout.Body",
+            t,
+        )],
+    }
+    .inline(t, window, cx)
+}
+
+pub fn delete_child<H: Host>(host: &H, window: &mut Window, cx: &mut Context<H>) -> AnyElement {
+    let t = host.theme();
+    ChildDialog::Delete {
+        label: "Checkout".into(),
+        paths: [
+            "Product/Checkout",
+            "Product/Checkout/Guest checkout",
+            "Product/Checkout/Delivery options",
+            "Product/Checkout/Payment rules",
+            "Product/Checkout/Delivery area",
+        ]
+        .map(str::to_owned)
+        .into(),
+        keep: true,
+        references: vec![
+            reference("Product/Orders", "Feature", "References Checkout", t),
+            reference(PAYMENT_PATH, "Screen", "Brief / Feature → Checkout", t),
+        ],
+    }
+    .inline(t, window, cx)
 }

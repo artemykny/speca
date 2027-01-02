@@ -1,4 +1,4 @@
-use super::{STORY, code_block};
+use super::{CHANGES, STORY};
 use crate::Gallery;
 use crate::StoryState;
 use gpui::{KeyUpEvent, Keystroke, TestAppContext};
@@ -20,7 +20,7 @@ fn copying_omits_rendered_line_numbers_and_marks(cx: &mut TestAppContext) {
             cx.read_from_clipboard()
                 .and_then(|item| item.text())
                 .as_deref(),
-            Some(code_block::CHANGES)
+            Some(CHANGES)
         );
         assert_eq!(gallery.story.actions.front().unwrap(), "Copied change.ts");
     });

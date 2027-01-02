@@ -4,17 +4,18 @@ use gpui::{
     div, img, prelude::*, px, transparent_black,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum ItemVariant {
     Default,
     Outline,
     Muted,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum ItemSize {
     Default,
     Small,
+    #[strum(serialize = "Extra small")]
     ExtraSmall,
     Compact,
 }

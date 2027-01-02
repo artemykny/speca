@@ -2,7 +2,7 @@ mod scenario;
 mod sizing;
 
 use crate::{
-    Baseline, Catalog, Choice, Gallery, Symbol, Theme,
+    Baseline, Catalog, Choice, Gallery, InputField, Symbol, Theme,
     catalog::{Control, Story, composition_name},
     sidebar::action,
 };
@@ -15,6 +15,7 @@ use std::rc::Rc;
 const PREVIEW_BAR: Pixels = px(45.);
 const INSPECTOR_MARGIN: Pixels = px(16.);
 const INSPECTOR_HEADER: Pixels = px(43.);
+const CONTROL_HEIGHT: Pixels = px(52.);
 
 fn has_preview_bar<C: Catalog>(story: &Story<C>) -> bool {
     story.choices.is_empty() && (!story.full || story.composable || !story.cases.is_empty())
@@ -31,9 +32,18 @@ fn navigation_width<C: Catalog>(story: &Story<C>, window: &Window) -> Pixels {
 }
 
 fn inspector_height<C: Catalog>(story: &Story<C>, case: usize, window: &Window) -> Option<Pixels> {
-    let rows = if case == 0 { story.controls.len() } else { 0 };
-    (!story.full && (story.interactive || rows > 0))
-        .then(|| px(rows.max(2) as f32 * 52.).min(window.viewport_size().height * 0.32))
+    let controls = if case == 0 { story.controls } else { &[] };
+    if story.full || (!story.interactive && controls.is_empty()) {
+        return None;
+    }
+    // Keep room for nested props without resizing the preview when a slot changes.
+    let min_rows = if controls.iter().any(|c| matches!(c, Control::Slot(..))) {
+        3
+    } else {
+        2
+    };
+    let height = CONTROL_HEIGHT * controls.len().max(min_rows) as f32;
+    Some(height.min(window.viewport_size().height * 0.32))
 }
 
 fn row() -> Div {
@@ -384,89 +394,148 @@ impl<C: Catalog> Gallery<C> {
         .min_h_0()
     }
 
-    fn control(&self, width: f32, control: &'static Control, cx: &mut Context<Self>) -> Div {
+    fn control_widget(
+        &self,
+        key: String,
+        control: &'static Control,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let t = self.theme;
-        let (name, widget) = match *control {
-            Control::Choice(name, options, _) => {
-                let choices = t
-                    .widgets
-                    .tabs(
-                        t,
-                        Choice {
-                            id: name,
-                            labels: options,
-                            selected: self.control_value(control, cx),
-                            select: Rc::new(cx.listener(move |gallery, i: &usize, _, cx| {
-                                gallery.set_control(control, *i, cx);
-                            })),
-                        },
-                    )
-                    .aria_label(name);
-                (name, choices)
-            }
+        let value = self.inspected_property(&key, cx).unwrap_or_default();
+        match *control {
+            Control::Choice(id, labels, _) | Control::Slot(id, labels, _) => t.widgets.tabs(
+                t,
+                Choice {
+                    id,
+                    labels,
+                    selected: control.index(&value).unwrap_or_default(),
+                    select: Rc::new(cx.listener(move |gallery, i: &usize, _, cx| {
+                        gallery.edit_property(&key, control.encode(*i), cx);
+                    })),
+                },
+            ),
             Control::Toggle(name, _) => {
-                let on = self.control_value(control, cx) != 0;
-                let toggle = t
-                    .widgets
-                    .toggle(
-                        t,
-                        name,
-                        on,
-                        Rc::new(cx.listener(move |gallery, _, _, cx| {
-                            gallery.set_control(control, usize::from(!on), cx);
-                        })),
-                    )
-                    .aria_label(name);
-                (name, toggle)
+                let on = value.as_bool().unwrap_or_default();
+                t.widgets.toggle(
+                    t,
+                    name,
+                    on,
+                    Rc::new(cx.listener(move |gallery, _, _, cx| {
+                        gallery.edit_property(&key, (!on).into(), cx);
+                    })),
+                )
             }
-        };
+            Control::Text(..) | Control::Number(..) => {
+                let value = match value {
+                    serde_json::Value::String(text) => text,
+                    _ => String::new(),
+                };
+                let bounds = match *control {
+                    Control::Number(_, _, min, max) => Some((min, max)),
+                    _ => None,
+                };
+                let invalid = bounds.is_some_and(|(min, max)| {
+                    !value.parse::<i32>().is_ok_and(|n| (min..=max).contains(&n))
+                });
+                let field = InputField {
+                    id: key.clone().into(),
+                    value,
+                    invalid,
+                    change: Rc::new(cx.listener(move |gallery, text: &String, _, cx| {
+                        gallery.edit_property(&key, text.clone().into(), cx);
+                    })),
+                };
+                t.widgets
+                    .input(t, field, window, cx)
+                    .when_some(bounds, |field, (min, max)| {
+                        let hint = format!("Enter an integer from {min} to {max}");
+                        field
+                            .max_w(px(112.))
+                            .aria_description(hint.clone())
+                            .tooltip(move |_, cx| {
+                                cx.new(|_| Tooltip(hint.clone().into(), t)).into()
+                            })
+                    })
+            }
+        }
+    }
+
+    fn control(
+        &self,
+        width: f32,
+        (key, depth, control): (String, usize, &'static Control),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let t = self.theme;
+        let widget = self.control_widget(key.clone(), control, window, cx);
+        let context = key
+            .rsplit_once('/')
+            .map(|(slot, _)| slot.replace('/', " › "));
         row()
-            .h(px(52.))
+            .h(CONTROL_HEIGHT)
             .border_b_1()
             .border_color(t.border)
             .child(
                 div()
                     .w(px(width))
                     .flex_none()
+                    .pl(px(depth as f32 * 12.))
+                    .pr_2()
                     .font_weight(FontWeight::MEDIUM)
                     .text_size(px(13.))
-                    .child(name),
+                    .when_some(context, |s, slot| {
+                        s.child(
+                            div()
+                                .truncate()
+                                .text_ellipsis_start()
+                                .text_size(px(11.))
+                                .line_height(px(15.))
+                                .text_color(t.muted_foreground)
+                                .child(slot),
+                        )
+                    })
+                    .child(
+                        div()
+                            .when(depth != 0, |s| s.truncate())
+                            .child(control.name()),
+                    ),
             )
             .child(
                 div()
-                    .id(name)
+                    .id(key.clone())
                     .flex()
                     .items_center()
                     .flex_1()
                     .min_w_0()
                     .h_full()
+                    .px_1()
                     .overflow_x_scroll()
                     .child(
                         widget
+                            .aria_label(key.clone())
                             .flex_none()
-                            .debug_selector(move || format!("control-{name}")),
+                            .debug_selector(move || format!("control-{key}")),
                     ),
             )
     }
 
-    fn inspector(&self, height: Pixels, window: &Window, cx: &mut Context<Self>) -> Div {
+    fn inspector(&self, height: Pixels, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
+        let story_id = self.story.state::<()>(cx).entity_id();
         let actions = self
             .inspected_before()
             .map_or(&self.story.actions, |before| before.read(cx).actions());
-        let controls = if self.story.case == 0 {
-            self.story.definition.controls
-        } else {
-            &[]
-        };
+        let has_controls = self.story.case == 0 && !self.story.definition.controls.is_empty();
         let interactive = self.story.definition.interactive;
-        let log = interactive && (self.show_actions || controls.is_empty());
+        let log = interactive && (self.show_actions || !has_controls);
         let header = row()
             .h(INSPECTOR_HEADER)
             .gap_6()
             .border_b_1()
             .border_color(t.border)
-            .when(!controls.is_empty(), |s| {
+            .when(has_controls, |s| {
                 s.child(
                     tab("Controls", !log, t).on_click(cx.listener(|gallery, _, _, cx| {
                         gallery.show_actions = false;
@@ -537,10 +606,8 @@ impl<C: Catalog> Gallery<C> {
                     )
                 })
             });
-        let body = div()
-            .id(if log { "actions" } else { "controls" })
-            .h(height)
-            .overflow_y_scroll();
+        let body_id = (if log { "actions" } else { "controls" }, story_id);
+        let body = div().id(body_id).h(height).overflow_y_scroll();
         let inspector = div().flex_none().mt(INSPECTOR_MARGIN).child(header);
         inspector.child(if log {
             body.text_size(px(13.))
@@ -563,15 +630,17 @@ impl<C: Catalog> Gallery<C> {
                 }))
         } else {
             let width = if self.show_sidebar && window.viewport_size().width < px(940.) {
-                80.
+                100.
             } else {
                 145.
             };
-            body.children(
-                controls
-                    .iter()
-                    .map(|control| self.control(width, control, cx)),
-            )
+            window.with_element_namespace(body_id, |window| {
+                body.children(
+                    self.control_rows(cx)
+                        .into_iter()
+                        .map(|row| self.control(width, row, window, cx)),
+                )
+            })
         })
     }
 

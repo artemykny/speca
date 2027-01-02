@@ -8,7 +8,7 @@ use gpui::{
 use super::{Listener, button_group::joined, destructive_fill, interactive};
 use crate::{Icon, Orientation, Theme, UiText};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantArray, strum::VariantNames)]
 pub enum ButtonVariant {
     Default,
     Secondary,

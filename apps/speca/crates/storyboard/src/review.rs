@@ -17,6 +17,7 @@ use gpui::{
 };
 pub(super) use reload::{BuildStatus, Session};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -182,10 +183,16 @@ impl<C: Catalog> Gallery<C> {
     }
 
     pub fn set_control(&mut self, control: &Control, value: usize, cx: &mut Context<Self>) {
+        self.edit_property(control.name(), control.encode(value), cx);
+    }
+
+    pub(crate) fn edit_property(&mut self, key: &str, value: Value, cx: &mut Context<Self>) {
+        if !self.story.set_property(key, value.clone()) {
+            return;
+        }
         self.picked = None;
-        self.story.set(control.name(), value);
         if let Some(before) = self.before() {
-            before.update(cx, |before, _| control.apply(before, value));
+            before.update(cx, |before, _| before.set_property(key, value));
         }
         cx.notify();
     }
@@ -283,42 +290,16 @@ impl<C: Catalog> Gallery<C> {
     }
 
     pub fn control_value(&self, control: &Control, cx: &App) -> usize {
-        let current = self.story.value(control.name());
-        let Some(before) = self.inspected_before() else {
-            return current;
-        };
-        let before = before.read(cx);
-        match *control {
-            Control::Choice(name, options, _) => before
-                .choice(name)
-                .and_then(|label| options.iter().position(|&s| s == label)),
-            Control::Toggle(name, _) => before.toggle(name).map(usize::from),
-        }
-        .unwrap_or(current)
-    }
-}
-
-impl Control {
-    fn name(&self) -> &'static str {
-        match *self {
-            Self::Choice(name, ..) | Self::Toggle(name, _) => name,
-        }
+        self.inspected_property(control.name(), cx)
+            .and_then(|value| control.index(&value))
+            .unwrap_or_else(|| self.story.value(control.name()))
     }
 
-    fn apply(&self, before: &mut impl Baseline, value: usize) {
-        match (*self, before.control(self.name())) {
-            (Self::Choice(_, options, _), Some(Self::Choice(name, previous, _))) => {
-                if let Some(label) = options.get(value)
-                    && let Some(index) = previous.iter().position(|s| s == label)
-                {
-                    before.set_control_index(name, index);
-                }
-            }
-            (Self::Toggle(..), Some(Self::Toggle(name, _))) => {
-                before.set_control_index(name, usize::from(value != 0))
-            }
-            _ => {}
-        }
+    pub(crate) fn inspected_property(&self, key: &str, cx: &App) -> Option<Value> {
+        self.inspected_before()
+            .and_then(|before| before.read(cx).property(key))
+            .filter(|value| self.story.accepts_property(key, value))
+            .or_else(|| self.story.property(key))
     }
 }
 
@@ -332,19 +313,28 @@ impl<C: Catalog> StoryState<C> {
     ) -> Option<Entity<C::Before>> {
         let case = self.definition.cases.get(self.case).copied();
         C::PROJECT?.commit?;
-        let mut before = C::Before::open(
-            self.definition.section.name(),
-            self.definition.name,
-            case,
-            theme.dark,
-            grid,
-            self.definition.composable && structure,
-            cx,
-        )?;
-        // Private story state can contain indexes that are invalid in the other revision.
-        // Only share declared controls, matching options by label.
-        for control in self.definition.controls {
-            control.apply(&mut before, self.value(control.name()));
+        let open = |case| {
+            C::Before::open(
+                self.definition.section.name(),
+                self.definition.name,
+                case,
+                theme.dark,
+                grid,
+                self.definition.composable && structure,
+                cx,
+            )
+        };
+        // Giving the original playground a name when adding its first preset
+        // should keep that playground comparable with a single-case revision.
+        let mut before = open(case).or_else(|| {
+            if self.case == 0 && case.is_some() {
+                open(None).filter(|story| story.cases().is_empty())
+            } else {
+                None
+            }
+        })?;
+        for (key, value) in self.properties() {
+            before.set_property(&key, value);
         }
         let entity = cx.new(|_| before);
         cx.observe(&entity, |_, _, cx| cx.notify()).detach();

@@ -7,7 +7,7 @@ use gpui::{
     anchored, canvas, deferred, div, point, prelude::*, px,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum OverlaySide {
     Top,
     Right,
@@ -21,7 +21,7 @@ impl OverlaySide {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum OverlayAlign {
     Start,
     Center,

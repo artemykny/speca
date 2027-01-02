@@ -6,14 +6,15 @@ use gpui::{
 use super::{Listener, interactive, trace::activity_title};
 use crate::{Button, ButtonSize, ButtonVariant, Icon, Theme, UiText};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum AttachmentSize {
     Default,
     Small,
+    #[strum(serialize = "Extra small")]
     ExtraSmall,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum AttachmentState {
     Idle,
     Uploading,

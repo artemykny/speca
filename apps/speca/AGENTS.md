@@ -8,25 +8,39 @@ Use the shared [theme](crates/components/src/theme.rs) and [icons](crates/compon
 
 Put application presentation in the app’s [views](crates/app/src/views/) or [screens](crates/app/src/screens/). Accept display values and child elements directly. Make application callbacks optional and bind them in the app.
 
-Define a preview function in `crates/speca-storyboard/src/previews/<name>.rs` and declare its module in [preview modules](crates/speca-storyboard/src/previews/mod.rs). Read the theme and case from `host`. Share fixed samples and child builders across related previews.
+## Register a story
 
-For a view with slots, follow the [Window layout preview](crates/speca-storyboard/src/previews/window_layout.rs). Use `host.structure()` to choose between `placeholder(label, icon, theme)` and the child builder at each slot. Pass the resulting content to the same renderer.
+Define each story as a `pub(super) const` in `crates/speca-storyboard/src/stories/<name>.rs`. Use a unique sentence-case title. Match the implementation’s module name so **Changed** can associate edits with the story.
 
-## Register the story
+### Components
 
-1. In `crates/speca-storyboard/src/stories/<name>.rs`, define a `pub(super) const` with [`Story::foundation`](crates/speca-storyboard/src/stories/foundations.rs), [`Story::component`](crates/speca-storyboard/src/stories/button.rs), [`Story::view`](crates/speca-storyboard/src/stories/window_layout.rs), [`Story::screen`](crates/speca-storyboard/src/stories/workspace.rs) or [`Story::scenario`](crates/speca-storyboard/src/stories/review.rs). Match module names across implementation, preview and registration so **Changed** can associate edits with stories.
-2. Give each story a unique sentence-case name. Set `.group(...)` on views and add `.composable()` for views with slots. Declare visual variants with `.cases(...)` in the order used by `host.case()`. For scenarios, use `Scenario::new` to list steps and their choices. Put the start first and retries after the steps they return to.
-3. Declare the module and list its constants together with their group in the [registry](crates/speca-storyboard/src/stories/mod.rs). Declare direct children with `.uses(...)`, including children shared by several stories. Keep rendering code out of the registry and registration files.
+1. Register the component with [`component!`](crates/storyboard/src/component.rs). Declare editable defaults in the story and pass the generated variables to the real constructor and builder methods. Keep sample data and callback behavior in the same file.
+2. Add the module name once to its group in the [catalog](crates/speca-storyboard/src/stories/mod.rs). Include direct dependencies after `=>`, as in `toast => [button, spinner]`. Omit example slot contents.
 
-## Wire component controls
+Use [Carousel](crates/speca-storyboard/src/stories/carousel.rs) as a starting point for a builder with a mock callback and a preset. Pass `mock!` to the callback setter to log an event or update an input. Use a listener for interactions that need custom state. Add `.passive()` when there are no actions to inspect.
 
-Use `Control::Choice` with a zero-based default index or `Control::Toggle` with a boolean. Read the same label through `host.value` or `host.enabled`. For local control changes, update the value with `host.set`, record the action with `host.log` and call `cx.notify()`. Use `.passive()` for displays without actions.
+For a [slot](crates/speca-storyboard/src/stories/card.rs), list compatible component stories by title, default first. Include `"None"` to allow empty content. Supply child overrides by inspector label. The renderer receives an `Option<AnyElement>`. Keep slot references acyclic.
+
+For cases that need a different layout, [call a renderer](crates/speca-storyboard/src/stories/button.rs) with the case inputs.
+
+### Other sections
+
+Declare the module and list its constants in the catalog. Use `.uses(...)` for direct children. Put shared samples and preview functions in [previews](crates/speca-storyboard/src/previews/mod.rs).
+
+- Use `Story::foundation` for foundations and `Story::screen` for screens.
+- Use `Story::view` for a single preview or [`view!`](crates/speca-storyboard/src/stories/entity_view.rs) to pair case labels with renderers. Set `.group(...)` on views.
+- For a slotted view, add `.composable()`. Follow the [Window layout preview](crates/speca-storyboard/src/previews/window_layout.rs) to choose between a placeholder and a child builder with `host.structure()`.
+- Use [`scenario!`](crates/speca-storyboard/src/stories/agentic_chat.rs) to pair each step with its preview and choices. Put the start first and retries after their targets. Each choice points to a zero-based step index.
+
+Storyboard passes the host, window and context before any arguments supplied in a preview call.
 
 ## Verify the change
 
 Put preview tests beside the registration. Keep behavior tests and fake services in the [app](crates/app/). [Open Storyboard](../../docs/design/README.md#run-the-native-storyboard) and check affected cases and modes in both themes. Try keyboard focus, scrolling and resizing where applicable.
 
 From `apps/speca`, run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
+
+Cargo formatting skips modules declared by the catalog macro. Check those files with `rustfmt --edition 2024 --check crates/speca-storyboard/src/stories/*.rs`.
 
 For catalog or comparison changes, run the GPU test in a Git checkout with a working graphics device.
 

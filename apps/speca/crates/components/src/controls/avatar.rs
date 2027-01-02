@@ -5,7 +5,7 @@ fn ring(t: Theme) -> Vec<BoxShadow> {
     vec![BoxShadow::new(px(0.), px(0.), t.background).spread_radius(px(2.))]
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum AvatarSize {
     Small,
     #[default]

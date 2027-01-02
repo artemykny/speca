@@ -2,8 +2,8 @@ mod menu;
 
 use crate::{preview::Tooltip, sidebar::action};
 use gpui::{
-    AnyElement, App, BoxShadow, ClickEvent, Div, Hsla, Pixels, Size, Stateful, Window, div,
-    prelude::*, px, rgb,
+    AnyElement, App, BoxShadow, ClickEvent, Div, ElementId, Hsla, Pixels, Role, Size, Stateful,
+    Window, div, prelude::*, px, rgb,
 };
 use std::rc::Rc;
 
@@ -100,6 +100,13 @@ pub struct Choice {
     pub labels: &'static [&'static str],
     pub selected: usize,
     pub select: Listener<usize>,
+}
+
+pub struct InputField {
+    pub id: ElementId,
+    pub value: String,
+    pub invalid: bool,
+    pub change: Listener<String>,
 }
 
 pub struct SizeMenu {
@@ -199,6 +206,68 @@ pub trait Widgets: Sync {
         cx: &mut App,
     ) -> Stateful<Div> {
         menu::select(theme, choice, window, cx)
+    }
+
+    /// The default field edits at the end of the value. Catalogs can supply
+    /// their own text editor for selection, cursor movement and IME support.
+    fn input(
+        &self,
+        theme: Theme,
+        field: InputField,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) -> Stateful<Div> {
+        div()
+            .id(field.id)
+            .role(Role::TextInput)
+            .aria_value(field.value.clone())
+            .tab_index(0)
+            .cursor_text()
+            .w_full()
+            .min_w(px(88.))
+            .max_w(px(280.))
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .border_1()
+            .border_color(if field.invalid {
+                theme.destructive
+            } else {
+                theme.border
+            })
+            .focus(|s| s.shadow(vec![theme.focus_ring(0.3)]))
+            .truncate()
+            .text_ellipsis_start()
+            .child(field.value.clone())
+            .on_key_down(move |event, window, cx| {
+                let key = &event.keystroke;
+                let command = key.modifiers.platform || key.modifiers.control;
+                let mut value = field.value.clone();
+                match key.key.as_str() {
+                    "backspace" if command => value.clear(),
+                    "backspace" => {
+                        value.pop();
+                    }
+                    "v" if command => {
+                        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                            value.extend(text.lines());
+                        }
+                    }
+                    _ if !command => {
+                        let Some(text) = &key.key_char else { return };
+                        if text.contains(char::is_control) {
+                            return;
+                        }
+                        value.push_str(text);
+                    }
+                    _ => return,
+                }
+                if value != field.value {
+                    (field.change)(&value, window, cx);
+                }
+                cx.stop_propagation();
+                window.prevent_default();
+            })
     }
 
     fn toggle(

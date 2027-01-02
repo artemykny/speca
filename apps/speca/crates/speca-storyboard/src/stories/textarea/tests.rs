@@ -4,21 +4,17 @@ fn command_arrows_only_select_the_current_line(cx: &mut gpui::TestAppContext) {
     cx.simulate_input("First\nSecond");
     cx.simulate_keystrokes("cmd-shift-left");
     cx.simulate_input("Last");
-    gallery.update(cx, |g, cx| {
-        assert_eq!(crate::previews::input::value(g, cx), "First\nLast")
-    });
+    gallery.read_with(cx, |g, _| assert_eq!(g.text("Value"), "First\nLast"));
     cx.simulate_keystrokes("cmd-up cmd-shift-right");
     cx.simulate_input("Start");
-    gallery.update(cx, |g, cx| {
-        assert_eq!(crate::previews::input::value(g, cx), "Start\nLast")
-    });
+    gallery.read_with(cx, |g, _| assert_eq!(g.text("Value"), "Start\nLast"));
 
     cx.simulate_keystrokes("cmd-a");
     let paragraph = "Draft text ".repeat(8);
     cx.simulate_input(&paragraph);
     cx.simulate_keystrokes("cmd-shift-left backspace");
-    gallery.update(cx, |g, cx| {
-        let remaining = crate::previews::input::value(g, cx);
+    gallery.read_with(cx, |g, _| {
+        let remaining = g.text("Value");
         assert!(paragraph.starts_with(&remaining));
         assert!(!remaining.is_empty() && remaining.len() < paragraph.len());
     });

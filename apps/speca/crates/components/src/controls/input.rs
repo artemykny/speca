@@ -17,7 +17,7 @@ use crate::{Theme, UiText};
 pub type Input = TextInput<false>;
 type ReplaceListener = dyn Fn(&Range<usize>, &str, &mut Window, &mut App);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantNames, strum::VariantArray)]
 pub enum InputSize {
     Default,
     Small,

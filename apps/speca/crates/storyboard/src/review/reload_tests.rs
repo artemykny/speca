@@ -4,6 +4,90 @@ use crate::{Section, tests::Gallery};
 use gpui::px;
 
 #[gpui::test]
+fn nested_properties_follow_comparison_and_rebuild(cx: &mut gpui::TestAppContext) {
+    use crate::{Catalog, Control, Project, Story, tests::Demo};
+    use gpui::IntoElement;
+    use serde_json::json;
+
+    struct Cards;
+    type Preview = crate::Gallery<Cards>;
+    impl Catalog for Cards {
+        type Icon = ();
+        type Before = Preview;
+        const PROJECT: Option<Project<'static>> = Demo::PROJECT;
+        const STORIES: &'static [Story<Self>] = &[
+            Story::component("Card", (), "", |_, _, _| gpui::Empty.into_any_element()).controls(&[
+                Control::Text("Label", "Title"),
+                Control::Number("Padding", 4, 0, 16),
+                Control::Slot("Action", &["None", "Button"], &[&[], &[]]),
+            ]),
+            Story::component("Button", (), "", |_, _, _| gpui::Empty.into_any_element()).controls(
+                &[
+                    Control::Text("Label", "OK"),
+                    Control::Toggle("Disabled", false),
+                ],
+            ),
+        ];
+    }
+
+    let (gallery, window) = cx.add_window_view(Preview::new);
+    let saved = window.update(|window, cx| {
+        gallery.update(cx, |g, cx| {
+            g.edit_property("Action", json!("Button"), cx);
+            g.edit_property("Action/Button/Label", json!("Save"), cx);
+            g.compare(window, cx);
+            g.inspect(true, cx);
+            g.before().unwrap().update(cx, |before, _| {
+                assert_eq!(before.property("Action/Button/Label"), Some(json!("Save")));
+                before.set_property("Action/Button/Label", json!("Save as"));
+            });
+            assert_eq!(
+                g.inspected_property("Action/Button/Label", cx),
+                Some(json!("Save as"))
+            );
+            g.before().unwrap().update(cx, |before, _| {
+                before.set_property("Action", json!("None"));
+            });
+            assert!(
+                !g.control_rows(cx)
+                    .iter()
+                    .any(|(key, _, _)| key.starts_with("Action/"))
+            );
+            g.edit_property("Action", json!("Button"), cx);
+            assert!(
+                g.control_rows(cx)
+                    .iter()
+                    .any(|(key, _, _)| key == "Action/Button/Label")
+            );
+            assert!(!g.story.set_property("Padding", json!("Other option")));
+            g.edit_property("Action/Button/Label", json!("Save"), cx);
+            g.edit_property("Action/Button/Disabled", json!(true), cx);
+            g.edit_property("Padding", json!("12"), cx);
+            let before = g.before().unwrap().read(cx);
+            assert_eq!(before.property("Action/Button/Label"), Some(json!("Save")));
+            assert_eq!(before.property("Action/Button/Disabled"), Some(json!(true)));
+            serde_json::to_string(&Session::capture(g, window)).unwrap()
+        })
+    });
+    let (restored, cx) = cx.add_window_view(|window, cx| {
+        let mut g = Preview::new(window, cx);
+        serde_json::from_str::<Session>(&saved)
+            .unwrap()
+            .restore(&mut g, window, cx);
+        g
+    });
+    restored.read_with(cx, |g, cx| {
+        for side in [g, g.before().unwrap().read(cx)] {
+            assert_eq!(side.property("Label"), Some(json!("Title")));
+            assert_eq!(side.number("Padding"), 12);
+            assert_eq!(side.property("Action"), Some(json!("Button")));
+            assert_eq!(side.property("Action/Button/Label"), Some(json!("Save")));
+            assert_eq!(side.property("Action/Button/Disabled"), Some(json!(true)));
+        }
+    });
+}
+
+#[gpui::test]
 fn rebuild_restores_the_preview_without_entering_comparison(cx: &mut gpui::TestAppContext) {
     let (gallery, window) = crate::tests::focus_story(cx, "Button");
     let session = window.update(|window, cx| {

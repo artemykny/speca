@@ -1,10 +1,12 @@
 use components::{
-    Icon, OverlaySide, Placement, Select, Spinner, Switch, Tabs, Theme, Toggle, ToggleGroup,
-    ToggleSize, ToggleVariant, Tooltip,
+    Icon, Input, InputSize, OverlaySide, Placement, Select, Spinner, Switch, Tabs, Theme, Toggle,
+    ToggleGroup, ToggleSize, ToggleVariant, Tooltip,
 };
-use gpui::{AnyElement, App, BoxShadow, ClickEvent, Div, Hsla, Stateful, Window, prelude::*};
+use gpui::{AnyElement, App, BoxShadow, ClickEvent, Div, Hsla, Stateful, Window, prelude::*, px};
 use std::sync::LazyLock;
-use storyboard::{Choice, Listener, Section, SizeMenu, Symbol, Theme as Palette, Widgets};
+use storyboard::{
+    Choice, InputField, Listener, Section, SizeMenu, Symbol, Theme as Palette, Widgets,
+};
 
 mod sizing;
 
@@ -137,6 +139,22 @@ impl Widgets for Design {
         .small(true)
         .on_select(move |i, w, cx| (choice.select)(i, w, cx))
         .render(theme(t.dark), window, cx)
+    }
+
+    fn input(
+        &self,
+        t: Palette,
+        field: InputField,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        Input::new(field.id, field.value)
+            .size(InputSize::Small)
+            .invalid(field.invalid)
+            .on_change(move |text, w, cx| (field.change)(text, w, cx))
+            .render(theme(t.dark), window, cx)
+            .min_w(px(88.))
+            .max_w(px(280.))
     }
 
     fn toggle(

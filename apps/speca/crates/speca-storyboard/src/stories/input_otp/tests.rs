@@ -9,8 +9,17 @@ fn rejected_otp_characters_do_not_emit_edits(cx: &mut gpui::TestAppContext) {
     cx.simulate_input("x");
     cx.simulate_input("1");
     cx.simulate_input("9");
-    gallery.update(cx, |g, cx| {
-        assert_eq!(crate::previews::input::value(g, cx), "193456");
+    gallery.read_with(cx, |g, _| {
+        assert_eq!(g.text("Code"), "193456");
         assert_eq!(g.story.actions.len(), edits + 1);
     });
+}
+
+#[gpui::test]
+fn filled_code_starts_with_an_editable_preset(cx: &mut gpui::TestAppContext) {
+    let (gallery, cx) = crate::tests::open_case(cx, "Input OTP", Some("Filled"));
+    gallery.read_with(cx, |g, _| assert_eq!(g.text("Code"), "193456"));
+    cx.simulate_keystrokes("shift-tab cmd-a");
+    cx.simulate_input("12");
+    gallery.read_with(cx, |g, _| assert_eq!(g.text("Code"), "12"));
 }

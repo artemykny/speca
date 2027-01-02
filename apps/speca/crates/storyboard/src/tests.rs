@@ -285,3 +285,49 @@ fn rebuild_is_available_during_scans_and_shared_with_comparison(cx: &mut TestApp
     cx.simulate_keystrokes("escape");
     assert!(cx.debug_bounds("sidebar-rebuild").is_some());
 }
+
+#[test]
+fn presets_reuse_the_declared_choices_bounds_and_slot_defaults() {
+    struct Samples;
+    impl Catalog for Samples {
+        type Icon = ();
+        type Before = crate::Gallery<Self>;
+
+        const STORIES: &'static [Story<Self>] = &[
+            crate::component!(
+                "Task", (), "",
+                {
+                    status: choice(&["Draft", "Ready"], 0),
+                    count: number(1, 0, 5),
+                    action: slot("None", "Button" { "Compact" => "true" }),
+                },
+                |host, _, _| div().child(format!("{status}: {count}")).children(action),
+                "Ready" => props(
+                    status: choice("Ready"),
+                    count: number(3),
+                    action: slot("Button" { "Label" => "Review" }),
+                ),
+            ),
+            crate::component!(
+                "Button", (), "",
+                { label: text("Save"), compact: false },
+                |host, _, _| div().when(compact, |s| s.p_1()).child(label),
+            ),
+        ];
+    }
+    let mut preset = StoryState::new(Samples::DEFAULT, 1);
+    assert_eq!(preset.value("Status"), 1);
+    assert_eq!(preset.property("Count"), Some("3".into()));
+    assert_eq!(preset.property("Action"), Some("Button".into()));
+    assert_eq!(
+        preset.property("Action/Button/Label"),
+        Some("Review".into())
+    );
+    assert!(preset.enabled("Action/Button/Compact"));
+    assert!(!preset.set_property("Action", "Task".into()));
+    assert!(!preset.set_property("Action/Button/Compact", "true".into()));
+    assert!(!preset.set_property("Unknown", false.into()));
+    let initial = StoryState::new(Samples::DEFAULT, 0);
+    assert_eq!(initial.property("Action"), Some("None".into()));
+    assert_eq!(initial.property("Action/Button/Label"), Some("Save".into()));
+}

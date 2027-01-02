@@ -79,6 +79,12 @@ impl<const N: usize> Scenario<N> {
     }
 }
 
+/// A component case can start with different values or supply its own renderer.
+pub enum Example<C: Catalog> {
+    Preset(&'static [Control]),
+    Render(RenderStory<C>),
+}
+
 /// A catalog entry. Components render centered, other sections fill the preview.
 pub struct Story<C: Catalog> {
     pub source_file: &'static str,
@@ -93,6 +99,7 @@ pub struct Story<C: Catalog> {
     pub cases: &'static [&'static str],
     pub choices: &'static [Choices],
     pub controls: &'static [Control],
+    pub examples: &'static [Example<C>],
     pub full: bool,
     pub interactive: bool,
 }
@@ -119,6 +126,7 @@ impl<C: Catalog> Story<C> {
             cases: &[],
             choices: &[],
             controls: &[],
+            examples: &[],
             full: !matches!(section, Section::Components),
             interactive: matches!(section, Section::Components),
         }
@@ -213,8 +221,26 @@ impl<C: Catalog> Story<C> {
 
     pub const fn cases(mut self, cases: &'static [&'static str]) -> Self {
         assert!(self.choices.is_empty(), "Scenarios define their own cases");
+        assert!(self.examples.is_empty(), "Examples define their own cases");
         self.cases = cases;
         self
+    }
+
+    /// The first case uses the playground. Later cases follow in label order.
+    pub const fn examples(
+        mut self,
+        labels: &'static [&'static str],
+        examples: &'static [Example<C>],
+    ) -> Self {
+        assert!(matches!(self.section, Section::Components));
+        assert!((labels.is_empty() && examples.is_empty()) || labels.len() == examples.len() + 1);
+        self.cases = labels;
+        self.examples = examples;
+        self
+    }
+
+    fn example(&self, case: usize) -> Option<&Example<C>> {
+        self.examples.get(case.checked_sub(1)?)
     }
 
     /// Show controls on the component's first case.
@@ -243,41 +269,44 @@ impl<C: Catalog> Story<C> {
     }
 }
 
-/// The first argument names the control in the inspector and in [`crate::Host`].
-#[derive(Clone, Copy)]
-pub enum Control {
-    /// Labels and the zero-based index of the default choice.
-    Choice(&'static str, &'static [&'static str], usize),
-    Toggle(&'static str, bool),
-}
-
-impl Control {
-    pub fn initial(&self) -> (&'static str, usize) {
-        match *self {
-            Self::Choice(name, _, index) => (name, index),
-            Self::Toggle(name, on) => (name, on.into()),
-        }
-    }
-}
+mod props;
+pub use props::Control;
+use props::Properties;
 
 pub struct StoryState<C: Catalog> {
     pub definition: &'static Story<C>,
     pub case: usize,
     pub(crate) history: Vec<usize>,
     pub actions: VecDeque<String>,
+    props: Properties,
+    slots: RefCell<HashMap<String, Entity<Gallery<C>>>>,
+    // Local state for renderers with interactions outside the inspector.
     values: HashMap<&'static str, usize>,
     entities: RefCell<HashMap<TypeId, AnyEntity>>,
 }
 
 impl<C: Catalog> StoryState<C> {
     pub fn new(definition: &'static Story<C>, case: usize) -> Self {
+        let overrides = match definition.example(case) {
+            Some(Example::Preset(controls)) => *controls,
+            _ => &[],
+        };
         Self {
             definition,
             case,
             history: Vec::new(),
             actions: VecDeque::new(),
-            values: definition.controls.iter().map(Control::initial).collect(),
+            props: Properties::new(definition, overrides),
+            slots: RefCell::default(),
+            values: HashMap::new(),
             entities: RefCell::default(),
+        }
+    }
+
+    pub(crate) fn renderer(&self) -> RenderStory<C> {
+        match self.definition.example(self.case) {
+            Some(Example::Render(render)) => *render,
+            _ => self.definition.render,
         }
     }
 
@@ -301,7 +330,10 @@ impl<C: Catalog> StoryState<C> {
     }
 
     pub fn value_or(&self, key: &'static str, initial: usize) -> usize {
-        self.values.get(key).copied().unwrap_or(initial)
+        self.props
+            .index(key)
+            .or_else(|| self.values.get(key).copied())
+            .unwrap_or(initial)
     }
 
     pub fn enabled(&self, key: &'static str) -> bool {
@@ -309,7 +341,9 @@ impl<C: Catalog> StoryState<C> {
     }
 
     pub fn set(&mut self, key: &'static str, value: usize) {
-        self.values.insert(key, value);
+        if !self.props.set_index(key, value) {
+            self.values.insert(key, value);
+        }
     }
 
     pub fn log(&mut self, message: impl Into<String>) {

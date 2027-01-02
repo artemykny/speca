@@ -1,5 +1,6 @@
 use crate::{Catalog, Control, Gallery, Story};
 use gpui::{App, Render};
+use serde_json::Value;
 use std::collections::VecDeque;
 
 /// A committed preview. Revisions share only labels, declared controls and actions.
@@ -23,9 +24,27 @@ pub trait Baseline: Render {
     fn actions(&self) -> &VecDeque<String>;
     fn clear_actions(&mut self);
 
+    // Older catalogs expose only root controls and their indices.
+    fn property(&self, key: &str) -> Option<Value> {
+        let control = self.control(key)?;
+        Some(control.encode(self.control_index(control.name())))
+    }
+
+    fn set_property(&mut self, key: &str, value: Value) -> bool {
+        if let Some(control) = self.control(key)
+            && let Some(index) = control.index(&value)
+        {
+            self.set_control_index(control.name(), index);
+            return true;
+        }
+        false
+    }
+
     fn choice(&self, key: &str) -> Option<&'static str> {
         match self.control(key)? {
-            Control::Choice(name, options, _) => options.get(self.control_index(name)).copied(),
+            Control::Choice(name, options, _) | Control::Slot(name, options, _) => {
+                options.get(self.control_index(name)).copied()
+            }
             _ => None,
         }
     }
@@ -100,6 +119,14 @@ impl<C: Catalog> Baseline for Gallery<C> {
 
     fn set_control_index(&mut self, key: &'static str, value: usize) {
         self.story.set(key, value);
+    }
+
+    fn property(&self, key: &str) -> Option<Value> {
+        self.story.property(key)
+    }
+
+    fn set_property(&mut self, key: &str, value: Value) -> bool {
+        self.story.set_property(key, value)
     }
 
     fn actions(&self) -> &VecDeque<String> {

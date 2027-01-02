@@ -3,7 +3,7 @@ use gpui::{
     AnyElement, Div, ElementId, FontWeight, Role, SharedString, Stateful, div, prelude::*, px,
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, strum::VariantArray, strum::VariantNames)]
 pub enum AlertVariant {
     Default,
     Destructive,
